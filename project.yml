@@ -1,0 +1,70 @@
+name: GufyPlayer
+options:
+  bundleIdPrefix: xyz.gufy
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGN_IDENTITY: ""
+    CURRENT_PROJECT_VERSION: "1"
+    GUFY_COMMIT: "local"
+targets:
+  GufyPlayer:
+    type: application
+    platform: iOS
+    sources:
+      - Sources/App
+      - Sources/Core
+    info:
+      path: Config/Info.plist
+      properties:
+        CFBundleDisplayName: Gufy
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        GufyCommit: "$(GUFY_COMMIT)"
+        UIBackgroundModes: [audio]
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: xyz.gufy.player
+        TARGETED_DEVICE_FAMILY: "1"
+  GufyPlayerTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - Tests
+    dependencies:
+      - target: GufyPlayer
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: xyz.gufy.player.tests
+        GENERATE_INFOPLIST_FILE: "YES"
+  GufyPlayerUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - UITests
+    dependencies:
+      - target: GufyPlayer
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: xyz.gufy.player.uitests
+        GENERATE_INFOPLIST_FILE: "YES"
+schemes:
+  GufyPlayer:
+    build:
+      targets:
+        GufyPlayer: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - GufyPlayerTests
+        - GufyPlayerUITests
+    archive:
+      config: Release
