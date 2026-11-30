@@ -20,7 +20,7 @@ Logic goes in `Sources/Core` with unit tests in `Tests/`: parsing (use scrubbed 
 
 UI tests: add a launch argument (e.g. `-FakePlex`) that loads a built-in fake library, so the UI tests can screenshot every screen without a real server. Screenshot each tab plus an album page.
 
-How to check: there is no Mac here. The check is the GitHub Actions run (`.github/workflows/build.yml`, runner `macos-15-intel`, about 20 min). Commit, push to `origin` (GitHub, public repo `sixonetwo612/gufy-ios`), then `gh run watch --exit-status`, fix failures, and download the `screenshots` artifact (`gh run download <id> -n screenshots`) and look at every screen. The repo is public: gitleaks must pass, and never commit tokens, emails, server names or IPs.
+How to check: there is no Mac here. The check is the GitHub Actions run (`.github/workflows/build.yml`, runner `macos-15-intel`, about 20 min). Commit, then push to the `github` remote (public repo `sixonetwo612/gufy-ios`) and also to `origin` (Zima's shared copy, so the PC can pull it). Then `gh run watch -R sixonetwo612/gufy-ios --exit-status`, fix failures, download the `screenshots` artifact (`gh run download <id> -R sixonetwo612/gufy-ios -n screenshots`) and look at every screen. `gh` is in `~/.local/bin`; if it isn't logged in, stop and ask the user to run `gh auth login` and `gh auth setup-git`. The repo is public: gitleaks must pass, and never commit tokens, emails, server names or IPs.
 
 Done when: CI is green, the screenshots show each screen filled with the fake library, and TODO.md marks phase 2 code done (the phone test against the real Plex is the user's).
 
