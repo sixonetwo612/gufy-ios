@@ -3,15 +3,15 @@
 Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN.md`.
 
 ## Phase 0: accounts and tools (the user)
-- [ ] GitHub account. On the PC, install GitHub CLI (`winget install GitHub.cli`), then run `gh auth login`.
-- [ ] Set the git name for commits: `git config --global user.name "<name>"` (and an email, or GitHub's no-reply address).
-- [ ] iTunes and iCloud for Windows from apple.com (not the Microsoft Store versions), then AltServer.
-- [ ] AltStore on the iPhone, installed through AltServer. Turn on Developer Mode in Settings → Privacy & Security.
-- [ ] Plex: Settings → Remote Access is on, so the phone can reach it away from home.
+- [x] GitHub account. On the PC, install GitHub CLI (`winget install GitHub.cli`), then run `gh auth login`.
+- [x] Set the git name for commits: `git config --global user.name "<name>"` (and an email, or GitHub's no-reply address).
+- [x] iTunes and iCloud for Windows from apple.com (not the Microsoft Store versions), then AltServer.
+- [x] AltStore on the iPhone, installed through AltServer. Turn on Developer Mode in Settings → Privacy & Security.
+- [x] Plex: Settings → Remote Access is on, so the phone can reach it away from home.
 
 ## Phase 1: pipeline proof (PC)
 - [x] `project.yml`, a test-tone app with lock-screen controls, a log with a Share button, and CI (`.github/workflows/build.yml`). Files written; not yet built.
-- [ ] Create the public GitHub repo `gufy-ios`, push, and get the CI run green. Look at the screenshots artifact.
+- [x] Public repo `gufy-ios` pushed; CI green on `macos-15-intel` (arm64 Macs never picked the job up). Screenshots checked.
 - [ ] Install `GufyPlayer.ipa` from Release `latest` with AltStore. The tone must keep playing on the lock screen, and the lock-screen play/pause must work.
 
 ## Phase 2: Plex sign-in + library
