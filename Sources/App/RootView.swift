@@ -206,24 +206,66 @@ struct ServerPickerView: View {
     }
 }
 
-// The five tabs.
+// The five tabs. On iOS 26 the mini player is the tab bar's bottom accessory and the bar
+// shrinks while scrolling down; before that the mini player floats above the bar.
 struct MainTabView: View {
+    @EnvironmentObject private var player: PlayerModel
+    @State private var showNowPlaying = false
+    @Namespace private var zoom
+
     var body: some View {
-        TabView {
+        content
+            .tint(Velvet.Color.primary)
+            // Now Playing grows out of the mini player's cover.
+            .fullScreenCover(isPresented: $showNowPlaying) {
+                NowPlayingView()
+                    .environmentObject(player)
+                    .navigationTransition(.zoom(sourceID: "nowPlayingZoom", in: zoom))
+            }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if #available(iOS 26, *) {
+            modernTabs
+        } else {
+            tabs(floatingMiniPlayer: true)
+        }
+    }
+
+    @available(iOS 26, *)
+    @ViewBuilder
+    private var modernTabs: some View {
+        let bar = tabs(floatingMiniPlayer: false).tabBarMinimizeBehavior(.onScrollDown)
+        if #available(iOS 26.1, *) {
+            // The accessory is switched off while nothing is loaded.
+            bar.tabViewBottomAccessory(isEnabled: player.currentTrack != nil) {
+                MiniPlayerAccessory(zoom: zoom, open: { showNowPlaying = true })
+            }
+        } else {
+            bar.tabViewBottomAccessory {
+                MiniPlayerAccessory(zoom: zoom, open: { showNowPlaying = true })
+            }
+        }
+    }
+
+    private func tabs(floatingMiniPlayer: Bool) -> some View {
+        let open = { showNowPlaying = true }
+        return TabView {
             HomeView()
-                .miniPlayerInset()
+                .modifier(MiniPlayerInset(enabled: floatingMiniPlayer, zoom: zoom, open: open))
                 .tabItem { Label("Home", systemImage: "house") }
             AlbumsView()
-                .miniPlayerInset()
+                .modifier(MiniPlayerInset(enabled: floatingMiniPlayer, zoom: zoom, open: open))
                 .tabItem { Label("Albums", systemImage: "square.stack") }
             ArtistsView()
-                .miniPlayerInset()
+                .modifier(MiniPlayerInset(enabled: floatingMiniPlayer, zoom: zoom, open: open))
                 .tabItem { Label("Artists", systemImage: "music.mic") }
             PlaylistsView()
-                .miniPlayerInset()
+                .modifier(MiniPlayerInset(enabled: floatingMiniPlayer, zoom: zoom, open: open))
                 .tabItem { Label("Playlists", systemImage: "music.note.list") }
             SearchView()
-                .miniPlayerInset()
+                .modifier(MiniPlayerInset(enabled: floatingMiniPlayer, zoom: zoom, open: open))
                 .tabItem { Label("Search", systemImage: "magnifyingglass") }
         }
     }

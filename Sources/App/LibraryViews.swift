@@ -11,12 +11,11 @@ struct AlbumTile: View {
         VStack(alignment: .leading, spacing: 4) {
             CoverView(thumb: album.thumb, title: album.title)
             Text(album.title)
-                .font(.subheadline)
-                .fontWeight(.medium)
+                .font(Velvet.Font.semibold(15, relativeTo: .subheadline))
                 .lineLimit(1)
             Text(album.artist)
-                .font(.caption)
-                .foregroundColor(.secondary)
+                .font(Velvet.Font.medium(12, relativeTo: .caption))
+                .foregroundColor(Velvet.Color.muted)
                 .lineLimit(1)
         }
         .frame(width: width)
@@ -34,7 +33,7 @@ struct TrackRow: View {
                 Text(track.number.map { "\($0)" } ?? "")
                     .font(.subheadline)
                     .monospacedDigit()
-                    .foregroundColor(.secondary)
+                    .foregroundColor(Velvet.Color.muted)
                     .frame(width: 28, alignment: .trailing)
             } else {
                 CoverView(thumb: track.thumb, title: track.album, pixels: 150, corner: 4)
@@ -44,15 +43,15 @@ struct TrackRow: View {
                 Text(track.title)
                     .lineLimit(1)
                 Text(showNumber ? track.trackArtist : "\(track.shownArtist) · \(track.album)")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                    .font(Velvet.Font.medium(12, relativeTo: .caption))
+                    .foregroundColor(Velvet.Color.muted)
                     .lineLimit(1)
             }
             Spacer()
             Text(Format.duration(ms: track.durationMs))
-                .font(.caption)
+                .font(Velvet.Font.medium(12, relativeTo: .caption))
                 .monospacedDigit()
-                .foregroundColor(.secondary)
+                .foregroundColor(Velvet.Color.muted)
         }
     }
 }
@@ -73,13 +72,14 @@ struct PlayableRow: View {
                     TrackRow(track: track, showNumber: showNumber)
                     if player.currentTrack?.key == track.key {
                         Image(systemName: "speaker.wave.2.fill")
-                            .font(.caption)
+                            .font(Velvet.Font.medium(12, relativeTo: .caption))
                             .foregroundColor(.accentColor)
                     }
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .velvetRow(current: player.currentTrack?.key == track.key)
             .accessibilityIdentifier("trackRow")
         }
     }
@@ -114,8 +114,8 @@ struct StatusLine: View {
             HStack(spacing: 8) {
                 if model.isRefreshing { ProgressView() }
                 Text(message)
-                    .font(.footnote)
-                    .foregroundColor(.secondary)
+                    .font(Velvet.Font.medium(13, relativeTo: .footnote))
+                    .foregroundColor(Velvet.Color.muted)
             }
         }
     }
@@ -134,14 +134,13 @@ struct HomeView: View {
                         .padding(.horizontal)
 
                     Text("\(model.index.albums.count) albums · \(model.index.artists.count) artists · \(model.index.tracks.count) songs")
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
+                        .font(Velvet.Font.medium(13, relativeTo: .footnote))
+                        .foregroundColor(Velvet.Color.muted)
                         .padding(.horizontal)
 
                     if !model.index.recentlyAdded.isEmpty {
                         Text("Recently added")
-                            .font(.title2)
-                            .fontWeight(.bold)
+                            .font(Velvet.Font.shelfTitle)
                             .padding(.horizontal)
                         ScrollView(.horizontal, showsIndicators: false) {
                             LazyHStack(alignment: .top, spacing: 14) {
@@ -160,8 +159,7 @@ struct HomeView: View {
 
                     if !model.index.playlists.isEmpty {
                         Text("Playlists")
-                            .font(.title2)
-                            .fontWeight(.bold)
+                            .font(Velvet.Font.shelfTitle)
                             .padding(.horizontal)
                         VStack(spacing: 0) {
                             ForEach(model.index.playlists) { playlist in
@@ -179,8 +177,7 @@ struct HomeView: View {
 
                     if !model.index.artists.isEmpty {
                         Text("Artists")
-                            .font(.title2)
-                            .fontWeight(.bold)
+                            .font(Velvet.Font.shelfTitle)
                             .padding(.horizontal)
                         ScrollView(.horizontal, showsIndicators: false) {
                             LazyHStack(alignment: .top, spacing: 14) {
@@ -193,7 +190,7 @@ struct HomeView: View {
                                                 .clipShape(Circle())
                                                 .frame(width: 100)
                                             Text(artist.name)
-                                                .font(.caption)
+                                                .font(Velvet.Font.medium(12, relativeTo: .caption))
                                                 .lineLimit(1)
                                                 .frame(width: 100)
                                         }
@@ -207,6 +204,7 @@ struct HomeView: View {
                 }
                 .padding(.vertical)
             }
+            .velvetPlayerWash()
             .navigationTitle("Home")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -243,12 +241,13 @@ struct AlbumsView: View {
                 }
                 .padding()
             }
+            .velvetPlayerWash()
             .navigationTitle("Albums")
         }
     }
 }
 
-// One album: big cover, details and its songs.
+// One album: glowing cover, details and its songs, on a ground washed in the cover's colour.
 struct AlbumView: View {
     let album: Album
 
@@ -261,25 +260,33 @@ struct AlbumView: View {
     }
 
     var body: some View {
-        List {
+        CoverTintReader(thumb: album.thumb, title: album.title) { tint in
+            list(tint: tint)
+        }
+    }
+
+    private func list(tint: RGBColor?) -> some View {
+        let accent = Velvet.Color.accent(tint)
+        return List {
             VStack(spacing: 8) {
-                CoverView(thumb: album.thumb, title: album.title, pixels: 600, corner: 12)
+                CoverView(thumb: album.thumb, title: album.title, pixels: 600, corner: Velvet.Shape.cover)
                     .frame(width: 240)
-                    .shadow(radius: 6)
+                    .shadow(color: Velvet.Color.glowShadow(tint), radius: 13, x: 0, y: 12)
+                    .padding(.bottom, 8)
                 Text(album.title)
-                    .font(.title2)
-                    .fontWeight(.bold)
+                    .font(Velvet.Font.albumTitle)
                     .multilineTextAlignment(.center)
                     .accessibilityIdentifier("albumTitle")
                 Text(album.artist)
-                    .font(.headline)
-                    .foregroundColor(.accentColor)
-                Text(details)
-                    .font(.footnote)
-                    .foregroundColor(.secondary)
+                    .font(Velvet.Font.semibold(17, relativeTo: .headline))
+                    .foregroundColor(accent)
+                Text(details.uppercased())
+                    .font(Velvet.Font.caps)
+                    .foregroundColor(Velvet.Color.muted)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
+            .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
 
             ForEach(Array(album.tracks.indices), id: \.self) { index in
@@ -287,6 +294,8 @@ struct AlbumView: View {
             }
         }
         .listStyle(.plain)
+        .velvetList(tint)
+        .tint(accent)
         .navigationTitle(album.title)
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -312,15 +321,17 @@ struct ArtistsView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(artist.name)
                                 Text(artist.albums.count == 1 ? "1 album" : "\(artist.albums.count) albums")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
+                                    .font(Velvet.Font.medium(12, relativeTo: .caption))
+                                    .foregroundColor(Velvet.Color.muted)
                             }
                         }
                     }
+                    .velvetRow()
                     .accessibilityIdentifier("artistCell")
                 }
             }
             .listStyle(.plain)
+            .velvetPlayerWash(isList: true)
             .navigationTitle("Artists")
         }
     }
@@ -333,8 +344,8 @@ struct ArtistView: View {
     var body: some View {
         List {
             Text("\(artist.albums.count) albums · \(artist.tracks.count) songs")
-                .font(.footnote)
-                .foregroundColor(.secondary)
+                .font(Velvet.Font.medium(13, relativeTo: .footnote))
+                .foregroundColor(Velvet.Color.muted)
                 .accessibilityIdentifier("artistSummary")
             Section {
                 ForEach(artist.albums) { album in
@@ -347,11 +358,12 @@ struct ArtistView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(album.title)
                                 Text(verbatim: album.year.map { String($0) } ?? "")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
+                                    .font(Velvet.Font.medium(12, relativeTo: .caption))
+                                    .foregroundColor(Velvet.Color.muted)
                             }
                         }
                     }
+                    .velvetRow()
                 }
             } header: {
                 Text("Albums")
@@ -364,6 +376,8 @@ struct ArtistView: View {
                 Text("Songs")
             }
         }
+        .listStyle(.plain)
+        .velvetPlayerWash(isList: true)
         .navigationTitle(artist.name)
     }
 }
@@ -380,8 +394,8 @@ struct PlaylistRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(playlist.title)
                 Text(playlist.tracks.count == 1 ? "1 song" : "\(playlist.tracks.count) songs")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                    .font(Velvet.Font.medium(12, relativeTo: .caption))
+                    .foregroundColor(Velvet.Color.muted)
             }
             Spacer()
         }
@@ -398,7 +412,7 @@ struct PlaylistsView: View {
                 StatusLine()
                 if model.index.playlists.isEmpty && !model.isRefreshing {
                     Text("No playlists yet.")
-                        .foregroundColor(.secondary)
+                        .foregroundColor(Velvet.Color.muted)
                 }
                 ForEach(model.index.playlists) { playlist in
                     NavigationLink {
@@ -406,10 +420,12 @@ struct PlaylistsView: View {
                     } label: {
                         PlaylistRow(playlist: playlist)
                     }
+                    .velvetRow()
                     .accessibilityIdentifier("playlistCell")
                 }
             }
             .listStyle(.plain)
+            .velvetPlayerWash(isList: true)
             .navigationTitle("Playlists")
         }
     }
@@ -423,6 +439,7 @@ struct PlaylistView: View {
             PlayableRow(queue: playlist.tracks, index: index)
         }
         .listStyle(.plain)
+        .velvetPlayerWash(isList: true)
         .navigationTitle(playlist.title)
     }
 }
@@ -445,7 +462,7 @@ struct SearchView: View {
 
                 if !query.isEmpty && results.isEmpty {
                     Text("Nothing found.")
-                        .foregroundColor(.secondary)
+                        .foregroundColor(Velvet.Color.muted)
                 }
                 if !results.artists.isEmpty {
                     Section {
@@ -468,8 +485,8 @@ struct SearchView: View {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(album.title)
                                         Text(album.artist)
-                                            .font(.caption)
-                                            .foregroundColor(.secondary)
+                                            .font(Velvet.Font.medium(12, relativeTo: .caption))
+                                            .foregroundColor(Velvet.Color.muted)
                                     }
                                 }
                             }
@@ -489,6 +506,7 @@ struct SearchView: View {
                 }
             }
             .listStyle(.plain)
+            .velvetPlayerWash(isList: true)
             .navigationTitle("Search")
         }
     }

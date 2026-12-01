@@ -128,6 +128,12 @@ final class GufyPlayerUITests: XCTestCase {
         app.buttons["queueDone"].firstMatch.tap()
         app.buttons["nowPlayingDone"].firstMatch.tap()
         XCTAssertTrue(element(app, "miniPlayer").waitForExistence(timeout: 30))
+
+        // Home and the album with the song's colour washing the top, mini player in the tab bar.
+        tapTab(app, "Home")
+        XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 30))
+        sleep(2)
+        attachScreenshot(named: "17-home-playing")
     }
 
     // Tapping a row must play exactly that row: tap the 3rd song and check it is the one playing.

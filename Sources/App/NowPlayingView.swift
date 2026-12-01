@@ -1,46 +1,58 @@
 import SwiftUI
 
-// The full player: cover, title, progress bar, buttons, shuffle and repeat.
+// The full player: glowing cover, title, progress bar, glass transport buttons, shuffle and repeat.
 struct NowPlayingView: View {
     @EnvironmentObject private var player: PlayerModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showQueue = false
+    @State private var skipTick = 0
 
     var body: some View {
-        NavigationStack {
+        let track = player.currentTrack
+        CoverTintReader(thumb: track?.thumb, title: track?.album ?? "") { tint in
+            screen(track: track, tint: tint)
+        }
+    }
+
+    private func screen(track: Track?, tint: RGBColor?) -> some View {
+        let accent = Velvet.Color.accent(tint)
+        return NavigationStack {
             VStack(spacing: 20) {
-                if let track = player.currentTrack {
-                    CoverView(thumb: track.thumb, title: track.album, pixels: 600, corner: 12)
+                if let track = track {
+                    CoverView(thumb: track.thumb, title: track.album, pixels: 600, corner: Velvet.Shape.cover)
                         .frame(maxWidth: 300)
-                        .shadow(radius: 8)
+                        // The glow: the cover's colour, 15% toward white.
+                        .shadow(color: Velvet.Color.glowShadow(tint), radius: 13, x: 0, y: 12)
                         .padding(.top, 8)
-                    VStack(spacing: 4) {
+                    VStack(spacing: 6) {
+                        Text(track.album.uppercased())
+                            .font(Velvet.Font.caps)
+                            .foregroundColor(Velvet.Color.muted)
+                            .lineLimit(1)
                         Text(track.title)
-                            .font(.title3)
-                            .fontWeight(.bold)
+                            .font(Velvet.Font.nowPlayingTitle)
                             .multilineTextAlignment(.center)
                             .accessibilityIdentifier("nowPlayingTitle")
                         Text(track.shownArtist)
-                            .font(.headline)
-                            .foregroundColor(.accentColor)
-                        Text(track.album)
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
+                            .font(Velvet.Font.semibold(17, relativeTo: .headline))
+                            .foregroundColor(accent)
                     }
                     ProgressBar()
-                    controls
+                    controls(accent: accent)
                     if let message = player.errorMessage {
                         Text(message)
-                            .font(.footnote)
+                            .font(Velvet.Font.medium(13, relativeTo: .footnote))
                             .foregroundColor(.red)
                     }
                 } else {
                     Text("Nothing is playing.")
-                        .foregroundColor(.secondary)
+                        .foregroundColor(Velvet.Color.muted)
                 }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 24)
+            .velvetBackground(tint)
             .navigationTitle("Now Playing")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -61,39 +73,57 @@ struct NowPlayingView: View {
                     .environmentObject(player)
             }
         }
+        .tint(accent)
     }
 
-    private var controls: some View {
-        VStack(spacing: 16) {
-            HStack(spacing: 36) {
-                Button(action: { player.previous() }) {
-                    Image(systemName: "backward.fill").font(.title)
+    private func controls(accent: Color) -> some View {
+        VStack(spacing: 20) {
+            VelvetGlassGroup(spacing: 24) {
+                HStack(spacing: 24) {
+                    Button(action: { skipTick += 1; player.previous() }) {
+                        Image(systemName: "backward.fill")
+                            .font(.title2)
+                            .frame(width: 60, height: 60)
+                            .modifier(VelvetGlassCircle())
+                    }
+                    .accessibilityLabel("Previous song")
+                    .accessibilityIdentifier("previousButton")
+                    Button(action: { player.togglePlayPause() }) {
+                        Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                            .font(.system(size: 30))
+                            .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                            .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: player.isPlaying)
+                            .frame(width: 76, height: 76)
+                            .modifier(VelvetGlassCircle())
+                    }
+                    .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
+                    .accessibilityIdentifier("playPauseButton")
+                    Button(action: { skipTick += 1; player.next() }) {
+                        Image(systemName: "forward.fill")
+                            .font(.title2)
+                            .frame(width: 60, height: 60)
+                            .modifier(VelvetGlassCircle())
+                    }
+                    .disabled(!player.queue.canGoNext)
+                    .accessibilityLabel("Next song")
+                    .accessibilityIdentifier("nextButton")
                 }
-                .accessibilityLabel("Previous song")
-                .accessibilityIdentifier("previousButton")
-                Button(action: { player.togglePlayPause() }) {
-                    Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                        .font(.system(size: 64))
-                }
-                .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
-                .accessibilityIdentifier("playPauseButton")
-                Button(action: { player.next() }) {
-                    Image(systemName: "forward.fill").font(.title)
-                }
-                .disabled(!player.queue.canGoNext)
-                .accessibilityLabel("Next song")
-                .accessibilityIdentifier("nextButton")
+                .buttonStyle(.plain)
+                .foregroundColor(Velvet.Color.text)
             }
+            .sensoryFeedback(.impact(weight: .light), trigger: player.isPlaying)
+            .sensoryFeedback(.impact(weight: .light), trigger: skipTick)
+
             HStack(spacing: 48) {
                 Button(action: { player.toggleShuffle() }) {
                     Image(systemName: "shuffle")
-                        .foregroundColor(player.queue.isShuffled ? .accentColor : .secondary)
+                        .foregroundColor(player.queue.isShuffled ? accent : Velvet.Color.muted)
                 }
                 .accessibilityLabel(player.queue.isShuffled ? "Shuffle on" : "Shuffle off")
                 .accessibilityIdentifier("shuffleButton")
                 Button(action: { player.cycleRepeat() }) {
                     Image(systemName: player.queue.repeatMode == .one ? "repeat.1" : "repeat")
-                        .foregroundColor(player.queue.repeatMode == .off ? .secondary : .accentColor)
+                        .foregroundColor(player.queue.repeatMode == .off ? Velvet.Color.muted : accent)
                 }
                 .accessibilityLabel("Repeat \(repeatWord)")
                 .accessibilityIdentifier("repeatButton")
@@ -143,9 +173,9 @@ private struct ProgressBar: View {
                         Spacer()
                         Text("-" + Format.duration(ms: Int(max(total - now, 0) * 1000)))
                     }
-                    .font(.caption)
+                    .font(Velvet.Font.medium(12, relativeTo: .caption))
                     .monospacedDigit()
-                    .foregroundColor(.secondary)
+                    .foregroundColor(Velvet.Color.muted)
                 }
             }
         }

@@ -48,6 +48,7 @@ struct QueueView: View {
                 }
             }
             .listStyle(.plain)
+            .velvetPlayerWash(isList: true)
             .navigationTitle("Queue")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -73,8 +74,8 @@ private struct QueueRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).lineLimit(1)
                 Text(artist)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                    .font(Velvet.Font.medium(12, relativeTo: .caption))
+                    .foregroundColor(Velvet.Color.muted)
                     .lineLimit(1)
             }
             Spacer()
