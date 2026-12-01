@@ -3,13 +3,11 @@
 Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN.md`.
 
 ## For Zima
-Nothing pending. Phase 3 step 1 is built (CI green); the user checks it on the phone:
-- Lock screen and Control Center: cover, title, artist, play/pause/next/previous, seek bar.
-- A phone call or Siri pauses the music; it resumes only if iOS says so.
-- Unplug the headphones: music pauses.
-- Mobile data: Settings > Playback > Automatic should use the smaller (192 kbps) version; also try Low Data Mode.
-- Gapless album: play a live or mixed album and listen at the song changes. If there are gaps, plan AVAudioEngine.
-- Back on home Wi-Fi: the app switches to the home address (see Share log: "server address re-picked").
+Nothing pending. Phone re-checks after the "Phase 3 phone fixes" build (then Share log and send it):
+- Bug 1: tap the 3rd, 5th, 8th song in an album, an artist's songs, a playlist and Search: exactly that song must play, first tap.
+- Bug 2: on mobile data (Automatic quality) songs should start sooner; the log shows `song change ... from=download`. A transcoded song starts only once it has fully downloaded (Plex gives no size up front).
+- Bug 3: play, lock the phone, take an AirPod out (music pauses, song and cover STAY on the lock screen), put it back / press play on the AirPods: our app resumes (not Plexamp). Log lines to look for: `route change`, `interruption began reason=`, `remote command play`.
+- Log now shows `song failed ... http status=`, `song info container=...` and `falling back to the smaller version` if an original will not play.
 
 ## Phase 0: accounts and tools (the user)
 - [x] GitHub account. On the PC, install GitHub CLI (`winget install GitHub.cli`), then run `gh auth login`.
@@ -40,6 +38,7 @@ Step 1 (engine, queue, cache, quality, mini player, Now Playing, queue view, fak
 - Lock screen and Control Center. Pause for calls and when headphones are unplugged.
 - Fetch the next song ahead of time. Quality setting: Original, or a transcode on mobile data.
 - Gapless album test. If gaps are audible, switch to AVAudioEngine.
+- Phase 3 phone fixes: one download per song played while it downloads (SongStreamLoader); no silent skips (retry once, original falls back to smaller, then skip with a message); rows play by index; lock screen artwork/remote handlers off the main actor; Now Playing and audio session kept on pause; logs for song changes, routes, interruptions, launch, unclean exit. Awaiting phone checks.
 
 ## Phase 4: the desktop's Velvet look
 - Velvet style after secret_player's DESIGN.md "rich style": deep plum ground, soft glass cards, Manrope + Newsreader titles, covers that glow in their own colour (colour worked out once per cover and cached).
