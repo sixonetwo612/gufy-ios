@@ -44,7 +44,7 @@ Step 1 (engine, queue, cache, quality, mini player, Now Playing, queue view, fak
 - Velvet style after secret_player's DESIGN.md "rich style": deep plum ground, soft glass cards, Manrope + Newsreader titles, covers that glow in their own colour (colour worked out once per cover and cached).
 - Glass menu bar and mini player at the bottom.
 - Rich Home (header, Continue listening hero, quick picks, shelves), rich Now Playing, album and artist pages with banners.
-- First: move CI to the `xcode-27` arm64 runner image (Xcode 27.1, iOS 27 simulators; no Intel image has Xcode 27). Keep iOS 18 as the minimum; iOS 26/27 features behind `#available`.
+- First: move CI to the `xcode-27` arm64 runner image (Xcode 27.1, iOS 27 simulators; no Intel image has Xcode 27). Keep iOS 18 as the minimum; iOS 26/27 features behind `#available`. The fast arm64 machine should also let the UI tests run on an iOS 26/27 simulator again (on macos-15-intel the iOS 26 simulator froze mid-test, so UI tests run on iOS 18 since d4bbe89).
 - iOS 26 look (user picked 2026-12-01): mini player in the tab bar (`tabViewBottomAccessory`) with the bar shrinking on scroll (`tabBarMinimizeBehavior`); Liquid Glass buttons (`glassEffect`, `GlassEffectContainer`, `glassEffectID`) and the mini player zooming into Now Playing (`matchedTransitionSource` + `.zoom`); a layered Liquid Glass app icon made in Icon Composer (.icon; dark, clear and tinted); SF Symbols 7 draw animations (`.symbolEffect(.drawOn)`) and light haptics.
 - iOS 27: drag to reorder Up Next (`reorderable()` / `reorderContainer`), toolbar shrinking on scroll (`toolbarMinimizationBehavior`).
 
