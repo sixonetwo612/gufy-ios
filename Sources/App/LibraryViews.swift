@@ -436,13 +436,16 @@ struct SearchView: View {
     var body: some View {
         let results = model.index.search(query)
         return NavigationStack {
+          // The box sits above the list (not as a list row): simpler for the iOS 26 list and for UI tests.
+          VStack(spacing: 0) {
+            TextField("Artists, albums, songs", text: $query)
+                .textFieldStyle(.roundedBorder)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .accessibilityIdentifier("searchField")
+                .padding(.horizontal)
+                .padding(.vertical, 8)
             List {
-                TextField("Artists, albums, songs", text: $query)
-                    .textFieldStyle(.roundedBorder)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .accessibilityIdentifier("searchField")
-
                 if !query.isEmpty && results.isEmpty {
                     Text("Nothing found.")
                         .foregroundColor(.secondary)
@@ -489,7 +492,8 @@ struct SearchView: View {
                 }
             }
             .listStyle(.plain)
-            .navigationTitle("Search")
+          }
+          .navigationTitle("Search")
         }
     }
 }

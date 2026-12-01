@@ -11,11 +11,12 @@ enum ToneMaker {
         let fadeCount = min(Int(0.05 * Double(sampleRate)), sampleCount / 2)
         let amplitude = 0.3 * 32767.0
 
-        var pcm = Data()
-        pcm.reserveCapacity(sampleCount * 2)
+        // Plain byte array filled by index: much faster than appending to Data one byte at a
+        // time (that took many seconds for a 3-minute fake song in a debug build).
+        var bytes = [UInt8](repeating: 0, count: sampleCount * 2)
+        let step = 2.0 * Double.pi * frequency / Double(sampleRate)
         for i in 0..<sampleCount {
-            let t = Double(i) / Double(sampleRate)
-            var value = sin(2.0 * Double.pi * frequency * t) * amplitude
+            var value = sin(step * Double(i)) * amplitude
             // Fade in at the start, fade out at the end.
             if fadeCount > 0 {
                 if i < fadeCount {
@@ -24,9 +25,11 @@ enum ToneMaker {
                     value *= Double(sampleCount - 1 - i) / Double(fadeCount)
                 }
             }
-            let sample = Int16(max(-32768.0, min(32767.0, value.rounded())))
-            appendUInt16(&pcm, UInt16(bitPattern: sample))
+            let sample = UInt16(bitPattern: Int16(max(-32768.0, min(32767.0, value.rounded()))))
+            bytes[2 * i] = UInt8(sample & 0xFF)
+            bytes[2 * i + 1] = UInt8(sample >> 8)
         }
+        let pcm = Data(bytes)
 
         let dataSize = UInt32(pcm.count)
         var wav = Data()

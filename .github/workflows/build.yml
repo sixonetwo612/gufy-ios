@@ -66,14 +66,20 @@ jobs:
 
       - name: Run tests
         run: |
-          set -o pipefail
           mkdir -p build
+          set +e
           xcodebuild test \
             -project GufyPlayer.xcodeproj \
             -scheme GufyPlayer \
             -destination "platform=iOS Simulator,id=$SIM_UDID" \
             -resultBundlePath build/Test.xcresult \
-            CODE_SIGNING_ALLOWED=NO | tee build/test.log | tail -n 60
+            CODE_SIGNING_ALLOWED=NO > build/test.log 2>&1
+          STATUS=$?
+          set -e
+          tail -n 60 build/test.log
+          echo "---- failure lines ----"
+          grep -nE "error:|failed|XCTAssert" build/test.log | head -n 80 || true
+          exit $STATUS
 
       - name: Export screenshots
         if: always()
@@ -90,7 +96,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: screenshots
-          path: build/screenshots
+          path: |
+            build/screenshots
+            build/test.log
           if-no-files-found: warn
 
       - name: Archive app
