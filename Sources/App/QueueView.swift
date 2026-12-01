@@ -97,7 +97,7 @@ extension View {
     @ViewBuilder
     func upNextReorderable() -> some View {
         if #available(iOS 27, *) {
-            self.reorderable()
+            self.reorderContainer(for: QueueItem.self, isEnabled: true) { _ in }
         } else {
             self
         }
