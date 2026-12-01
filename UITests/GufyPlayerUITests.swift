@@ -150,7 +150,9 @@ final class GufyPlayerUITests: XCTestCase {
         let open = app.buttons["miniPlayerOpen"].firstMatch
         XCTAssertTrue(open.waitForExistence(timeout: 30))
         let playing = open.label
-        let thirdTitle = thirdText.components(separatedBy: ",").first ?? thirdText
+        // The row reads "3, Title, Artist, 2:36" (number first); take the title part.
+        let parts = thirdText.components(separatedBy: ", ")
+        let thirdTitle = parts.count > 1 ? parts[1] : thirdText
         XCTAssertTrue(playing.contains(thirdTitle.trimmingCharacters(in: .whitespaces)),
                       "tapped '\(thirdText)' but '\(playing)' is playing")
     }
