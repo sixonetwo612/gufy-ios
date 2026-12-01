@@ -3,6 +3,12 @@
 Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN.md`.
 
 ## For Zima
+Phone checks for Phase 5b part A (Siri, Shortcuts, Spotlight):
+- Install: if AltStore refuses the install with an App Group error, tell me (the app now asks for a shared group for the coming widget). Then Settings > Share log should show `app group: id=group.xyz.gufy.player.<TEAMID> container=ok`.
+- Say "Hey Siri, shuffle my music in Gufy", "Play <a mix name> in Gufy", "Play the album <name> in Gufy", "Play music by <artist> in Gufy": the music starts without opening the app. Signed out, Siri should say "Open Gufy and sign in to Plex first."
+- Shortcuts app > Gufy: the actions (Play album, Pause, Next song, Play or Pause...) and the five ready-made shortcuts are there; Settings > Siri and Shortcuts opens them.
+- Spotlight (swipe down on the Home Screen): type an album, artist or playlist name a minute after opening the app; Gufy results show, and tapping one opens that page in the app (also when Gufy was closed). The log shows `spotlight: indexed ...` once, then `spotlight: up to date` on later launches. In Low Power Mode it shows `spotlight: waiting`.
+
 Phone checks for the lock screen artwork build (iOS 26; then Share log and send it):
 - Play a song, lock the phone, tap the art on the lock screen: it should go full-screen, top to bottom, sharp.
 - An album that has an Apple Music motion cover should move there (the log shows `lock art kind=tall ... result=ok`). The first time takes a few seconds to download.
@@ -85,6 +91,10 @@ Step 1 (engine, queue, cache, quality, mini player, Now Playing, queue view, fak
 - DONE part C (2026-12-01): smart shuffle (pure seeded function, on by default, switch in Settings; used by every Shuffle button), mixes (On repeat, Rediscover, Deep cuts, Liked songs; built on the phone, cached, at most once a day), song radio from Plex `/nearest` (hidden when it returns nothing), "Made for you" shelf and mix pages, weekly AI recap and mix names via `LanguageModelSession` (hidden when the model is unavailable), "Your week" card on Home and the recap card on Stats.
 
 ## Phase 5b: outside the app (user picked 2026-12-01)
+- DONE part A (2026-12-01): App Intents for Siri and Shortcuts (play album/artist/playlist/mix, shuffle all, pause, resume, next, previous, "Play or Pause" toggle), five App Shortcuts with Siri phrases, Spotlight indexing of albums, artists and playlists (only when the library changed, never in Low Power Mode), tapping a result opens that page, a Siri and Shortcuts section in Settings. CI now ad-hoc signs the app with the App Group entitlement, ready for the widget extension.
+- Next, part B: the widget extension (home and lock screen widgets, Live Activity, Control Center controls using `SetPlayingIntent`), sharing data through `SharedContainer`.
+- Next, part C: AlarmKit wake-up.
+- Try later: the iOS 27 `.audio` App Schema (`@AppIntent(schema: .audio.playAudio)` and the entity schemas), behind `#available(iOS 27, *)`. Its required shapes are not known yet; build a small test first. Then remove `.github/workflows/sdk-dump.yml`.
 - One widget extension (1 extra App ID under AltStore; app + extension = 2) holding: home and lock screen widgets (recently played, a "play my mix" button), the Live Activity / Dynamic Island (updated only when the song changes, never per second), and Control Center / Action Button controls (`ControlWidget`).
 - Shared data through an App Group: AltStore renames groups, so read the real group id from Info.plist `ALTAppGroups` at runtime, never hard-code it.
 - Siri, Shortcuts and Spotlight: App Intents (`AudioPlaybackIntent`; iOS 27 adds the `.audio` App Schema).
