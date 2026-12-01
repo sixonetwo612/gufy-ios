@@ -91,3 +91,11 @@ Goal: the lock screen looks like Apple Music on iOS 26: tap the cover and it fil
 - Spotlight: albums, artists and playlists are `IndexedEntity`s. They are re-indexed only when a fingerprint of the ids and names changes, at utility priority, never in Low Power Mode, one job at a time; sign-out removes them. A tapped result runs an `OpenIntent` that sets `AppRouter.pending`; `MainTabView` switches tab and opens the page once the library is ready.
 - App Group: AltStore renames groups (adds the team id) and lists them in Info.plist `ALTAppGroups`; `SharedContainer` reads that at runtime. CI ad-hoc signs the app and every extension with the entitlements files in `Config/`, because AltStore copies entitlements from the signature.
 
+
+## Widgets, Live Activity and controls (phase 5b part B)
+- One extension only (`GufyWidgets`): AltStore's free account allows three App IDs, so the app plus this one use 2. CI fails if the IPA has no appex or more than one.
+- Data flow: `WidgetSync` (app) sees song changes and play/pause from `PlayerModel.publishNowPlaying`, and mix rebuilds from `MixesModel`. `WidgetSnapshotWriter` (an actor, off the main thread) writes `widget-snapshot.json` and a 300 px cover JPEG into the App Group folder only when the snapshot changed, then calls `WidgetCenter.reloadTimelines` and `reloadControls`. Nothing polls; widget timelines use `.never`.
+- Covers are downsampled once per song from the app's own cover cache (or one request); old cover files are deleted.
+- Buttons in widgets, the Live Activity and controls are `AudioPlaybackIntent`s in `Sources/Shared`. They run inside the app process; `PlaybackBridge.handler` (set in `GufyApp.init`) does the work. In the extension the handler is nil.
+- Live Activity: started when playback starts (needs the app in the foreground, so a failed start from the background is retried when the app opens), updated only on song change, play/pause or seek; progress is `ProgressView(timerInterval:)`. Ended 15 minutes after pausing, on sign-out, and restarted on a song change before iOS's 8 hour limit.
+- The widget views live in `Sources/Shared/WidgetViews.swift` so Settings > Widget preview can draw them in the fake library for screenshots.
