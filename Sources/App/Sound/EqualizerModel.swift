@@ -1,21 +1,145 @@
 import AVFoundation
 
-// Phase 6 part A contract: the equalizer (10 bands, presets, AutoEQ headphone profiles).
-// The names and signatures below are fixed; the bodies are filled in by the "eq" builder.
+// The equalizer: its saved settings and the link to the songs that are playing.
 // When the EQ is off, songs get no audio mix at all, so it costs nothing.
 @MainActor
 final class EqualizerModel: ObservableObject {
     // The small line under "Equalizer" in Settings.
     // Examples: "Off", "Bass boost", "Custom", "Sennheiser HD 650".
     @Published private(set) var summary: String = "Off"
+    // Everything the page shows.
+    @Published private(set) var settings = EQSettings()
 
-    init() {
-        // TODO(eq): load the saved settings.
+    // True with -FakePlex: the headphone search uses a built-in list and no network.
+    let isFake: Bool
+
+    private static let saveKey = "eq.settings.v1"
+    private let defaults: UserDefaults
+    // The songs PlayerModel has made (the one playing and the preloaded one). Held weakly.
+    private let items = NSHashTable<AVPlayerItem>.weakObjects()
+    private var loggedAttachProblem = false
+
+    init(defaults: UserDefaults = .standard,
+         isFake: Bool = ProcessInfo.processInfo.arguments.contains("-FakePlex")) {
+        self.defaults = defaults
+        self.isFake = isFake
+        if let data = defaults.data(forKey: Self.saveKey),
+           let saved = try? JSONDecoder().decode(EQSettings.self, from: data) {
+            settings = Self.cleaned(saved)
+        }
+        summary = settings.summary
+        EQShared.shared.publish(filters: settings.activeFilters, preampDB: settings.activePreamp)
     }
 
     // PlayerModel calls this once for every AVPlayerItem it makes. When the EQ is on it gives the
     // item an audio mix that runs the EQ; when off it leaves the item alone.
     func attach(to item: AVPlayerItem) {
-        // TODO(eq)
+        items.add(item)
+        if settings.enabled { install(on: item) }
+    }
+
+    // MARK: what the page changes
+
+    func setEnabled(_ on: Bool) {
+        guard on != settings.enabled else { return }
+        settings.enabled = on
+        commit()
+        if on {
+            Log.shared.write("eq on preset=\(settings.headphone == nil ? settings.preset : "headphone")")
+            for item in items.allObjects { install(on: item) }
+        } else {
+            Log.shared.write("eq off")
+            for item in items.allObjects { item.audioMix = nil }
+        }
+    }
+
+    func setPreset(_ name: String) {
+        guard let preset = EQPresets.named(name) else { return }
+        settings.preset = preset.name
+        settings.gains = preset.gains
+        commit()
+    }
+
+    // Moving any band slider makes the preset "Custom".
+    func setGain(band: Int, db: Double) {
+        guard settings.headphone == nil, band >= 0, band < EQMath.bandCount else { return }
+        let value = EQSettings.snapped(db)
+        guard settings.gains[band] != value else { return }
+        settings.gains[band] = value
+        settings.preset = EQPresets.customName
+        commit()
+    }
+
+    func setPreamp(db: Double) {
+        guard settings.headphone == nil else { return }
+        let value = EQSettings.snapped(db)
+        guard settings.preamp != value else { return }
+        settings.preamp = value
+        commit()
+    }
+
+    // A headphone profile replaces the bands. Using one turns the equalizer on.
+    func applyHeadphone(name: String, profile: AutoEQProfile) {
+        settings.headphone = EQHeadphone(name: name, preamp: profile.preamp, filters: profile.filters)
+        Log.shared.write("eq headphone applied filters=\(profile.filters.count)")
+        let wasOn = settings.enabled
+        settings.enabled = true
+        commit()
+        if !wasOn { for item in items.allObjects { install(on: item) } }
+    }
+
+    // Drops the headphone profile; the user's own bands and preset come back.
+    func backToMyEQ() {
+        guard settings.headphone != nil else { return }
+        settings.headphone = nil
+        Log.shared.write("eq headphone removed")
+        commit()
+    }
+
+    // MARK: inside
+
+    private static func cleaned(_ s: EQSettings) -> EQSettings {
+        var s = s
+        var gains = s.gains.prefix(EQMath.bandCount).map { EQSettings.snapped($0) }
+        while gains.count < EQMath.bandCount { gains.append(0) }
+        s.gains = gains
+        s.preamp = EQSettings.snapped(s.preamp)
+        if let h = s.headphone {
+            if h.filters.isEmpty || h.filters.count > EQMath.maxSections { s.headphone = nil }
+        }
+        return s
+    }
+
+    // Saves, shows the new summary and hands the new numbers to the audio side.
+    private func commit() {
+        if let data = try? JSONEncoder().encode(settings) {
+            defaults.set(data, forKey: Self.saveKey)
+        }
+        summary = settings.summary
+        EQShared.shared.publish(filters: settings.activeFilters, preampDB: settings.activePreamp)
+    }
+
+    // Puts the equalizer on one song. The audio track loads in the background; if anything
+    // goes wrong the song just plays without the EQ.
+    private func install(on item: AVPlayerItem) {
+        Task { [weak self, weak item] in
+            guard let item = item else { return }
+            var failure: String?
+            do {
+                let tracks = try await item.asset.loadTracks(withMediaType: .audio)
+                guard let self = self, self.settings.enabled, item.audioMix == nil else { return }
+                if let track = tracks.first, let mix = EQTap.makeMix(for: track) {
+                    item.audioMix = mix
+                    return
+                }
+                failure = tracks.isEmpty ? "no-track" : "tap-failed"
+            } catch {
+                failure = "load-failed"
+            }
+            if let self = self, !self.loggedAttachProblem {
+                self.loggedAttachProblem = true
+                Log.shared.write("eq attach skipped reason=\(failure ?? "unknown")")
+            }
+        }
     }
 }
