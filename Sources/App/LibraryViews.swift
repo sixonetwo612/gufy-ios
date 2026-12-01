@@ -42,10 +42,13 @@ struct TrackRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(track.title)
                     .lineLimit(1)
-                Text(showNumber ? track.trackArtist : "\(track.shownArtist) · \(track.album)")
-                    .font(Velvet.Font.medium(12, relativeTo: .caption))
-                    .foregroundColor(Velvet.Color.muted)
-                    .lineLimit(1)
+                let second = showNumber ? track.trackArtist : "\(track.shownArtist) · \(track.album)"
+                if !second.isEmpty {
+                    Text(second)
+                        .font(Velvet.Font.medium(12, relativeTo: .caption))
+                        .foregroundColor(Velvet.Color.muted)
+                        .lineLimit(1)
+                }
             }
             Spacer()
             Text(Format.duration(ms: track.durationMs))

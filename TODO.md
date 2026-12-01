@@ -41,6 +41,9 @@ Step 1 (engine, queue, cache, quality, mini player, Now Playing, queue view, fak
 - Lock screen artwork (iOS 26): big 1400 px still cover, full-screen Apple Music motion covers fetched only when iOS asks, cached per album with a 300 MB limit. Built with Xcode 26 in CI. See DESIGN.md "Lock screen artwork". Awaiting phone checks.
 
 ## Phase 4: the desktop's Velvet look
+- DONE (part A, 2026-12-01): Velvet foundation in `Sources/App/Velvet/` (colours, Manrope/Newsreader fonts with Dynamic Type, card/row styles, plum background with cover-colour wash), cover colour maths in `Sources/Core/CoverColor.swift` (unit-tested) and the cached sampler (`CoverTint.swift`), iOS 26 chrome (mini player as tab bar accessory, bar shrinks on scroll, Liquid Glass transport buttons, zoom into Now Playing, symbol replace + haptics; iOS 18 fallback floats the mini player above the bar). Theme applied to existing pages only.
+- Part A leftovers: no heart/like exists yet, so `.symbolEffect(.drawOn)` is not used anywhere; add it when likes arrive. The phone must check the real covers' glow colours, the tab bar shrinking on scroll, and the zoom.
+- Part B (to do): rich Home (header, Continue listening hero, quick picks, shelves), rich Now Playing (glass card, lyrics / Up next below), album and artist pages with banners and heroes, stat pills.
 - Velvet style after secret_player's DESIGN.md "rich style": deep plum ground, soft glass cards, Manrope + Newsreader titles, covers that glow in their own colour (colour worked out once per cover and cached).
 - Glass menu bar and mini player at the bottom.
 - Rich Home (header, Continue listening hero, quick picks, shelves), rich Now Playing, album and artist pages with banners.

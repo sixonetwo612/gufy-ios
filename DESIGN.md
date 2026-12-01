@@ -59,3 +59,8 @@ Goal: the lock screen looks like Apple Music on iOS 26: tap the cover and it fil
 - **Cache:** `MotionCache`, in Caches/motion, one file per album and shape. "No motion cover" is remembered too (a small marker that expires after 30 days). Videos are limited to 300 MB total; least recently used are deleted first. A failed album is not retried until the app restarts.
 - **Failure:** silent. The still stays; one log line gives the reason (never an address or token).
 - **Log lines** (`lock art ...`): `kind=still|tall|square size=<px> cache=hit|miss|none`, then `result=ok bytes=...`, `result=none`, or `result=failed reason=...`.
+
+## Velvet theme (phase 4 part A)
+- Code: `Sources/App/Velvet/` (`Velvet.Color`, `Velvet.Font`, `Velvet.Shape`, `velvetCard()`, `velvetRow()`, `VelvetBackground`). Dark only. Fonts Manrope + Newsreader (OFL, licences next to the files), registered with `UIAppFonts`; every custom font uses `relativeTo:` so Dynamic Type works.
+- Cover colour: mean of an 8x8 downsample, saturation x1.5 (`CoverColorMath`, unit-tested). Worked out once per cover off the main thread, cached in memory and in `Caches/cover-colours.json` keyed by thumb path. Used for the background wash (35% at the top, gone by a third of the way down), the glowing cover shadow (15% toward white, opacity 0.39, y 12, blur 13) and the accent. Fake-library covers use their placeholder colour.
+- iOS 26 chrome is behind `#available`: mini player as `tabViewBottomAccessory`, `tabBarMinimizeBehavior(.onScrollDown)`, `glassEffect` on Now Playing's transport buttons, zoom transition from the mini player's cover. Before iOS 26 the mini player floats above the tab bar on a material. Nothing animates while idle; symbol changes and haptics happen only on taps.

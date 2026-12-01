@@ -128,8 +128,10 @@ extension View {
                     RoundedRectangle(cornerRadius: Velvet.Shape.card, style: .continuous)
                         .stroke(current ? accent.opacity(0.35) : Velvet.Color.rule, lineWidth: 1)
                 )
+                .padding(.horizontal, 12)
                 .padding(.vertical, 2)
         )
+        .listRowInsets(EdgeInsets(top: 8, leading: 28, bottom: 8, trailing: 28))
         .listRowSeparator(.hidden)
     }
 

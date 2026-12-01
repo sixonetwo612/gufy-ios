@@ -138,6 +138,13 @@ jobs:
             CURRENT_PROJECT_VERSION=${{ github.run_number }} \
             GUFY_COMMIT=$SHORT_SHA | tail -n 40
 
+      - name: Check the app icon made it into the app
+        run: |
+          APP=build/GufyPlayer.xcarchive/Products/Applications/GufyPlayer.app
+          ls "$APP" | head -n 40
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIcons" "$APP/Info.plist" || echo "NO CFBundleIcons"
+          xcrun assetutil --info "$APP/Assets.car" 2>&1 | grep -iE "AppIcon|icon" | head -n 10 || echo "NO icon in Assets.car"
+
       - name: Build IPA
         run: |
           rm -rf build/ipa
