@@ -24,6 +24,11 @@ struct GufyApp: App {
         let made = MixesModel(app: app, listening: heard)
         made.isPlayerBusy = { [weak playing] in playing?.isStartingSong ?? false }
         _mixes = StateObject(wrappedValue: made)
+        // App Intents (Siri, Shortcuts, Spotlight) reach the models through here.
+        AppServices.app = app
+        AppServices.player = playing
+        AppServices.mixes = made
+        Log.shared.write(SharedContainer.launchLogLine())
     }
 
     var body: some Scene {
@@ -36,6 +41,7 @@ struct GufyApp: App {
                 .environmentObject(listening)
                 .environmentObject(mixes)
                 .environmentObject(tone)
+                .environmentObject(AppServices.router)
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .background {
                         RunMarker.appWentToBackground(playing: player.isPlaying)

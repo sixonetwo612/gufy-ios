@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      quick:
+        description: "Compile only (app and tests), no test run, no IPA"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -69,7 +74,23 @@ jobs:
           echo "Using simulator $UDID"
           echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
 
+      - name: Compile only (quick run)
+        if: ${{ inputs.quick }}
+        run: |
+          mkdir -p build
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -project GufyPlayer.xcodeproj \
+            -scheme GufyPlayer \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" \
+            CODE_SIGNING_ALLOWED=NO > build/test.log 2>&1 || {
+              grep -nE "error:" build/test.log | head -n 80
+              exit 1
+            }
+          grep -c "warning:" build/test.log || true
+
       - name: Run tests
+        if: ${{ !inputs.quick }}
         run: |
           mkdir -p build
           set +e
@@ -101,7 +122,7 @@ jobs:
           exit $STATUS
 
       - name: Export screenshots
-        if: always()
+        if: ${{ always() && !inputs.quick }}
         run: |
           mkdir -p build/screenshots
           if [ -d build/Test.xcresult ]; then
@@ -111,7 +132,7 @@ jobs:
           fi
 
       - name: Upload screenshots
-        if: always()
+        if: ${{ always() && !inputs.quick }}
         uses: actions/upload-artifact@v4
         with:
           name: screenshots
@@ -122,6 +143,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Archive app
+        if: ${{ !inputs.quick }}
         run: |
           set -o pipefail
           mkdir -p build
@@ -138,7 +160,29 @@ jobs:
             CURRENT_PROJECT_VERSION=${{ github.run_number }} \
             GUFY_COMMIT=$SHORT_SHA | tail -n 40
 
+      - name: Ad-hoc sign with entitlements
+        if: ${{ !inputs.quick }}
+        run: |
+          # AltStore reads app groups from the app's own signature, so an unsigned app would
+          # lose them. Sign each extension first, then the app, each with its entitlements file.
+          APP=build/GufyPlayer.xcarchive/Products/Applications/GufyPlayer.app
+          for EXT in "$APP"/PlugIns/*.appex; do
+            [ -d "$EXT" ] || continue
+            NAME=$(basename "$EXT" .appex)
+            codesign --force --sign - --timestamp=none --entitlements "Config/$NAME.entitlements" "$EXT"
+            codesign -d --entitlements - "$EXT"
+          done
+          codesign --force --sign - --timestamp=none --entitlements Config/GufyPlayer.entitlements "$APP"
+          codesign -d --entitlements - "$APP" | tee build/entitlements.txt
+          grep -q "group.xyz.gufy.player" build/entitlements.txt
+          if [ -d "$APP/Metadata.appintents" ]; then
+            echo "App Intents metadata:"; ls "$APP/Metadata.appintents"
+          else
+            echo "::warning::No Metadata.appintents in the app (Siri and Shortcuts would not see the intents)"
+          fi
+
       - name: Check the app icon made it into the app
+        if: ${{ !inputs.quick }}
         run: |
           APP=build/GufyPlayer.xcarchive/Products/Applications/GufyPlayer.app
           ls "$APP" | head -n 40
@@ -146,6 +190,7 @@ jobs:
           xcrun assetutil --info "$APP/Assets.car" 2>&1 | grep -iE "AppIcon|icon" | head -n 10 || echo "NO icon in Assets.car"
 
       - name: Build IPA
+        if: ${{ !inputs.quick }}
         run: |
           rm -rf build/ipa
           mkdir -p build/ipa/Payload
@@ -156,12 +201,15 @@ jobs:
           ls -l GufyPlayer.ipa
 
       - name: Upload IPA artifact
+        if: ${{ !inputs.quick }}
         uses: actions/upload-artifact@v4
         with:
           name: GufyPlayer-ipa
           path: GufyPlayer.ipa
 
       - name: Publish to the latest release
+        # Only main's builds reach the phone; branch runs keep their IPA as an artifact.
+        if: ${{ github.ref == 'refs/heads/main' && !inputs.quick }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
