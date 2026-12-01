@@ -28,6 +28,12 @@ struct TrackRow: View {
     var showNumber = false
     var plays = 0             // shown as "N plays" when above 0
 
+    private var subtitle: String {
+        let base = showNumber ? track.trackArtist : "\(track.shownArtist) · \(track.album)"
+        guard plays > 0 else { return base }
+        return (base.isEmpty ? "" : base + " · ") + "\(plays) \(plays == 1 ? "play" : "plays")"
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             if showNumber {
@@ -43,10 +49,7 @@ struct TrackRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(track.title)
                     .lineLimit(1)
-                var second = showNumber ? track.trackArtist : "\(track.shownArtist) · \(track.album)"
-                if plays > 0 {
-                    second += (second.isEmpty ? "" : " · ") + "\(plays) \(plays == 1 ? "play" : "plays")"
-                }
+                let second = subtitle
                 if !second.isEmpty {
                     Text(second)
                         .font(Velvet.Font.medium(12, relativeTo: .caption))
