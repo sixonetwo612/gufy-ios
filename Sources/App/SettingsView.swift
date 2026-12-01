@@ -10,6 +10,7 @@ struct SettingsView: View {
     @AppStorage(PlaybackQuality.storageKey) private var quality = PlaybackQuality.automatic.rawValue
     @AppStorage(LyricsSettings.onlineKey) private var lyricsOnline = true
     @AppStorage(SmartShuffleSetting.key) private var smartShuffle = true
+    @AppStorage(WidgetSync.liveActivityKey) private var liveActivity = false
     @Environment(\.dismiss) private var dismiss
 
     // Version text, e.g. "v0.1.0 (build 12) abc1234".
@@ -86,12 +87,17 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Toggle("Gufy player on lock screen", isOn: $liveActivity)
+                        .accessibilityIdentifier("liveActivityToggle")
+                        .onChange(of: liveActivity) { _, _ in
+                            WidgetSync.shared.liveActivitySettingChanged()
+                        }
                     NavigationLink("Widget preview") { WidgetPreviewView() }
                         .accessibilityIdentifier("widgetPreviewLink")
                 } header: {
                     Text("Widgets")
                 } footer: {
-                    Text("Add the Gufy widgets from the home screen, lock screen or Control Center. This page shows how they look.")
+                    Text("Add the Gufy widgets from the home screen, lock screen or Control Center. This page shows how they look. Off: the iPhone's own player shows your music on the lock screen and in the Dynamic Island. On: Gufy's own player shows as well.")
                 }
 
                 Section {

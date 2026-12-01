@@ -2,14 +2,16 @@ import Foundation
 import UIKit
 import ImageIO
 import MediaPlayer
+import AVFoundation
 
 // The big, sharp cover for the lock screen, and (on iOS 26) the moving Apple Music cover.
 //
 // Battery rules (DESIGN.md "Performance and battery"):
 // - Everything here runs off the main thread.
 // - Only the CURRENT album's still picture is kept in memory (PlayerModel holds it).
-// - The moving video is fetched ONLY when iOS asks for it (someone is looking at the lock screen,
-//   and not in Low Power Mode, Low Data Mode, high heat or Reduce Motion), never ahead of time.
+// - The moving video is fetched once per album when the album starts (iOS only plays video that is
+//   already a local file, so it must be on disk BEFORE the artwork is offered). It is cached, so
+//   each album downloads once; Low Data Mode is respected. No timers, no repeating work.
 
 enum LockScreenStill {
     // About the pixel size the lock screen asks for. Never bigger than this.
@@ -89,42 +91,96 @@ enum LockScreenStill {
 // The iOS 26 moving artwork for the lock screen. Older iOS versions never touch this.
 @available(iOS 26.0, *)
 enum LockScreenMotion {
-    // The now-playing entries to add: the full-screen (3:4) and the small (1:1) moving cover,
-    // only those this iOS says it supports. The same artwork ID is used for the same album,
-    // so iOS never asks twice for one album.
-    static func entries(albumKey: String, artist: String, album: String, still: UIImage) -> [String: Any] {
+    // The video's width / height must be this close to the shape iOS wants (3:4 or 1:1).
+    static let aspectTolerance = 0.06
+
+    // Pure test: does a video of this size fit the shape? (Unit tested.)
+    static func aspectFits(width: Double, height: Double, kind: MotionKind) -> Bool {
+        guard width > 0, height > 0 else { return false }
+        let wanted = kind == .tall ? 0.75 : 1.0
+        return abs(width / height - wanted) <= aspectTolerance
+    }
+
+    // Builds the now-playing entries for one album, ready to attach. For each shape this iOS
+    // supports, the video is fetched FIRST (from the cache when we have it), checked, and only
+    // then offered. A shape with no video (or a video of the wrong shape) is left out, so an
+    // album without a motion cover gets no animated artwork at all.
+    @MainActor
+    static func prepare(albumKey: String, artist: String, album: String, still: UIImage) async -> [String: Any] {
         let supported = MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys
-        var result: [String: Any] = [:]
-        var offered: [String] = []
-        if supported.contains(MPNowPlayingInfoProperty3x4AnimatedArtwork) { offered.append("tall") }
-        if supported.contains(MPNowPlayingInfoProperty1x1AnimatedArtwork) { offered.append("square") }
-        Log.shared.write("lock art motion offered=\(offered.isEmpty ? "none" : offered.joined(separator: ",")) ios=\(UIDevice.current.systemVersion)")
+        var shapes: [(key: String, kind: MotionKind)] = []
         if supported.contains(MPNowPlayingInfoProperty3x4AnimatedArtwork) {
-            result[MPNowPlayingInfoProperty3x4AnimatedArtwork] =
-                make(kind: .tall, albumKey: albumKey, artist: artist, album: album, still: still)
+            shapes.append((key: MPNowPlayingInfoProperty3x4AnimatedArtwork, kind: .tall))
         }
         if supported.contains(MPNowPlayingInfoProperty1x1AnimatedArtwork) {
-            result[MPNowPlayingInfoProperty1x1AnimatedArtwork] =
-                make(kind: .square, albumKey: albumKey, artist: artist, album: album, still: still)
+            shapes.append((key: MPNowPlayingInfoProperty1x1AnimatedArtwork, kind: .square))
+        }
+
+        let offered = shapes.map { $0.kind.rawValue }
+        let thermal: String
+        switch ProcessInfo.processInfo.thermalState {
+        case .nominal: thermal = "nominal"
+        case .fair: thermal = "fair"
+        case .serious: thermal = "serious"
+        case .critical: thermal = "critical"
+        @unknown default: thermal = "unknown"
+        }
+        func flag(_ on: Bool) -> Int { on ? 1 : 0 }
+        Log.shared.write("lock art motion offered=\(offered.isEmpty ? "none" : offered.joined(separator: ",")) ios=\(UIDevice.current.systemVersion) lowPower=\(flag(ProcessInfo.processInfo.isLowPowerModeEnabled)) reduceMotion=\(flag(UIAccessibility.isReduceMotionEnabled)) autoplayVideo=\(flag(UIAccessibility.isVideoAutoplayEnabled)) thermal=\(thermal)")
+
+        // The screen's real pixel width: the video is chosen at least this wide.
+        let side = Int(UIScreen.main.nativeBounds.width)
+        var result: [String: Any] = [:]
+        for shape in shapes {
+            guard let file = await AppleMotionService.shared.videoFile(
+                albumKey: albumKey, artist: artist, album: album, kind: shape.kind, side: side) else { continue }
+            guard let video = await inspect(file) else {
+                Log.shared.write("lock art kind=\(shape.kind.rawValue) skipped reason=unreadable")
+                continue
+            }
+            let w = Int(video.size.width.rounded()), h = Int(video.size.height.rounded())
+            guard aspectFits(width: Double(video.size.width), height: Double(video.size.height), kind: shape.kind) else {
+                Log.shared.write("lock art kind=\(shape.kind.rawValue) skipped reason=aspect video=\(w)x\(h)")
+                continue
+            }
+            result[shape.key] = make(kind: shape.kind, albumKey: albumKey, file: file,
+                                     firstFrame: video.firstFrame, still: still)
+            Log.shared.write("lock art motion ready kind=\(shape.kind.rawValue) video=\(w)x\(h)")
         }
         return result
     }
 
-    private static func make(kind: MotionKind, albumKey: String, artist: String, album: String,
-                             still: UIImage) -> MPMediaItemAnimatedArtwork {
+    // The video's shown size (turned the right way up) and its first picture.
+    private static func inspect(_ file: URL) async -> (size: CGSize, firstFrame: UIImage?)? {
+        let asset = AVURLAsset(url: file)
+        guard let track = try? await asset.loadTracks(withMediaType: .video).first,
+              let natural = try? await track.load(.naturalSize),
+              let transform = try? await track.load(.preferredTransform) else { return nil }
+        let turned = natural.applying(transform)
+        let size = CGSize(width: abs(turned.width), height: abs(turned.height))
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        var frame: UIImage?
+        if let made = try? await generator.image(at: .zero) {
+            frame = UIImage(cgImage: made.image, scale: 1, orientation: .up)
+        }
+        return (size, frame)
+    }
+
+    // One animated artwork. Both answers come straight from memory / disk: no network here.
+    private static func make(kind: MotionKind, albumKey: String, file: URL,
+                             firstFrame: UIImage?, still: UIImage) -> MPMediaItemAnimatedArtwork {
         return MPMediaItemAnimatedArtwork(
             artworkID: "gufy-\(albumKey)-\(kind.rawValue)",
             previewImageRequestHandler: { size in
-                // Fast and from memory: the still we already hold, cropped to the right shape.
-                Log.shared.write("lock art kind=\(kind.rawValue) asked=preview size=\(Int(size.width))x\(Int(size.height))")
-                return LockScreenStill.fill(still, to: size)
+                // iOS wants the video's first frame; the still is the fallback.
+                let source = firstFrame ?? still
+                Log.shared.write("lock art kind=\(kind.rawValue) asked=preview size=\(Int(size.width))x\(Int(size.height)) gave=\(firstFrame != nil ? "first-frame" : "still")")
+                return LockScreenStill.fill(source, to: size)
             },
             videoAssetFileURLRequestHandler: { size in
-                let side = Int(min(size.width, size.height).rounded())
                 Log.shared.write("lock art kind=\(kind.rawValue) asked=video size=\(Int(size.width))x\(Int(size.height))")
-                let file = await AppleMotionService.shared.videoFile(
-                    albumKey: albumKey, artist: artist, album: album, kind: kind, side: side)
-                if file != nil { Log.shared.write("lock art kind=\(kind.rawValue) handed=video") }
+                Log.shared.write("lock art kind=\(kind.rawValue) handed=video")
                 return file
             })
     }

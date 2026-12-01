@@ -28,11 +28,12 @@ Phone checks for the lock screen artwork build (iOS 26; then Share log and send 
 - Play a song, lock the phone, tap the art on the lock screen: it should go full-screen, top to bottom, sharp.
 - An album that has an Apple Music motion cover should move there (the log shows `lock art kind=tall ... result=ok`). The first time takes a few seconds to download.
 - Turn on Low Power Mode: the lock screen should show the still picture instead.
-- OPEN (2026-12-01): on the phone the cover stays still. The first log showed iOS never asked for the video (only `kind=still` lines). The build from 2026-12-01 logs why; read these lines after playing *2093* or *AftërLyfe* and locking the phone:
-  - `lock art motion offered=none` → iOS offers Gufy no moving art on this phone or iOS version; nothing the app can fix.
-  - `offered=tall,square` but no `asked=` lines → iOS has the entries but never asks for them.
-  - `asked=video` then `cache=miss` / `result=...` → the download ran; `result=failed reason=...` names the failing step.
-  - It now tries up to 3 editions of an album, and old "no motion cover" marks were cleared.
+- OPEN (2026-12-01, reworked on branch `lockfix`): the cover stayed still because iOS never called the video handler. Now the video is downloaded BEFORE the artwork is offered (first play of an album takes a few seconds; the still shows meanwhile, then the moving one is attached). Log lines to read after playing *2093* or *AftërLyfe* and locking the phone:
+  - `lock art motion offered=tall,square ios=... lowPower=0 reduceMotion=0 autoplayVideo=1 thermal=nominal`: what iOS allows; any `lowPower=1`, `reduceMotion=1`, `autoplayVideo=0` or `thermal=serious/critical` can stop it playing.
+  - `lock art kind=tall size=... cache=hit|miss` then `result=ok` = the download. `skipped reason=aspect video=WxH` = wrong shape, left out.
+  - `lock art motion ready kind=tall video=WxH` = attached. Then `asked=preview ... gave=first-frame` and `asked=video` / `handed=video` when iOS asks.
+  - If `ready` shows but no `asked=` ever appears, iOS is refusing for its own reasons (conditions in the first line).
+- Live Activity (lock screen player under the iPhone's own) is now OFF by default: Settings > Widgets > "Gufy player on lock screen". Check: off = only the iPhone's player; on = Gufy's too, play/pause icon flips at once, title changes at once on a song change, rapid skipping does not lag.
 
 Phone checks for Phase 5 part C (shuffle, mixes, recap):
 - Shuffle on a big album or the whole library: no artist twice in a row, songs you played in the last two days come late. Settings > Shuffle > "Smart shuffle" off gives a plain random shuffle.

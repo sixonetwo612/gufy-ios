@@ -812,8 +812,9 @@ final class PlayerModel: ObservableObject {
     }
 
     // Fetches the big cover for the lock screen (about 1400 px, decoded off the main thread).
-    // Only the current album's picture is kept. On iOS 26 the moving Apple Music covers are
-    // attached too; their video is only fetched later, when iOS asks for it.
+    // Only the current album's picture is kept. The still cover is published first. On iOS 26 the
+    // moving Apple Music cover is then prepared (video downloaded once per album, cached) and
+    // attached with a second publish; the entries are built once and reused for every later write.
     private func loadArtwork() {
         guard !app.isFake, let track = currentTrack, let thumb = track.thumb,
               let server = app.server, artworkKey != coverKey(track) else { return }
@@ -824,12 +825,18 @@ final class PlayerModel: ObservableObject {
                   let now = self.currentTrack, self.coverKey(now) == wanted else { return }
             self.artwork = PlayerModel.makeArtwork(image)
             self.animatedArtwork = [:]
-            if #available(iOS 26.0, *) {
-                self.animatedArtwork = LockScreenMotion.entries(
-                    albumKey: track.albumKey, artist: track.artist.isEmpty ? track.trackArtist : track.artist,
-                    album: track.album, still: image)
-            } else { Log.shared.write("lock art motion offered=none ios=\(UIDevice.current.systemVersion) (needs iOS 26)") }
             self.artworkKey = wanted
+            self.publishNowPlaying()
+            guard #available(iOS 26.0, *) else {
+                Log.shared.write("lock art motion offered=none ios=\(UIDevice.current.systemVersion) (needs iOS 26)")
+                return
+            }
+            let entries = await LockScreenMotion.prepare(
+                albumKey: track.albumKey, artist: track.artist.isEmpty ? track.trackArtist : track.artist,
+                album: track.album, still: image)
+            // Only if the same album is still playing.
+            guard !entries.isEmpty, let current = self.currentTrack, self.coverKey(current) == wanted else { return }
+            self.animatedArtwork = entries
             self.publishNowPlaying()
         }
     }
