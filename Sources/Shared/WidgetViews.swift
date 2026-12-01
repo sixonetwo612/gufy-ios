@@ -83,6 +83,26 @@ struct WidgetCover: View {
     }
 }
 
+// Draws a play/pause icon for an intent Toggle. iOS flips the icon the moment it is tapped
+// (it does not wait for the app), which is what makes the buttons feel fast.
+struct PlayPauseToggleStyle: ToggleStyle {
+    var iconSize: CGFloat
+    var circle: CGFloat? = nil          // a round coloured button of this size, or none
+    var tint: WidgetTint? = nil
+
+    func makeBody(configuration: Configuration) -> some View {
+        let icon = Image(systemName: configuration.isOn ? "pause.fill" : "play.fill")
+            .font(.system(size: iconSize, weight: circle == nil ? .regular : .bold))
+        if let circle = circle {
+            icon.foregroundColor(WidgetStyle.groundFoot)
+                .frame(width: circle, height: circle)
+                .background(Circle().fill(WidgetStyle.accent(tint)))
+        } else {
+            icon
+        }
+    }
+}
+
 // The round play/pause button (an App Intent, so it works without opening the app).
 struct WidgetPlayButton: View {
     let isPlaying: Bool
@@ -90,14 +110,9 @@ struct WidgetPlayButton: View {
     var tint: WidgetTint?
 
     var body: some View {
-        Button(intent: TogglePlayIntent()) {
-            Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                .font(.system(size: size * 0.42, weight: .bold))
-                .foregroundColor(WidgetStyle.groundFoot)
-                .frame(width: size, height: size)
-                .background(Circle().fill(WidgetStyle.accent(tint)))
-        }
-        .buttonStyle(.plain)
+        Toggle(isOn: isPlaying, intent: SetPlayingIntent()) { EmptyView() }
+            .toggleStyle(PlayPauseToggleStyle(iconSize: size * 0.42, circle: size, tint: tint))
+            .buttonStyle(.plain)
     }
 }
 
@@ -248,9 +263,8 @@ struct ActivityButtons: View {
             Button(intent: WidgetPreviousIntent()) {
                 Image(systemName: "backward.fill").font(.system(size: 20))
             }
-            Button(intent: TogglePlayIntent()) {
-                Image(systemName: state.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 26))
-            }
+            Toggle(isOn: state.isPlaying, intent: SetPlayingIntent()) { EmptyView() }
+                .toggleStyle(PlayPauseToggleStyle(iconSize: 26))
             Button(intent: WidgetNextIntent()) {
                 Image(systemName: "forward.fill").font(.system(size: 20))
             }

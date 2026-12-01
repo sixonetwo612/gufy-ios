@@ -160,9 +160,24 @@ final class WidgetSync {
     private var activity: Activity<GufyActivityAttributes>?
     private var activityBegan: Date?
     private var adopted = false
-    private var activityChain: Task<Void, Never>?
+    // What the Live Activity should do next. Only the newest wish is kept (see LatestValueCoalescer).
+    private enum ActivityWish { case show(GufyActivityAttributes.ContentState), endAfterPause(GufyActivityAttributes.ContentState), end }
+    private var wishes = LatestValueCoalescer<ActivityWish>()
     private var pauseTask: Task<Void, Never>?
     private var pausedSince: Date?
+
+    // Setting "Gufy player on lock screen" (Settings > Widgets). Off by default: the iPhone's own
+    // player shows the music, and our Live Activity would sit under it.
+    nonisolated static let liveActivityKey = "liveActivity"
+    nonisolated static var liveActivityEnabled: Bool {
+        UserDefaults.standard.object(forKey: liveActivityKey) as? Bool ?? false
+    }
+
+    // Setting "Close it when paused": when playback pauses, iOS removes our activity after about a minute.
+    nonisolated static let liveActivityClosesOnPauseKey = "liveActivityClosesOnPause"
+    nonisolated static var liveActivityClosesOnPause: Bool {
+        UserDefaults.standard.object(forKey: liveActivityClosesOnPauseKey) as? Bool ?? true
+    }
 
     private static let pauseLimit: TimeInterval = 15 * 60        // end the Live Activity after this long paused
     private static let activityLife: TimeInterval = 7 * 3600     // iOS ends an activity at 8 h: start a new one before
@@ -201,6 +216,13 @@ final class WidgetSync {
                                       album: track.album, thumb: track.thumb, server: isFake ? nil : server)
             let wasPlaying = isPlaying
             let key = track.key
+            // Show the new title at once. The old cover is kept only if it is the same album;
+            // the real cover is pushed again below when its file is ready.
+            let sameAlbum = lastSong?.album == track.album
+            lastSong = WidgetSong(id: track.key, title: track.title, artist: track.shownArtist, album: track.album,
+                                  coverFile: sameAlbum ? lastSong?.coverFile : nil,
+                                  tint: sameAlbum ? lastSong?.tint : nil)
+            pushActivity(isFake: isFake)
             Task { [weak self] in
                 guard let self = self else { return }
                 let song = await self.writer.songStarted(info, isPlaying: wasPlaying)
@@ -234,6 +256,11 @@ final class WidgetSync {
     // Back on screen: a Live Activity can only be started from the foreground, so try again if
     // a song change while in the background could not start one; end one paused too long.
     func appBecameActive() {
+        // Setting off: end any leftover Live Activity from an earlier run.
+        guard WidgetSync.liveActivityEnabled else {
+            endActivity()
+            return
+        }
         if let since = pausedSince, Date().timeIntervalSince(since) > WidgetSync.pauseLimit {
             endActivity()
         } else if activity == nil, lastPlaying == true, lastSong != nil {
@@ -243,33 +270,77 @@ final class WidgetSync {
 
     // MARK: Live Activity
 
+    // Called when the Settings switch changes. Off: end it now. On: start one now if music is playing.
+    func liveActivitySettingChanged() {
+        if WidgetSync.liveActivityEnabled {
+            if lastPlaying == true, lastSong != nil { pushActivity(isFake: false) }
+        } else {
+            endActivity()
+        }
+    }
+
+    // Called when "Close it when paused" changes. Turning it on while paused closes the activity;
+    // turning it on or off while playing changes nothing visible. Never starts one while paused.
+    func liveActivityCloseSettingChanged() {
+        guard WidgetSync.liveActivityEnabled, lastSong != nil else { return }
+        if lastPlaying == true || WidgetSync.liveActivityClosesOnPause { pushActivity(isFake: false) }
+    }
+
     private func pushActivity(isFake: Bool) {
-        guard !isFake, let song = lastSong else { return }
+        guard !isFake else { return }
+        guard WidgetSync.liveActivityEnabled else {
+            // Off: nothing to do unless one might still be running (or left over from before).
+            if activity != nil || !adopted { endActivity() }
+            return
+        }
+        guard let song = lastSong else { return }
         let state = GufyActivityAttributes.ContentState(
             title: song.title, artist: song.artist, coverFile: song.coverFile, tint: song.tint,
             isPlaying: lastPlaying ?? false, elapsed: lastElapsed, duration: lastDuration,
             start: lastStart ?? Date())
-        // One at a time, in order.
-        let previous = activityChain
-        activityChain = Task { [weak self] in
-            await previous?.value
-            await self?.apply(state)
+        if !state.isPlaying && WidgetSync.liveActivityClosesOnPause {
+            submit(.endAfterPause(state))
+        } else {
+            submit(.show(state))
+        }
+    }
+
+    private func endActivity() {
+        submit(.end)
+    }
+
+    // Remember only the newest wish; one worker loop applies them one at a time.
+    private func submit(_ wish: ActivityWish) {
+        guard wishes.submit(wish) else { return }
+        Task { [weak self] in
+            while let self = self, let next = self.wishes.takeNext() {
+                switch next {
+                case .show(let state): await self.apply(state)
+                case .endAfterPause(let state): await self.finish(afterPause: state)
+                case .end: await self.finish()
+                }
+            }
+        }
+    }
+
+    // Keeps the one we know, ends any leftover from before the app was relaunched.
+    private func adoptLeftovers() async {
+        guard !adopted else { return }
+        adopted = true
+        for old in Activity<GufyActivityAttributes>.activities {
+            if activity == nil {
+                activity = old
+                activityBegan = Date()
+            } else {
+                await old.end(nil, dismissalPolicy: .immediate)
+            }
         }
     }
 
     private func apply(_ state: GufyActivityAttributes.ContentState) async {
-        if !adopted {
-            adopted = true
-            // An activity left over from before the app was relaunched: keep one, end the rest.
-            for old in Activity<GufyActivityAttributes>.activities {
-                if activity == nil {
-                    activity = old
-                    activityBegan = Date()
-                } else {
-                    await old.end(nil, dismissalPolicy: .immediate)
-                }
-            }
-        }
+        // The setting may have been turned off while this waited.
+        guard WidgetSync.liveActivityEnabled else { return await finish() }
+        await adoptLeftovers()
         // iOS ends an activity after 8 hours: start a fresh one on a song change before that.
         if let running = activity, let began = activityBegan,
            Date().timeIntervalSince(began) > WidgetSync.activityLife {
@@ -289,21 +360,26 @@ final class WidgetSync {
             Log.shared.write("live activity started")
         } catch {
             // Usually: the app was in the background. It is tried again when the app opens.
-            Log.shared.write("live activity not started")
+            Log.shared.write("live activity start failed reason=background")
         }
     }
 
-    private func endActivity() {
-        let previous = activityChain
-        activityChain = Task { [weak self] in
-            await previous?.value
-            guard let self = self else { return }
-            if let running = self.activity {
-                await running.end(nil, dismissalPolicy: .immediate)
-                self.activity = nil
-                Log.shared.write("live activity ended")
+    // Ends every Live Activity of ours (the one we hold and any leftovers).
+    // With afterPause: show the paused state and let iOS remove it after about a minute (no timer here).
+    private func finish(afterPause: GufyActivityAttributes.ContentState? = nil) async {
+        adopted = true
+        var ended = false
+        for old in Activity<GufyActivityAttributes>.activities where old.activityState == .active {
+            if let paused = afterPause {
+                await old.end(ActivityContent(state: paused, staleDate: nil),
+                              dismissalPolicy: .after(Date().addingTimeInterval(60)))
+            } else {
+                await old.end(nil, dismissalPolicy: .immediate)
             }
+            ended = true
         }
+        activity = nil
+        if ended { Log.shared.write("live activity ended") }
     }
 }
 

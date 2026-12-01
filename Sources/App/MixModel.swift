@@ -163,8 +163,11 @@ final class MixesModel: ObservableObject {
             artists: stats.topArtists.map { $0.id },
             songs: stats.topSongs.compactMap { titles[$0.id] })
         let current = mixes
-        // Low priority: this must never slow down anything the person is doing.
-        let result = await Task.detached(priority: .background) { () -> (text: String, names: [String: String])? in
+        // Low priority: this must never slow down anything the person is doing. (Not .background:
+        // on a busy phone or CI machine that level can wait a very long time before it runs at all.
+        // The demo needs the card quickly, so it uses a normal level.)
+        let level: TaskPriority = app.isFake ? .userInitiated : .utility
+        let result = await Task.detached(priority: level) { () -> (text: String, names: [String: String])? in
             try? await writer.write(summary: summary, mixes: current)
         }.value
         guard let result = result, !result.text.isEmpty else { return }
