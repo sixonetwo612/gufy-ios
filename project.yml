@@ -10,6 +10,9 @@ settings:
     CODE_SIGN_IDENTITY: ""
     CURRENT_PROJECT_VERSION: "1"
     GUFY_COMMIT: "local"
+    # CI sets this to YES for the UI tests only: the simulator on the slow Intel CI Mac cannot
+    # draw iOS 26's Liquid Glass fast enough and the app froze. Real builds keep the new look.
+    GUFY_CLASSIC_UI: "NO"
 targets:
   GufyPlayer:
     type: application
@@ -24,6 +27,7 @@ targets:
         CFBundleShortVersionString: "0.1.0"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         GufyCommit: "$(GUFY_COMMIT)"
+        UIDesignRequiresCompatibility: "$(GUFY_CLASSIC_UI)"
         UIBackgroundModes: [audio]
         NSLocalNetworkUsageDescription: "Gufy connects to your Plex server on your home network."
         NSAppTransportSecurity:
