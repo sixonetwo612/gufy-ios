@@ -318,7 +318,7 @@ struct ArtistView: View {
                                 .frame(width: 56)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(album.title)
-                                Text(album.year.map { "\($0)" } ?? "")
+                                Text(verbatim: album.year.map { String($0) } ?? "")
                                     .font(.caption)
                                     .foregroundColor(.secondary)
                             }
