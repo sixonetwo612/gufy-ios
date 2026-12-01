@@ -3,14 +3,13 @@
 Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN.md`.
 
 ## For Zima
-**Phase 3, step 1: playback engine.** Read DESIGN.md first, especially "Performance and battery" (a standing rule for every change). Port the playback URLs from `secret_player/src/plex.rs` (`stream_url`, `transcode_url`; find by name).
-- `Sources/Core`: a pure queue model (play list from index, next, previous, shuffle that keeps the current song, repeat off/all/one, move/remove, history) with unit tests; a song file cache (download a whole song to Caches in one burst, keep the current + next 2, size limit with oldest-first eviction) with tests through the URLProtocol stub.
-- `Sources/App`: one player built on AVQueuePlayer that plays from the cached file when it is ready, else streams; preloads the next song; lock screen and Control Center (play/pause/next/previous/seek, cover, title, artist, album; Now Playing info set on change only); pauses for calls/Siri and when headphones are unplugged, resumes after an interruption only when iOS says it should.
-- Quality: Original on Wi-Fi; a transcode on mobile data and in Low Data Mode (setting in Settings: Automatic / Original / Smaller). Use NWPathMonitor to switch quality and re-pick the server address (home vs internet) when the network changes.
-- UI: tap a song in an album, artist, playlist or search to play from there; a mini player above the tab bar; a Now Playing screen (cover, title, progress bar with seek, play/pause/next/previous, shuffle, repeat) and a queue view. Progress updates only while visible.
-- Fake mode: `-FakePlex` plays a short built-in tone file per song so UI tests can play, skip and screenshot the mini player, Now Playing and queue.
-- Performance tests (see DESIGN.md "Measure"), with a 20,000-song fake library.
-- Check: CI green, screenshots of the new screens, TODO updated. The user then tests on the phone: lock screen, calls, headphones, mobile data, and a gapless album.
+Nothing pending. Phase 3 step 1 is built (CI green); the user checks it on the phone:
+- Lock screen and Control Center: cover, title, artist, play/pause/next/previous, seek bar.
+- A phone call or Siri pauses the music; it resumes only if iOS says so.
+- Unplug the headphones: music pauses.
+- Mobile data: Settings > Playback > Automatic should use the smaller (192 kbps) version; also try Low Data Mode.
+- Gapless album: play a live or mixed album and listen at the song changes. If there are gaps, plan AVAudioEngine.
+- Back on home Wi-Fi: the app switches to the home address (see Share log: "server address re-picked").
 
 ## Phase 0: accounts and tools (the user)
 - [x] GitHub account. On the PC, install GitHub CLI (`winget install GitHub.cli`), then run `gh auth login`.
@@ -36,6 +35,7 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
 - [ ] Check that streaming works on mobile data away from home (Plex Pass may be needed for remote playback).
 
 ## Phase 3: playback
+Step 1 (engine, queue, cache, quality, mini player, Now Playing, queue view, fake mode, perf tests): DONE, awaiting phone checks.
 - AVQueuePlayer queue: shuffle, repeat, seek, a queue view, Now Playing, mini player.
 - Lock screen and Control Center. Pause for calls and when headphones are unplugged.
 - Fetch the next song ahead of time. Quality setting: Original, or a transcode on mobile data.
