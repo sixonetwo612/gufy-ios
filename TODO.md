@@ -33,6 +33,7 @@ Phone checks for the lock screen artwork build (iOS 26; then Share log and send 
   - `lock art kind=tall size=... cache=hit|miss` then `result=ok` = the download. `skipped reason=aspect video=WxH` = wrong shape, left out.
   - `lock art motion ready kind=tall video=WxH` = attached. Then `asked=preview ... gave=first-frame` and `asked=video` / `handed=video` when iOS asks.
   - If `ready` shows but no `asked=` ever appears, iOS is refusing for its own reasons (conditions in the first line).
+- Live Activity settings: toggle renamed "Gufy player on lock screen and Dynamic Island"; new "Close it when paused" (default on, shown only when the first is on). Phone check: pause = Dynamic Island and lock card go within about a minute; resume = comes back (app in the foreground); with it off the activity stays while paused.
 - Live Activity (lock screen player under the iPhone's own) is now OFF by default: Settings > Widgets > "Gufy player on lock screen". Check: off = only the iPhone's player; on = Gufy's too, play/pause icon flips at once, title changes at once on a song change, rapid skipping does not lag.
 
 Phone checks for Phase 5 part C (shuffle, mixes, recap):

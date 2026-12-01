@@ -161,7 +161,7 @@ final class WidgetSync {
     private var activityBegan: Date?
     private var adopted = false
     // What the Live Activity should do next. Only the newest wish is kept (see LatestValueCoalescer).
-    private enum ActivityWish { case show(GufyActivityAttributes.ContentState), end }
+    private enum ActivityWish { case show(GufyActivityAttributes.ContentState), endAfterPause(GufyActivityAttributes.ContentState), end }
     private var wishes = LatestValueCoalescer<ActivityWish>()
     private var pauseTask: Task<Void, Never>?
     private var pausedSince: Date?
@@ -171,6 +171,12 @@ final class WidgetSync {
     nonisolated static let liveActivityKey = "liveActivity"
     nonisolated static var liveActivityEnabled: Bool {
         UserDefaults.standard.object(forKey: liveActivityKey) as? Bool ?? false
+    }
+
+    // Setting "Close it when paused": when playback pauses, iOS removes our activity after about a minute.
+    nonisolated static let liveActivityClosesOnPauseKey = "liveActivityClosesOnPause"
+    nonisolated static var liveActivityClosesOnPause: Bool {
+        UserDefaults.standard.object(forKey: liveActivityClosesOnPauseKey) as? Bool ?? true
     }
 
     private static let pauseLimit: TimeInterval = 15 * 60        // end the Live Activity after this long paused
@@ -273,6 +279,13 @@ final class WidgetSync {
         }
     }
 
+    // Called when "Close it when paused" changes. Turning it on while paused closes the activity;
+    // turning it on or off while playing changes nothing visible. Never starts one while paused.
+    func liveActivityCloseSettingChanged() {
+        guard WidgetSync.liveActivityEnabled, lastSong != nil else { return }
+        if lastPlaying == true || WidgetSync.liveActivityClosesOnPause { pushActivity(isFake: false) }
+    }
+
     private func pushActivity(isFake: Bool) {
         guard !isFake else { return }
         guard WidgetSync.liveActivityEnabled else {
@@ -285,7 +298,11 @@ final class WidgetSync {
             title: song.title, artist: song.artist, coverFile: song.coverFile, tint: song.tint,
             isPlaying: lastPlaying ?? false, elapsed: lastElapsed, duration: lastDuration,
             start: lastStart ?? Date())
-        submit(.show(state))
+        if !state.isPlaying && WidgetSync.liveActivityClosesOnPause {
+            submit(.endAfterPause(state))
+        } else {
+            submit(.show(state))
+        }
     }
 
     private func endActivity() {
@@ -299,6 +316,7 @@ final class WidgetSync {
             while let self = self, let next = self.wishes.takeNext() {
                 switch next {
                 case .show(let state): await self.apply(state)
+                case .endAfterPause(let state): await self.finish(afterPause: state)
                 case .end: await self.finish()
                 }
             }
@@ -342,16 +360,22 @@ final class WidgetSync {
             Log.shared.write("live activity started")
         } catch {
             // Usually: the app was in the background. It is tried again when the app opens.
-            Log.shared.write("live activity not started")
+            Log.shared.write("live activity start failed reason=background")
         }
     }
 
     // Ends every Live Activity of ours (the one we hold and any leftovers).
-    private func finish() async {
+    // With afterPause: show the paused state and let iOS remove it after about a minute (no timer here).
+    private func finish(afterPause: GufyActivityAttributes.ContentState? = nil) async {
         adopted = true
         var ended = false
-        for old in Activity<GufyActivityAttributes>.activities {
-            await old.end(nil, dismissalPolicy: .immediate)
+        for old in Activity<GufyActivityAttributes>.activities where old.activityState == .active {
+            if let paused = afterPause {
+                await old.end(ActivityContent(state: paused, staleDate: nil),
+                              dismissalPolicy: .after(Date().addingTimeInterval(60)))
+            } else {
+                await old.end(nil, dismissalPolicy: .immediate)
+            }
             ended = true
         }
         activity = nil

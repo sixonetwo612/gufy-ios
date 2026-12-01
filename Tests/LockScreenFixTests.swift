@@ -24,6 +24,19 @@ final class LockScreenFixTests: XCTestCase {
 
     // MARK: Live Activity setting
 
+    func testLiveActivityClosesOnPauseByDefault() {
+        let key = WidgetSync.liveActivityClosesOnPauseKey
+        let saved = UserDefaults.standard.object(forKey: key)
+        defer {
+            if let saved = saved { UserDefaults.standard.set(saved, forKey: key) }
+            else { UserDefaults.standard.removeObject(forKey: key) }
+        }
+        UserDefaults.standard.removeObject(forKey: key)
+        XCTAssertTrue(WidgetSync.liveActivityClosesOnPause)
+        UserDefaults.standard.set(false, forKey: key)
+        XCTAssertFalse(WidgetSync.liveActivityClosesOnPause)
+    }
+
     func testLiveActivityIsOffByDefaultAndFollowsTheSetting() {
         let key = WidgetSync.liveActivityKey
         let saved = UserDefaults.standard.object(forKey: key)
