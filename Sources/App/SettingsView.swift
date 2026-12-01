@@ -94,26 +94,6 @@ struct SettingsView: View {
                     Text("Add the Gufy widgets from the home screen, lock screen or Control Center. This page shows how they look.")
                 }
 
-                if wake.isSupported {
-                    Section {
-                        NavigationLink {
-                            WakeAlarmView()
-                        } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Wake-up alarm")
-                                Text(wakeSubtitle)
-                                    .font(.footnote)
-                                    .foregroundColor(.secondary)
-                            }
-                        }
-                        .accessibilityIdentifier("wakeAlarmLink")
-                    } header: {
-                        Text("Alarm")
-                    } footer: {
-                        Text("Wake up to a clip of your own music. The music keeps going after you tap Stop.")
-                    }
-                }
-
                 Section {
                     Toggle("Find lyrics online", isOn: $lyricsOnline)
                         .accessibilityIdentifier("lyricsOnlineToggle")
@@ -143,6 +123,26 @@ struct SettingsView: View {
                     ShareLink("Share log", item: Log.shared.fileURL)
                 } header: {
                     Text("About")
+                }
+
+                if wake.isSupported {
+                    Section {
+                        NavigationLink {
+                            WakeAlarmView()
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Wake-up alarm")
+                                Text(wakeSubtitle)
+                                    .font(.footnote)
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                        .accessibilityIdentifier("wakeAlarmLink")
+                    } header: {
+                        Text("Alarm")
+                    } footer: {
+                        Text("Wake up to a clip of your own music. The music keeps going after you tap Stop.")
+                    }
                 }
             }
             .navigationTitle("Settings")
