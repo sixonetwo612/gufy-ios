@@ -57,3 +57,53 @@ enum FakeLibrary {
         return MusicLibrary(tracks: tracks, playlists: [drive, run], fetchedAt: Date())
     }
 }
+
+extension FakeLibrary {
+    // A large made-up library for the speed tests: `count` songs, ten to an album.
+    static func big(count: Int) -> MusicLibrary {
+        var tracks: [Track] = []
+        tracks.reserveCapacity(count)
+        for n in 0..<count {
+            let album = n / 10
+            let artist = album / 4
+            tracks.append(Track(
+                key: "\(100_000 + n)",
+                title: "Song \(n) \(words[n % words.count])",
+                artist: "Artist \(artist)",
+                album: "Album \(album)",
+                albumKey: "big-album-\(album)",
+                number: n % 10 + 1,
+                disc: 1,
+                durationMs: 120_000 + (n % 90) * 1_000,
+                part: "/library/parts/\(100_000 + n)/file.flac",
+                container: "flac",
+                year: 1990 + album % 35,
+                addedAt: 1_600_000_000 + album * 100 + n % 10,
+                genre: "Test"
+            ))
+        }
+        return MusicLibrary(tracks: tracks, playlists: [], fetchedAt: Date())
+    }
+}
+
+// A short tone file for each fake song, so the app can play in -FakePlex mode with no
+// network. The pitch depends on the song, so skipping is audible on a real device.
+enum FakeTone {
+    // The file for `track` inside `folder`, written the first time it is asked for.
+    static func file(for track: Track, in folder: URL) -> URL? {
+        let manager = FileManager.default
+        try? manager.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent("fake-\(track.key).wav")
+        if manager.fileExists(atPath: url.path) { return url }
+        let pitch = 220.0 + Double(Int(Format.fnv1a64(track.key) % 8)) * 40.0
+        // As long as the song says it is, but at a low sample rate to keep the file small.
+        let seconds = max(5.0, Double(track.durationMs ?? 30_000) / 1000.0)
+        let data = ToneMaker.wavData(frequency: pitch, seconds: seconds, sampleRate: 8000)
+        do {
+            try data.write(to: url, options: .atomic)
+            return url
+        } catch {
+            return nil
+        }
+    }
+}

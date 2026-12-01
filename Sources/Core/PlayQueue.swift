@@ -1,0 +1,216 @@
+import Foundation
+
+// How the queue repeats.
+enum RepeatMode: String, CaseIterable {
+    case off, all, one
+
+    // The button cycles off -> all -> one -> off.
+    var cycled: RepeatMode {
+        switch self {
+        case .off: return .all
+        case .all: return .one
+        case .one: return .off
+        }
+    }
+}
+
+// One place in the queue. The same song can sit in the queue twice, so every place has
+// its own number (`id`); lists in the screens use it.
+struct QueueItem: Identifiable, Equatable {
+    let id: Int
+    let track: Track
+}
+
+// The play queue as plain data (no audio in here, so it is easy to test).
+// `items` is the play order, `index` the song playing now. The songs before `index`
+// are the history, the songs after it are "next up".
+struct PlayQueue {
+    private(set) var items: [QueueItem] = []
+    private(set) var index = 0
+    private(set) var isShuffled = false
+    var repeatMode: RepeatMode = .off
+    // The order before shuffling, so turning shuffle off puts the songs back.
+    private var plainOrder: [QueueItem] = []
+    private var nextID = 0
+
+    init() {}
+
+    // A queue of `tracks` that starts at `start`. With `shuffle` the current song stays
+    // first and the rest are shuffled.
+    static func start<R: RandomNumberGenerator>(tracks: [Track], from start: Int, shuffle: Bool,
+                                                using generator: inout R) -> PlayQueue {
+        var queue = PlayQueue()
+        guard tracks.indices.contains(start) else { return queue }
+        for track in tracks {
+            queue.items.append(QueueItem(id: queue.nextID, track: track))
+            queue.nextID += 1
+        }
+        queue.index = start
+        if shuffle { queue.shuffle(using: &generator) }
+        return queue
+    }
+
+    static func start(tracks: [Track], from start: Int, shuffle: Bool) -> PlayQueue {
+        var generator = SystemRandomNumberGenerator()
+        return PlayQueue.start(tracks: tracks, from: start, shuffle: shuffle, using: &generator)
+    }
+
+    // MARK: reading
+
+    var isEmpty: Bool { items.isEmpty }
+    var current: QueueItem? { items.indices.contains(index) ? items[index] : nil }
+    // Songs already played (oldest first).
+    var history: [QueueItem] { items.isEmpty ? [] : Array(items[..<index]) }
+    // Songs still to come, in order.
+    var upcoming: [QueueItem] { items.isEmpty ? [] : Array(items[(index + 1)...]) }
+
+    // What plays after the current song ends by itself (nil at the end with repeat off).
+    func itemAfterEnd() -> QueueItem? {
+        guard let current = current else { return nil }
+        if repeatMode == .one { return current }
+        if index + 1 < items.count { return items[index + 1] }
+        if repeatMode == .all { return items[0] }
+        return nil
+    }
+
+    // Whether the "next" button has somewhere to go.
+    var canGoNext: Bool {
+        guard current != nil else { return false }
+        return index + 1 < items.count || repeatMode == .all
+    }
+
+    // The next few songs after the current one, for fetching ahead (follows repeat).
+    func songsToFetch(count: Int) -> [Track] {
+        guard current != nil, count > 0 else { return [] }
+        var result: [Track] = []
+        var at = index
+        while result.count < count {
+            if repeatMode == .one { break }
+            at += 1
+            if at >= items.count {
+                if repeatMode == .all { at = 0 } else { break }
+            }
+            if at == index { break }
+            result.append(items[at].track)
+        }
+        return result
+    }
+
+    // MARK: moving along
+
+    // The song ended by itself. Repeat one stays put; otherwise the same as `next`.
+    // False when the queue is finished.
+    @discardableResult
+    mutating func advanceAfterEnd() -> Bool {
+        if repeatMode == .one, current != nil { return true }
+        return next()
+    }
+
+    // The next button. False when there is no next song.
+    @discardableResult
+    mutating func next() -> Bool {
+        guard current != nil else { return false }
+        if index + 1 < items.count {
+            index += 1
+            return true
+        }
+        if repeatMode == .all {
+            index = 0
+            return true
+        }
+        return false
+    }
+
+    // The previous button (the player restarts the song instead when it is well in).
+    // At the very start it stays put, or wraps round with repeat all.
+    @discardableResult
+    mutating func previous() -> Bool {
+        guard current != nil else { return false }
+        if index > 0 {
+            index -= 1
+            return true
+        }
+        if repeatMode == .all, items.count > 1 {
+            index = items.count - 1
+            return true
+        }
+        return false
+    }
+
+    // Jump to a place in the queue (history or next up).
+    @discardableResult
+    mutating func jump(toID id: Int) -> Bool {
+        guard let found = items.firstIndex(where: { $0.id == id }) else { return false }
+        index = found
+        return true
+    }
+
+    // MARK: shuffle
+
+    // Turn shuffle on or off. The current song keeps playing either way.
+    mutating func setShuffle(_ on: Bool) {
+        var generator = SystemRandomNumberGenerator()
+        setShuffle(on, using: &generator)
+    }
+
+    mutating func setShuffle<R: RandomNumberGenerator>(_ on: Bool, using generator: inout R) {
+        guard on != isShuffled else { return }
+        if on {
+            shuffle(using: &generator)
+        } else {
+            unshuffle()
+        }
+    }
+
+    // The current song goes first, everything else after it in random order.
+    private mutating func shuffle<R: RandomNumberGenerator>(using generator: inout R) {
+        guard let current = current else {
+            isShuffled = true
+            return
+        }
+        plainOrder = items
+        var rest = items
+        rest.remove(at: index)
+        rest.shuffle(using: &generator)
+        items = [current] + rest
+        index = 0
+        isShuffled = true
+    }
+
+    // Back to the old order. Songs removed since are gone; the current song stays current.
+    private mutating func unshuffle() {
+        let currentID = current?.id
+        let present = Set(items.map { $0.id })
+        let restored = plainOrder.filter { present.contains($0.id) }
+        items = restored
+        plainOrder = []
+        isShuffled = false
+        index = restored.firstIndex(where: { $0.id == currentID }) ?? 0
+    }
+
+    // MARK: editing "next up"
+
+    // Drag songs inside "next up". Offsets count from the first next-up song, and
+    // follow SwiftUI's onMove: `destination` is a place in the list before the move.
+    mutating func moveUpcoming(fromOffsets source: IndexSet, toOffset destination: Int) {
+        var list = upcoming
+        let moving = source.sorted().filter { list.indices.contains($0) }.map { list[$0] }
+        guard !moving.isEmpty else { return }
+        let before = source.filter { $0 < destination }.count
+        for place in source.sorted().reversed() where list.indices.contains(place) {
+            list.remove(at: place)
+        }
+        let target = max(0, min(list.count, destination - before))
+        list.insert(contentsOf: moving, at: target)
+        items.replaceSubrange((index + 1)..., with: list)
+    }
+
+    // Take songs out of "next up". The current song cannot be removed this way.
+    mutating func removeUpcoming(atOffsets offsets: IndexSet) {
+        let list = upcoming
+        let gone = Set(offsets.filter { list.indices.contains($0) }.map { list[$0].id })
+        guard !gone.isEmpty else { return }
+        items.removeAll { gone.contains($0.id) }
+        plainOrder.removeAll { gone.contains($0.id) }
+    }
+}
