@@ -181,6 +181,15 @@ jobs:
             echo "::warning::No Metadata.appintents in the app (Siri and Shortcuts would not see the intents)"
           fi
 
+      - name: Check the widget extension is inside the app
+        if: ${{ !inputs.quick }}
+        run: |
+          APP=build/GufyPlayer.xcarchive/Products/Applications/GufyPlayer.app
+          ls "$APP/PlugIns"
+          test -d "$APP/PlugIns/GufyWidgets.appex" || { echo "::error::GufyWidgets.appex is missing from the app"; exit 1; }
+          test "$(ls -d "$APP"/PlugIns/*.appex | wc -l)" -eq 1 || { echo "::error::More than one extension (AltStore App ID limit)"; exit 1; }
+          /usr/libexec/PlistBuddy -c "Print :NSSupportsLiveActivities" "$APP/Info.plist"
+
       - name: Check the app icon made it into the app
         if: ${{ !inputs.quick }}
         run: |
@@ -199,6 +208,8 @@ jobs:
           zip -qry ../../GufyPlayer.ipa Payload
           cd ../..
           ls -l GufyPlayer.ipa
+          # The IPA itself must contain the widget extension.
+          unzip -l GufyPlayer.ipa | grep "PlugIns/GufyWidgets.appex/GufyWidgets" || { echo "::error::The IPA has no widget extension"; exit 1; }
 
       - name: Upload IPA artifact
         if: ${{ !inputs.quick }}

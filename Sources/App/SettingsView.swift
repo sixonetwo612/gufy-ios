@@ -79,6 +79,15 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    NavigationLink("Widget preview") { WidgetPreviewView() }
+                        .accessibilityIdentifier("widgetPreviewLink")
+                } header: {
+                    Text("Widgets")
+                } footer: {
+                    Text("Add the Gufy widgets from the home screen, lock screen or Control Center. This page shows how they look.")
+                }
+
+                Section {
                     Toggle("Find lyrics online", isOn: $lyricsOnline)
                         .accessibilityIdentifier("lyricsOnlineToggle")
                 } header: {

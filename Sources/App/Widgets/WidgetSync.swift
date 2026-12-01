@@ -1,0 +1,335 @@
+import Foundation
+import UIKit
+import WidgetKit
+import ActivityKit
+
+// Keeps the widgets, the controls and the Live Activity up to date.
+//
+// Battery rules (DESIGN.md "Performance and battery"): nothing here polls or runs on a timer
+// (the one exception is a single 15 minute "give up" wait after a pause). The player calls in
+// only when the song changes, play/pause flips or the person seeks. The snapshot is written
+// only when the song changes, play/pause flips or the mixes were rebuilt, off the main thread,
+// and each cover is shrunk once. Then WidgetKit is asked to reload; it does the rest.
+
+// What the writer needs to know about a song (plain values, safe to hand to another thread).
+struct WidgetSongInfo: Sendable {
+    var key: String
+    var title: String
+    var artist: String
+    var album: String
+    var thumb: String?
+    var server: PlexServer?     // nil in the fake library: no cover is fetched
+}
+
+actor WidgetSnapshotWriter {
+    private var snapshot = WidgetSnapshot.empty
+    private var loaded = false
+    private var lastWritten: WidgetSnapshot?
+    private var generation = 0
+    private let injected: WidgetStore?
+    private let reloads: Bool
+
+    // `store` is for tests (a temporary folder, no WidgetKit reload); the app uses the App Group.
+    init(store: WidgetStore? = nil, reloads: Bool = true) {
+        self.injected = store
+        self.reloads = reloads
+    }
+
+    private var store: WidgetStore? { injected ?? WidgetStore.shared }
+
+    private func loadIfNeeded() {
+        guard !loaded else { return }
+        loaded = true
+        if let saved = store?.read() {
+            snapshot = saved
+            lastWritten = saved
+        }
+    }
+
+    var current: WidgetSnapshot {
+        loadIfNeeded()
+        return snapshot
+    }
+
+    // A new song started. Returns the song as stored (with its cover file and colour).
+    func songStarted(_ info: WidgetSongInfo, isPlaying: Bool) async -> WidgetSong {
+        loadIfNeeded()
+        generation += 1
+        let mine = generation
+        let placeholder = CoverColorMath.placeholder(hash: Format.fnv1a64(info.album))
+        var song = WidgetSong(id: info.key, title: info.title, artist: info.artist, album: info.album,
+                              coverFile: nil, tint: WidgetTint(r: placeholder.r, g: placeholder.g, b: placeholder.b))
+        snapshot = snapshot.startingSong(song, isPlaying: isPlaying)
+
+        if let thumb = info.thumb, let server = info.server, let store = store {
+            let name = "cover-" + Format.fnv1a64Hex("\(server.machine)|\(thumb)") + ".jpg"
+            let all = [snapshot.current].compactMap { $0 } + snapshot.recent
+            let known = all.first(where: { $0.coverFile == name })?.tint
+            if store.hasCover(name), let tint = known {
+                song.coverFile = name
+                song.tint = tint
+            } else if let made = await WidgetCoverMaker.make(thumb: thumb, server: server) {
+                try? store.writeCover(made.jpeg, name: name)
+                song.coverFile = name
+                song.tint = made.tint
+            }
+        }
+        // A newer song started while the cover was being made: it writes the file, not this one.
+        guard mine == generation else { return song }
+        if snapshot.current?.id == song.id { snapshot.current = song }
+        persist()
+        return song
+    }
+
+    func playingChanged(_ isPlaying: Bool) {
+        loadIfNeeded()
+        guard snapshot.isPlaying != isPlaying else { return }
+        snapshot.isPlaying = isPlaying
+        persist()
+    }
+
+    func mixChanged(id: String?, name: String?) {
+        loadIfNeeded()
+        guard snapshot.topMixID != id || snapshot.topMixName != name else { return }
+        snapshot.topMixID = id
+        snapshot.topMixName = name
+        persist()
+    }
+
+    // Writes the file (only if something changed) and asks WidgetKit and Control Center to reload.
+    private func persist() {
+        guard snapshot != lastWritten else { return }
+        lastWritten = snapshot
+        guard let store = store else { return }
+        do {
+            try store.write(snapshot)
+            store.removeCovers(keeping: snapshot)
+        } catch {
+            Log.shared.write("widget snapshot write failed")
+            return
+        }
+        guard reloads else { return }
+        WidgetCenter.shared.reloadTimelines(ofKind: WidgetKinds.nowPlaying)
+        ControlCenter.shared.reloadControls(ofKind: WidgetKinds.playPauseControl)
+    }
+}
+
+// Makes the small cover picture (about 300 px, JPEG) and its colour, off the main thread.
+enum WidgetCoverMaker {
+    static let side = 300
+
+    static func make(thumb: String, server: PlexServer) async -> (jpeg: Data, tint: WidgetTint)? {
+        return await Task.detached(priority: .utility) { () -> (jpeg: Data, tint: WidgetTint)? in
+            guard let data = await originalData(thumb: thumb, server: server),
+                  let image = LockScreenStill.downsample(data, maxPixel: side),
+                  let jpeg = image.jpegData(compressionQuality: 0.75) else { return nil }
+            let colour = CoverColorSampler.mainColour(of: image)
+            let tint = colour.map { WidgetTint(r: $0.r, g: $0.g, b: $0.b) }
+                ?? WidgetTint(r: 0.5, g: 0.2, b: 0.4)
+            return (jpeg, tint)
+        }.value
+    }
+
+    // A picture the app already has on disk (no new network use), else one request to Plex.
+    private static func originalData(thumb: String, server: PlexServer) async -> Data? {
+        let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("covers", isDirectory: true)
+        for size in [300, 600, 150, 900, 1400] {
+            let key = Format.fnv1a64Hex("\(server.machine)|\(thumb)|\(size)")
+            if let data = try? Data(contentsOf: folder.appendingPathComponent(key + ".img")) { return data }
+        }
+        guard let request = PlexClient.coverRequest(server: server, thumb: thumb, side: side) else { return nil }
+        guard let (data, response) = try? await URLSession.shared.data(for: request) else { return nil }
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { return nil }
+        return data
+    }
+}
+
+@MainActor
+final class WidgetSync {
+    static let shared = WidgetSync()
+
+    private let writer = WidgetSnapshotWriter()
+    private var lastKey: String?
+    private var lastPlaying: Bool?
+    private var lastStart: Date?
+    private var lastElapsed = 0.0
+    private var lastDuration = 0.0
+    private var lastSong: WidgetSong?
+
+    private var activity: Activity<GufyActivityAttributes>?
+    private var activityBegan: Date?
+    private var adopted = false
+    private var activityChain: Task<Void, Never>?
+    private var pauseTask: Task<Void, Never>?
+    private var pausedSince: Date?
+
+    private static let pauseLimit: TimeInterval = 15 * 60        // end the Live Activity after this long paused
+    private static let activityLife: TimeInterval = 7 * 3600     // iOS ends an activity at 8 h: start a new one before
+
+    // The player calls this from publishNowPlaying (song change, play/pause, seek, cover loaded).
+    // Most calls change nothing and return at once.
+    func nowPlaying(track: Track, isPlaying: Bool, elapsed: Double, duration: Double,
+                    server: PlexServer?, isFake: Bool) {
+        let songChanged = track.key != lastKey
+        let playChanged = isPlaying != lastPlaying
+        let start = Date().addingTimeInterval(-elapsed)
+        let moved = !songChanged && !playChanged && isPlaying
+            && abs(start.timeIntervalSince(lastStart ?? start)) > 2
+        guard songChanged || playChanged || moved else { return }
+        lastKey = track.key
+        lastPlaying = isPlaying
+        lastStart = start
+        lastElapsed = elapsed
+        lastDuration = duration
+
+        if isPlaying {
+            pauseTask?.cancel()
+            pausedSince = nil
+        } else if playChanged || songChanged {
+            pausedSince = Date()
+            pauseTask?.cancel()
+            pauseTask = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(WidgetSync.pauseLimit * 1_000_000_000))
+                guard !Task.isCancelled else { return }
+                self?.endActivity()
+            }
+        }
+
+        if songChanged {
+            let info = WidgetSongInfo(key: track.key, title: track.title, artist: track.shownArtist,
+                                      album: track.album, thumb: track.thumb, server: isFake ? nil : server)
+            let wasPlaying = isPlaying
+            let key = track.key
+            Task { [weak self] in
+                guard let self = self else { return }
+                let song = await self.writer.songStarted(info, isPlaying: wasPlaying)
+                guard self.lastKey == key else { return }
+                self.lastSong = song
+                // The play/pause state may have flipped while the cover was made.
+                if self.lastPlaying != wasPlaying { await self.writer.playingChanged(self.lastPlaying ?? false) }
+                self.pushActivity(isFake: isFake)
+            }
+        } else {
+            if playChanged { Task { await writer.playingChanged(isPlaying) } }
+            pushActivity(isFake: isFake)
+        }
+    }
+
+    // The queue was cleared (sign-out): the Live Activity goes away, the widget keeps the last song.
+    func stopped() {
+        lastKey = nil
+        lastPlaying = nil
+        lastSong = nil
+        pauseTask?.cancel()
+        pausedSince = nil
+        endActivity()
+        Task { await writer.playingChanged(false) }
+    }
+
+    func mixesChanged(id: String?, name: String?) {
+        Task { await writer.mixChanged(id: id, name: name) }
+    }
+
+    // Back on screen: a Live Activity can only be started from the foreground, so try again if
+    // a song change while in the background could not start one; end one paused too long.
+    func appBecameActive() {
+        if let since = pausedSince, Date().timeIntervalSince(since) > WidgetSync.pauseLimit {
+            endActivity()
+        } else if activity == nil, lastPlaying == true, lastSong != nil {
+            pushActivity(isFake: false)
+        }
+    }
+
+    // MARK: Live Activity
+
+    private func pushActivity(isFake: Bool) {
+        guard !isFake, let song = lastSong else { return }
+        let state = GufyActivityAttributes.ContentState(
+            title: song.title, artist: song.artist, coverFile: song.coverFile, tint: song.tint,
+            isPlaying: lastPlaying ?? false, elapsed: lastElapsed, duration: lastDuration,
+            start: lastStart ?? Date())
+        // One at a time, in order.
+        let previous = activityChain
+        activityChain = Task { [weak self] in
+            await previous?.value
+            await self?.apply(state)
+        }
+    }
+
+    private func apply(_ state: GufyActivityAttributes.ContentState) async {
+        if !adopted {
+            adopted = true
+            // An activity left over from before the app was relaunched: keep one, end the rest.
+            for old in Activity<GufyActivityAttributes>.activities {
+                if activity == nil {
+                    activity = old
+                    activityBegan = Date()
+                } else {
+                    await old.end(nil, dismissalPolicy: .immediate)
+                }
+            }
+        }
+        // iOS ends an activity after 8 hours: start a fresh one on a song change before that.
+        if let running = activity, let began = activityBegan,
+           Date().timeIntervalSince(began) > WidgetSync.activityLife {
+            await running.end(nil, dismissalPolicy: .immediate)
+            activity = nil
+        }
+        if let running = activity {
+            await running.update(ActivityContent(state: state, staleDate: nil))
+            return
+        }
+        guard state.isPlaying, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        do {
+            activity = try Activity.request(attributes: GufyActivityAttributes(),
+                                            content: ActivityContent(state: state, staleDate: nil),
+                                            pushType: nil)
+            activityBegan = Date()
+            Log.shared.write("live activity started")
+        } catch {
+            // Usually: the app was in the background. It is tried again when the app opens.
+            Log.shared.write("live activity not started")
+        }
+    }
+
+    private func endActivity() {
+        let previous = activityChain
+        activityChain = Task { [weak self] in
+            await previous?.value
+            guard let self = self else { return }
+            if let running = self.activity {
+                await running.end(nil, dismissalPolicy: .immediate)
+                self.activity = nil
+                Log.shared.write("live activity ended")
+            }
+        }
+    }
+}
+
+// Connects the widget, Live Activity and Control Center buttons to the player.
+enum WidgetBridgeSetup {
+    @MainActor
+    static func install() {
+        PlaybackBridge.handler = { command in
+            guard let player = AppServices.player else { throw GufyIntentError.notSignedIn }
+            switch command {
+            case .play: player.play()
+            case .pause: player.pause()
+            case .toggle: player.togglePlayPause()
+            case .next: player.next()
+            case .previous: player.previous()
+            case .playTopMix:
+                guard let app = AppServices.app, app.phase == .ready, let mixes = AppServices.mixes else {
+                    throw GufyIntentError.notSignedIn
+                }
+                await mixes.ensureLoaded()
+                guard let first = mixes.mixes.first else { throw GufyIntentError.emptyMix }
+                let tracks = mixes.tracks(of: first)
+                guard !tracks.isEmpty else { throw GufyIntentError.emptyMix }
+                player.play(tracks: tracks, from: 0, shuffle: false)
+            }
+            Log.shared.write("widget button ok")
+        }
+    }
+}

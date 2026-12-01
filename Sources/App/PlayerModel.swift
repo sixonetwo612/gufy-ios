@@ -644,6 +644,7 @@ final class PlayerModel: ObservableObject {
         animatedArtwork = [:]
         artworkKey = nil
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        WidgetSync.shared.stopped()
         cache.cancelDownloads(keeping: [])
         if clearFiles { cache.clear() }
     }
@@ -800,6 +801,9 @@ final class PlayerModel: ObservableObject {
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
+        // Widgets and the Live Activity: this does nothing unless the song or play/pause changed.
+        WidgetSync.shared.nowPlaying(track: track, isPlaying: isPlaying, elapsed: elapsed(), duration: duration,
+                                     server: app.server, isFake: app.isFake)
     }
 
     // One cover per album picture: songs of the same album share it, so it is not loaded again.

@@ -17,9 +17,14 @@ targets:
     sources:
       - Sources/App
       - Sources/Core
+      - Sources/Shared
       - path: Resources/AppIcon.icon
         type: file
         buildPhase: resources
+    dependencies:
+      # The one widget extension (widgets, Live Activity and controls). AltStore allows only
+      # three App IDs on a free account, so there must never be a second extension.
+      - target: GufyWidgets
     info:
       path: Config/Info.plist
       properties:
@@ -28,6 +33,7 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         GufyCommit: "$(GUFY_COMMIT)"
         UIBackgroundModes: [audio]
+        NSSupportsLiveActivities: true
         NSLocalNetworkUsageDescription: "Gufy connects to your Plex server on your home network."
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
@@ -41,6 +47,30 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: xyz.gufy.player
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1"
+  GufyWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Sources/Widgets
+      - Sources/Shared
+      - Sources/App/Velvet/Fonts/Manrope-Medium.ttf
+      - Sources/App/Velvet/Fonts/Manrope-SemiBold.ttf
+      - Sources/App/Velvet/Fonts/Manrope-Bold.ttf
+      - Sources/App/Velvet/Fonts/Newsreader16pt-Medium.ttf
+    info:
+      path: Config/GufyWidgets.plist
+      properties:
+        CFBundleDisplayName: Gufy Widgets
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        UIAppFonts: [Manrope-Medium.ttf, Manrope-SemiBold.ttf, Manrope-Bold.ttf, Newsreader16pt-Medium.ttf]
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: xyz.gufy.player.widgets
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: "YES"
   GufyPlayerTests:
     type: bundle.unit-test
     platform: iOS

@@ -28,6 +28,7 @@ struct GufyApp: App {
         AppServices.app = app
         AppServices.player = playing
         AppServices.mixes = made
+        WidgetBridgeSetup.install()
         Log.shared.write(SharedContainer.launchLogLine())
     }
 
@@ -49,6 +50,7 @@ struct GufyApp: App {
                     } else if phase == .active {
                         RunMarker.appBecameActive()
                         listening.flushSync()
+                        WidgetSync.shared.appBecameActive()
                         mixes.refreshIfDue()
                     }
                 }

@@ -291,6 +291,23 @@ final class GufyPlayerUITests: XCTestCase {
 
     }
 
+    // The widget preview page (every widget drawn with made-up music).
+    func testWidgetPreviews() {
+        let app = launchFake()
+        let settings = element(app, "settingsButton")
+        XCTAssertTrue(settings.waitForExistence(timeout: 20))
+        settings.tap()
+        let link = app.buttons["widgetPreviewLink"]
+        var tries = 0
+        while !link.isHittable && tries < 5 { app.swipeUp(); tries += 1 }
+        XCTAssertTrue(link.waitForExistence(timeout: 5))
+        link.tap()
+        sleep(1)
+        attachScreenshot(named: "24-widgets")
+        app.swipeUp()
+        attachScreenshot(named: "24b-widgets-lower")
+    }
+
     // The sign-in screen while waiting for Plex, with a made-up code (-FakeSignIn: no network).
     func testSignInWaitingScreen() {
         let app = XCUIApplication()

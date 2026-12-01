@@ -177,17 +177,5 @@ struct PreviousSongIntent: AudioPlaybackIntent {
     }
 }
 
-// On when playing, off when paused. The Control Center toggle uses this.
-struct SetPlayingIntent: SetValueIntent, AudioPlaybackIntent {
-    static let title: LocalizedStringResource = "Play or Pause"
-    static let description = IntentDescription("Plays or pauses the music.")
-
-    @Parameter(title: "Playing") var value: Bool
-
-    @MainActor func perform() async throws -> some IntentResult {
-        let (_, player) = try readyModels()
-        if value { player.play() } else { player.pause() }
-        Log.shared.write("intent: set playing ok")
-        return .result()
-    }
-}
+// SetPlayingIntent (the Control Center toggle) lives in Sources/Shared/PlaybackBridge.swift,
+// because the widget extension needs it too.

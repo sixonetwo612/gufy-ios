@@ -180,7 +180,7 @@ struct MixView: View {
 
                 LazyVStack(spacing: 4) {
                     ForEach(Array(tracks.indices), id: \.self) { index in
-                        CardTrackRow(queue: tracks, index: index, showNumber: true, accent: accent)
+                        CardTrackRow(queue: tracks, index: index, showNumber: true, numberByPosition: true, accent: accent)
                     }
                 }
                 .padding(.horizontal, 16)

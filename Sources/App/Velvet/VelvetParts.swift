@@ -128,6 +128,7 @@ struct CardTrackRow: View {
     let queue: [Track]
     let index: Int
     var showNumber = false
+    var numberByPosition = false   // mixes and playlists: number rows 1, 2, 3 instead of the album track number
     var accent: Color = Velvet.Color.primary
     var showPlays = false
 
@@ -138,7 +139,7 @@ struct CardTrackRow: View {
             let shape = RoundedRectangle(cornerRadius: Velvet.Shape.card, style: .continuous)
             Button(action: { player.play(tracks: queue, from: index) }) {
                 HStack {
-                    TrackRow(track: track, showNumber: showNumber, plays: showPlays ? listening.playCount(track) : 0)
+                    TrackRow(track: track, showNumber: showNumber, position: numberByPosition ? index + 1 : nil, plays: showPlays ? listening.playCount(track) : 0)
                     if current {
                         Image(systemName: "speaker.wave.2.fill")
                             .font(Velvet.Font.medium(12, relativeTo: .caption))

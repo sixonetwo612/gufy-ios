@@ -1,0 +1,285 @@
+import SwiftUI
+import UIKit
+import AppIntents
+
+// The look of the widgets and the Live Activity, in the Velvet style: plum ground, the cover's
+// colour washing the top, a serif title and Manrope. The views live here (compiled into the app
+// AND the extension) so the app can draw them on a preview page for screenshots.
+
+enum WidgetStyle {
+    static let groundTop = Color(red: 0x1A / 255, green: 0x14 / 255, blue: 0x20 / 255)
+    static let groundFoot = Color(red: 0x0E / 255, green: 0x0B / 255, blue: 0x12 / 255)
+    static let text = Color(red: 0xF4 / 255, green: 0xF1 / 255, blue: 0xF8 / 255)
+    static let muted = Color(red: 0xB2 / 255, green: 0xAC / 255, blue: 0xBD / 255)
+    static let primary = Color(red: 1, green: 0x52 / 255, blue: 0x66 / 255)
+
+    // Fonts fall back to the system's own if the extension could not load the bundled ones.
+    static func serif(_ size: CGFloat) -> Font { .custom("Newsreader16pt-Medium", size: size) }
+    static func bold(_ size: CGFloat) -> Font { .custom("Manrope-Bold", size: size) }
+    static func medium(_ size: CGFloat) -> Font { .custom("Manrope-Medium", size: size) }
+
+    static func color(_ tint: WidgetTint?) -> Color {
+        guard let tint = tint else { return primary }
+        return Color(red: tint.r, green: tint.g, blue: tint.b)
+    }
+
+    // The tint lightened a little so it stays readable on the dark ground.
+    static func accent(_ tint: WidgetTint?) -> Color {
+        guard let tint = tint else { return primary }
+        return Color(red: tint.r + (1 - tint.r) * 0.25, green: tint.g + (1 - tint.g) * 0.25,
+                     blue: tint.b + (1 - tint.b) * 0.25)
+    }
+}
+
+// The plum background with the cover colour at the top.
+struct WidgetBackground: View {
+    var tint: WidgetTint?
+
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [WidgetStyle.groundTop, WidgetStyle.groundFoot], startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [WidgetStyle.color(tint).opacity(0.5), .clear], startPoint: .top, endPoint: .center)
+        }
+    }
+}
+
+// A cover from the shared folder, or a coloured tile with the first letter.
+struct WidgetCover: View {
+    let song: WidgetSong?
+    let folder: URL?
+    var corner: CGFloat = 10
+
+    var body: some View {
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                if let image = loadImage() {
+                    Image(uiImage: image).resizable().scaledToFill()
+                } else {
+                    placeholder
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+    }
+
+    private func loadImage() -> UIImage? {
+        guard let name = song?.coverFile, let folder = folder else { return nil }
+        let path = folder.appendingPathComponent((name as NSString).lastPathComponent).path
+        return UIImage(contentsOfFile: path)
+    }
+
+    private var placeholder: some View {
+        let base = WidgetStyle.color(song?.tint)
+        let letter = song?.title.first.map { String($0).uppercased() } ?? "♪"
+        return LinearGradient(colors: [base, base.opacity(0.55)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            .overlay {
+                GeometryReader { geometry in
+                    Text(letter)
+                        .font(.system(size: geometry.size.width * 0.42, weight: .bold, design: .rounded))
+                        .foregroundColor(.white.opacity(0.9))
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                }
+            }
+    }
+}
+
+// The round play/pause button (an App Intent, so it works without opening the app).
+struct WidgetPlayButton: View {
+    let isPlaying: Bool
+    var size: CGFloat = 36
+    var tint: WidgetTint?
+
+    var body: some View {
+        Button(intent: TogglePlayIntent()) {
+            Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                .font(.system(size: size * 0.42, weight: .bold))
+                .foregroundColor(WidgetStyle.groundFoot)
+                .frame(width: size, height: size)
+                .background(Circle().fill(WidgetStyle.accent(tint)))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct NothingYet: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Image(systemName: "waveform").foregroundColor(WidgetStyle.primary)
+            Spacer()
+            Text("Nothing played yet").font(WidgetStyle.serif(17)).foregroundColor(WidgetStyle.text)
+            Text("Open Gufy to start").font(WidgetStyle.medium(12)).foregroundColor(WidgetStyle.muted)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+}
+
+// Home screen, small.
+struct NowPlayingSmallView: View {
+    let snapshot: WidgetSnapshot
+    let folder: URL?
+
+    var body: some View {
+        if let song = snapshot.current {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top) {
+                    WidgetCover(song: song, folder: folder, corner: 9).frame(width: 54)
+                    Spacer(minLength: 0)
+                    WidgetPlayButton(isPlaying: snapshot.isPlaying, size: 38, tint: song.tint)
+                }
+                Spacer(minLength: 6)
+                Text(song.title)
+                    .font(WidgetStyle.serif(17)).foregroundColor(WidgetStyle.text)
+                    .lineLimit(2).minimumScaleFactor(0.85)
+                Text(song.artist)
+                    .font(WidgetStyle.medium(12)).foregroundColor(WidgetStyle.muted).lineLimit(1)
+            }
+        } else {
+            NothingYet()
+        }
+    }
+}
+
+// Home screen, medium: the song on the left, the last few on the right.
+struct NowPlayingMediumView: View {
+    let snapshot: WidgetSnapshot
+    let folder: URL?
+
+    var body: some View {
+        if let song = snapshot.current {
+            HStack(alignment: .top, spacing: 14) {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .top) {
+                        WidgetCover(song: song, folder: folder, corner: 10).frame(width: 64)
+                        Spacer(minLength: 0)
+                        WidgetPlayButton(isPlaying: snapshot.isPlaying, size: 38, tint: song.tint)
+                    }
+                    Spacer(minLength: 6)
+                    Text(song.title)
+                        .font(WidgetStyle.serif(18)).foregroundColor(WidgetStyle.text)
+                        .lineLimit(2).minimumScaleFactor(0.85)
+                    Text(song.artist)
+                        .font(WidgetStyle.medium(12)).foregroundColor(WidgetStyle.muted).lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("RECENTLY PLAYED")
+                        .font(WidgetStyle.bold(10)).foregroundColor(WidgetStyle.muted)
+                    ForEach(Array(snapshot.recent.prefix(3)), id: \.id) { item in
+                        HStack(spacing: 8) {
+                            WidgetCover(song: item, folder: folder, corner: 5).frame(width: 30)
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(item.title).font(WidgetStyle.bold(12)).foregroundColor(WidgetStyle.text).lineLimit(1)
+                                Text(item.artist).font(WidgetStyle.medium(10)).foregroundColor(WidgetStyle.muted).lineLimit(1)
+                            }
+                        }
+                    }
+                    if snapshot.recent.isEmpty {
+                        Text("Songs you play show up here.")
+                            .font(WidgetStyle.medium(11)).foregroundColor(WidgetStyle.muted)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } else {
+            NothingYet()
+        }
+    }
+}
+
+// Lock screen, the rectangle: song plus artist.
+struct LockRectangularView: View {
+    let snapshot: WidgetSnapshot
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: snapshot.isPlaying ? "waveform" : "pause.fill")
+                .font(.title3)
+                .widgetAccentable()
+            VStack(alignment: .leading, spacing: 0) {
+                Text(snapshot.current?.title ?? "Gufy").font(.headline).lineLimit(1)
+                Text(snapshot.current?.artist ?? "Nothing played yet").font(.caption).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+// Lock screen, the circle: a button that plays the first mix.
+struct LockCircularView: View {
+    var body: some View {
+        Button(intent: PlayTopMixIntent()) {
+            Image(systemName: "sparkles").font(.title2).widgetAccentable()
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: Live Activity
+
+// The progress line: drawn by the system from the dates while playing (no updates needed).
+struct ActivityProgress: View {
+    let state: GufyActivityAttributes.ContentState
+
+    var body: some View {
+        Group {
+            if state.isPlaying && state.duration > 0 {
+                ProgressView(timerInterval: state.start...state.end, countsDown: false) {
+                    EmptyView()
+                } currentValueLabel: {
+                    EmptyView()
+                }
+            } else {
+                ProgressView(value: min(state.elapsed, max(state.duration, 1)), total: max(state.duration, 1))
+            }
+        }
+        .progressViewStyle(.linear)
+        .tint(WidgetStyle.accent(state.tint))
+    }
+}
+
+// Previous, play/pause, next.
+struct ActivityButtons: View {
+    let state: GufyActivityAttributes.ContentState
+
+    var body: some View {
+        HStack(spacing: 28) {
+            Button(intent: WidgetPreviousIntent()) {
+                Image(systemName: "backward.fill").font(.system(size: 20))
+            }
+            Button(intent: TogglePlayIntent()) {
+                Image(systemName: state.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 26))
+            }
+            Button(intent: WidgetNextIntent()) {
+                Image(systemName: "forward.fill").font(.system(size: 20))
+            }
+        }
+        .buttonStyle(.plain)
+        .foregroundColor(WidgetStyle.text)
+    }
+}
+
+// The lock screen banner, and the same thing in the expanded Dynamic Island.
+struct LiveActivityBannerView: View {
+    let state: GufyActivityAttributes.ContentState
+    let folder: URL?
+
+    var body: some View {
+        let song = WidgetSong(id: "", title: state.title, artist: state.artist, album: "",
+                              coverFile: state.coverFile, tint: state.tint)
+        VStack(spacing: 10) {
+            HStack(spacing: 12) {
+                WidgetCover(song: song, folder: folder, corner: 10).frame(width: 56)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(state.title).font(WidgetStyle.serif(19)).foregroundColor(WidgetStyle.text).lineLimit(1)
+                    Text(state.artist).font(WidgetStyle.medium(13)).foregroundColor(WidgetStyle.muted).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            ActivityProgress(state: state)
+            ActivityButtons(state: state)
+        }
+        .padding(16)
+    }
+}

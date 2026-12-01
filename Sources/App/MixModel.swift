@@ -10,8 +10,12 @@ import UIKit
 // the main thread and the result is cached on disk.
 @MainActor
 final class MixesModel: ObservableObject {
-    @Published private(set) var mixes: [Mix] = []
-    @Published private(set) var recap: WeeklyRecap?
+    @Published private(set) var mixes: [Mix] = [] {
+        didSet { if mixes != oldValue { pushTopMix() } }
+    }
+    @Published private(set) var recap: WeeklyRecap? {
+        didSet { pushTopMix() }       // the AI may rename the mixes
+    }
     @Published private(set) var radioAvailable = false
 
     // The player tells us when a song has just been started (set by the app).
@@ -49,6 +53,15 @@ final class MixesModel: ObservableObject {
         let byKey = Dictionary(app.index.tracks.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
         return mix.trackKeys.compactMap { byKey[$0] }
     }
+
+    // Tells the widgets which mix is first (only does anything when it really changed).
+    private func pushTopMix() {
+        let top = mixes.first
+        WidgetSync.shared.mixesChanged(id: top?.id, name: top.map { name(of: $0) })
+    }
+
+    // Loads the saved mixes if that has not happened yet (a widget button can start the app in the background).
+    func ensureLoaded() async { await loadFromDisk() }
 
     // True when the AI recap can exist on this phone (so its cards may be shown at all).
     var recapSupported: Bool { writer != nil }

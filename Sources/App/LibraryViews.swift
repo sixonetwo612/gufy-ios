@@ -26,6 +26,7 @@ struct AlbumTile: View {
 struct TrackRow: View {
     let track: Track
     var showNumber = false
+    var position: Int?        // when set, this list position (1, 2, 3...) replaces the album track number
     var plays = 0             // shown as "N plays" when above 0
 
     private var subtitle: String {
@@ -37,7 +38,7 @@ struct TrackRow: View {
     var body: some View {
         HStack(spacing: 12) {
             if showNumber {
-                Text(track.number.map { "\($0)" } ?? "")
+                Text(position.map { "\($0)" } ?? track.number.map { "\($0)" } ?? "")
                     .font(.subheadline)
                     .monospacedDigit()
                     .foregroundColor(Velvet.Color.muted)
