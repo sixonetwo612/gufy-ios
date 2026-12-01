@@ -24,6 +24,14 @@ final class AppModel: ObservableObject {
     let isFake: Bool
     private let cache = LibraryCache(folder: LibraryCache.defaultFolder())
     private let client = PlexClient(clientID: AppModel.clientID())
+    // Finds song lyrics (a built-in fake one with -FakePlex, so tests never use the network).
+    lazy var lyrics: LyricsProviding = {
+        if isFake { return FakeLyricsSource() }
+        return LyricsLoader(
+            store: LyricsStore(folder: LyricsStore.defaultFolder()),
+            plex: client,
+            lrclib: LRCLibClient(session: URLSession(configuration: .ephemeral)))
+    }()
     // What the app tells Plex about listening (plays and likes).
     var plexSync: PlexSyncing { client }
     // Set by the listening model: called once when the network comes back.

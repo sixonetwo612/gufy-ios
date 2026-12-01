@@ -6,6 +6,7 @@ struct SettingsView: View {
     @EnvironmentObject private var tone: TonePlayer
     @EnvironmentObject private var player: PlayerModel
     @AppStorage(PlaybackQuality.storageKey) private var quality = PlaybackQuality.automatic.rawValue
+    @AppStorage(LyricsSettings.onlineKey) private var lyricsOnline = true
     @Environment(\.dismiss) private var dismiss
 
     // Version text, e.g. "v0.1.0 (build 12) abc1234".
@@ -55,6 +56,15 @@ struct SettingsView: View {
                     Text("Playback")
                 } footer: {
                     Text("Automatic plays the original on Wi-Fi and a smaller version on mobile data or in Low Data Mode.")
+                }
+
+                Section {
+                    Toggle("Find lyrics online", isOn: $lyricsOnline)
+                        .accessibilityIdentifier("lyricsOnlineToggle")
+                } header: {
+                    Text("Lyrics")
+                } footer: {
+                    Text("Lyrics saved on your Plex server are always used. When this is on, a song with none there is looked up on lrclib.net, which is sent only its artist, title, album and length.")
                 }
 
                 Section {

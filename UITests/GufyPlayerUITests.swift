@@ -184,6 +184,30 @@ final class GufyPlayerUITests: XCTestCase {
         attachScreenshot(named: "19-now-playing-heart")
     }
 
+    // The lyrics page (a built-in fake timed lyric in -FakePlex mode): open it from Now Playing.
+    func testLyricsScreen() {
+        let app = launchFake()
+        XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 30))
+        tapTab(app, "Albums")
+        let albumCell = element(app, "albumCell")
+        XCTAssertTrue(albumCell.waitForExistence(timeout: 30))
+        albumCell.tap()
+        let row = app.buttons.matching(identifier: "trackRow").firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 30))
+        row.tap()
+        XCTAssertTrue(element(app, "miniPlayer").waitForExistence(timeout: 30))
+        app.buttons["miniPlayerOpen"].firstMatch.tap()
+        let lyricsButton = app.buttons["lyricsButton"].firstMatch
+        XCTAssertTrue(lyricsButton.waitForExistence(timeout: 30))
+        lyricsButton.tap()
+        XCTAssertTrue(element(app, "lyricsScroll").waitForExistence(timeout: 30))
+        XCTAssertTrue(element(app, "lyricsCurrentLine").waitForExistence(timeout: 30))
+        sleep(1)
+        attachScreenshot(named: "19-lyrics")
+        app.buttons["lyricsDone"].firstMatch.tap()
+        XCTAssertTrue(element(app, "nowPlayingTitle").waitForExistence(timeout: 30))
+    }
+
     // Tapping a row must play exactly that row: tap the 3rd song and check it is the one playing.
     func testTappingThirdSongPlaysThirdSong() {
         let app = launchFake()

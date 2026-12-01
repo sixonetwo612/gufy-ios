@@ -28,6 +28,7 @@ struct StatsView: View {
             .velvetBackground(nil)
             .navigationTitle("Your listening")
             .navigationBarTitleDisplayMode(.inline)
+            .modifier(MinimizingToolbar())
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }.accessibilityIdentifier("statsDone")

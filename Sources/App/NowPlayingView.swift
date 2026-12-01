@@ -6,7 +6,9 @@ struct NowPlayingView: View {
     @EnvironmentObject private var listening: ListeningModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @EnvironmentObject private var model: AppModel
     @State private var showQueue = false
+    @State private var showLyrics = false
     @State private var skipTick = 0
 
     var body: some View {
@@ -62,6 +64,7 @@ struct NowPlayingView: View {
             .velvetBackground(tint, glow: 0.5, reach: 0.65)
             .navigationTitle("Now Playing")
             .navigationBarTitleDisplayMode(.inline)
+            .modifier(MinimizingToolbar())
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     // Light text on purpose: the default purple-on-purple glass was hard to read.
@@ -85,6 +88,12 @@ struct NowPlayingView: View {
                 QueueView()
                     .environmentObject(player)
                     .environmentObject(listening)
+            }
+            .fullScreenCover(isPresented: $showLyrics) {
+                LyricsView()
+                    .environmentObject(player)
+                    .environmentObject(listening)
+                    .environmentObject(model)
             }
         }
         .tint(accent)
@@ -141,6 +150,12 @@ struct NowPlayingView: View {
                 }
                 .accessibilityLabel("Repeat \(repeatWord)")
                 .accessibilityIdentifier("repeatButton")
+                Button(action: { showLyrics = true }) {
+                    Image(systemName: "quote.bubble")
+                        .foregroundColor(Velvet.Color.muted)
+                }
+                .accessibilityLabel("Lyrics")
+                .accessibilityIdentifier("lyricsButton")
                 if let track = player.currentTrack {
                     LikeButton(track: track, accent: accent)
                 }
@@ -278,6 +293,17 @@ private struct UpNextSection: View {
                     .accessibilityIdentifier("upNextRow")
                 }
             }
+        }
+    }
+}
+
+// iOS 27: lets the top bar shrink out of the way while scrolling. Older versions skip it.
+struct MinimizingToolbar: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 27, *) {
+            content.toolbarMinimizationBehavior(.onScrollDown, for: .navigationBar)
+        } else {
+            content
         }
     }
 }
