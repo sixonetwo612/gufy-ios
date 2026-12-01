@@ -43,10 +43,8 @@ final class GufyPlayerUITests: XCTestCase {
         XCTAssertTrue(element(app, "heroPlay").waitForExistence(timeout: 10))
         sleep(2)
         attachScreenshot(named: "01-home")
-        app.swipeUp()
-        sleep(1)
-        attachScreenshot(named: "01b-home-scrolled")
-        app.swipeDown()
+        // The scrolled Home picture is taken at the end of testPlaybackScreens: after a scroll,
+        // iOS 26 shrinks the tab bar and a fake swipe back does not always bring it back.
 
         tapTab(app, "Albums")
         let albumCell = element(app, "albumCell")
@@ -145,6 +143,11 @@ final class GufyPlayerUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 30))
         sleep(2)
         attachScreenshot(named: "17-home-playing")
+
+        // Last step on purpose: scrolling shrinks the tab bar, so no tab is tapped after it.
+        app.swipeUp()
+        sleep(1)
+        attachScreenshot(named: "01b-home-scrolled")
     }
 
     // The Stats page from Home, then the heart on Now Playing.
