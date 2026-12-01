@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 
 // Settings and debug tools: server, refresh, sign out, the phase 1 test tone and the log.
@@ -66,6 +67,15 @@ struct SettingsView: View {
                     Text("Shuffle")
                 } footer: {
                     Text("Smart shuffle avoids the same artist twice in a row, plays songs you heard in the last two days later, and picks your liked songs a little more often. Turn it off for a plain random shuffle.")
+                }
+
+                Section {
+                    ShortcutsLink()
+                        .accessibilityIdentifier("shortcutsLink")
+                } header: {
+                    Text("Siri and Shortcuts")
+                } footer: {
+                    Text("Say “Shuffle my music in Gufy”, or make your own in the Shortcuts app.")
                 }
 
                 Section {
