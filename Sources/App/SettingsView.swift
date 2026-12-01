@@ -6,6 +6,7 @@ struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var tone: TonePlayer
     @EnvironmentObject private var player: PlayerModel
+    @EnvironmentObject private var wake: WakeAlarmModel
     @AppStorage(PlaybackQuality.storageKey) private var quality = PlaybackQuality.automatic.rawValue
     @AppStorage(LyricsSettings.onlineKey) private var lyricsOnline = true
     @AppStorage(SmartShuffleSetting.key) private var smartShuffle = true
@@ -18,6 +19,12 @@ struct SettingsView: View {
         let build = info?["CFBundleVersion"] as? String ?? "?"
         let commit = info?["GufyCommit"] as? String ?? "?"
         return "v\(version) (build \(build)) \(commit)"
+    }
+
+    // The small line under "Wake-up alarm": when it rings next, or "Off".
+    private var wakeSubtitle: String {
+        guard let ring = wake.nextRing() else { return "Off" }
+        return WakeAlarmText.untilText(from: Date(), to: ring)
     }
 
     var body: some View {
@@ -116,6 +123,26 @@ struct SettingsView: View {
                     ShareLink("Share log", item: Log.shared.fileURL)
                 } header: {
                     Text("About")
+                }
+
+                if wake.isSupported {
+                    Section {
+                        NavigationLink {
+                            WakeAlarmView()
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Wake-up alarm")
+                                Text(wakeSubtitle)
+                                    .font(.footnote)
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                        .accessibilityIdentifier("wakeAlarmLink")
+                    } header: {
+                        Text("Alarm")
+                    } footer: {
+                        Text("Wake up to a clip of your own music. The music keeps going after you tap Stop.")
+                    }
                 }
             }
             .navigationTitle("Settings")
