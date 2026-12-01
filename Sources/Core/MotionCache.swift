@@ -3,7 +3,7 @@ import Foundation
 // The on-disk cache of Apple Music motion covers, one file per album and shape.
 //
 // - `<name>.mp4`  : the finished video.
-// - `<name>.none` : "this album has no motion cover"; expires after 30 days so it is checked again later.
+// - `<name>.nomotion` : "this album has no motion cover"; expires after 30 days so it is checked again later.
 // The total size of the videos is limited; the oldest (least recently used) are deleted first.
 // The name is a hash of the album id and shape, so no artist, album or address is in a file name.
 final class MotionCache {
@@ -28,6 +28,9 @@ final class MotionCache {
         try? manager.createDirectory(at: folder, withIntermediateDirectories: true)
         // Half-finished downloads from an earlier run are no use.
         for file in files(ending: "part") { try? manager.removeItem(at: file) }
+        // "No motion cover" markers from earlier builds were sometimes wrong (only the first edition
+        // of an album was read), so they are dropped; those albums get one fresh try.
+        for file in files(ending: "none") { try? manager.removeItem(at: file) }
     }
 
     // The folder the app uses.
@@ -41,7 +44,7 @@ final class MotionCache {
     }
 
     private func videoURL(_ name: String) -> URL { folder.appendingPathComponent(name + ".mp4") }
-    private func noneURL(_ name: String) -> URL { folder.appendingPathComponent(name + ".none") }
+    private func noneURL(_ name: String) -> URL { folder.appendingPathComponent(name + ".nomotion") }
 
     // What is known about an album's cover. A hit counts as use, so a cover that keeps playing is evicted last.
     func lookup(albumKey: String, kind: MotionKind) -> Entry {

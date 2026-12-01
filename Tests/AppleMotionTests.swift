@@ -24,10 +24,30 @@ final class AppleMotionTests: XCTestCase {
         XCTAssertEqual(AppleMotion.pickAlbum(searchJSON: json, artist: "Yeat", album: "2093"),
                        "https://music.apple.com/us/album/2093/1234567")
         XCTAssertEqual(AppleMotion.pickAlbum(searchJSON: json, artist: "Yeat & Someone", album: "2093 (Deluxe)"),
-                       "https://music.apple.com/us/album/2093/1234567")
+                       "https://music.apple.com/us/album/2093-deluxe/7654321")
         XCTAssertNil(AppleMotion.pickAlbum(searchJSON: json, artist: "Yeat", album: "Up 2 Me"))
         XCTAssertNil(AppleMotion.pickAlbum(searchJSON: json, artist: "Somebody", album: "2093"))
         XCTAssertNil(AppleMotion.pickAlbum(searchJSON: Data("not json".utf8), artist: "Yeat", album: "2093"))
+    }
+
+    func testSeveralEditionsExactFirstThenStoreOrderMaxThree() {
+        let json = Data("""
+        {"results": [
+          {"artistName": "Taylor Swift", "collectionName": "Midnights (3am Edition)", "collectionViewUrl": "https://music.apple.com/us/album/midnights-3am-edition/2?uo=4"},
+          {"artistName": "Someone Else", "collectionName": "Midnights", "collectionViewUrl": "https://music.apple.com/us/album/midnights/9"},
+          {"artistName": "Taylor Swift", "collectionName": "Midnights (The Til Dawn Edition)", "collectionViewUrl": "https://music.apple.com/us/album/midnights-til-dawn/3"},
+          {"artistName": "Taylor Swift", "collectionName": "MIDNIGHTS", "collectionViewUrl": "https://music.apple.com/us/album/midnights/1"},
+          {"artistName": "Taylor Swift", "collectionName": "Midnights", "collectionViewUrl": "https://music.apple.com/us/album/midnights/1?x=1"},
+          {"artistName": "Taylor Swift", "collectionName": "Midnights (Deluxe)", "collectionViewUrl": "https://music.apple.com/us/album/midnights-deluxe/4"}
+        ]}
+        """.utf8)
+        XCTAssertEqual(AppleMotion.pickAlbums(searchJSON: json, artist: "Taylor Swift", album: "Midnights"), [
+            "https://music.apple.com/us/album/midnights/1",
+            "https://music.apple.com/us/album/midnights-3am-edition/2",
+            "https://music.apple.com/us/album/midnights-til-dawn/3",
+        ])
+        XCTAssertEqual(AppleMotion.pickAlbums(searchJSON: json, artist: "Taylor Swift", album: "Midnights", limit: 1).count, 1)
+        XCTAssertTrue(AppleMotion.pickAlbums(searchJSON: json, artist: "Nobody", album: "Midnights").isEmpty)
     }
 
     func testLinksAreToldApart() {

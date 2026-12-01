@@ -80,4 +80,13 @@ final class MotionCacheTests: XCTestCase {
         _ = makeCache()
         XCTAssertFalse(FileManager.default.fileExists(atPath: leftover.path))
     }
+
+    func testNoneMarkersFromEarlierBuildsAreIgnoredAndRemoved() {
+        let cache = makeCache()
+        let old = folder.appendingPathComponent(cache.name(albumKey: "a", kind: .tall) + ".none")
+        FileManager.default.createFile(atPath: old.path, contents: Data())
+        let fresh = makeCache()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: old.path))
+        XCTAssertEqual(fresh.lookup(albumKey: "a", kind: .tall), .unknown)
+    }
 }
