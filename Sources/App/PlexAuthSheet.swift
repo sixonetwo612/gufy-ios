@@ -2,8 +2,9 @@ import AuthenticationServices
 import UIKit
 
 // Shows Plex's sign-in page inside the app (the same kind of sheet official apps use),
-// instead of switching to Safari. It closes by itself when Plex sends the browser to
-// gufy-auth://signed-in, or when the user taps Cancel; either way `onFinish` is called.
+// instead of switching to Safari. Plex is not asked to send the page anywhere afterwards
+// (that confused its login on phones), so the sheet stays open on Plex's "you can close
+// this" page until the user taps Cancel/Done; then `onFinish` is called.
 final class PlexAuthSheet: NSObject, ASWebAuthenticationPresentationContextProviding {
     private var session: ASWebAuthenticationSession?
     private var anchor: ASPresentationAnchor?   // the window the sheet slides up over
@@ -13,8 +14,12 @@ final class PlexAuthSheet: NSObject, ASWebAuthenticationPresentationContextProvi
 
     // Opens the page. Does nothing if the sheet is already showing.
     @MainActor
-    func open(_ url: URL, onFinish: @escaping @MainActor (_ approvedPage: Bool) -> Void) {
-        guard session == nil else { return }
+    // `label` says which page it is, for the log.
+    func open(_ url: URL, label: String, onFinish: @escaping @MainActor (_ approvedPage: Bool) -> Void) {
+        guard session == nil else {
+            Log.shared.write("sign-in: \(label) page is already showing")
+            return
+        }
         guard let window = PlexAuthSheet.keyWindow() else {
             Log.shared.write("sign-in: no window to show the Plex page over")
             return
@@ -28,11 +33,12 @@ final class PlexAuthSheet: NSObject, ASWebAuthenticationPresentationContextProvi
                 guard let self = self, self.opened == number else { return }
                 self.session = nil
                 if let error = error as? ASWebAuthenticationSessionError, error.code == .canceledLogin {
-                    Log.shared.write("sign-in: Plex page closed by the user")
+                    Log.shared.write("sign-in: \(label) page closed by the user")
                 } else if let error = error {
-                    Log.shared.write("sign-in: Plex page ended with an error: \(error.localizedDescription)")
+                    let code = (error as NSError).code
+                    Log.shared.write("sign-in: \(label) page ended with error \(code): \(error.localizedDescription)")
                 } else {
-                    Log.shared.write("sign-in: Plex page said it is done")
+                    Log.shared.write("sign-in: \(label) page closed itself (callback: \(callbackURL != nil ? "yes" : "no"))")
                 }
                 onFinish(callbackURL != nil)
             }
@@ -42,15 +48,16 @@ final class PlexAuthSheet: NSObject, ASWebAuthenticationPresentationContextProvi
         made.prefersEphemeralWebBrowserSession = false
         session = made
         if made.start() {
-            Log.shared.write("sign-in: Plex page opened in the app")
+            Log.shared.write("sign-in: \(label) page opened in the app (\(url.host ?? "?"))")
         } else {
             session = nil
-            Log.shared.write("sign-in: the Plex page could not be opened")
+            Log.shared.write("sign-in: the \(label) page could not be opened")
         }
     }
 
     @MainActor
     func close() {
+        if session != nil { Log.shared.write("sign-in: closing the Plex page from the app") }
         opened += 1   // its ending is no longer interesting
         session?.cancel()
         session = nil

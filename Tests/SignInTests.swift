@@ -14,22 +14,37 @@ final class SignInTests: XCTestCase {
         return values
     }
 
-    func testAuthURLCarriesClientCodeAndForwardURL() throws {
+    // Exactly the desktop player's address, and no forwardUrl (it sent phones to Plex's home page).
+    func testAuthURLMatchesTheDesktopShape() throws {
         let client = PlexClient(clientID: "gufy-ios-1234", session: StubURLProtocol.session())
         let url = try XCTUnwrap(client.authURL(code: "abc123XYZ"))
-        let text = url.absoluteString
-        XCTAssertTrue(text.hasPrefix("https://app.plex.tv/auth#?"))
-        XCTAssertTrue(text.contains("clientID=gufy-ios-1234"))
-        XCTAssertTrue(text.contains("code=abc123XYZ"))
-        XCTAssertTrue(text.contains("forwardUrl=gufy-auth%3A%2F%2Fsigned-in"))
-        XCTAssertTrue(text.contains("context%5Bdevice%5D%5Bproduct%5D=Gufy%20Player"))
+        XCTAssertEqual(url.absoluteString,
+                       "https://app.plex.tv/auth#?clientID=gufy-ios-1234&code=abc123XYZ"
+                       + "&context%5Bdevice%5D%5Bproduct%5D=Gufy%20Player")
+        XCTAssertFalse(url.absoluteString.lowercased().contains("forward"))
 
         let values = try fragmentValues(url)
         XCTAssertEqual(values["clientID"], "gufy-ios-1234")
         XCTAssertEqual(values["code"], "abc123XYZ")
-        XCTAssertEqual(values["forwardUrl"], "gufy-auth://signed-in")
         XCTAssertEqual(values["context[device][product]"], "Gufy Player")
-        XCTAssertEqual(URL(string: values["forwardUrl"] ?? "")?.scheme, PlexClient.callbackScheme)
+        XCTAssertEqual(values.count, 3)
+    }
+
+    func testPinRequestURLs() {
+        XCTAssertEqual(PlexClient.pinRequestURL(kind: .strong).absoluteString, "https://plex.tv/api/v2/pins?strong=true")
+        XCTAssertEqual(PlexClient.pinRequestURL(kind: .code).absoluteString, "https://plex.tv/api/v2/pins")
+        XCTAssertEqual(PlexClient.linkURL.absoluteString, "https://plex.tv/link")
+    }
+
+    // The short-code PIN is asked for with a POST and without strong=true.
+    func testStartPinOfTheShortKind() async throws {
+        StubURLProtocol.reset { _ in (201, #"{"id": 9, "code": "PG2V"}"#) }
+        let client = PlexClient(clientID: "same-id", session: StubURLProtocol.session(), retryDelay: 0.01)
+        let pin = try await client.startPin(kind: .code)
+        XCTAssertEqual(pin, PlexPin(id: 9, code: "PG2V"))
+        let request = try XCTUnwrap(StubURLProtocol.requests.first)
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.url?.absoluteString, "https://plex.tv/api/v2/pins")
     }
 
     func testAuthURLEncodesOddCharacters() throws {
@@ -113,5 +128,28 @@ final class SignInTests: XCTestCase {
         pin.save(to: defaults)
         PendingPin.clear(from: defaults)
         XCTAssertNil(PendingPin.load(from: defaults, now: start))
+    }
+
+    func testPendingPinKindRoundTrips() throws {
+        for kind in [PinKind.strong, PinKind.code] {
+            let pin = PendingPin(id: 3, code: "K7QD", created: start, kind: kind)
+            let data = try JSONEncoder().encode(pin)
+            let back = try JSONDecoder().decode(PendingPin.self, from: data)
+            XCTAssertEqual(back, pin)
+            XCTAssertEqual(back.kind, kind)
+        }
+        // The default kind is the strong one.
+        XCTAssertEqual(PendingPin(id: 3, code: "x", created: start).kind, .strong)
+    }
+
+    // A PIN saved by an older build has no kind: it was a strong one.
+    func testPendingPinWithoutKindReadsAsStrong() throws {
+        let old = PendingPin(id: 5, code: "abcd", created: start, kind: .strong)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(old)) as? [String: Any])
+        object.removeValue(forKey: "kind")
+        let data = try JSONSerialization.data(withJSONObject: object)
+        let back = try JSONDecoder().decode(PendingPin.self, from: data)
+        XCTAssertEqual(back.kind, .strong)
+        XCTAssertEqual(back.id, 5)
     }
 }

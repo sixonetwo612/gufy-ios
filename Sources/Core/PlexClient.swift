@@ -94,27 +94,38 @@ final class PlexClient: @unchecked Sendable {
 
     // MARK: sign-in
 
-    // Asks plex.tv for a sign-in PIN.
-    func startPin() async throws -> PlexPin {
-        let json = try await getJSON(try url("https://plex.tv/api/v2/pins?strong=true"),
+    // Where a new PIN is asked for. A strong PIN has a long code for the approve page's
+    // link; the other kind has a short 4-character code the user types on plex.tv/link.
+    static func pinRequestURL(kind: PinKind) -> URL {
+        switch kind {
+        case .strong: return URL(string: "https://plex.tv/api/v2/pins?strong=true")!
+        case .code: return URL(string: "https://plex.tv/api/v2/pins")!
+        }
+    }
+
+    // Asks plex.tv for a sign-in PIN of the given kind.
+    func startPin(kind: PinKind = .strong) async throws -> PlexPin {
+        let json = try await getJSON(PlexClient.pinRequestURL(kind: kind),
                                      token: nil, timeout: 15, method: "POST", tries: 1)
         guard let pin = PlexParse.pin(json) else { throw PlexError("Plex sent no PIN") }
         return pin
     }
 
-    // Where Plex's page sends the browser once the user has approved this app.
-    // The in-app sign-in sheet watches for this scheme and then closes by itself.
+    // The in-app sign-in sheet needs a scheme to watch for. Plex is never told about it
+    // (no forwardUrl), so the sheet only closes when the user taps Cancel/Done.
     static let callbackScheme = "gufy-auth"
-    static let forwardURL = "gufy-auth://signed-in"
 
-    // The page where the account owner approves this app. Everything after "#?" is
-    // read by Plex's web page like a query, so each value is percent-encoded.
+    // The page where the user types a short code (the "Use a code instead" way).
+    static let linkURL = URL(string: "https://plex.tv/link")!
+
+    // The page where the account owner approves this app: exactly the desktop player's
+    // address. Everything after "#?" is read by Plex's web page like a query, so each
+    // value is percent-encoded.
     func authURL(code: String) -> URL? {
         let id = PlexClient.encode(clientID)
         let pin = PlexClient.encode(code)
-        let forward = PlexClient.encode(PlexClient.forwardURL)
         let product = PlexClient.encode(PlexClient.product)
-        return URL(string: "https://app.plex.tv/auth#?clientID=\(id)&code=\(pin)&forwardUrl=\(forward)"
+        return URL(string: "https://app.plex.tv/auth#?clientID=\(id)&code=\(pin)"
                    + "&context%5Bdevice%5D%5Bproduct%5D=\(product)")
     }
 

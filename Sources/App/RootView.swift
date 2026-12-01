@@ -47,26 +47,10 @@ struct SignInView: View {
                     .foregroundColor(.secondary)
 
                 if let code = model.pinCode {
-                    VStack(spacing: 12) {
-                        Text("Your code")
-                            .font(.footnote)
-                            .foregroundColor(.secondary)
-                        Text(code)
-                            .font(.system(.title3, design: .monospaced))
-                            .textSelection(.enabled)
-                            .accessibilityIdentifier("pinCode")
-                        Text("Approve Gufy on the Plex page. If you closed it, open it again.")
-                            .font(.footnote)
-                            .foregroundColor(.secondary)
-                            .multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)   // wrap, never cut off
-                        if model.authURL != nil {
-                            Button("Open Plex sign-in") { model.openSignInPage() }
-                                .buttonStyle(.borderedProminent)
-                                .accessibilityIdentifier("openPlexPage")
-                        }
-                        ProgressView("Waiting for Plex…")
-                        Button("Cancel") { model.cancelSignIn() }
+                    if model.pinKind == .code {
+                        ShortCodeWaitingView(code: code)
+                    } else {
+                        ApprovePageWaitingView(code: code)
                     }
                 } else {
                     Button(action: { model.beginSignIn() }) {
@@ -75,6 +59,12 @@ struct SignInView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .accessibilityIdentifier("signInButton")
+                    Button(action: { model.beginSignIn(kind: .code) }) {
+                        Text("Sign in with a code")
+                            .frame(maxWidth: .infinity, minHeight: 36)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("signInWithCode")
                 }
 
                 if let message = model.message {
@@ -91,6 +81,80 @@ struct SignInView: View {
                     SettingsButton()
                 }
             }
+        }
+    }
+}
+
+// Waiting on Plex's approve page (the normal way), with the short code as a visible
+// second choice in case Plex shows its home page instead of the approve button.
+private struct ApprovePageWaitingView: View {
+    @EnvironmentObject private var model: AppModel
+    let code: String
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text("Approve Gufy on the Plex page. If you closed it, open it again.")
+                .font(.footnote)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)   // wrap, never cut off
+            if model.showCodeHint {
+                Text("Plex showed its home page instead of an approve button? Use a code instead.")
+                    .font(.footnote)
+                    .foregroundColor(.orange)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("codeHint")
+            }
+            Button(action: { model.openSignInPage() }) {
+                Text("Open Plex sign-in").frame(maxWidth: .infinity, minHeight: 36)
+            }
+            .buttonStyle(.borderedProminent)
+            .accessibilityIdentifier("openPlexPage")
+            Button(action: { model.useCodeInstead() }) {
+                Text("Use a code instead").frame(maxWidth: .infinity, minHeight: 36)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("useCodeInstead")
+            ProgressView("Waiting for Plex…")
+            // The long code is only shown small, for checking against the log.
+            Text(code)
+                .font(.system(.caption2, design: .monospaced))
+                .foregroundColor(.secondary)
+                .textSelection(.enabled)
+                .accessibilityIdentifier("pinCode")
+            Button("Cancel") { model.cancelSignIn() }
+        }
+    }
+}
+
+// The fallback: a short code, shown big and spaced out, typed on plex.tv/link.
+private struct ShortCodeWaitingView: View {
+    @EnvironmentObject private var model: AppModel
+    let code: String
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text("Your code")
+                .font(.footnote)
+                .foregroundColor(.secondary)
+            Text(code)
+                .font(.system(size: 48, weight: .bold, design: .monospaced))
+                .tracking(12)                    // space between letters, easy to read
+                .textSelection(.enabled)
+                .accessibilityIdentifier("pinCode")
+            Text("Type this code on plex.tv/link (signed in to Plex), then tap Submit there.")
+                .font(.footnote)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(action: { model.openSignInPage() }) {
+                Text("Open plex.tv/link").frame(maxWidth: .infinity, minHeight: 36)
+            }
+            .buttonStyle(.borderedProminent)
+            .accessibilityIdentifier("openPlexPage")
+            ProgressView("Waiting for Plex…")
+            Button("Cancel") { model.cancelSignIn() }
         }
     }
 }

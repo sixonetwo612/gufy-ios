@@ -101,7 +101,13 @@ final class GufyPlayerUITests: XCTestCase {
 
         XCTAssertTrue(element(app, "pinCode").waitForExistence(timeout: 20))
         XCTAssertTrue(element(app, "openPlexPage").exists)
+        XCTAssertTrue(element(app, "codeHint").exists)
         attachScreenshot(named: "10-sign-in-waiting")
+
+        // The short-code fallback, with a made-up 4-character code.
+        element(app, "useCodeInstead").tap()
+        XCTAssertTrue(app.staticTexts["K7QD"].waitForExistence(timeout: 10))
+        attachScreenshot(named: "12-sign-in-code")
 
         app.buttons["Cancel"].tap()
         XCTAssertTrue(element(app, "signInButton").waitForExistence(timeout: 10))
