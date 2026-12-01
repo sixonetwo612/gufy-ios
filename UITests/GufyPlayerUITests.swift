@@ -130,6 +130,31 @@ final class GufyPlayerUITests: XCTestCase {
         XCTAssertTrue(element(app, "miniPlayer").waitForExistence(timeout: 30))
     }
 
+    // Tapping a row must play exactly that row: tap the 3rd song and check it is the one playing.
+    func testTappingThirdSongPlaysThirdSong() {
+        let app = launchFake()
+        XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 30))
+        tapTab(app, "Albums")
+        let albumCell = element(app, "albumCell")
+        XCTAssertTrue(albumCell.waitForExistence(timeout: 30))
+        albumCell.tap()
+
+        let rows = app.buttons.matching(identifier: "trackRow")
+        XCTAssertTrue(rows.element(boundBy: 0).waitForExistence(timeout: 30))
+        XCTAssertGreaterThanOrEqual(rows.count, 3)
+        let third = rows.element(boundBy: 2)
+        let thirdText = third.label
+        third.tap()
+
+        // The mini player's button label holds the title and artist of the song that plays.
+        let open = app.buttons["miniPlayerOpen"].firstMatch
+        XCTAssertTrue(open.waitForExistence(timeout: 30))
+        let playing = open.label
+        let thirdTitle = thirdText.components(separatedBy: ",").first ?? thirdText
+        XCTAssertTrue(playing.contains(thirdTitle.trimmingCharacters(in: .whitespaces)),
+                      "tapped '\(thirdText)' but '\(playing)' is playing")
+    }
+
     // The phase 1 test tone and Share log button live in Settings.
     func testSettingsAndTestTone() {
         let app = launchFake()

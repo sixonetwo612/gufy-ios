@@ -60,28 +60,28 @@ struct TrackRow: View {
 // A song row you can tap to play from there: the queue becomes the list it is shown in.
 struct PlayableRow: View {
     @EnvironmentObject private var player: PlayerModel
-    let track: Track
     let queue: [Track]
+    let index: Int            // the row's place in `queue`: this is the song that plays
     var showNumber = false
 
     var body: some View {
-        Button(action: {
-            if let index = queue.firstIndex(where: { $0.key == track.key }) {
-                player.play(tracks: queue, from: index)
-            }
-        }) {
-            HStack {
-                TrackRow(track: track, showNumber: showNumber)
-                if player.currentTrack?.key == track.key {
-                    Image(systemName: "speaker.wave.2.fill")
-                        .font(.caption)
-                        .foregroundColor(.accentColor)
+        // The list can change under a row for a moment; a row past the end shows nothing.
+        if queue.indices.contains(index) {
+            let track = queue[index]
+            Button(action: { player.play(tracks: queue, from: index) }) {
+                HStack {
+                    TrackRow(track: track, showNumber: showNumber)
+                    if player.currentTrack?.key == track.key {
+                        Image(systemName: "speaker.wave.2.fill")
+                            .font(.caption)
+                            .foregroundColor(.accentColor)
+                    }
                 }
+                .contentShape(Rectangle())
             }
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("trackRow")
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("trackRow")
     }
 }
 
@@ -282,8 +282,8 @@ struct AlbumView: View {
             .padding(.vertical, 8)
             .listRowSeparator(.hidden)
 
-            ForEach(album.tracks) { track in
-                PlayableRow(track: track, queue: album.tracks, showNumber: true)
+            ForEach(Array(album.tracks.indices), id: \.self) { index in
+                PlayableRow(queue: album.tracks, index: index, showNumber: true)
             }
         }
         .listStyle(.plain)
@@ -357,8 +357,8 @@ struct ArtistView: View {
                 Text("Albums")
             }
             Section {
-                ForEach(artist.tracks) { track in
-                    PlayableRow(track: track, queue: artist.tracks)
+                ForEach(Array(artist.tracks.indices), id: \.self) { index in
+                    PlayableRow(queue: artist.tracks, index: index)
                 }
             } header: {
                 Text("Songs")
@@ -419,8 +419,8 @@ struct PlaylistView: View {
     let playlist: Playlist
 
     var body: some View {
-        List(playlist.tracks) { track in
-            PlayableRow(track: track, queue: playlist.tracks)
+        List(Array(playlist.tracks.indices), id: \.self) { index in
+            PlayableRow(queue: playlist.tracks, index: index)
         }
         .listStyle(.plain)
         .navigationTitle(playlist.title)
@@ -480,8 +480,8 @@ struct SearchView: View {
                 }
                 if !results.tracks.isEmpty {
                     Section {
-                        ForEach(results.tracks) { track in
-                            PlayableRow(track: track, queue: results.tracks)
+                        ForEach(Array(results.tracks.indices), id: \.self) { index in
+                            PlayableRow(queue: results.tracks, index: index)
                         }
                     } header: {
                         Text("Songs")

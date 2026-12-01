@@ -17,6 +17,7 @@ struct MiniPlayerView: View {
                                 .font(.subheadline)
                                 .fontWeight(.medium)
                                 .lineLimit(1)
+                                .accessibilityIdentifier("miniPlayerTitle")
                             Text(track.shownArtist)
                                 .font(.caption)
                                 .foregroundColor(.secondary)

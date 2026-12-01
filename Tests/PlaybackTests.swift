@@ -163,4 +163,33 @@ final class PlaybackTests: XCTestCase {
         let seconds = Double(track.durationMs ?? 0) / 1000.0
         XCTAssertEqual(Double(size), seconds * 8000 * 2 + 44, accuracy: 100)
     }
+
+    // MARK: playing while downloading
+
+    func testContentTypes() {
+        XCTAssertEqual(SongStreamLoader.contentType(forExtension: "flac"), "org.xiph.flac")
+        XCTAssertEqual(SongStreamLoader.contentType(forExtension: "MP3"), "public.mp3")
+        XCTAssertEqual(SongStreamLoader.contentType(forExtension: "alac"), "com.apple.m4a-audio")
+        XCTAssertEqual(SongStreamLoader.contentType(forExtension: "m4a"), "com.apple.m4a-audio")
+        XCTAssertEqual(SongStreamLoader.contentType(forExtension: "wav"), "com.microsoft.waveform-audio")
+    }
+
+    func testStartDownloadIsSharedAndSkippedWhenOnDisk() async throws {
+        StubURLProtocol.reset { _ in (200, "abc") }
+        let (cache, folder) = makeCache()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let source = try XCTUnwrap(PlaybackSource.make(server: server, track: track, variant: .original, clientID: "c"))
+        let first = try XCTUnwrap(cache.startDownload(source))
+        let second = cache.startDownload(source)
+        XCTAssertTrue(second === first || second == nil)         // never a second download
+        let file = try await first.waitForFile()
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "abc")
+        XCTAssertNil(cache.startDownload(source))               // on disk now
+        XCTAssertEqual(StubURLProtocol.requests.count, 1)
+    }
+
+    func testLogLineForHTTPErrorHasStatusOnly() {
+        XCTAssertEqual(PlayerModel.describe(PlexError("song answered 404", status: 404)), "http status=404")
+        XCTAssertTrue(PlayerModel.describe(URLError(.networkConnectionLost)).contains("code=-1005"))
+    }
 }

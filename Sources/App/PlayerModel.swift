@@ -10,8 +10,13 @@ import UIKit
 // - The play queue is plain data (`PlayQueue`). This class keeps an AVQueuePlayer in step with it.
 // - The AVQueuePlayer holds at most two songs: the one playing and the next one, so the
 //   change between songs is gapless. The next song is only added once its file is on disk.
-// - Songs are downloaded whole, in one burst (the next two ahead), into the song cache.
-//   If the song to play is not on disk yet it is streamed instead.
+// - Songs are downloaded whole, in one burst, into the song cache: the current song first,
+//   then the next two. A song that is not on disk yet is played WHILE it downloads (the
+//   player reads the growing file through `SongStreamLoader`), so there is one download
+//   per song and never a second stream.
+// - The player never skips quietly: the queue only moves on when a song really played to
+//   its end. A song that fails is retried once (from its cached file, or as the smaller
+//   version when the original will not play), then skipped with a message. All of it is logged.
 // - Battery: nothing here runs on a timer. The progress bar asks `elapsed()` only while it
 //   is on screen, and the lock screen info is written only when something changes.
 @MainActor
@@ -32,7 +37,17 @@ final class PlayerModel: ObservableObject {
     // Every AVPlayerItem gets a number, so a change of song can be told apart from my own edits.
     private var tokens: [ObjectIdentifier: Int] = [:]
     private var watchers: [ObjectIdentifier: AnyCancellable] = [:]
+    private var loaders: [ObjectIdentifier: SongStreamLoader] = [:]   // keeps the file readers alive
     private var tokenCounter = 0
+    private var trackedItem: AVPlayerItem?    // the item we last knew as "playing now"
+    private var currentHow = ""               // "file" or "download": how the current song was loaded
+    private var loadGeneration = 0            // bumped on every load, so an old retry gives up
+    private var waitingForRetry = false       // a failed song is being fetched again
+    private var retriedQueueID: Int?          // the queue place that already had its one retry
+    private var handledFailures = Set<ObjectIdentifier>()
+    private var badKeys = Set<String>()       // songs whose queued item failed: not queued again
+    private var smallOnly = Set<String>()     // songs whose original would not play: use the smaller version
+    private var savedPosition = 0.0           // where the current song was when the player lost it
     private var nextToken: Int?          // the number of the song queued after the current one
     private var nextQueueID: Int?        // which queue place that queued song is
     private var prefetchTask: Task<Void, Never>?
@@ -44,12 +59,27 @@ final class PlayerModel: ObservableObject {
 
     init(app: AppModel) {
         self.app = app
-        setUpRemoteCommands()
+        PlayerModel.installRemoteCommands(for: self)
 
         // The song changes by itself when the player moves on to the queued item.
         player.publisher(for: \.currentItem)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.currentItemChanged() }
+            .store(in: &bag)
+
+        // Log when a song really played to its end, and catch a song that stops short.
+        NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime)
+            .receive(on: DispatchQueue.main)
+            .sink { _ in Log.shared.write("song played to its end") }
+            .store(in: &bag)
+        NotificationCenter.default.publisher(for: .AVPlayerItemFailedToPlayToEndTime)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] note in
+                guard let self = self, let item = note.object as? AVPlayerItem,
+                      item === self.player.currentItem else { return }
+                let error = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? NSError
+                self.handleCurrentFailure(of: item, error: error)
+            }
             .store(in: &bag)
 
         let session = AVAudioSession.sharedInstance()
@@ -80,13 +110,15 @@ final class PlayerModel: ObservableObject {
         fresh.repeatMode = queue.repeatMode
         queue = fresh
         failuresInARow = 0
-        loadCurrent(play: true)
+        loadCurrent(play: true, reason: "tap")
     }
 
     func play() {
         guard hasSong else { return }
-        if player.currentItem == nil {
-            loadCurrent(play: true)
+        // The player lost the song (it failed or was dropped while the app was suspended):
+        // load it again at the spot where it stopped.
+        if player.currentItem == nil || player.currentItem?.status == .failed {
+            loadCurrent(play: true, reason: "play", startAt: savedPosition)
             return
         }
         activateSession()
@@ -96,6 +128,7 @@ final class PlayerModel: ObservableObject {
     }
 
     func pause() {
+        if player.currentItem != nil { savedPosition = elapsed() }
         player.pause()
         isPlaying = false
         publishNowPlaying()
@@ -107,7 +140,7 @@ final class PlayerModel: ObservableObject {
 
     func next() {
         guard queue.next() else { return }
-        loadCurrent(play: true)
+        loadCurrent(play: true, reason: "next")
     }
 
     // Restarts the song when it is more than 3 seconds in, else goes to the one before.
@@ -117,12 +150,12 @@ final class PlayerModel: ObservableObject {
             seek(to: 0)
             return
         }
-        loadCurrent(play: true)
+        loadCurrent(play: true, reason: "previous")
     }
 
     func jump(toQueueID id: Int) {
         guard queue.jump(toID: id) else { return }
-        loadCurrent(play: true)
+        loadCurrent(play: true, reason: "tap")
     }
 
     func seek(to seconds: Double) {
@@ -159,6 +192,7 @@ final class PlayerModel: ObservableObject {
 
     // Seconds into the current song. The progress bar asks for this only while it is on screen.
     func elapsed() -> Double {
+        guard player.currentItem != nil else { return savedPosition }
         let seconds = player.currentTime().seconds
         return seconds.isFinite ? max(0, seconds) : 0
     }
@@ -170,31 +204,35 @@ final class PlayerModel: ObservableObject {
 
     // MARK: loading songs into the player
 
-    // Starts the queue's current song from the beginning.
-    private func loadCurrent(play shouldPlay: Bool) {
+    // Starts the queue's current song (from the beginning unless `startAt` says otherwise).
+    // `reason` goes to the log: tap, next, previous, ended, failed, retry...
+    private func loadCurrent(play shouldPlay: Bool, reason: String, startAt: Double = 0) {
         guard let current = queue.current else { return }
+        loadGeneration += 1
+        waitingForRetry = false
         player.removeAllItems()
         tokens.removeAll()
         watchers.removeAll()
+        loaders.removeAll()
         nextToken = nil
         nextQueueID = nil
         errorMessage = nil
+        savedPosition = startAt
 
-        let url: URL
-        let how: String
-        if let file = readyFile(for: current.track) {
-            url = file
-            how = "file"
-        } else if let stream = streamURL(for: current.track) {
-            url = stream
-            how = "stream"
-        } else {
+        guard let made = makeCurrentItem(for: current.track) else {
             errorMessage = "Could not find this song on the server."
             isPlaying = false
+            trackedItem = nil
+            Log.shared.write("song change reason=\(reason) track=\(current.track.key) no address")
             publishNowPlaying()
             return
         }
-        player.insert(makeItem(url: url).item, after: nil)
+        currentHow = made.how
+        player.insert(made.item, after: nil)
+        trackedItem = made.item
+        if startAt > 1 {
+            player.seek(to: CMTime(seconds: startAt, preferredTimescale: 600))
+        }
         if shouldPlay {
             activateSession()
             player.play()
@@ -202,15 +240,33 @@ final class PlayerModel: ObservableObject {
             player.pause()
         }
         isPlaying = shouldPlay
-        Log.shared.write("play song \(current.track.key) from \(how)")
+        Log.shared.write("song change reason=\(reason) track=\(current.track.key) from=\(made.how)")
         syncPreload(force: true)
         startPrefetch()
         publishNowPlaying()
         loadArtwork()
     }
 
-    private func makeItem(url: URL) -> (item: AVPlayerItem, token: Int) {
-        let item = AVPlayerItem(url: url)
+    // The player item for the song to play now: its file when it is on disk, else the
+    // song's one download, played while it arrives.
+    private func makeCurrentItem(for track: Track) -> (item: AVPlayerItem, how: String)? {
+        if let file = readyFile(for: track) {
+            return (register(AVPlayerItem(url: file)).item, "file")
+        }
+        guard let source = source(for: track, variant: variant(for: track)) else { return nil }
+        guard let download = cache.startDownload(source) else {
+            // The file landed just now.
+            if let file = readyFile(for: track) { return (register(AVPlayerItem(url: file)).item, "file") }
+            return nil
+        }
+        let loader = SongStreamLoader(download: download)
+        let item = AVPlayerItem(asset: loader.makeAsset())
+        loaders[ObjectIdentifier(item)] = loader
+        return (register(item).item, "download")
+    }
+
+    // Gives the item a number and watches it for failure.
+    private func register(_ item: AVPlayerItem) -> (item: AVPlayerItem, token: Int) {
         tokenCounter += 1
         let key = ObjectIdentifier(item)
         tokens[key] = tokenCounter
@@ -220,6 +276,10 @@ final class PlayerModel: ObservableObject {
                 if status == .failed, let item = item { self?.itemFailed(item) }
             }
         return (item, tokenCounter)
+    }
+
+    private func makeItem(url: URL) -> (item: AVPlayerItem, token: Int) {
+        return register(AVPlayerItem(url: url))
     }
 
     // Keeps "the song after this one" in the AVQueuePlayer right. It is only added when its
@@ -232,7 +292,8 @@ final class PlayerModel: ObservableObject {
         nextToken = nil
         nextQueueID = nil
         tidyTokens()
-        guard let upcoming = upcoming, let file = readyFile(for: upcoming.track) else { return }
+        guard let upcoming = upcoming, !badKeys.contains(upcoming.track.key),
+              let file = readyFile(for: upcoming.track) else { return }
         let made = makeItem(url: file)
         player.insert(made.item, after: player.items().last)
         nextToken = made.token
@@ -243,6 +304,8 @@ final class PlayerModel: ObservableObject {
         let alive = Set(player.items().map { ObjectIdentifier($0) })
         tokens = tokens.filter { alive.contains($0.key) }
         watchers = watchers.filter { alive.contains($0.key) }
+        loaders = loaders.filter { alive.contains($0.key) }
+        handledFailures = handledFailures.intersection(alive)
     }
 
     // The queue changed (shuffle, repeat, moved or removed songs).
@@ -254,17 +317,36 @@ final class PlayerModel: ObservableObject {
 
     // The AVQueuePlayer moved to another song, or ran out of songs.
     private func currentItemChanged() {
+        if waitingForRetry { return }
+        let old = trackedItem
+        trackedItem = player.currentItem
+        // The player moves on by itself both when a song ends AND when it fails. Tell them apart.
         guard let item = player.currentItem else {
-            queueRanOut()
+            if let old = old, old.status == .failed {
+                handleCurrentFailure(of: old, error: nil)
+            } else {
+                queueRanOut()
+            }
             return
         }
+        guard old !== item else { return }
         guard let token = tokens[ObjectIdentifier(item)], token == nextToken else { return }
-        // The queued song started by itself: the queue moves on too.
+        if let old = old, old.status == .failed {
+            // The song failed and the player jumped to the queued one. Do not just carry on.
+            handleCurrentFailure(of: old, error: nil)
+            return
+        }
+        // The queued song started because the last one really ended: the queue moves on too.
         queue.advanceAfterEnd()
         nextToken = nil
         nextQueueID = nil
         failuresInARow = 0
+        currentHow = "file"
+        savedPosition = 0
         tidyTokens()
+        if let now = queue.current {
+            Log.shared.write("song change reason=ended track=\(now.track.key) from=file")
+        }
         syncPreload(force: false)
         startPrefetch()
         publishNowPlaying()
@@ -272,37 +354,162 @@ final class PlayerModel: ObservableObject {
     }
 
     // Nothing left in the player. Either the last song finished, or the next song was not
-    // on disk in time (then it is streamed).
+    // on disk in time (then it is played while it downloads).
     private func queueRanOut() {
         guard isPlaying, hasSong else { return }
         if queue.itemAfterEnd() != nil {
             queue.advanceAfterEnd()
-            loadCurrent(play: true)
+            loadCurrent(play: true, reason: "ended")
         } else {
             // The queue is finished: show the last song, stopped at the start.
-            loadCurrent(play: false)
+            Log.shared.write("queue finished")
+            loadCurrent(play: false, reason: "finished")
         }
     }
 
     private func itemFailed(_ item: AVPlayerItem) {
-        guard item === player.currentItem else { return }
-        let error = item.error as NSError?
-        Log.shared.write("song failed to load (\(error?.domain ?? "?") \(error?.code ?? 0))")
+        if item === player.currentItem {
+            handleCurrentFailure(of: item, error: item.error)
+            return
+        }
+        // A queued song failed before its turn: take it out so the player cannot jump onto it.
+        guard let token = tokens[ObjectIdentifier(item)], token == nextToken else { return }
+        Log.shared.write("queued song failed \(PlayerModel.describe(item.error))")
+        if let key = queue.itemAfterEnd()?.track.key { badKeys.insert(key) }
+        player.remove(item)
+        nextToken = nil
+        nextQueueID = nil
+        tidyTokens()
+    }
+
+    // The song playing now failed. Log it, try once more (from the cached file, or as the
+    // smaller version when the original will not play), then skip.
+    private func handleCurrentFailure(of item: AVPlayerItem, error: Error?) {
+        guard handledFailures.insert(ObjectIdentifier(item)).inserted else { return }
+        guard let current = queue.current else { return }
+        let track = current.track
+        let downloadError = loaders[ObjectIdentifier(item)]?.downloadError
+        Log.shared.write("song failed track=\(track.key) from=\(currentHow) \(PlayerModel.describe(error ?? item.error))"
+                         + " download: \(PlayerModel.describe(downloadError))")
+        Log.shared.write("song info container=\(track.container) codec=\(track.codec) bitrate=\(track.bitrate ?? 0)"
+                         + " ext=\(PlaybackSource.fileExtension(for: track)) variant=\(variant(for: track).tag)"
+                         + " partChars=\(PlayerModel.partLooksPlain(track.part) ? "plain" : "special")")
+        let resumeAt = elapsed(of: item)
+        let wasPlaying = isPlaying
+
+        // Stop whatever the player moved on to (it may already be playing the next song).
+        waitingForRetry = true
+        player.pause()
+        player.removeAllItems()
+        tokens.removeAll()
+        watchers.removeAll()
+        loaders.removeAll()
+        nextToken = nil
+        nextQueueID = nil
+        trackedItem = nil
+        savedPosition = resumeAt
+
+        guard retriedQueueID != current.id else {
+            skipFailedSong()
+            return
+        }
+        retriedQueueID = current.id
+
+        // An original that got an HTTP error, or would not play, falls back to the smaller
+        // version once. A dropped connection is not the file's fault: try the same one again.
+        let wasFile = currentHow == "file"
+        let lostConnection = downloadError is URLError
+        if wasFile {
+            // A file that would not play is probably broken: delete it so it is fetched again.
+            for kind in [PlaybackVariant.original, variantNow()] {
+                if let found = source(for: track, variant: kind) { cache.removeFile(for: found) }
+            }
+        }
+        if variant(for: track) == .original && !lostConnection {
+            smallOnly.insert(track.key)
+            Log.shared.write("track=\(track.key) original did not work, falling back to the smaller version")
+        } else {
+            Log.shared.write("retrying track=\(track.key) once")
+        }
+        loadGeneration += 1
+        let generation = loadGeneration
+        Task { [weak self] in
+            guard let self = self else { return }
+            do {
+                guard let wanted = self.source(for: track, variant: self.variant(for: track)) else {
+                    throw PlexError("no address")
+                }
+                _ = try await self.fetchWithRetry(wanted)
+            } catch {
+                guard generation == self.loadGeneration else { return }
+                Log.shared.write("retry download failed \(PlayerModel.describe(error))")
+                self.skipFailedSong()
+                return
+            }
+            guard generation == self.loadGeneration, self.queue.current?.id == current.id else { return }
+            self.loadCurrent(play: wasPlaying, reason: "retry", startAt: resumeAt)
+        }
+    }
+
+    // Downloads a song; a dropped connection ("network connection lost") is tried once more.
+    private func fetchWithRetry(_ source: PlaybackSource) async throws -> URL {
+        do {
+            return try await cache.fetch(source)
+        } catch let error as URLError where error.code == .networkConnectionLost {
+            Log.shared.write("song download lost the connection, trying once more")
+            return try await cache.fetch(source)
+        }
+    }
+
+    // Gives up on the current song: skips to the next one and says so (never in a long row
+    // of failures, and not in the fake demo).
+    private func skipFailedSong() {
+        waitingForRetry = false
         failuresInARow += 1
-        errorMessage = "Could not play this song."
-        // Skip to the next song, but never in a long row of failures (and not in the fake demo).
         if !app.isFake, failuresInARow < 3, queue.next() {
-            loadCurrent(play: true)
+            loadCurrent(play: true, reason: "failed")
             errorMessage = "Could not play the last song, skipped it."
         } else {
-            pause()
+            errorMessage = "Could not play this song."
+            isPlaying = false
+            publishNowPlaying()
         }
+    }
+
+    private func elapsed(of item: AVPlayerItem) -> Double {
+        let seconds = item.currentTime().seconds
+        return seconds.isFinite ? max(0, seconds) : 0
+    }
+
+    // "domain=... code=... status=... underlying=..." for the log (never any address or token).
+    nonisolated static func describe(_ error: Error?) -> String {
+        guard let error = error else { return "error=none" }
+        if let plex = error as? PlexError {
+            return "http status=\(plex.status ?? 0)"
+        }
+        let info = error as NSError
+        var text = "domain=\(info.domain) code=\(info.code)"
+        if let inner = info.userInfo[NSUnderlyingErrorKey] as? NSError {
+            text += " underlying=\(inner.domain) \(inner.code)"
+        }
+        return text
+    }
+
+    // True when the file path has only plain URL characters (nothing that needs escaping).
+    nonisolated static func partLooksPlain(_ part: String) -> Bool {
+        return part.filter { $0 != "%" }.rangeOfCharacter(from: CharacterSet.urlPathAllowed.inverted) == nil
     }
 
     // MARK: files and addresses
 
     private func variantNow() -> PlaybackVariant {
         return PlaybackQuality.saved().variant(on: app.network.state)
+    }
+
+    // The version to use for one song: the smaller one when its original would not play.
+    private func variant(for track: Track) -> PlaybackVariant {
+        if smallOnly.contains(track.key) { return .transcode(kbps: PlaybackQuality.smallerKbps) }
+        return variantNow()
     }
 
     private func source(for track: Track, variant: PlaybackVariant) -> PlaybackSource? {
@@ -314,11 +521,12 @@ final class PlayerModel: ObservableObject {
     // setting is now; the smaller version only counts when it is what we want.
     private func readyFile(for track: Track) -> URL? {
         if app.isFake { return FakeTone.file(for: track, in: fakeFolder) }
-        if let original = source(for: track, variant: .original),
+        if !smallOnly.contains(track.key),
+           let original = source(for: track, variant: .original),
            let file = cache.existingFile(for: original) {
             return file
         }
-        let wanted = variantNow()
+        let wanted = variant(for: track)
         if wanted != .original, let small = source(for: track, variant: wanted),
            let file = cache.existingFile(for: small) {
             return file
@@ -326,31 +534,27 @@ final class PlayerModel: ObservableObject {
         return nil
     }
 
-    private func streamURL(for track: Track) -> URL? {
-        return source(for: track, variant: variantNow())?.streamURL
-    }
-
-    // Downloads the next two songs, one after the other (short bursts, then the radio sleeps).
+    // Downloads the current song and the next two, one after the other, in that priority
+    // (short bursts, then the radio sleeps). The current song is usually already downloading
+    // (it is playing from that download), so it is not asked for twice.
     private func startPrefetch() {
         prefetchTask?.cancel()
         prefetchTask = nil
         guard !app.isFake, app.network.state.isOnline else { return }
-        let variant = variantNow()
-        let tracks = queue.songsToFetch(count: 2)
-        let wanted = Set(tracks.compactMap { source(for: $0, variant: variant)?.cacheKey })
+        let tracks = [currentTrack].compactMap { $0 } + queue.songsToFetch(count: 2)
+        let wanted = Set(tracks.compactMap { source(for: $0, variant: variant(for: $0))?.cacheKey })
         cache.cancelDownloads(keeping: wanted)
         guard !tracks.isEmpty else { return }
         prefetchTask = Task { [weak self] in
             for track in tracks {
                 guard let self = self, !Task.isCancelled else { return }
                 if self.readyFile(for: track) != nil { continue }
-                guard let source = self.source(for: track, variant: variant) else { continue }
+                guard let source = self.source(for: track, variant: self.variant(for: track)) else { continue }
                 do {
-                    _ = try await self.cache.fetch(source)
+                    _ = try await self.fetchWithRetry(source)
                 } catch {
                     if Task.isCancelled || (error as? URLError)?.code == .cancelled { return }
-                    let info = error as NSError
-                    Log.shared.write("song download failed (\(info.domain) \(info.code))")
+                    Log.shared.write("song download failed track=\(track.key) \(PlayerModel.describe(error))")
                     continue
                 }
                 if Task.isCancelled { return }
@@ -365,8 +569,8 @@ final class PlayerModel: ObservableObject {
         var keys = Set<String>()
         let tracks = [currentTrack].compactMap { $0 } + queue.songsToFetch(count: 2)
         for track in tracks {
-            for variant in [PlaybackVariant.original, variantNow()] {
-                if let found = source(for: track, variant: variant) { keys.insert(found.cacheKey) }
+            for kind in [PlaybackVariant.original, self.variant(for: track)] {
+                if let found = source(for: track, variant: kind) { keys.insert(found.cacheKey) }
             }
         }
         return keys
@@ -379,6 +583,13 @@ final class PlayerModel: ObservableObject {
         player.removeAllItems()
         tokens.removeAll()
         watchers.removeAll()
+        loaders.removeAll()
+        trackedItem = nil
+        waitingForRetry = false
+        loadGeneration += 1
+        smallOnly.removeAll()
+        badKeys.removeAll()
+        savedPosition = 0
         nextToken = nil
         nextQueueID = nil
         queue = PlayQueue()
@@ -404,19 +615,23 @@ final class PlayerModel: ObservableObject {
     }
 
     // A call, Siri or an alarm takes the audio: pause now, and carry on afterwards only
-    // when iOS says we should (and we were playing when it started).
+    // when iOS says we should (and we were playing when it started). When we are already
+    // paused nothing is touched: the lock screen info and the audio session stay as they are.
     private func handleInterruption(_ note: Notification) {
         guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
               let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
         switch type {
         case .began:
+            let reasonRaw = note.userInfo?[AVAudioSessionInterruptionReasonKey] as? UInt
+            let suspended = note.userInfo?[AVAudioSessionInterruptionWasSuspendedKey] as? Bool
+            Log.shared.write("interruption began, reason=\(PlayerModel.name(ofInterruptionReason: reasonRaw)) "
+                             + "wasSuspended=\(suspended.map { String($0) } ?? "n/a") playing=\(isPlaying)")
             resumeAfterInterruption = isPlaying
-            Log.shared.write("interruption began")
             if isPlaying { pause() }
         case .ended:
             let optionValue = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
             let shouldResume = AVAudioSession.InterruptionOptions(rawValue: optionValue).contains(.shouldResume)
-            Log.shared.write("interruption ended, shouldResume=\(shouldResume)")
+            Log.shared.write("interruption ended, shouldResume=\(shouldResume), wasPlaying=\(resumeAfterInterruption)")
             if shouldResume && resumeAfterInterruption { play() }
             resumeAfterInterruption = false
         @unknown default:
@@ -424,19 +639,50 @@ final class PlayerModel: ObservableObject {
         }
     }
 
+    private static func name(ofInterruptionReason raw: UInt?) -> String {
+        switch raw {
+        case nil: return "n/a"
+        case 0: return "default"
+        case 1: return "appWasSuspended"
+        case 2: return "builtInMicMuted"
+        case 4: return "routeDisconnected"
+        default: return "other(\(raw ?? 0))"
+        }
+    }
+
     // Headphones or a Bluetooth speaker disappeared: pause (never blast the phone speaker).
+    // The lock screen info and the audio session stay as they are, so the play button on
+    // the headphones (or the lock screen) can start the music again.
     private func handleRouteChange(_ note: Notification) {
         guard let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
               let reason = AVAudioSession.RouteChangeReason(rawValue: raw) else { return }
-        if reason == .oldDeviceUnavailable && isPlaying {
+        let outputs = AVAudioSession.sharedInstance().currentRoute.outputs.map { $0.portType.rawValue }
+        Log.shared.write("route change reason=\(PlayerModel.name(of: reason)) now=\(outputs.joined(separator: ",")) playing=\(isPlaying)")
+        if reason == .oldDeviceUnavailable && (isPlaying || player.rate > 0) {
             Log.shared.write("audio device unplugged, pausing")
             pause()
         }
     }
 
+    private static func name(of reason: AVAudioSession.RouteChangeReason) -> String {
+        switch reason {
+        case .newDeviceAvailable: return "newDevice"
+        case .oldDeviceUnavailable: return "oldDeviceGone"
+        case .categoryChange: return "categoryChange"
+        case .override: return "override"
+        case .wakeFromSleep: return "wake"
+        case .noSuitableRouteForCategory: return "noRoute"
+        case .routeConfigurationChange: return "configChange"
+        default: return "unknown"
+        }
+    }
+
     // MARK: lock screen and Control Center
 
-    private func setUpRemoteCommands() {
+    // iOS may call these handlers from any thread, so they are built in a plain (non
+    // main-actor) function and only hop to the main thread to do the work. Closures made
+    // inside this main-actor class would trap when iOS calls them from another thread.
+    nonisolated private static func installRemoteCommands(for model: PlayerModel) {
         let center = MPRemoteCommandCenter.shared()
         center.playCommand.isEnabled = true
         center.pauseCommand.isEnabled = true
@@ -445,32 +691,43 @@ final class PlayerModel: ObservableObject {
         center.previousTrackCommand.isEnabled = false
         center.changePlaybackPositionCommand.isEnabled = true
 
-        center.playCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.play() }
+        center.playCommand.addTarget { [weak model] _ in
+            Task { @MainActor in model?.remote("play"); model?.play() }
             return .success
         }
-        center.pauseCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.pause() }
+        center.pauseCommand.addTarget { [weak model] _ in
+            Task { @MainActor in model?.remote("pause"); model?.pause() }
             return .success
         }
-        center.togglePlayPauseCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.togglePlayPause() }
+        center.togglePlayPauseCommand.addTarget { [weak model] _ in
+            Task { @MainActor in model?.remote("toggle"); model?.togglePlayPause() }
             return .success
         }
-        center.nextTrackCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.next() }
+        center.nextTrackCommand.addTarget { [weak model] _ in
+            Task { @MainActor in model?.remote("next"); model?.next() }
             return .success
         }
-        center.previousTrackCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.previous() }
+        center.previousTrackCommand.addTarget { [weak model] _ in
+            Task { @MainActor in model?.remote("previous"); model?.previous() }
             return .success
         }
-        center.changePlaybackPositionCommand.addTarget { [weak self] event in
+        center.changePlaybackPositionCommand.addTarget { [weak model] event in
             guard let moved = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
             let seconds = moved.positionTime
-            Task { @MainActor in self?.seek(to: seconds) }
+            Task { @MainActor in model?.remote("seek"); model?.seek(to: seconds) }
             return .success
         }
+    }
+
+    // Log line for a lock screen / headphone button press.
+    private func remote(_ name: String) {
+        Log.shared.write("remote command \(name)")
+    }
+
+    // The lock screen cover. Built here (not inside the main-actor class) because iOS asks
+    // for the picture from a background thread; the handler only hands back the image.
+    nonisolated private static func makeArtwork(_ image: UIImage) -> MPMediaItemArtwork {
+        return MPMediaItemArtwork(boundsSize: image.size) { _ in image }
     }
 
     // Writes the lock screen info. Called when something changes (song, play/pause, seek),
@@ -480,10 +737,8 @@ final class PlayerModel: ObservableObject {
         center.nextTrackCommand.isEnabled = queue.canGoNext
         center.previousTrackCommand.isEnabled = hasSong
 
-        guard let track = currentTrack else {
-            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
-            return
-        }
+        // Only `stopEverything` clears the lock screen info; pausing never does.
+        guard let track = currentTrack else { return }
         var info: [String: Any] = [:]
         info[MPMediaItemPropertyTitle] = track.title
         info[MPMediaItemPropertyArtist] = track.shownArtist
@@ -497,6 +752,7 @@ final class PlayerModel: ObservableObject {
             info[MPMediaItemPropertyArtwork] = artwork
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
     }
 
     // Fetches the cover for the lock screen (from the picture cache when it is there).
@@ -506,7 +762,7 @@ final class PlayerModel: ObservableObject {
         Task { [weak self] in
             let image = await CoverStore.shared.image(thumb: thumb, side: 600, server: server)
             guard let self = self, let image = image, self.currentTrack?.key == track.key else { return }
-            self.artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+            self.artwork = PlayerModel.makeArtwork(image)
             self.artworkKey = track.key
             self.publishNowPlaying()
         }
