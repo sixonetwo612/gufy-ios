@@ -87,6 +87,8 @@ extension SwiftUI.Color {
 // The plum gradient, with the cover colour washing the top and fading out by a third of the way down.
 struct VelvetBackground: View {
     var tint: RGBColor?
+    var glow = Velvet.Color.glow          // how strong the wash is at the top
+    var reach: CGFloat = 1.0 / 3.0        // how far down it fades out (0...1 of the height)
 
     var body: some View {
         ZStack {
@@ -95,8 +97,8 @@ struct VelvetBackground: View {
             if let tint = tint {
                 let colour = Velvet.Color.from(tint)
                 LinearGradient(stops: [
-                    .init(color: colour.opacity(Velvet.Color.glow), location: 0),
-                    .init(color: colour.opacity(0), location: 1.0 / 3.0)
+                    .init(color: colour.opacity(glow), location: 0),
+                    .init(color: colour.opacity(0), location: reach)
                 ], startPoint: .top, endPoint: .bottom)
             }
         }
@@ -136,8 +138,8 @@ extension View {
     }
 
     // The Velvet ground behind a screen, washed with the given cover colour.
-    func velvetBackground(_ tint: RGBColor?) -> some View {
-        background { VelvetBackground(tint: tint) }
+    func velvetBackground(_ tint: RGBColor?, glow: Double = Velvet.Color.glow, reach: CGFloat = 1.0 / 3.0) -> some View {
+        background { VelvetBackground(tint: tint, glow: glow, reach: reach) }
     }
 
     // The same for a List (hides the list's own background first).

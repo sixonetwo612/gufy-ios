@@ -76,19 +76,27 @@ enum CoverColorSampler {
 
 @MainActor
 enum CoverTint {
+    // Colours already known this run, so a page that opens again shows its tint at once.
+    private static var memory: [String: RGBColor] = [:]
+
     // The cover's colour: from the memory/disk cache, else worked out once from the small cover picture.
     static func tint(thumb: String?, title: String, model: AppModel) async -> RGBColor? {
+        if let thumb = thumb, let known = memory[thumb] { return known }
         guard let thumb = thumb, !model.isFake else {
             // The fake library and covers without a picture use the placeholder's colour.
             return CoverColorMath.placeholder(hash: Format.fnv1a64(title))
         }
-        if let known = await CoverColorStore.shared.colour(for: thumb) { return known }
+        if let known = await CoverColorStore.shared.colour(for: thumb) {
+            memory[thumb] = known
+            return known
+        }
         guard let server = model.server,
               let image = await CoverStore.shared.image(thumb: thumb, side: 150, server: server) else { return nil }
         let colour = await Task.detached(priority: .utility) {
             CoverColorSampler.mainColour(of: image)
         }.value
         if let colour = colour {
+            memory[thumb] = colour
             await CoverColorStore.shared.remember(colour, for: thumb)
         }
         return colour

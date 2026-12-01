@@ -128,94 +128,267 @@ struct StatusLine: View {
 
 struct HomeView: View {
     @EnvironmentObject private var model: AppModel
+    @State private var picks: [Track] = []
+
+    private var greeting: String {
+        let hour = Calendar.current.component(.hour, from: Date())
+        switch hour {
+        case 5..<12: return "Good morning"
+        case 12..<18: return "Good afternoon"
+        case 18..<23: return "Good evening"
+        default: return "Good night"
+        }
+    }
+
+    // Five songs from all over the library; the same ones all day, new ones tomorrow.
+    static func pickSongs(from tracks: [Track]) -> [Track] {
+        let total = tracks.count
+        guard total > 0 else { return [] }
+        let count = min(5, total)
+        let day = Calendar.current.ordinality(of: .day, in: .era, for: Date()) ?? 0
+        let start = (day * 7919) % total
+        let step = max(1, total / count)
+        return (0..<count).map { tracks[(start + $0 * step) % total] }
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 28) {
+                    header
                     StatusLine()
-                        .padding(.horizontal)
+                        .padding(.horizontal, 20)
 
-                    Text("\(model.index.albums.count) albums · \(model.index.artists.count) artists · \(model.index.tracks.count) songs")
-                        .font(Velvet.Font.medium(13, relativeTo: .footnote))
-                        .foregroundColor(Velvet.Color.muted)
-                        .padding(.horizontal)
+                    ContinueHero()
+                        .padding(.horizontal, 16)
 
-                    if !model.index.recentlyAdded.isEmpty {
-                        Text("Recently added")
-                            .font(Velvet.Font.shelfTitle)
-                            .padding(.horizontal)
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            LazyHStack(alignment: .top, spacing: 14) {
-                                ForEach(model.index.recentlyAdded) { album in
-                                    NavigationLink {
-                                        AlbumView(album: album)
-                                    } label: {
-                                        AlbumTile(album: album, width: 150)
-                                    }
-                                    .buttonStyle(.plain)
+                    if !picks.isEmpty {
+                        VStack(alignment: .leading, spacing: 12) {
+                            VelvetSectionTitle("Quick picks")
+                            LazyVStack(spacing: 4) {
+                                ForEach(Array(picks.indices), id: \.self) { index in
+                                    CardTrackRow(queue: picks, index: index)
                                 }
                             }
-                            .padding(.horizontal)
+                            .padding(.horizontal, 16)
+                        }
+                    }
+
+                    if !model.index.recentlyAdded.isEmpty {
+                        VStack(alignment: .leading, spacing: 12) {
+                            VelvetSectionTitle("Recently added")
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                LazyHStack(alignment: .top, spacing: 14) {
+                                    ForEach(model.index.recentlyAdded) { album in
+                                        NavigationLink {
+                                            AlbumView(album: album)
+                                        } label: {
+                                            AlbumTile(album: album, width: 150)
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                                .padding(.horizontal, 20)
+                            }
                         }
                     }
 
                     if !model.index.playlists.isEmpty {
-                        Text("Playlists")
-                            .font(Velvet.Font.shelfTitle)
-                            .padding(.horizontal)
-                        VStack(spacing: 0) {
-                            ForEach(model.index.playlists) { playlist in
-                                NavigationLink {
-                                    PlaylistView(playlist: playlist)
-                                } label: {
-                                    PlaylistRow(playlist: playlist)
-                                        .padding(.horizontal)
-                                        .padding(.vertical, 6)
+                        VStack(alignment: .leading, spacing: 12) {
+                            VelvetSectionTitle("Playlists")
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                LazyHStack(alignment: .top, spacing: 14) {
+                                    ForEach(model.index.playlists) { playlist in
+                                        NavigationLink {
+                                            PlaylistView(playlist: playlist)
+                                        } label: {
+                                            VStack(alignment: .leading, spacing: 4) {
+                                                CoverView(thumb: playlist.tracks.first?.thumb, title: playlist.title)
+                                                Text(playlist.title)
+                                                    .font(Velvet.Font.semibold(15, relativeTo: .subheadline))
+                                                    .lineLimit(1)
+                                                Text(playlist.tracks.count == 1 ? "1 song" : "\(playlist.tracks.count) songs")
+                                                    .font(Velvet.Font.medium(12, relativeTo: .caption))
+                                                    .foregroundColor(Velvet.Color.muted)
+                                            }
+                                            .frame(width: 150)
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
                                 }
-                                .buttonStyle(.plain)
+                                .padding(.horizontal, 20)
                             }
                         }
                     }
 
                     if !model.index.artists.isEmpty {
-                        Text("Artists")
-                            .font(Velvet.Font.shelfTitle)
-                            .padding(.horizontal)
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            LazyHStack(alignment: .top, spacing: 14) {
-                                ForEach(model.index.artists) { artist in
-                                    NavigationLink {
-                                        ArtistView(artist: artist)
-                                    } label: {
-                                        VStack(spacing: 6) {
-                                            CoverView(thumb: artist.thumb, title: artist.name)
-                                                .clipShape(Circle())
-                                                .frame(width: 100)
-                                            Text(artist.name)
-                                                .font(Velvet.Font.medium(12, relativeTo: .caption))
-                                                .lineLimit(1)
-                                                .frame(width: 100)
+                        VStack(alignment: .leading, spacing: 12) {
+                            VelvetSectionTitle("Artists")
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                LazyHStack(alignment: .top, spacing: 14) {
+                                    ForEach(model.index.artists) { artist in
+                                        NavigationLink {
+                                            ArtistView(artist: artist)
+                                        } label: {
+                                            VStack(spacing: 6) {
+                                                CoverView(thumb: artist.thumb, title: artist.name)
+                                                    .clipShape(Circle())
+                                                    .frame(width: 100)
+                                                Text(artist.name)
+                                                    .font(Velvet.Font.medium(12, relativeTo: .caption))
+                                                    .lineLimit(1)
+                                                    .frame(width: 100)
+                                            }
                                         }
+                                        .buttonStyle(.plain)
                                     }
-                                    .buttonStyle(.plain)
                                 }
+                                .padding(.horizontal, 20)
                             }
-                            .padding(.horizontal)
                         }
                     }
                 }
                 .padding(.vertical)
             }
             .velvetPlayerWash()
-            .navigationTitle("Home")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    SettingsButton()
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
             .refreshable {
                 await model.refreshNow()
+            }
+            .task(id: model.index.tracks.count) {
+                picks = HomeView.pickSongs(from: model.index.tracks)
+            }
+        }
+    }
+
+    // The caps date, the serif greeting and the library numbers as small pills.
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(Date().formatted(.dateTime.weekday(.wide).month(.wide).day()).uppercased())
+                        .font(Velvet.Font.caps)
+                        .foregroundColor(Velvet.Color.muted)
+                    Text(greeting)
+                        .font(Velvet.Font.pageTitle)
+                        .foregroundColor(Velvet.Color.text)
+                        .accessibilityIdentifier("greeting")
+                }
+                Spacer()
+                SettingsButton()
+                    .font(.title3)
+                    .foregroundColor(Velvet.Color.text)
+                    .frame(width: 44, height: 44)
+            }
+            HStack(spacing: 6) {
+                VelvetTag(text: "\(model.index.albums.count) albums")
+                VelvetTag(text: "\(model.index.artists.count) artists")
+                VelvetTag(text: "\(model.index.tracks.count) songs")
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 8)
+    }
+}
+
+// "Continue listening": the song that is playing (or last played), else the newest album.
+// It watches the player itself, so the rest of Home is not redrawn when a song changes.
+private struct ContinueHero: View {
+    @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var player: PlayerModel
+    @AppStorage("lastAlbumID") private var lastAlbumID = ""
+
+    private func find(_ id: String) -> Album? {
+        model.index.recentlyAdded.first { $0.id == id } ?? model.index.albums.first { $0.id == id }
+    }
+
+    private var album: Album? {
+        if let track = player.currentTrack, let found = find(track.albumID) { return found }
+        if !lastAlbumID.isEmpty, let found = find(lastAlbumID) { return found }
+        return model.index.recentlyAdded.first
+    }
+
+    var body: some View {
+        if let album = album {
+            CoverTintReader(thumb: album.thumb, title: album.title) { tint in
+                card(album: album, tint: tint)
+            }
+            .onChange(of: player.currentTrack?.key) {
+                if let track = player.currentTrack { lastAlbumID = track.albumID }
+            }
+        }
+    }
+
+    private func card(album: Album, tint: RGBColor?) -> some View {
+        let accent = Velvet.Color.accent(tint)
+        let track = player.currentTrack
+        return VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 16) {
+                CoverView(thumb: album.thumb, title: album.title, pixels: 300, corner: Velvet.Shape.cover)
+                    .frame(width: 108)
+                    .shadow(color: Velvet.Color.glowShadow(tint), radius: 13, x: 0, y: 12)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("CONTINUE LISTENING")
+                        .font(Velvet.Font.caps)
+                        .foregroundColor(Velvet.Color.muted)
+                    Text(track?.title ?? album.title)
+                        .font(Velvet.Font.serif(24, relativeTo: .title2))
+                        .foregroundColor(Velvet.Color.text)
+                        .lineLimit(2)
+                        .accessibilityIdentifier("heroTitle")
+                    Text(track?.shownArtist ?? album.artist)
+                        .font(Velvet.Font.semibold(15, relativeTo: .subheadline))
+                        .foregroundColor(accent)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 8) {
+                Button(action: playTapped(album)) {
+                    pillLabel(player.isPlaying ? "Pause" : "Play", icon: player.isPlaying ? "pause.fill" : "play.fill")
+                }
+                .buttonStyle(VelvetPillStyle(filled: true))
+                .accessibilityIdentifier("heroPlay")
+                Button(action: { player.playShuffled(tracks: album.tracks) }) {
+                    pillLabel("Shuffle", icon: "shuffle")
+                }
+                .buttonStyle(VelvetPillStyle(filled: false))
+                .accessibilityIdentifier("heroShuffle")
+                Button(action: skipTapped(album)) {
+                    pillLabel("Skip", icon: "forward.fill")
+                }
+                .buttonStyle(VelvetPillStyle(filled: false))
+                .accessibilityIdentifier("heroSkip")
+            }
+        }
+        .padding(18)
+        .background(HeroBackground(tint: tint))
+    }
+
+    private func pillLabel(_ text: String, icon: String) -> some View {
+        Label(text, systemImage: icon)
+            .labelStyle(.titleAndIcon)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .frame(maxWidth: .infinity)
+    }
+
+    private func playTapped(_ album: Album) -> () -> Void {
+        return {
+            if player.hasSong {
+                player.togglePlayPause()
+            } else {
+                player.play(tracks: album.tracks, from: 0, shuffle: false)
+            }
+        }
+    }
+
+    private func skipTapped(_ album: Album) -> () -> Void {
+        return {
+            if player.hasSong {
+                player.next()
+            } else {
+                player.play(tracks: album.tracks, from: min(1, album.tracks.count - 1), shuffle: false)
             }
         }
     }
@@ -250,8 +423,9 @@ struct AlbumsView: View {
     }
 }
 
-// One album: glowing cover, details and its songs, on a ground washed in the cover's colour.
+// One album: a hero card in the cover's colour, then the songs as card rows.
 struct AlbumView: View {
+    @EnvironmentObject private var player: PlayerModel
     let album: Album
 
     private var details: String {
@@ -264,43 +438,71 @@ struct AlbumView: View {
 
     var body: some View {
         CoverTintReader(thumb: album.thumb, title: album.title) { tint in
-            list(tint: tint)
+            page(tint: tint)
         }
     }
 
-    private func list(tint: RGBColor?) -> some View {
+    private func page(tint: RGBColor?) -> some View {
         let accent = Velvet.Color.accent(tint)
-        return List {
-            VStack(spacing: 8) {
-                CoverView(thumb: album.thumb, title: album.title, pixels: 600, corner: Velvet.Shape.cover)
-                    .frame(width: 240)
-                    .shadow(color: Velvet.Color.glowShadow(tint), radius: 13, x: 0, y: 12)
-                    .padding(.bottom, 8)
-                Text(album.title)
-                    .font(Velvet.Font.albumTitle)
-                    .multilineTextAlignment(.center)
-                    .accessibilityIdentifier("albumTitle")
-                Text(album.artist)
-                    .font(Velvet.Font.semibold(17, relativeTo: .headline))
-                    .foregroundColor(accent)
-                Text(details.uppercased())
-                    .font(Velvet.Font.caps)
-                    .foregroundColor(Velvet.Color.muted)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 8)
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
+        return ScrollView {
+            VStack(spacing: 20) {
+                HStack {
+                    VelvetBackPill()
+                    Spacer()
+                }
+                .padding(.horizontal, 20)
 
-            ForEach(Array(album.tracks.indices), id: \.self) { index in
-                PlayableRow(queue: album.tracks, index: index, showNumber: true)
+                VStack(spacing: 8) {
+                    CoverView(thumb: album.thumb, title: album.title, pixels: 600, corner: Velvet.Shape.cover)
+                        .frame(width: 220)
+                        .shadow(color: Velvet.Color.glowShadow(tint), radius: 13, x: 0, y: 12)
+                        .padding(.bottom, 12)
+                    Text(album.title)
+                        .font(Velvet.Font.albumTitle)
+                        .foregroundColor(Velvet.Color.text)
+                        .multilineTextAlignment(.center)
+                        .accessibilityIdentifier("albumTitle")
+                    Text(album.artist)
+                        .font(Velvet.Font.semibold(17, relativeTo: .headline))
+                        .foregroundColor(accent)
+                    Text(details.uppercased())
+                        .font(Velvet.Font.caps)
+                        .foregroundColor(Velvet.Color.muted)
+                    HStack(spacing: 10) {
+                        Button(action: { player.play(tracks: album.tracks, from: 0, shuffle: false) }) {
+                            Label("Play", systemImage: "play.fill")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(VelvetPillStyle(filled: true))
+                        .accessibilityIdentifier("albumPlay")
+                        Button(action: { player.playShuffled(tracks: album.tracks) }) {
+                            Label("Shuffle", systemImage: "shuffle")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(VelvetPillStyle(filled: false))
+                        .accessibilityIdentifier("albumShuffle")
+                    }
+                    .padding(.top, 10)
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity)
+                .background(HeroBackground(tint: tint))
+                .padding(.horizontal, 16)
+
+                LazyVStack(spacing: 4) {
+                    ForEach(Array(album.tracks.indices), id: \.self) { index in
+                        CardTrackRow(queue: album.tracks, index: index, showNumber: true, accent: accent)
+                    }
+                }
+                .padding(.horizontal, 16)
             }
+            .padding(.vertical, 8)
+            .padding(.bottom, 24)
         }
-        .listStyle(.plain)
-        .velvetList(tint)
+        .velvetBackground(tint)
         .tint(accent)
-        .navigationTitle(album.title)
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar)
+        .navigationBarBackButtonHidden(true)
     }
 }
 
@@ -340,48 +542,135 @@ struct ArtistsView: View {
     }
 }
 
-// One artist: their albums, then all their songs.
+// One artist: a hero in the colour of their newest release, top songs, discography
+// and the albums they guest on.
 struct ArtistView: View {
+    @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var player: PlayerModel
     let artist: Artist
+    @State private var appearsOn: [Album] = []
+
+    // The newest release: the latest year (albums are listed oldest first).
+    private var newest: Album? {
+        artist.albums.enumerated().max { a, b in
+            let (ya, yb) = (a.element.year ?? 0, b.element.year ?? 0)
+            return ya != yb ? ya < yb : a.offset < b.offset
+        }?.element
+    }
 
     var body: some View {
-        List {
-            Text("\(artist.albums.count) albums · \(artist.tracks.count) songs")
-                .font(Velvet.Font.medium(13, relativeTo: .footnote))
-                .foregroundColor(Velvet.Color.muted)
-                .accessibilityIdentifier("artistSummary")
-            Section {
-                ForEach(artist.albums) { album in
-                    NavigationLink {
-                        AlbumView(album: album)
-                    } label: {
-                        HStack(spacing: 12) {
-                            CoverView(thumb: album.thumb, title: album.title, pixels: 150, corner: 6)
-                                .frame(width: 56)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(album.title)
-                                Text(verbatim: album.year.map { String($0) } ?? "")
-                                    .font(Velvet.Font.medium(12, relativeTo: .caption))
-                                    .foregroundColor(Velvet.Color.muted)
+        // Plex gives no artist portrait here, so the newest cover stands in for it.
+        let portrait = newest ?? artist.albums.first
+        CoverTintReader(thumb: portrait?.thumb, title: portrait?.title ?? artist.name) { tint in
+            page(tint: tint, portrait: portrait)
+        }
+        .task(id: artist.id) {
+            let name = LibraryIndex.fold(artist.name)
+            let albums = model.index.albums
+            appearsOn = await Task.detached(priority: .utility) {
+                Array(albums.filter { album in
+                    LibraryIndex.fold(album.artist) != name
+                        && album.tracks.contains { LibraryIndex.fold($0.trackArtist).contains(name) }
+                }.prefix(12))
+            }.value
+        }
+    }
+
+    private func page(tint: RGBColor?, portrait: Album?) -> some View {
+        let accent = Velvet.Color.accent(tint)
+        let songs = artist.tracks
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 26) {
+                HStack {
+                    VelvetBackPill()
+                    Spacer()
+                }
+                .padding(.horizontal, 20)
+
+                VStack(spacing: 8) {
+                    CoverView(thumb: portrait?.thumb, title: portrait?.title ?? artist.name,
+                              pixels: 600, corner: 28)
+                        .frame(width: 170)
+                        .shadow(color: Velvet.Color.glowShadow(tint), radius: 13, x: 0, y: 12)
+                        .padding(.bottom, 12)
+                    Text("ARTIST")
+                        .font(Velvet.Font.caps)
+                        .foregroundColor(Velvet.Color.muted)
+                    Text(artist.name)
+                        .font(Velvet.Font.serif(40, relativeTo: .largeTitle))
+                        .foregroundColor(Velvet.Color.text)
+                        .multilineTextAlignment(.center)
+                        .minimumScaleFactor(0.7)
+                        .accessibilityIdentifier("artistName")
+                    Text("\(artist.albums.count) albums · \(songs.count) songs")
+                        .font(Velvet.Font.medium(13, relativeTo: .footnote))
+                        .foregroundColor(accent)
+                        .accessibilityIdentifier("artistSummary")
+                    HStack(spacing: 10) {
+                        Button(action: { player.play(tracks: songs, from: 0, shuffle: false) }) {
+                            Label("Play", systemImage: "play.fill")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(VelvetPillStyle(filled: true))
+                        .accessibilityIdentifier("artistPlay")
+                        Button(action: { player.playShuffled(tracks: songs) }) {
+                            Label("Shuffle", systemImage: "shuffle")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(VelvetPillStyle(filled: false))
+                        .accessibilityIdentifier("artistShuffle")
+                    }
+                    .padding(.top, 10)
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity)
+                .background(HeroBackground(tint: tint))
+                .padding(.horizontal, 16)
+
+                // No play counts here yet, so "top" means the first five in album order.
+                if !songs.isEmpty {
+                    VStack(alignment: .leading, spacing: 12) {
+                        VelvetSectionTitle("Top songs")
+                        LazyVStack(spacing: 4) {
+                            ForEach(Array(songs.prefix(5).indices), id: \.self) { index in
+                                CardTrackRow(queue: songs, index: index, accent: accent)
                             }
                         }
+                        .padding(.horizontal, 16)
                     }
-                    .velvetRow()
                 }
-            } header: {
-                Text("Albums")
+
+                albumShelf("Discography", albums: Array(artist.albums.reversed()))
+                if !appearsOn.isEmpty {
+                    albumShelf("Appears on", albums: appearsOn)
+                }
             }
-            Section {
-                ForEach(Array(artist.tracks.indices), id: \.self) { index in
-                    PlayableRow(queue: artist.tracks, index: index)
+            .padding(.vertical, 8)
+            .padding(.bottom, 24)
+        }
+        .velvetBackground(tint)
+        .tint(accent)
+        .toolbar(.hidden, for: .navigationBar)
+        .navigationBarBackButtonHidden(true)
+    }
+
+    private func albumShelf(_ title: String, albums: [Album]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VelvetSectionTitle(title)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 14) {
+                    ForEach(albums) { album in
+                        NavigationLink {
+                            AlbumView(album: album)
+                        } label: {
+                            AlbumTile(album: album, width: 150)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
-            } header: {
-                Text("Songs")
+                .padding(.horizontal, 20)
             }
         }
-        .listStyle(.plain)
-        .velvetPlayerWash(isList: true)
-        .navigationTitle(artist.name)
     }
 }
 

@@ -40,7 +40,13 @@ final class GufyPlayerUITests: XCTestCase {
         let app = launchFake()
 
         XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 60))
+        XCTAssertTrue(element(app, "heroPlay").waitForExistence(timeout: 10))
+        sleep(2)
         attachScreenshot(named: "01-home")
+        app.swipeUp()
+        sleep(1)
+        attachScreenshot(named: "01b-home-scrolled")
+        app.swipeDown()
 
         tapTab(app, "Albums")
         let albumCell = element(app, "albumCell")
@@ -111,6 +117,11 @@ final class GufyPlayerUITests: XCTestCase {
         XCTAssertTrue(element(app, "progressSlider").waitForExistence(timeout: 30))
         sleep(1)
         attachScreenshot(named: "14-now-playing")
+        app.swipeUp()
+        XCTAssertTrue(element(app, "upNextAll").waitForExistence(timeout: 10))
+        sleep(1)
+        attachScreenshot(named: "14b-now-playing-up-next")
+        app.swipeDown()
 
         let shuffle = app.buttons["shuffleButton"].firstMatch
         XCTAssertTrue(shuffle.waitForExistence(timeout: 30))

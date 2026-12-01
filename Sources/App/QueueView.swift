@@ -52,9 +52,13 @@ struct QueueView: View {
             .navigationTitle("Queue")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                        .accessibilityIdentifier("queueDone")
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(action: { dismiss() }) {
+                        Text("Done")
+                            .font(Velvet.Font.bold(16, relativeTo: .body))
+                            .foregroundStyle(Velvet.Color.text)
+                    }
+                    .accessibilityIdentifier("queueDone")
                 }
                 ToolbarItem(placement: .topBarLeading) {
                     EditButton()

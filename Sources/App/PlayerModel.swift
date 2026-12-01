@@ -105,13 +105,32 @@ final class PlayerModel: ObservableObject {
     // MARK: what the screens call
 
     // Play `tracks` starting at `index`. Shuffle and repeat stay as the user left them.
-    func play(tracks: [Track], from index: Int) {
+    // `shuffle` forces shuffle on or off for this queue; nil keeps it as it was.
+    func play(tracks: [Track], from index: Int, shuffle: Bool? = nil) {
         guard tracks.indices.contains(index) else { return }
-        var fresh = PlayQueue.start(tracks: tracks, from: index, shuffle: queue.isShuffled)
+        var fresh = PlayQueue.start(tracks: tracks, from: index, shuffle: shuffle ?? queue.isShuffled)
         fresh.repeatMode = queue.repeatMode
         queue = fresh
         failuresInARow = 0
         loadCurrent(play: true, reason: "tap")
+    }
+
+    // Play `tracks` in a random order, starting from a random song.
+    func playShuffled(tracks: [Track]) {
+        guard !tracks.isEmpty else { return }
+        var fresh = PlayQueue.start(tracks: tracks, from: Int.random(in: 0..<tracks.count), shuffle: true)
+        fresh.repeatMode = queue.repeatMode
+        queue = fresh
+        failuresInARow = 0
+        loadCurrent(play: true, reason: "tap")
+    }
+
+    // "Original" or "192 kbps": the version of a song that plays now (shown on Now Playing).
+    var qualityLabel: String {
+        switch variantNow() {
+        case .original: return "Original"
+        case .transcode(let kbps): return "\(kbps) kbps"
+        }
     }
 
     func play() {

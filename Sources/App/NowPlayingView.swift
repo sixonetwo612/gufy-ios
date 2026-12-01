@@ -18,51 +18,63 @@ struct NowPlayingView: View {
     private func screen(track: Track?, tint: RGBColor?) -> some View {
         let accent = Velvet.Color.accent(tint)
         return NavigationStack {
-            VStack(spacing: 20) {
-                if let track = track {
-                    CoverView(thumb: track.thumb, title: track.album, pixels: 600, corner: Velvet.Shape.cover)
-                        .frame(maxWidth: 300)
-                        // The glow: the cover's colour, 15% toward white.
-                        .shadow(color: Velvet.Color.glowShadow(tint), radius: 13, x: 0, y: 12)
-                        .padding(.top, 8)
-                    VStack(spacing: 6) {
-                        Text(track.album.uppercased())
-                            .font(Velvet.Font.caps)
+            ScrollView {
+                VStack(spacing: 20) {
+                    if let track = track {
+                        CoverView(thumb: track.thumb, title: track.album, pixels: 600, corner: Velvet.Shape.cover)
+                            .frame(maxWidth: 270)
+                            // The glow: the cover's colour, 15% toward white.
+                            .shadow(color: Velvet.Color.glowShadow(tint), radius: 13, x: 0, y: 12)
+                            .padding(.top, 8)
+                        VStack(spacing: 6) {
+                            Text(track.album.uppercased())
+                                .font(Velvet.Font.caps)
+                                .foregroundColor(Velvet.Color.muted)
+                                .lineLimit(1)
+                            Text(track.title)
+                                .font(Velvet.Font.nowPlayingTitle)
+                                .foregroundColor(Velvet.Color.text)
+                                .multilineTextAlignment(.center)
+                                .accessibilityIdentifier("nowPlayingTitle")
+                            Text(track.shownArtist)
+                                .font(Velvet.Font.semibold(17, relativeTo: .headline))
+                                .foregroundColor(accent)
+                        }
+                        StatePills()
+                        ProgressBar()
+                        controls(accent: accent)
+                        if let message = player.errorMessage {
+                            Text(message)
+                                .font(Velvet.Font.medium(13, relativeTo: .footnote))
+                                .foregroundColor(.red)
+                        }
+                        UpNextSection(accent: accent, showQueue: { showQueue = true })
+                    } else {
+                        Text("Nothing is playing.")
                             .foregroundColor(Velvet.Color.muted)
-                            .lineLimit(1)
-                        Text(track.title)
-                            .font(Velvet.Font.nowPlayingTitle)
-                            .multilineTextAlignment(.center)
-                            .accessibilityIdentifier("nowPlayingTitle")
-                        Text(track.shownArtist)
-                            .font(Velvet.Font.semibold(17, relativeTo: .headline))
-                            .foregroundColor(accent)
                     }
-                    ProgressBar()
-                    controls(accent: accent)
-                    if let message = player.errorMessage {
-                        Text(message)
-                            .font(Velvet.Font.medium(13, relativeTo: .footnote))
-                            .foregroundColor(.red)
-                    }
-                } else {
-                    Text("Nothing is playing.")
-                        .foregroundColor(Velvet.Color.muted)
                 }
-                Spacer(minLength: 0)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 24)
             }
-            .padding(.horizontal, 24)
-            .velvetBackground(tint)
+            // A stronger, longer wash than the other pages: the whole screen carries the cover's colour.
+            .velvetBackground(tint, glow: 0.5, reach: 0.65)
             .navigationTitle("Now Playing")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                        .accessibilityIdentifier("nowPlayingDone")
+                ToolbarItem(placement: .topBarTrailing) {
+                    // Light text on purpose: the default purple-on-purple glass was hard to read.
+                    Button(action: { dismiss() }) {
+                        Text("Done")
+                            .font(Velvet.Font.bold(16, relativeTo: .body))
+                            .foregroundStyle(Velvet.Color.text)
+                    }
+                    .accessibilityIdentifier("nowPlayingDone")
                 }
                 ToolbarItem(placement: .topBarLeading) {
                     Button(action: { showQueue = true }) {
                         Image(systemName: "list.bullet")
+                            .foregroundStyle(Velvet.Color.text)
                     }
                     .accessibilityLabel("Queue")
                     .accessibilityIdentifier("queueButton")
@@ -176,6 +188,89 @@ private struct ProgressBar: View {
                     .font(Velvet.Font.medium(12, relativeTo: .caption))
                     .monospacedDigit()
                     .foregroundColor(Velvet.Color.muted)
+                }
+            }
+        }
+    }
+}
+
+// Small pills: the quality that plays now, and shuffle / repeat when they are on.
+private struct StatePills: View {
+    @EnvironmentObject private var player: PlayerModel
+
+    var body: some View {
+        HStack(spacing: 6) {
+            VelvetTag(text: player.qualityLabel, icon: "waveform")
+            if player.queue.isShuffled {
+                VelvetTag(text: "Shuffle", icon: "shuffle", highlighted: true)
+            }
+            switch player.queue.repeatMode {
+            case .off: EmptyView()
+            case .all: VelvetTag(text: "Repeat all", icon: "repeat", highlighted: true)
+            case .one: VelvetTag(text: "Repeat one", icon: "repeat.1", highlighted: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("statePills")
+    }
+}
+
+// The next few songs, with a link to the whole queue.
+private struct UpNextSection: View {
+    @EnvironmentObject private var player: PlayerModel
+    let accent: Color
+    let showQueue: () -> Void
+
+    var body: some View {
+        let next = Array(player.queue.upcoming.prefix(4))
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Up next")
+                    .font(Velvet.Font.serif(22, relativeTo: .title3))
+                    .foregroundColor(Velvet.Color.text)
+                Spacer()
+                Button(action: showQueue) {
+                    Text("Full queue")
+                        .font(Velvet.Font.bold(13, relativeTo: .footnote))
+                        .foregroundColor(accent)
+                }
+                .accessibilityIdentifier("upNextAll")
+            }
+            .padding(.top, 8)
+            if next.isEmpty {
+                Text("Nothing queued after this song.")
+                    .font(Velvet.Font.medium(13, relativeTo: .footnote))
+                    .foregroundColor(Velvet.Color.muted)
+            }
+            VStack(spacing: 4) {
+                ForEach(next) { item in
+                    Button(action: { player.jump(toQueueID: item.id) }) {
+                        HStack(spacing: 12) {
+                            CoverView(thumb: item.track.thumb, title: item.track.album, pixels: 150, corner: 6)
+                                .frame(width: 40)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.track.title)
+                                    .font(Velvet.Font.semibold(15, relativeTo: .subheadline))
+                                    .foregroundColor(Velvet.Color.text)
+                                    .lineLimit(1)
+                                Text(item.track.shownArtist)
+                                    .font(Velvet.Font.medium(12, relativeTo: .caption))
+                                    .foregroundColor(Velvet.Color.muted)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                            Text(Format.duration(ms: item.track.durationMs))
+                                .font(Velvet.Font.medium(12, relativeTo: .caption))
+                                .monospacedDigit()
+                                .foregroundColor(Velvet.Color.muted)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .velvetCard()
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("upNextRow")
                 }
             }
         }
