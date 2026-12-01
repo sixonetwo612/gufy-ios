@@ -33,6 +33,32 @@ jobs:
           xcrun --show-sdk-version --sdk iphoneos
           xcrun simctl list runtimes
 
+      - name: Dump SDK signatures (temporary)
+        continue-on-error: true
+        run: |
+          # Looks up the real iOS 27 signatures instead of guessing them. Never fails the build.
+          mkdir -p build
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          {
+            echo "== SwiftUI: reorder / toolbarMinimization"
+            find "$SDK" -name '*.swiftinterface' -path '*SwiftUI*' ! -name '*.private.swiftinterface' ! -name '*arm64e*' \
+              | xargs grep -n -A3 -E 'reorder|toolbarMinimization' 2>/dev/null | head -n 120 || true
+            echo "== Translation"
+            find "$SDK" -name '*.swiftinterface' -path '*Translation*' ! -name '*.private.swiftinterface' ! -name '*arm64e*' \
+              | xargs grep -n -B1 -A3 -E 'installedSource|class TranslationSession|func translations|translationTask' 2>/dev/null | head -n 120 || true
+          } > build/sdk-dump.txt 2>&1 || true
+          head -n 80 build/sdk-dump.txt
+          wc -l build/sdk-dump.txt
+
+      - name: Upload SDK dump
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: sdk-dump
+          path: build/sdk-dump.txt
+          if-no-files-found: ignore
+
       - name: Install tools
         run: brew install xcodegen gitleaks
 
