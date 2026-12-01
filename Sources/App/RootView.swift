@@ -59,6 +59,7 @@ struct SignInView: View {
                             .font(.footnote)
                             .foregroundColor(.secondary)
                             .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)   // wrap, never cut off
                         if model.authURL != nil {
                             Button("Open Plex sign-in") { model.openSignInPage() }
                                 .buttonStyle(.borderedProminent)
