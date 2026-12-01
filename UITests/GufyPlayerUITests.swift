@@ -192,6 +192,9 @@ final class GufyPlayerUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Made for you"].waitForExistence(timeout: 60))
         XCTAssertTrue(element(app, "yourWeekCard").waitForExistence(timeout: 20))
         app.swipeUp(velocity: .slow)
+        // Pull back a little so the whole "Made for you" shelf is in view.
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+        from.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
         sleep(2)
         attachScreenshot(named: "20-home-mixes")
 
