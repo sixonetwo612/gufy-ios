@@ -8,11 +8,16 @@ import AppIntents
 // (`.never`) and the app asks for a reload when the song, play/pause or the mixes change.
 @main
 struct GufyWidgetsBundle: WidgetBundle {
+    @WidgetBundleBuilder
     var body: some Widget {
         GufyNowPlayingWidget()
         GufyLiveActivityWidget()
         GufyPlayPauseControl()
         GufyPlayMixControl()
+        // The wake-up alarm's lock screen look needs iOS 26.
+        if #available(iOS 26, *) {
+            GufyWakeAlarmActivity()
+        }
     }
 }
 
