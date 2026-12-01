@@ -21,6 +21,7 @@ Nothing waiting. Phase 2 code is done; next is the user's phone test, then phase
 - [x] PIN sign-in, pick a server, load the library (ported from `secret_player/src/plex.rs`), and cache it as JSON on the phone. Tokens only in the Keychain.
 - [x] Tabs: Home / Albums / Artists / Playlists / Search, album and artist pages, Settings (test tone, Share log, sign out). Covers come through Plex's photo transcoder with a disk cache.
 - [x] Unit tests (parsing, paging, grouping, search, cache) and UI screenshots with `-FakePlex`. CI green, screenshots checked (2026-12-01). **Phase 2 code done.**
+- [x] Sign-in fix (2026-12-01): the phone stayed on the sign-in screen after approving in Safari. Plex's page now opens inside the app and closes itself; the PIN is checked when the page closes and when the app comes back, the waiting PIN survives a relaunch, and failed checks go to the log. CI green (run 46549689291).
 - [ ] (the user) Install the new build with AltStore and sign in to the real Plex: check the server is found at home and on mobile data, and the library and covers load.
 - [ ] Check that streaming works on mobile data away from home (Plex Pass may be needed for remote playback).
 
