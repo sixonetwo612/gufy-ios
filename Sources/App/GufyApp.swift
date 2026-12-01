@@ -8,6 +8,7 @@ struct GufyApp: App {
     @StateObject private var listening: ListeningModel
     @StateObject private var mixes: MixesModel
     @StateObject private var tone = TonePlayer()
+    @StateObject private var wake: WakeAlarmModel
     @Environment(\.scenePhase) private var scenePhase
 
     // The player needs the app model, so both are made together.
@@ -24,10 +25,13 @@ struct GufyApp: App {
         let made = MixesModel(app: app, listening: heard)
         made.isPlayerBusy = { [weak playing] in playing?.isStartingSong ?? false }
         _mixes = StateObject(wrappedValue: made)
+        let alarms = WakeAlarmModel(app: app, player: playing, mixes: made)
+        _wake = StateObject(wrappedValue: alarms)
         // App Intents (Siri, Shortcuts, Spotlight) reach the models through here.
         AppServices.app = app
         AppServices.player = playing
         AppServices.mixes = made
+        AppServices.wake = alarms
         WidgetBridgeSetup.install()
         Log.shared.write(SharedContainer.launchLogLine())
     }
@@ -42,6 +46,7 @@ struct GufyApp: App {
                 .environmentObject(listening)
                 .environmentObject(mixes)
                 .environmentObject(tone)
+                .environmentObject(wake)
                 .environmentObject(AppServices.router)
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .background {
@@ -52,6 +57,7 @@ struct GufyApp: App {
                         listening.flushSync()
                         WidgetSync.shared.appBecameActive()
                         mixes.refreshIfDue()
+                        wake.syncWithSystem()
                     }
                 }
         }

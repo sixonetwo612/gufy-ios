@@ -35,6 +35,7 @@ targets:
         UIBackgroundModes: [audio]
         NSSupportsLiveActivities: true
         NSLocalNetworkUsageDescription: "Gufy connects to your Plex server on your home network."
+        NSAlarmKitUsageDescription: "Gufy wakes you up with your own music."
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         ITSAppUsesNonExemptEncryption: false

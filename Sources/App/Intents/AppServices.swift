@@ -8,5 +8,6 @@ enum AppServices {
     static var app: AppModel?
     static var player: PlayerModel?
     static var mixes: MixesModel?
+    static var wake: WakeAlarmModel?
     static let router = AppRouter()
 }
