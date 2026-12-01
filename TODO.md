@@ -44,10 +44,23 @@ Step 1 (engine, queue, cache, quality, mini player, Now Playing, queue view, fak
 - Velvet style after secret_player's DESIGN.md "rich style": deep plum ground, soft glass cards, Manrope + Newsreader titles, covers that glow in their own colour (colour worked out once per cover and cached).
 - Glass menu bar and mini player at the bottom.
 - Rich Home (header, Continue listening hero, quick picks, shelves), rich Now Playing, album and artist pages with banners.
+- First: move CI to the `xcode-27` arm64 runner image (Xcode 27.1, iOS 27 simulators; no Intel image has Xcode 27). Keep iOS 18 as the minimum; iOS 26/27 features behind `#available`.
+- iOS 26 look (user picked 2026-12-01): mini player in the tab bar (`tabViewBottomAccessory`) with the bar shrinking on scroll (`tabBarMinimizeBehavior`); Liquid Glass buttons (`glassEffect`, `GlassEffectContainer`, `glassEffectID`) and the mini player zooming into Now Playing (`matchedTransitionSource` + `.zoom`); a layered Liquid Glass app icon made in Icon Composer (.icon; dark, clear and tinted); SF Symbols 7 draw animations (`.symbolEffect(.drawOn)`) and light haptics.
+- iOS 27: drag to reorder Up Next (`reorderable()` / `reorderContainer`), toolbar shrinking on scroll (`toolbarMinimizationBehavior`).
 
 ## Phase 5: listening
 - History, stats and streaks. Synced lyrics (fetched only when opened, cached).
 - Ratings and play counts synced to Plex. Smart shuffle and mixes ("also like", deep cuts, similar, stations), worked out on the server or cached.
+
+- Lyrics translation on the phone (`TranslationSession`, iOS 18; no-UI form iOS 26), only when asked, cached.
+- Weekly listening recap and mix names written by Apple's on-device model (`LanguageModelSession`, iOS 26; Apple Intelligence phones only, hidden elsewhere). Runs once a week, not while playing.
+- Stats as a spinning 3D chart (`Chart3D`, iOS 26), e.g. hour × weekday.
+
+## Phase 5b: outside the app (user picked 2026-12-01)
+- One widget extension (1 extra App ID under AltStore; app + extension = 2) holding: home and lock screen widgets (recently played, a "play my mix" button), the Live Activity / Dynamic Island (updated only when the song changes, never per second), and Control Center / Action Button controls (`ControlWidget`).
+- Shared data through an App Group: AltStore renames groups, so read the real group id from Info.plist `ALTAppGroups` at runtime, never hard-code it.
+- Siri, Shortcuts and Spotlight: App Intents (`AudioPlaybackIntent`; iOS 27 adds the `.audio` App Schema).
+- Wake-up alarm (AlarmKit, iOS 26): its sound must be a file in the app or Library/Sounds, so copy a clip of the chosen song there. Custom sounds were reported broken in iOS 26.0: test on the phone.
 
 ## Phase 6: sound and the Gufy server
 - Gufy server sign-in: one account per person (friends too, via the server's invite code), separate from Plex, token in the Keychain. Home address on home Wi-Fi, the Cloudflare tunnel address away (typed in Settings, never committed). Long jobs: start, then check back; never hold a request over 100 s.
@@ -72,6 +85,8 @@ Step 1 (engine, queue, cache, quality, mini player, Now Playing, queue view, fak
 - Only on-screen covers play, at most about 6. Pause in the background and in Low Power Mode. Save covers offline for downloaded albums.
 
 ## Later
+- Apple Watch app: AltStore cannot install watch apps (its signing ignores the Watch folder), so it needs the paid account and TestFlight. Until then the watch's built-in Now Playing already controls Gufy. If built: streams on its own over Bluetooth headphones, or works as a remote.
+- iOS 27's new NowPlaying framework (`MediaSession`) may replace MPNowPlayingInfoCenter: check when it settles.
 - Gufy account: listens, crash reports, device handoff.
 - Custom alternate covers from the PC.
 - CarPlay needs the paid Apple account. TestFlight ($99 a year, uploaded from CI) would make it easy for friends to install.
