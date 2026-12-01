@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15-intel  # arm64 Macs were too busy to pick the job up (2026-11-30)
+    runs-on: xcode-27  # arm64 image, macOS 27, Xcode 27 + iOS 27 simulators (no Intel image has Xcode 27)
     timeout-minutes: 45
     steps:
       - name: Check out code
@@ -18,13 +18,13 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Select Xcode 26 (iOS 26 SDK)
+      - name: Select Xcode 27
         run: |
-          # The lock-screen motion artwork needs the iOS 26 SDK. List what the image has, pick the newest Xcode 26.
+          # List what the image has, pick the newest non-beta Xcode 27 (e.g. Xcode_27.2.app).
           ls -d /Applications/Xcode*.app
-          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -vi beta | sort -V | tail -n 1)
+          XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -vi beta | sort -V | tail -n 1)
           if [ -z "$XCODE" ]; then
-            echo "No Xcode 26 on this image"
+            echo "No Xcode 27 on this image"
             exit 1
           fi
           echo "Using $XCODE"
@@ -55,14 +55,14 @@ jobs:
               # runtime looks like ...SimRuntime.iOS-18-6 ; turn it into numbers
               tail = runtime.split("SimRuntime.")[-1].replace("iOS-", "")
               version = tuple(int(p) for p in tail.split("-") if p.isdigit())
-              # The UI tests run on the newest iOS 18 simulator. The iOS 26 simulator freezes the
-              # app on this slow Intel CI Mac (it cannot draw the Liquid Glass look fast enough).
-              # The app is still built with the Xcode 26 / iOS 26 SDK.
-              rank = (version[0] == 18, version)
+              # The UI tests run on the newest iOS simulator (27, else 26).
+              rank = version
               for d in devices:
-                  if d["name"].startswith("iPhone") and d.get("isAvailable", True):
-                      if best is None or rank > best[0]:
-                          best = (rank, d["udid"])
+                  # Skip odd models (the foldable "iPhone Duo"); prefer a plain "iPhone 17".
+                  if d["name"].startswith("iPhone") and "Duo" not in d["name"] and d.get("isAvailable", True):
+                      score = (rank, d["name"] == "iPhone 17")
+                      if best is None or score > best[0]:
+                          best = (score, d["udid"])
           print(best[1])
           PY
           )
@@ -73,6 +73,16 @@ jobs:
         run: |
           mkdir -p build
           set +e
+          # If the app hangs, take a stack sample of it every 30 s (it is a normal process on this Mac).
+          (while true; do
+             sleep 30
+             PID=$(pgrep -f "GufyPlayer.app/GufyPlayer" | head -n 1)
+             if [ -n "$PID" ]; then
+               echo "== $(date) cpu=$(ps -o %cpu= -p "$PID")" >> build/samples.txt
+               sample "$PID" 1 2>&1 | grep -v "^$" | head -n 400 >> build/samples.txt
+             fi
+           done) &
+          WATCHER=$!
           xcodebuild test \
             -project GufyPlayer.xcodeproj \
             -scheme GufyPlayer \
@@ -83,6 +93,7 @@ jobs:
             -maximum-test-execution-time-allowance 240 \
             CODE_SIGNING_ALLOWED=NO > build/test.log 2>&1
           STATUS=$?
+          kill $WATCHER 2>/dev/null || true
           set -e
           tail -n 60 build/test.log
           echo "---- failure lines ----"
@@ -107,6 +118,7 @@ jobs:
           path: |
             build/screenshots
             build/test.log
+            build/samples.txt
           if-no-files-found: warn
 
       - name: Archive app
