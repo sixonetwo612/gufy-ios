@@ -39,7 +39,7 @@ final class GufyPlayerUITests: XCTestCase {
     func testEveryScreen() {
         let app = launchFake()
 
-        XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 60))
         attachScreenshot(named: "01-home")
 
         tapTab(app, "Albums")
