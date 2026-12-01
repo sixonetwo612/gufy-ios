@@ -8,6 +8,12 @@ Phone checks for the lock screen artwork build (iOS 26; then Share log and send 
 - An album that has an Apple Music motion cover should move there (the log shows `lock art kind=tall ... result=ok`). The first time takes a few seconds to download.
 - Turn on Low Power Mode: the lock screen should show the still picture instead.
 
+Phone checks for Phase 5 part A (listening):
+- Play a few songs past 30 s, then open Home > Stats: totals, top lists and the chart should update; the 3D toggle spins with a finger.
+- Check the played songs show as played in Plex (play count up); turn on Airplane mode, play one, turn it off: the count should reach Plex after the network returns.
+- Tap the heart on Now Playing (draws in on iOS 26, light tap) and in a song's long-press menu; confirm the rating appears in Plex and an Artist's Top songs show "N plays".
+- Check the Stats screen and heart look right on the real phone.
+
 Phone checks for Phase 4 (rich pages):
 - Real covers' glow colours and the hero tints (Home, Album, Artist, Now Playing).
 - The tab bar shrinking on scroll, and the zoom into Now Playing.
@@ -49,7 +55,7 @@ Step 1 (engine, queue, cache, quality, mini player, Now Playing, queue view, fak
 
 ## Phase 4: the desktop's Velvet look
 - DONE (part A, 2026-12-01): Velvet foundation in `Sources/App/Velvet/` (colours, Manrope/Newsreader fonts with Dynamic Type, card/row styles, plum background with cover-colour wash), cover colour maths in `Sources/Core/CoverColor.swift` (unit-tested) and the cached sampler (`CoverTint.swift`), iOS 26 chrome (mini player as tab bar accessory, bar shrinks on scroll, Liquid Glass transport buttons, zoom into Now Playing, symbol replace + haptics; iOS 18 fallback floats the mini player above the bar). Theme applied to existing pages only.
-- Part A leftovers: no heart/like exists yet, so `.symbolEffect(.drawOn)` is not used anywhere; add it when likes arrive. The phone must check the real covers' glow colours, the tab bar shrinking on scroll, and the zoom.
+- Part A leftovers: the heart now uses `.symbolEffect(.drawOn)` (Phase 5). The phone must check the real covers' glow colours, the tab bar shrinking on scroll, and the zoom.
 - App icon: the layered Icon Composer `Resources/AppIcon.icon` builds in CI (actool accepted it; the IPA has the AppIcon renditions and CFBundleIconName = AppIcon), so no asset-set fallback is needed. The phone must check how it looks (dark, clear, tinted) and the Dynamic Type layout.
 - DONE (part B, 2026-12-01): rich Home (caps date, serif greeting, stat pills, Continue listening hero tinted by the last-played album, quick picks, Recently added / Playlists / Artists shelves), rich Album page (back pill with swipe-back kept, tinted hero, card-row tracklist with accent bar), rich Artist page (newest-release tint, Top songs, Discography, Appears on), rich Now Playing (cover-colour wash, glowing cover, state pills, Up next linking to the full queue, readable Done). No continuous animations; tints cached in memory and on disk; progress updates stay in one small view. UI tests green with new screenshots (home, home scrolled, album, artist, now playing). **Phase 4 done.**
 - Velvet style after secret_player's DESIGN.md "rich style": deep plum ground, soft glass cards, Manrope + Newsreader titles, covers that glow in their own colour (colour worked out once per cover and cached).
@@ -57,15 +63,13 @@ Step 1 (engine, queue, cache, quality, mini player, Now Playing, queue view, fak
 - Rich Home (header, Continue listening hero, quick picks, shelves), rich Now Playing, album and artist pages with banners.
 - DONE (2026-12-01, run 46603238636): CI is on the arm64 `xcode-27` runner with Xcode 27.2. UI tests run on the newest iOS simulator the image has (iOS 27.2, iPhone 17 picked by the script, the foldable "iPhone Duo" skipped): all 5 UI tests pass with the full Liquid Glass look, no freeze (stack samples every 30 s show the app idle on the main thread; uploaded as `samples.txt` in the screenshots artifact). The old freeze was the slow Intel runner, not an app bug. Build warnings with Xcode 27: only the old `AVAudioSessionInterruptionWasSuspendedKey` deprecation (PlayerModel.swift:628); LockScreenArtwork / MPMediaItemAnimatedArtwork compile with none. Still to look at: MPNowPlayingInfoCenter may be replaced by a new NowPlaying framework in iOS 27 (no warning yet). Keep iOS 18 as the minimum; iOS 26/27 features behind `#available`.
 - iOS 26 look (user picked 2026-12-01): mini player in the tab bar (`tabViewBottomAccessory`) with the bar shrinking on scroll (`tabBarMinimizeBehavior`); Liquid Glass buttons (`glassEffect`, `GlassEffectContainer`, `glassEffectID`) and the mini player zooming into Now Playing (`matchedTransitionSource` + `.zoom`); a layered Liquid Glass app icon made in Icon Composer (.icon; dark, clear and tinted); SF Symbols 7 draw animations (`.symbolEffect(.drawOn)`) and light haptics.
-- iOS 27: drag to reorder Up Next (`reorderable()` / `reorderContainer`), toolbar shrinking on scroll (`toolbarMinimizationBehavior`).
+- iOS 27: drag to reorder Up Next (`reorderable()` / `reorderContainer`), toolbar shrinking on scroll (`toolbarMinimizationBehavior`). NOT DONE: tried `.reorderable()` (no such member) and `.reorderContainer(for:isEnabled:)` with an empty handler (compiled, but its real signature is unknown so it was removed). The iOS 18 `.onMove` drag stays. Needs the real iOS 27 docs.
 
 ## Phase 5: listening
-- History, stats and streaks. Synced lyrics (fetched only when opened, cached).
-- Ratings and play counts synced to Plex. Smart shuffle and mixes ("also like", deep cuts, similar, stations), worked out on the server or cached.
-
+- DONE part A (2026-12-01): listening history, Plex scrobble with offline queue, likes (heart on Now Playing and song menus, optimistic, reverts if Plex refuses; an offline like is queued), Plex play counts on Artist Top songs, Stats page from Home (week and all-time, streaks, top artists/albums/songs, hour x weekday heat map; `Chart3D` spin on iOS 26).
+- Still to do: synced lyrics (fetched only when opened, cached). Smart shuffle and mixes ("also like", deep cuts, similar, stations), worked out on the server or cached.
 - Lyrics translation on the phone (`TranslationSession`, iOS 18; no-UI form iOS 26), only when asked, cached.
 - Weekly listening recap and mix names written by Apple's on-device model (`LanguageModelSession`, iOS 26; Apple Intelligence phones only, hidden elsewhere). Runs once a week, not while playing.
-- Stats as a spinning 3D chart (`Chart3D`, iOS 26), e.g. hour × weekday.
 
 ## Phase 5b: outside the app (user picked 2026-12-01)
 - One widget extension (1 extra App ID under AltStore; app + extension = 2) holding: home and lock screen widgets (recently played, a "play my mix" button), the Live Activity / Dynamic Island (updated only when the song changes, never per second), and Control Center / Action Button controls (`ControlWidget`).

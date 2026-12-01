@@ -41,7 +41,7 @@ struct StatsHeatmap: View {
         }
         .chartYAxis {
             AxisMarks(values: weekdayNames) { _ in
-                AxisValueLabel().foregroundStyle(Velvet.Color.muted)
+                AxisValueLabel(centered: true).foregroundStyle(Velvet.Color.muted)
             }
         }
         .chartYScale(domain: weekdayNames)

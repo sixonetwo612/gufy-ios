@@ -24,7 +24,6 @@ struct QueueView: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("queueRow")
-                        .upNextReorderable()
                     }
                     .onMove { source, destination in
                         player.moveUpcoming(fromOffsets: source, toOffset: destination)
@@ -89,17 +88,5 @@ private struct QueueRow: View {
             }
         }
         .contentShape(Rectangle())
-    }
-}
-
-// iOS 27 drag to reorder for the Next up rows (the .onMove above still works on iOS 18 to 26).
-extension View {
-    @ViewBuilder
-    func upNextReorderable() -> some View {
-        if #available(iOS 27, *) {
-            self.reorderContainer(for: QueueItem.self, isEnabled: true) { _ in }
-        } else {
-            self
-        }
     }
 }
