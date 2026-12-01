@@ -70,3 +70,10 @@ Goal: the lock screen looks like Apple Music on iOS 26: tap the cover and it fil
 - Counted plays are held in memory and appended in one batch to `history.jsonl` (Application Support, one JSON line per play) when the song changes or the app goes to the background. Plays older than 2 years are folded into `history-archive.json` (totals per song plus the days that had a play, so streaks survive). All disk work runs on an actor, off the main thread.
 - Scrobbles and ratings go to Plex at real events only; failures wait in `sync-queue.json` and are sent when the network returns or the app opens. A 4xx answer drops the item; 5xx, 401/403/408/429 or no connection keeps it.
 - Stats are computed off the main thread and cached; they are recomputed only when the history changed or the day changed.
+
+## Lyrics (phase 5 part B)
+- Looked up only when the lyrics page is opened for a song: disk cache, then Plex (a lyrics Stream, `streamType=4`, timed `lrc` first, then `txt`), then lrclib.net if "Find lyrics online" is on. Timed lyrics from any source beat plain text.
+- lrclib.net is sent only the artist, title, album and length (and the User-Agent `Gufy/1.0`); never the Plex address, token or any account detail. A 404 means no lyrics. A network failure is not remembered, so the next open tries again.
+- Cache: one small JSON file per song in Caches/lyrics (file names are hashes). "None found" is kept 30 days, and is looked up again sooner if the online switch was off when it was written and is on now. Translations are cached per song and language.
+- Showing: the current line comes from a binary search on the playback position, run by a `TimelineView` that is paused when the song is paused or the app is not active, and the screen state changes only when the line changes. Nothing runs while the page is closed.
+- Translation: only when the Translate toggle is on; all lines in one batch to the phone's language. iOS 26 translates with no screen if the language is installed; otherwise the system `.translationTask` may ask to download it.
