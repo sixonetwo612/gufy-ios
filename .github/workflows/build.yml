@@ -68,6 +68,19 @@ jobs:
         run: |
           mkdir -p build
           set +e
+          # If the app hangs, take stack samples of it (it is a normal process on this Mac).
+          (while true; do
+             sleep 40
+             PID=$(pgrep -f "GufyPlayer.app/GufyPlayer" | head -n 1)
+             if [ -n "$PID" ]; then
+               CPU=$(ps -o %cpu= -p "$PID" | tr -d ' ' | cut -d. -f1)
+               if [ "${CPU:-0}" -gt 50 ]; then
+                 echo "== $(date) cpu=$CPU" >> build/samples.txt
+                 sample "$PID" 3 >> build/samples.txt 2>&1
+               fi
+             fi
+           done) &
+          WATCHER=$!
           xcodebuild test \
             -project GufyPlayer.xcodeproj \
             -scheme GufyPlayer \
@@ -75,6 +88,7 @@ jobs:
             -resultBundlePath build/Test.xcresult \
             CODE_SIGNING_ALLOWED=NO > build/test.log 2>&1
           STATUS=$?
+          kill $WATCHER 2>/dev/null || true
           set -e
           tail -n 60 build/test.log
           echo "---- failure lines ----"
@@ -99,6 +113,7 @@ jobs:
           path: |
             build/screenshots
             build/test.log
+            build/samples.txt
           if-no-files-found: warn
 
       - name: Archive app

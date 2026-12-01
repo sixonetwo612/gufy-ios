@@ -80,10 +80,11 @@ final class GufyPlayerUITests: XCTestCase {
         attachScreenshot(named: "06-playlists")
 
         tapTab(app, "Search")
-        var field = element(app, "searchField")
-        if !field.waitForExistence(timeout: 10) {
+        // Apple's search box: a search field (or, failing that, a plain text field).
+        var field = app.searchFields.firstMatch
+        if !field.waitForExistence(timeout: 15) {
             attachTree(app, named: "search-field-missing")
-            field = app.textFields.firstMatch   // fall back to the only text box on screen
+            field = app.textFields.firstMatch
         }
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()
