@@ -29,6 +29,9 @@ final class AppModel: ObservableObject {
     private var pending: PendingPin?          // the PIN being waited on, if any
     private var pollFailuresInARow = 0
     private var timerPolls = 0
+    private var pinsBlockedUntil: Date?       // plex.tv said "too many tries" (HTTP 429)
+    private var pollPauseSeconds: UInt64 = 0  // extra wait before the next check after a 429
+    static let tooManyTries = "Plex says too many tries. Wait a minute, then try again."
 
     // True with the -FakeSignIn launch argument: shows the code-waiting screen with a
     // made-up code and never touches the network (for screenshots).
@@ -102,7 +105,13 @@ final class AppModel: ObservableObject {
     // relaunch keeps waiting on it if iOS closed the app in the meantime.
 
     // `kind` .strong opens Plex's approve page; .code shows a short code for plex.tv/link.
-    func beginSignIn(kind: PinKind = .strong) {
+    // A new PIN is only ever asked for here (a button tap), never on launch.
+    func beginSignIn(kind: PinKind = .code) {
+        if let until = pinsBlockedUntil, until > Date() {
+            message = AppModel.tooManyTries
+            Log.shared.write("sign-in: not asking for a PIN yet (plex.tv said 429 a moment ago)")
+            return
+        }
         signInTask?.cancel()
         message = nil
         signInTask = Task { [weak self] in
@@ -162,6 +171,14 @@ final class AppModel: ObservableObject {
     }
 
     private func runSignIn(kind: PinKind) async {
+        // A saved PIN that is still good is used again instead of asking for a new one.
+        if let saved = PendingPin.load(), saved.kind == kind {
+            show(saved)
+            Log.shared.write("sign-in: using the saved \(kind.rawValue) PIN again")
+            openSignInPage()
+            await waitForApproval(saved)
+            return
+        }
         do {
             let pin = try await client.startPin(kind: kind)
             let saved = PendingPin(id: pin.id, code: pin.code, created: Date(), kind: kind)
@@ -174,7 +191,12 @@ final class AppModel: ObservableObject {
             return
         } catch {
             let status = (error as? PlexError)?.status.map { "HTTP \($0)" } ?? "no HTTP status"
-            message = "Could not start sign-in: \(error.localizedDescription)"
+            if (error as? PlexError)?.status == 429 {
+                pinsBlockedUntil = Date().addingTimeInterval(60)
+                message = AppModel.tooManyTries
+            } else {
+                message = "Could not start sign-in: \(error.localizedDescription)"
+            }
             Log.shared.write("sign-in failed to start (\(kind.rawValue) PIN, \(status)): \(error.localizedDescription)")
             clearPending()
         }
@@ -204,8 +226,11 @@ final class AppModel: ObservableObject {
             timerPolls += 1
             // Log a "still waiting" line only every 15th check (about 30 seconds).
             if await checkPin(pin, logWaiting: timerPolls % 15 == 1) { return }
+            // Normally 2 seconds; longer after plex.tv said "too many tries".
+            let pause = pollPauseSeconds
+            pollPauseSeconds = 0
             do {
-                try await Task.sleep(nanoseconds: 2_000_000_000)
+                try await Task.sleep(nanoseconds: (2 + pause) * 1_000_000_000)
             } catch {
                 return  // cancelled
             }
@@ -232,6 +257,7 @@ final class AppModel: ObservableObject {
         do {
             guard let token = try await client.pollPin(id: pin.id) else {
                 pollFailuresInARow = 0
+                if message == AppModel.tooManyTries { message = nil }
                 if logWaiting {
                     Log.shared.write("sign-in: \(pin.kind.rawValue) PIN not approved yet (HTTP 200)")
                 }
@@ -253,6 +279,11 @@ final class AppModel: ObservableObject {
                 clearPending()
                 signInTask?.cancel()
                 return true
+            }
+            if (error as? PlexError)?.status == 429 {
+                pollPauseSeconds = 30
+                message = AppModel.tooManyTries
+                return false
             }
             if pollFailuresInARow >= 5 {
                 message = "Cannot reach plex.tv right now. Still trying…"

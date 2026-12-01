@@ -53,18 +53,20 @@ struct SignInView: View {
                         ApprovePageWaitingView(code: code)
                     }
                 } else {
-                    Button(action: { model.beginSignIn() }) {
-                        Text("Sign in with Plex")
+                    // The short code on plex.tv/link is the main way: Plex's approve
+                    // page did not approve on the user's phone.
+                    Button(action: { model.beginSignIn(kind: .code) }) {
+                        Text("Sign in with a code")
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.borderedProminent)
                     .accessibilityIdentifier("signInButton")
-                    Button(action: { model.beginSignIn(kind: .code) }) {
-                        Text("Sign in with a code")
+                    Button(action: { model.beginSignIn(kind: .strong) }) {
+                        Text("Sign in on the Plex page")
                             .frame(maxWidth: .infinity, minHeight: 36)
                     }
                     .buttonStyle(.bordered)
-                    .accessibilityIdentifier("signInWithCode")
+                    .accessibilityIdentifier("signInWithPage")
                 }
 
                 if let message = model.message {
@@ -106,16 +108,16 @@ private struct ApprovePageWaitingView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("codeHint")
             }
-            Button(action: { model.openSignInPage() }) {
-                Text("Open Plex sign-in").frame(maxWidth: .infinity, minHeight: 36)
-            }
-            .buttonStyle(.borderedProminent)
-            .accessibilityIdentifier("openPlexPage")
             Button(action: { model.useCodeInstead() }) {
                 Text("Use a code instead").frame(maxWidth: .infinity, minHeight: 36)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.borderedProminent)
             .accessibilityIdentifier("useCodeInstead")
+            Button(action: { model.openSignInPage() }) {
+                Text("Open Plex sign-in").frame(maxWidth: .infinity, minHeight: 36)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("openPlexPage")
             ProgressView("Waiting for Plex…")
             // The long code is only shown small, for checking against the log.
             Text(code)
