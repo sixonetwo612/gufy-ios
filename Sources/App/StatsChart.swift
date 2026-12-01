@@ -27,13 +27,16 @@ struct StatsHeatmap: View {
     var body: some View {
         let top = max(1, grid.flatMap { $0 }.max() ?? 1)
         Chart(cells) { cell in
-            RectangleMark(x: .value("Hour", cell.hour), y: .value("Day", cell.day))
+            RectangleMark(x: .value("Hour", cell.hour), y: .value("Day", cell.day),
+                          width: .ratio(0.9), height: .ratio(0.9))
                 .foregroundStyle(cell.plays == 0 ? Color.white.opacity(0.05)
                                  : Velvet.Color.primary.opacity(0.25 + 0.75 * Double(cell.plays) / Double(top)))
         }
         .chartXAxis {
-            AxisMarks(values: ["00", "06", "12", "18"]) { _ in
-                AxisValueLabel().foregroundStyle(Velvet.Color.muted)
+            AxisMarks(values: .automatic) { value in
+                if let hour = value.as(String.self), ["00", "06", "12", "18"].contains(hour) {
+                    AxisValueLabel().foregroundStyle(Velvet.Color.muted)
+                }
             }
         }
         .chartYAxis {
