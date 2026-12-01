@@ -26,6 +26,7 @@ struct AlbumTile: View {
 struct TrackRow: View {
     let track: Track
     var showNumber = false
+    var plays = 0             // shown as "N plays" when above 0
 
     var body: some View {
         HStack(spacing: 12) {
@@ -42,7 +43,10 @@ struct TrackRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(track.title)
                     .lineLimit(1)
-                let second = showNumber ? track.trackArtist : "\(track.shownArtist) · \(track.album)"
+                var second = showNumber ? track.trackArtist : "\(track.shownArtist) · \(track.album)"
+                if plays > 0 {
+                    second += (second.isEmpty ? "" : " · ") + "\(plays) \(plays == 1 ? "play" : "plays")"
+                }
                 if !second.isEmpty {
                     Text(second)
                         .font(Velvet.Font.medium(12, relativeTo: .caption))
@@ -84,6 +88,7 @@ struct PlayableRow: View {
             .buttonStyle(.plain)
             .velvetRow(current: player.currentTrack?.key == track.key)
             .accessibilityIdentifier("trackRow")
+            .likeMenu(for: track)
         }
     }
 }
@@ -128,7 +133,9 @@ struct StatusLine: View {
 
 struct HomeView: View {
     @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var listening: ListeningModel
     @State private var picks: [Track] = []
+    @State private var showStats = false
 
     private var greeting: String {
         let hour = Calendar.current.component(.hour, from: Date())
@@ -280,10 +287,21 @@ struct HomeView: View {
                     .foregroundColor(Velvet.Color.text)
                     .frame(width: 44, height: 44)
             }
-            HStack(spacing: 6) {
-                VelvetTag(text: "\(model.index.albums.count) albums")
-                VelvetTag(text: "\(model.index.artists.count) artists")
-                VelvetTag(text: "\(model.index.tracks.count) songs")
+            Button(action: { showStats = true }) {
+                HStack(spacing: 6) {
+                    VelvetTag(text: "\(model.index.albums.count) albums")
+                    VelvetTag(text: "\(model.index.artists.count) artists")
+                    VelvetTag(text: "\(model.index.tracks.count) songs")
+                    VelvetTag(text: "Stats", icon: "chart.bar.fill", highlighted: true)
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("statsButton")
+            .accessibilityLabel("Your listening stats")
+            .sheet(isPresented: $showStats) {
+                StatsView()
+                    .environmentObject(model)
+                    .environmentObject(listening)
             }
         }
         .padding(.horizontal, 20)
@@ -548,8 +566,20 @@ struct ArtistsView: View {
 struct ArtistView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var player: PlayerModel
+    @EnvironmentObject private var listening: ListeningModel
     let artist: Artist
     @State private var appearsOn: [Album] = []
+
+    // The five most played songs; with no plays yet, the first five in album order.
+    private func topSongs(_ songs: [Track]) -> [Int] {
+        let order = Array(songs.indices)
+        guard songs.contains(where: { listening.playCount($0) > 0 }) else { return Array(order.prefix(5)) }
+        let sorted = order.sorted { a, b in
+            let ca = listening.playCount(songs[a]), cb = listening.playCount(songs[b])
+            return ca != cb ? ca > cb : a < b
+        }
+        return Array(sorted.prefix(5))
+    }
 
     // The newest release: the latest year (albums are listed oldest first).
     private var newest: Album? {
@@ -628,13 +658,13 @@ struct ArtistView: View {
                 .background(HeroBackground(tint: tint))
                 .padding(.horizontal, 16)
 
-                // No play counts here yet, so "top" means the first five in album order.
+                // "Top" means most played (Plex's count plus plays since); the first five when none.
                 if !songs.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         VelvetSectionTitle("Top songs")
                         LazyVStack(spacing: 4) {
-                            ForEach(Array(songs.prefix(5).indices), id: \.self) { index in
-                                CardTrackRow(queue: songs, index: index, accent: accent)
+                            ForEach(topSongs(songs), id: \.self) { index in
+                                CardTrackRow(queue: songs, index: index, accent: accent, showPlays: true)
                             }
                         }
                         .padding(.horizontal, 16)

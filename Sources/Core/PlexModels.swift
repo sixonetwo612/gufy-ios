@@ -23,13 +23,16 @@ struct Track: Codable, Hashable, Identifiable {
     let year: Int?
     let addedAt: Int           // seconds since 1970, 0 when unknown
     let genre: String
+    let viewCount: Int?        // how often Plex says it was played (nil in an older cache)
+    let userRating: Double?    // the user's rating, 0 to 10 (10 = liked)
 
     init(
         key: String, title: String, artist: String = "", trackArtist: String = "",
         album: String = "", albumKey: String = "", number: Int? = nil, disc: Int? = nil,
         durationMs: Int? = nil, part: String = "", container: String = "", codec: String = "",
         bitrate: Int? = nil, bitDepth: Int? = nil, samplingRate: Int? = nil,
-        thumb: String? = nil, year: Int? = nil, addedAt: Int = 0, genre: String = ""
+        thumb: String? = nil, year: Int? = nil, addedAt: Int = 0, genre: String = "",
+        viewCount: Int? = nil, userRating: Double? = nil
     ) {
         self.key = key
         self.title = title
@@ -50,6 +53,8 @@ struct Track: Codable, Hashable, Identifiable {
         self.year = year
         self.addedAt = addedAt
         self.genre = genre
+        self.viewCount = viewCount
+        self.userRating = userRating
     }
 
     // The artist line under a song's title.

@@ -147,6 +147,43 @@ final class GufyPlayerUITests: XCTestCase {
         attachScreenshot(named: "17-home-playing")
     }
 
+    // The Stats page from Home, then the heart on Now Playing.
+    func testStatsPageAndHeart() {
+        let app = launchFake()
+        XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 30))
+        let statsButton = app.buttons["statsButton"].firstMatch
+        XCTAssertTrue(statsButton.waitForExistence(timeout: 30))
+        statsButton.tap()
+        XCTAssertTrue(element(app, "statsTotals").waitForExistence(timeout: 30))
+        XCTAssertTrue(element(app, "statsHeatmap").waitForExistence(timeout: 30))
+        sleep(1)
+        attachScreenshot(named: "18-stats")
+        app.swipeUp()
+        sleep(1)
+        attachScreenshot(named: "18b-stats-lists")
+        app.buttons["statsDone"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 30))
+
+        tapTab(app, "Albums")
+        let albumCell = element(app, "albumCell")
+        XCTAssertTrue(albumCell.waitForExistence(timeout: 30))
+        albumCell.tap()
+        let row = app.buttons.matching(identifier: "trackRow").firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 30))
+        row.tap()
+        XCTAssertTrue(element(app, "miniPlayer").waitForExistence(timeout: 30))
+        app.buttons["miniPlayerOpen"].firstMatch.tap()
+        XCTAssertTrue(element(app, "nowPlayingTitle").waitForExistence(timeout: 30))
+        let heart = app.buttons["likeButton"].firstMatch
+        XCTAssertTrue(heart.waitForExistence(timeout: 30))
+        let before = heart.value as? String
+        heart.tap()
+        sleep(1)
+        let after = app.buttons["likeButton"].firstMatch.value as? String
+        XCTAssertNotEqual(before, after, "the heart should change when tapped")
+        attachScreenshot(named: "19-now-playing-heart")
+    }
+
     // Tapping a row must play exactly that row: tap the 3rd song and check it is the one playing.
     func testTappingThirdSongPlaysThirdSong() {
         let app = launchFake()

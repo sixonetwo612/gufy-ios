@@ -5,6 +5,7 @@ import UIKit
 struct GufyApp: App {
     @StateObject private var model: AppModel
     @StateObject private var player: PlayerModel
+    @StateObject private var listening: ListeningModel
     @StateObject private var tone = TonePlayer()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -15,7 +16,9 @@ struct GufyApp: App {
         Self.setUpNavigationBarFonts()
         let app = AppModel()
         _model = StateObject(wrappedValue: app)
-        _player = StateObject(wrappedValue: PlayerModel(app: app))
+        let heard = ListeningModel(app: app)
+        _listening = StateObject(wrappedValue: heard)
+        _player = StateObject(wrappedValue: PlayerModel(app: app, listening: heard))
     }
 
     var body: some Scene {
@@ -25,12 +28,15 @@ struct GufyApp: App {
                 .preferredColorScheme(.dark)
                 .environmentObject(model)
                 .environmentObject(player)
+                .environmentObject(listening)
                 .environmentObject(tone)
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .background {
                         RunMarker.appWentToBackground(playing: player.isPlaying)
+                        listening.appBackgrounded()
                     } else if phase == .active {
                         RunMarker.appBecameActive()
+                        listening.flushSync()
                     }
                 }
         }

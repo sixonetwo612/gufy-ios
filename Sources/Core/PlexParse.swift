@@ -24,6 +24,12 @@ enum PlexParse {
         return nil
     }
 
+    static func double(_ value: Any?) -> Double? {
+        if let number = value as? NSNumber { return number.doubleValue }
+        if let text = value as? String { return Double(text) }
+        return nil
+    }
+
     static func bool(_ value: Any?) -> Bool? {
         return value as? Bool
     }
@@ -196,7 +202,9 @@ enum PlexParse {
             thumb: (item["parentThumb"] as? String) ?? (item["thumb"] as? String),
             year: year,
             addedAt: int(item["addedAt"]) ?? 0,
-            genre: genres(item)
+            genre: genres(item),
+            viewCount: int(item["viewCount"]),
+            userRating: double(item["userRating"])
         )
     }
 }

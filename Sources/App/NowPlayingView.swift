@@ -3,6 +3,7 @@ import SwiftUI
 // The full player: glowing cover, title, progress bar, glass transport buttons, shuffle and repeat.
 struct NowPlayingView: View {
     @EnvironmentObject private var player: PlayerModel
+    @EnvironmentObject private var listening: ListeningModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showQueue = false
@@ -83,6 +84,7 @@ struct NowPlayingView: View {
             .sheet(isPresented: $showQueue) {
                 QueueView()
                     .environmentObject(player)
+                    .environmentObject(listening)
             }
         }
         .tint(accent)
@@ -126,7 +128,7 @@ struct NowPlayingView: View {
             .sensoryFeedback(.impact(weight: .light), trigger: player.isPlaying)
             .sensoryFeedback(.impact(weight: .light), trigger: skipTick)
 
-            HStack(spacing: 48) {
+            HStack(spacing: 32) {
                 Button(action: { player.toggleShuffle() }) {
                     Image(systemName: "shuffle")
                         .foregroundColor(player.queue.isShuffled ? accent : Velvet.Color.muted)
@@ -139,6 +141,9 @@ struct NowPlayingView: View {
                 }
                 .accessibilityLabel("Repeat \(repeatWord)")
                 .accessibilityIdentifier("repeatButton")
+                if let track = player.currentTrack {
+                    LikeButton(track: track, accent: accent)
+                }
             }
             .font(.title3)
         }

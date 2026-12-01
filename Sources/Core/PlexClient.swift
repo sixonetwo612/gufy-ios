@@ -7,7 +7,7 @@ final class PlexClient: @unchecked Sendable {
     static let pageSize = 200
 
     let clientID: String
-    private let session: URLSession
+    fileprivate let session: URLSession
     private let retryDelay: Double
 
     // `session` is swapped for a stubbed one in tests; `retryDelay` is in seconds.
@@ -266,5 +266,38 @@ final class PlexClient: @unchecked Sendable {
         var allowed = CharacterSet()
         allowed.insert(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
         return text.addingPercentEncoding(withAllowedCharacters: allowed) ?? text
+    }
+}
+
+// MARK: listening sync (scrobbles and ratings)
+
+extension PlexClient: PlexSyncing {
+    static let libraryIdentifier = "com.plexapp.plugins.library"
+
+    // One request whose answer body does not matter, only the HTTP status. Failures say only the path.
+    private func perform(_ address: String, token: String, method: String) async throws {
+        guard let url = URL(string: address) else { throw PlexError("bad address") }
+        let request = makeRequest(url, token: token, timeout: 15, method: method)
+        let result: (Data, URLResponse)
+        do {
+            result = try await session.data(for: request)
+        } catch {
+            throw PlexError("\(url.path): \(error.localizedDescription)")
+        }
+        if let http = result.1 as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw PlexError("\(url.path) answered \(http.statusCode)", status: http.statusCode)
+        }
+    }
+
+    // Tells Plex a song was played (it raises the song's play count).
+    func scrobble(server: PlexServer, key: String) async throws {
+        let address = server.uri + "/:/scrobble?key=\(PlexClient.encode(key))&identifier=\(PlexClient.libraryIdentifier)"
+        try await perform(address, token: server.token, method: "GET")
+    }
+
+    // Rates a song: 10 = liked, -1 = take the rating away.
+    func rate(server: PlexServer, key: String, rating: Int) async throws {
+        let address = server.uri + "/:/rate?key=\(PlexClient.encode(key))&identifier=\(PlexClient.libraryIdentifier)&rating=\(rating)"
+        try await perform(address, token: server.token, method: "PUT")
     }
 }

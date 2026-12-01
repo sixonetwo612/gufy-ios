@@ -22,13 +22,16 @@ import UIKit
 @MainActor
 final class PlayerModel: ObservableObject {
     @Published private(set) var queue = PlayQueue()
-    @Published private(set) var isPlaying = false
+    @Published private(set) var isPlaying = false {
+        didSet { if isPlaying != oldValue { listening?.setPlaying(isPlaying) } }
+    }
     @Published private(set) var errorMessage: String?
 
     var currentTrack: Track? { queue.current?.track }
     var hasSong: Bool { queue.current != nil }
 
     private let app: AppModel
+    private weak var listening: ListeningModel?    // counts plays for the history and Plex
     private let player = AVQueuePlayer()
     private let cache = SongCache(folder: SongCache.defaultFolder())
     private let fakeFolder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
@@ -58,8 +61,9 @@ final class PlayerModel: ObservableObject {
     private var animatedArtwork: [String: Any] = [:]   // iOS 26 moving covers, by now-playing key
     private var bag = Set<AnyCancellable>()
 
-    init(app: AppModel) {
+    init(app: AppModel, listening: ListeningModel? = nil) {
         self.app = app
+        self.listening = listening
         PlayerModel.installRemoteCommands(for: self)
 
         // The song changes by itself when the player moves on to the queued item.
@@ -228,6 +232,7 @@ final class PlayerModel: ObservableObject {
     // `reason` goes to the log: tap, next, previous, ended, failed, retry...
     private func loadCurrent(play shouldPlay: Bool, reason: String, startAt: Double = 0) {
         guard let current = queue.current else { return }
+        listening?.trackStarted(current.track, playing: shouldPlay, retry: reason == "retry")
         loadGeneration += 1
         waitingForRetry = false
         player.removeAllItems()
@@ -357,6 +362,7 @@ final class PlayerModel: ObservableObject {
             return
         }
         // The queued song started because the last one really ended: the queue moves on too.
+        listening?.trackFinished(ended: true)
         queue.advanceAfterEnd()
         nextToken = nil
         nextQueueID = nil
@@ -366,6 +372,7 @@ final class PlayerModel: ObservableObject {
         tidyTokens()
         if let now = queue.current {
             Log.shared.write("song change reason=ended track=\(now.track.key) from=file")
+            listening?.trackStarted(now.track, playing: true, retry: false)
         }
         syncPreload(force: false)
         startPrefetch()
@@ -377,6 +384,7 @@ final class PlayerModel: ObservableObject {
     // on disk in time (then it is played while it downloads).
     private func queueRanOut() {
         guard isPlaying, hasSong else { return }
+        listening?.trackFinished(ended: true)
         if queue.itemAfterEnd() != nil {
             queue.advanceAfterEnd()
             loadCurrent(play: true, reason: "ended")
@@ -597,6 +605,7 @@ final class PlayerModel: ObservableObject {
     }
 
     private func stopEverything(clearFiles: Bool) {
+        listening?.trackFinished(ended: false)
         prefetchTask?.cancel()
         prefetchTask = nil
         player.pause()

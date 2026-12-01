@@ -24,6 +24,10 @@ final class AppModel: ObservableObject {
     let isFake: Bool
     private let cache = LibraryCache(folder: LibraryCache.defaultFolder())
     private let client = PlexClient(clientID: AppModel.clientID())
+    // What the app tells Plex about listening (plays and likes).
+    var plexSync: PlexSyncing { client }
+    // Set by the listening model: called once when the network comes back.
+    var onOnline: (() -> Void)?
     // Wi-Fi or mobile data; the player and the server-address check both read it.
     let network = NetworkWatcher()
     private var repickTask: Task<Void, Never>?
@@ -405,6 +409,7 @@ final class AppModel: ObservableObject {
             guard !Task.isCancelled, let self = self, !self.isRefreshing else { return }
             Log.shared.write("network changed, wifi=\(self.network.state.onWiFi), expensive=\(self.network.state.isExpensive)")
             await self.repickServer()
+            self.onOnline?()
         }
     }
 

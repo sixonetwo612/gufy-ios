@@ -46,7 +46,9 @@ enum FakeLibrary {
                     codec: "flac",
                     year: album.year,
                     addedAt: 1_700_000_000 + a * 864_000 + n,
-                    genre: "Indie"
+                    genre: "Indie",
+                    viewCount: (a * 5 + n * 3) % 9 == 0 ? nil : (a * 5 + n * 3) % 9 * 4,
+                    userRating: (a + n) % 4 == 0 ? 10 : nil
                 ))
             }
         }

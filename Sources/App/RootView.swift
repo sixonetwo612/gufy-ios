@@ -210,6 +210,7 @@ struct ServerPickerView: View {
 // shrinks while scrolling down; before that the mini player floats above the bar.
 struct MainTabView: View {
     @EnvironmentObject private var player: PlayerModel
+    @EnvironmentObject private var listening: ListeningModel
     @State private var showNowPlaying = false
     @Namespace private var zoom
 
@@ -220,6 +221,7 @@ struct MainTabView: View {
             .fullScreenCover(isPresented: $showNowPlaying) {
                 NowPlayingView()
                     .environmentObject(player)
+                    .environmentObject(listening)
                     .navigationTransition(.zoom(sourceID: "nowPlayingZoom", in: zoom))
             }
     }

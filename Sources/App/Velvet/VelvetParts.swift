@@ -124,10 +124,12 @@ extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
 // artist, length. The current song gets a 3 pt accent bar and an accent line at 0.35.
 struct CardTrackRow: View {
     @EnvironmentObject private var player: PlayerModel
+    @EnvironmentObject private var listening: ListeningModel
     let queue: [Track]
     let index: Int
     var showNumber = false
     var accent: Color = Velvet.Color.primary
+    var showPlays = false
 
     var body: some View {
         if queue.indices.contains(index) {
@@ -136,7 +138,7 @@ struct CardTrackRow: View {
             let shape = RoundedRectangle(cornerRadius: Velvet.Shape.card, style: .continuous)
             Button(action: { player.play(tracks: queue, from: index) }) {
                 HStack {
-                    TrackRow(track: track, showNumber: showNumber)
+                    TrackRow(track: track, showNumber: showNumber, plays: showPlays ? listening.playCount(track) : 0)
                     if current {
                         Image(systemName: "speaker.wave.2.fill")
                             .font(Velvet.Font.medium(12, relativeTo: .caption))
@@ -158,6 +160,7 @@ struct CardTrackRow: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("trackRow")
+            .likeMenu(for: track)
         }
     }
 }
