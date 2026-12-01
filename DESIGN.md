@@ -24,7 +24,7 @@ A native iPhone app for the Gufy music player, built for free with no Mac.
   2. load its music.apple.com page
   3. take the `.m3u8` (HLS) video from the page
   The iPhone plays HLS directly with AVPlayer, so there's no re-encoding.
-- **Gufy server** (`api.gufy.xyz`): not used in v1. It's for later: listens (`/api/stats/listen`), crash reports (`/api/crashes`) and device handoff.
+- **Gufy server** (the user's own gufy_server): an account for listens (`/api/stats/listen`) from Phase 6, AutoMix later. Its addresses are typed in Settings, never committed.
 
 ## Code layout
 - `Sources/Core`: pure logic (Plex client, library cache, queue, motion-cover finder, log). Unit-tested.
@@ -106,3 +106,15 @@ Goal: the lock screen looks like Apple Music on iOS 26: tap the cover and it fil
 - The sound is a 28 s clip of the first song of the choice, cut once when the alarm is saved (again only when the choice changed or the file is missing): from 30 s into the song (10 s for short songs), fading in from 20 % over 4 s and out over the last 1.5 s, written as 16-bit CAF into Library/Sounds. If that fails the standard alarm sound is used. Orphan clips are deleted on launch.
 - Stop runs `WakeStopIntent` (an `AudioPlaybackIntent` + `LiveActivityIntent` in `Sources/Shared`, handled in the app through `WakeBridge`), which starts the chosen music when "Keep playing" is on. When the app opens, a one-time alarm that already rang is shown as off, and a repeating one missing from the system is scheduled again.
 - `WakeScheduling` hides AlarmKit; the demo (-FakePlex) uses `FakeWakeScheduler` and one sample alarm.
+
+## Gufy server account (phase 6 part A)
+- Settings > Gufy server. Username and password; a new account also needs the server's invite code (set on the server, not in the app).
+- Two addresses: Home (may be plain http on the local network) and Away (https only, e.g. the Cloudflare tunnel). With both set, Home is tried with a 2 s `/health` check; the pick is kept until the network changes (NetworkWatcher events, no polling).
+- Tokens: the access token (about 15 minutes) lives only in memory; the refresh token lives only in the Keychain. Refresh tokens are single-use, so each new one is saved at once and only one refresh runs at a time. A refused refresh signs the user out with a message.
+- Listens: each play that counts (the same rule as the Plex scrobble) is queued on disk while signed in (at most 2000, older than 30 days dropped) and sent in batches when the app becomes active or goes to the background, or after signing in. Each listen has a fixed id so a retry never counts twice.
+- Logs never hold an address, token, username, song, artist or album.
+
+## Equalizer (phase 6 part A)
+- Same as the desktop player: 10 peaking bands (31 Hz to 16 kHz, Q 1.4, ±12 dB), preamp, presets Flat, Bass boost, Treble boost, Vocal, V shape; RBJ cookbook filters.
+- AutoEQ: the headphone list (AutoEq's INDEX.md on GitHub) is fetched only when the search page opens and kept 30 days; a picked profile's parametric filters replace the bands until "Back to my EQ".
+- Runs as an `MTAudioProcessingTap` in each song's audio mix. When the EQ is off, songs get no audio mix at all, so it costs nothing. The audio thread never allocates, blocks or logs.

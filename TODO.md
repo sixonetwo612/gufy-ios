@@ -122,6 +122,8 @@ Step 1 (engine, queue, cache, quality, mini player, Now Playing, queue view, fak
 - Wake-up alarm (AlarmKit, iOS 26): its sound must be a file in the app or Library/Sounds, so copy a clip of the chosen song there. Custom sounds were reported broken in iOS 26.0: test on the phone.
 
 ## Phase 6: sound and the Gufy server
+- IN PROGRESS part A (2026-12-01): Gufy server sign-in (home and away addresses, Keychain refresh token, listens to `/api/stats/listen`) and the equalizer (10 bands, presets, AutoEQ headphone profiles, `MTAudioProcessingTap`). Contract ade88db on branch p6a; builders on p6a-server and p6a-eq.
+- Part B next: AutoMix. The server renders each blend (`POST /api/automix/render`, long-poll `/wait`, then `/audio` = raw interleaved stereo float32 at the asked rate). Songs are named by the server's content hash (128-bit XXH64 of the file bytes, `secret_player/src/automix/cache.rs:167`), so the phone needs that hash per song: from the downloaded file, or better a server lookup by Plex id (check what gufy_server offers first). Needs an account with the analyse right.
 - Gufy server sign-in: one account per person (friends too, via the server's invite code), separate from Plex, token in the Keychain. Home address on home Wi-Fi, the Cloudflare tunnel address away (typed in Settings, never committed). Long jobs: start, then check back; never hold a request over 100 s.
 - EQ / AutoEQ for the user's headphones.
 - AutoMix: the server makes the blends (it already does on its graphics card); the phone only plays the finished audio. No mixing on the phone.
