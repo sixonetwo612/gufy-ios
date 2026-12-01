@@ -268,6 +268,9 @@ final class GufyPlayerUITests: XCTestCase {
         settings.tap()
 
         let playButton = app.buttons["playButton"]
+        // The list is longer now (shuffle and lyrics sections), so scroll to the test tone.
+        _ = playButton.waitForExistence(timeout: 5)
+        if !playButton.isHittable { app.swipeUp() }
         XCTAssertTrue(playButton.waitForExistence(timeout: 10))
         attachScreenshot(named: "08-settings")
         playButton.tap()

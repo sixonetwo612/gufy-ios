@@ -24,6 +24,7 @@ final class MixesModel: ObservableObject {
     private var cache: MixCache?
     private var loaded = false
     private var working = false
+    private var askedAgain = false
 
     init(app: AppModel, listening: ListeningModel, folder: URL? = nil, writer: RecapWriter? = nil) {
         self.app = app
@@ -55,11 +56,16 @@ final class MixesModel: ObservableObject {
     // MARK: the daily and weekly work
 
     func refreshIfDue() {
-        guard !working else { return }
+        // Asked again while busy: remember it and look once more when the first pass ends.
+        guard !working else { askedAgain = true; return }
         working = true
         Task { [weak self] in
             await self?.run()
             self?.working = false
+            if self?.askedAgain == true {
+                self?.askedAgain = false
+                self?.refreshIfDue()
+            }
         }
     }
 
@@ -82,7 +88,7 @@ final class MixesModel: ObservableObject {
         recap = found.1
     }
 
-    private var appIsOnScreen: Bool { UIApplication.shared.applicationState == .active }
+    private var appIsOnScreen: Bool { app.isFake || UIApplication.shared.applicationState == .active }
 
     private func run() async {
         await loadFromDisk()
