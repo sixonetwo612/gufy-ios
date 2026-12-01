@@ -72,21 +72,34 @@ enum AppleMotion {
 
     // MARK: finding the album page
 
-    // From the store's public search answer (JSON): the page of the one result that is this album by
-    // this artist, with no query part. nil when the store does not list that very album.
-    static func pickAlbum(searchJSON: Data, artist: String, album: String) -> String? {
+    // From the store's public search answer (JSON): up to `limit` pages of results that are this album by
+    // this artist (no query part, no duplicates). Results whose store name equals ours (ignoring case and
+    // accents) come first, then the others that only match once brackets are dropped; each group keeps
+    // the store's order. Empty when the store does not list that album.
+    static func pickAlbums(searchJSON: Data, artist: String, album: String, limit: Int = 3) -> [String] {
         guard !plainName(album).isEmpty,
               let root = try? JSONSerialization.jsonObject(with: searchJSON) as? [String: Any],
-              let results = root["results"] as? [[String: Any]] else { return nil }
+              let results = root["results"] as? [[String: Any]] else { return [] }
+        let options: String.CompareOptions = [.diacriticInsensitive, .caseInsensitive]
+        let ours = album.trimmingCharacters(in: .whitespacesAndNewlines).folding(options: options, locale: nil)
+        var exact: [String] = []
+        var loose: [String] = []
         for result in results {
             let theirArtist = result["artistName"] as? String ?? ""
             let theirAlbum = result["collectionName"] as? String ?? ""
             guard sameArtist(artist, theirArtist), sameName(album, theirAlbum),
                   let link = result["collectionViewUrl"] as? String else { continue }
             let clean = link.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? link
-            if isAlbumLink(clean) { return clean }
+            guard isAlbumLink(clean), !exact.contains(clean), !loose.contains(clean) else { continue }
+            let theirs = theirAlbum.trimmingCharacters(in: .whitespacesAndNewlines).folding(options: options, locale: nil)
+            if theirs == ours { exact.append(clean) } else { loose.append(clean) }
         }
-        return nil
+        return Array((exact + loose).prefix(limit))
+    }
+
+    // The first of `pickAlbums` (kept for callers that want just one).
+    static func pickAlbum(searchJSON: Data, artist: String, album: String) -> String? {
+        return pickAlbums(searchJSON: searchJSON, artist: artist, album: album).first
     }
 
     // Whether a link is to an album on Apple Music.

@@ -100,19 +100,24 @@ actor AppleMotionService {
             URLQueryItem(name: "limit", value: "15"),
         ]
         let searchData = try await get(search.url!, step: "search")
-        guard let pageLink = AppleMotion.pickAlbum(searchJSON: searchData, artist: artist, album: album) else {
+        let pageLinks = AppleMotion.pickAlbums(searchJSON: searchData, artist: artist, album: album)
+        if pageLinks.isEmpty {
             for k in MotionKind.allCases { cache.storeNone(albumKey: albumKey, kind: k) }
             return nil
         }
 
-        // 2. The page names the videos. One page read tells us about both shapes.
-        let page = String(decoding: try await get(URL(string: pageLink)!, step: "page"), as: UTF8.self)
-        var wanted: String?
-        for k in MotionKind.allCases {
-            let found = AppleMotion.videoURL(inPage: page, kind: k)
-            if found == nil { cache.storeNone(albumKey: albumKey, kind: k) }
-            if k == kind { wanted = found }
+        // 2. Each page names the videos (one page tells us about both shapes). Read the pages in turn
+        // (at most 3) until one has the wanted shape; a shape is marked "none" only if no page had it.
+        var found: [MotionKind: String] = [:]
+        for pageLink in pageLinks {
+            let page = String(decoding: try await get(URL(string: pageLink)!, step: "page"), as: UTF8.self)
+            for k in MotionKind.allCases where found[k] == nil {
+                if let link = AppleMotion.videoURL(inPage: page, kind: k) { found[k] = link }
+            }
+            if found[kind] != nil { break }
         }
+        for k in MotionKind.allCases where found[k] == nil { cache.storeNone(albumKey: albumKey, kind: k) }
+        let wanted = found[kind]
         guard let masterLink = wanted else { return nil }
 
         // 3. The playlist of sizes, then the chosen size's list of pieces.

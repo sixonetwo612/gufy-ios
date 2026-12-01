@@ -95,6 +95,10 @@ enum LockScreenMotion {
     static func entries(albumKey: String, artist: String, album: String, still: UIImage) -> [String: Any] {
         let supported = MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys
         var result: [String: Any] = [:]
+        var offered: [String] = []
+        if supported.contains(MPNowPlayingInfoProperty3x4AnimatedArtwork) { offered.append("tall") }
+        if supported.contains(MPNowPlayingInfoProperty1x1AnimatedArtwork) { offered.append("square") }
+        Log.shared.write("lock art motion offered=\(offered.isEmpty ? "none" : offered.joined(separator: ",")) ios=\(UIDevice.current.systemVersion)")
         if supported.contains(MPNowPlayingInfoProperty3x4AnimatedArtwork) {
             result[MPNowPlayingInfoProperty3x4AnimatedArtwork] =
                 make(kind: .tall, albumKey: albumKey, artist: artist, album: album, still: still)
@@ -112,12 +116,16 @@ enum LockScreenMotion {
             artworkID: "gufy-\(albumKey)-\(kind.rawValue)",
             previewImageRequestHandler: { size in
                 // Fast and from memory: the still we already hold, cropped to the right shape.
+                Log.shared.write("lock art kind=\(kind.rawValue) asked=preview size=\(Int(size.width))x\(Int(size.height))")
                 return LockScreenStill.fill(still, to: size)
             },
             videoAssetFileURLRequestHandler: { size in
                 let side = Int(min(size.width, size.height).rounded())
-                return await AppleMotionService.shared.videoFile(
+                Log.shared.write("lock art kind=\(kind.rawValue) asked=video size=\(Int(size.width))x\(Int(size.height))")
+                let file = await AppleMotionService.shared.videoFile(
                     albumKey: albumKey, artist: artist, album: album, kind: kind, side: side)
+                if file != nil { Log.shared.write("lock art kind=\(kind.rawValue) handed=video") }
+                return file
             })
     }
 }

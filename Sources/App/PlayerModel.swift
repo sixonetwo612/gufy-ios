@@ -828,7 +828,7 @@ final class PlayerModel: ObservableObject {
                 self.animatedArtwork = LockScreenMotion.entries(
                     albumKey: track.albumKey, artist: track.artist.isEmpty ? track.trackArtist : track.artist,
                     album: track.album, still: image)
-            }
+            } else { Log.shared.write("lock art motion offered=none ios=\(UIDevice.current.systemVersion) (needs iOS 26)") }
             self.artworkKey = wanted
             self.publishNowPlaying()
         }
