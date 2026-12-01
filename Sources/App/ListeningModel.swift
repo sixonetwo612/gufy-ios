@@ -223,6 +223,8 @@ final class ListeningModel: ObservableObject {
         if key == computedKey, stats != nil { return }
         isComputing = true
         let store = history
+        // Demo mode: wait for the made-up history, or the stats come out empty and get cached.
+        await seedTask?.value
         let result = await Task.detached(priority: .utility) { () async -> ListeningStats in
             let snapshot = await store.snapshot()
             return StatsMath.compute(records: snapshot.records, archive: snapshot.archive,
