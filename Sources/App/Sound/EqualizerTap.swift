@@ -199,11 +199,10 @@ enum EQTap {
             prepare: eqTapPrepare,
             unprepare: eqTapUnprepare,
             process: eqTapProcess)
-        var tapRef: Unmanaged<MTAudioProcessingTap>?
+        var tapRef: MTAudioProcessingTap?
         let status = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks,
                                                 kMTAudioProcessingTapCreationFlag_PreEffects, &tapRef)
-        guard status == noErr, let tapRef = tapRef else { return nil }
-        let tap = tapRef.takeRetainedValue()
+        guard status == noErr, let tap = tapRef else { return nil }
         let parameters = AVMutableAudioMixInputParameters(track: track)
         parameters.audioTapProcessor = tap
         let mix = AVMutableAudioMix()
