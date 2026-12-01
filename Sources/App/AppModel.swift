@@ -100,6 +100,11 @@ final class AppModel: ObservableObject {
             server = saved
             if let library = cache.loadLibrary() {
                 index = LibraryIndex(library: library)
+                // Later, so launch is not slowed.
+                Task { [weak self] in
+                    guard let self = self else { return }
+                    LibraryChangeHook.libraryChanged(self.index)
+                }
             }
             phase = .ready
             refresh()
@@ -390,6 +395,7 @@ final class AppModel: ObservableObject {
                 self.message = "Loading songs: \(done) of \(total)"
             }
             index = LibraryIndex(library: library)
+            LibraryChangeHook.libraryChanged(index)
             try? cache.saveLibrary(library)
             message = nil
             Log.shared.write("library loaded: \(library.tracks.count) songs, \(library.playlists.count) playlists")
@@ -432,6 +438,7 @@ final class AppModel: ObservableObject {
         Keychain.delete(Keychain.serverToken)
         cache.clear()
         index = LibraryIndex(library: MusicLibrary.empty)
+        SpotlightIndexer.shared.clear()
         server = nil
         servers = []
         message = nil

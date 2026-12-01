@@ -209,15 +209,32 @@ struct ServerPickerView: View {
 // The five tabs. On iOS 26 the mini player is the tab bar's bottom accessory and the bar
 // shrinks while scrolling down; before that the mini player floats above the bar.
 struct MainTabView: View {
+    @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var player: PlayerModel
     @EnvironmentObject private var listening: ListeningModel
     @EnvironmentObject private var mixes: MixesModel
+    @EnvironmentObject private var router: AppRouter
     @State private var showNowPlaying = false
+    @State private var selection: MainTab = .home
+    // The pages opened from outside (Spotlight), one list per tab that can show them.
+    @State private var homePath: [PageRoute] = []
+    @State private var albumsPath: [PageRoute] = []
+    @State private var artistsPath: [PageRoute] = []
+    @State private var playlistsPath: [PageRoute] = []
     @Namespace private var zoom
 
     var body: some View {
         content
             .tint(Velvet.Color.primary)
+            // A page was asked for (a tapped Spotlight result): go there.
+            .onAppear {
+                LaunchPage.applyOnce(to: router, isFake: model.isFake)
+                openPending()
+            }
+            .onChange(of: router.pending) { _, _ in openPending() }
+            // The library or mixes may still be loading when the app is opened by a tap.
+            .onChange(of: model.index.albums.count) { _, _ in openPending() }
+            .onChange(of: mixes.mixes.count) { _, _ in openPending() }
             // Now Playing grows out of the mini player's cover.
             .fullScreenCover(isPresented: $showNowPlaying) {
                 NowPlayingView()
@@ -226,6 +243,43 @@ struct MainTabView: View {
                     .environmentObject(mixes)
                     .navigationTransition(.zoom(sourceID: "nowPlayingZoom", in: zoom))
             }
+    }
+
+    // Shows the page in `router.pending` on the right tab, then clears it.
+    // Waits while the library (or the mixes) has not loaded yet; an unknown id is dropped.
+    private func openPending() {
+        guard let pending = router.pending, model.phase == .ready else { return }
+        let index = model.index
+        let route: PageRoute
+        let tab: MainTab
+        switch pending {
+        case .album(let id):
+            if index.albums.isEmpty { return }
+            guard index.albums.contains(where: { $0.id == id }) else { router.pending = nil; return }
+            route = .album(id); tab = .albums
+        case .artist(let name):
+            if index.artists.isEmpty { return }
+            guard index.artists.contains(where: { $0.name == name }) else { router.pending = nil; return }
+            route = .artist(name); tab = .artists
+        case .playlist(let key):
+            if index.playlists.isEmpty { return }
+            guard index.playlists.contains(where: { $0.key == key }) else { router.pending = nil; return }
+            route = .playlist(key); tab = .playlists
+        case .mix(let id):
+            if mixes.mixes.isEmpty { return }
+            guard mixes.mixes.contains(where: { $0.id == id }) else { router.pending = nil; return }
+            route = .mix(id); tab = .home
+        }
+        switch tab {
+        case .home: homePath = [route]
+        case .albums: albumsPath = [route]
+        case .artists: artistsPath = [route]
+        case .playlists: playlistsPath = [route]
+        case .search: break
+        }
+        selection = tab
+        showNowPlaying = false
+        router.pending = nil
     }
 
     @ViewBuilder
@@ -255,22 +309,85 @@ struct MainTabView: View {
 
     private func tabs(floatingMiniPlayer: Bool) -> some View {
         let open = { showNowPlaying = true }
-        return TabView {
-            HomeView()
+        return TabView(selection: $selection) {
+            HomeView(path: $homePath)
                 .modifier(MiniPlayerInset(enabled: floatingMiniPlayer, zoom: zoom, open: open))
                 .tabItem { Label("Home", systemImage: "house") }
-            AlbumsView()
+                .tag(MainTab.home)
+            AlbumsView(path: $albumsPath)
                 .modifier(MiniPlayerInset(enabled: floatingMiniPlayer, zoom: zoom, open: open))
                 .tabItem { Label("Albums", systemImage: "square.stack") }
-            ArtistsView()
+                .tag(MainTab.albums)
+            ArtistsView(path: $artistsPath)
                 .modifier(MiniPlayerInset(enabled: floatingMiniPlayer, zoom: zoom, open: open))
                 .tabItem { Label("Artists", systemImage: "music.mic") }
-            PlaylistsView()
+                .tag(MainTab.artists)
+            PlaylistsView(path: $playlistsPath)
                 .modifier(MiniPlayerInset(enabled: floatingMiniPlayer, zoom: zoom, open: open))
                 .tabItem { Label("Playlists", systemImage: "music.note.list") }
+                .tag(MainTab.playlists)
             SearchView()
                 .modifier(MiniPlayerInset(enabled: floatingMiniPlayer, zoom: zoom, open: open))
                 .tabItem { Label("Search", systemImage: "magnifyingglass") }
+                .tag(MainTab.search)
+        }
+    }
+}
+
+// The tabs, so the tab view can be switched from code.
+enum MainTab: Hashable {
+    case home, albums, artists, playlists, search
+}
+
+// A page pushed from code (not by tapping a link). Each tab's stack knows how to show these.
+enum PageRoute: Hashable {
+    case album(String)      // Album.id
+    case artist(String)     // Artist.name
+    case playlist(String)   // Playlist.key
+    case mix(String)        // Mix.id
+}
+
+// Shows the page for a PageRoute, looking the real thing up in the library.
+struct PageDestination: View {
+    @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var mixes: MixesModel
+    let route: PageRoute
+
+    var body: some View {
+        switch route {
+        case .album(let id):
+            if let album = model.index.albums.first(where: { $0.id == id }) { AlbumView(album: album) }
+        case .artist(let name):
+            if let artist = model.index.artists.first(where: { $0.name == name }) { ArtistView(artist: artist) }
+        case .playlist(let key):
+            if let playlist = model.index.playlists.first(where: { $0.key == key }) { PlaylistView(playlist: playlist) }
+        case .mix(let id):
+            if let mix = mixes.mixes.first(where: { $0.id == id }) { MixView(mix: mix) }
+        }
+    }
+}
+
+// UI tests only: `-FakePlex -OpenPage album:<id>` (also artist:, playlist:, mix:) asks for a
+// page once at launch, as if a Spotlight result had been tapped.
+@MainActor
+enum LaunchPage {
+    private static var done = false
+
+    static func applyOnce(to router: AppRouter, isFake: Bool) {
+        guard isFake, !done else { return }
+        done = true
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let at = arguments.firstIndex(of: "-OpenPage"), at + 1 < arguments.count else { return }
+        let value = arguments[at + 1]
+        guard let colon = value.firstIndex(of: ":") else { return }
+        let kind = String(value[..<colon])
+        let rest = String(value[value.index(after: colon)...])
+        switch kind {
+        case "album": router.pending = .album(rest)
+        case "artist": router.pending = .artist(rest)
+        case "playlist": router.pending = .playlist(rest)
+        case "mix": router.pending = .mix(rest)
+        default: break
         }
     }
 }

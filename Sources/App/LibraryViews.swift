@@ -140,6 +140,7 @@ struct HomeView: View {
     @EnvironmentObject private var mixes: MixesModel
     @State private var picks: [Track] = []
     @State private var showStats = false
+    @Binding var path: [PageRoute]
 
     private var greeting: String {
         let hour = Calendar.current.component(.hour, from: Date())
@@ -163,7 +164,7 @@ struct HomeView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
                     header
@@ -266,6 +267,7 @@ struct HomeView: View {
             }
             .velvetPlayerWash()
             .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: PageRoute.self) { PageDestination(route: $0) }
             .refreshable {
                 await model.refreshNow()
             }
@@ -426,10 +428,11 @@ private struct ContinueHero: View {
 
 struct AlbumsView: View {
     @EnvironmentObject private var model: AppModel
+    @Binding var path: [PageRoute]
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 16)]
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
                 StatusLine()
                 LazyVGrid(columns: columns, spacing: 20) {
@@ -447,6 +450,7 @@ struct AlbumsView: View {
             }
             .velvetPlayerWash()
             .navigationTitle("Albums")
+            .navigationDestination(for: PageRoute.self) { PageDestination(route: $0) }
         }
     }
 }
@@ -538,9 +542,10 @@ struct AlbumView: View {
 
 struct ArtistsView: View {
     @EnvironmentObject private var model: AppModel
+    @Binding var path: [PageRoute]
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 StatusLine()
                 ForEach(model.index.artists) { artist in
@@ -566,6 +571,7 @@ struct ArtistsView: View {
             .listStyle(.plain)
             .velvetPlayerWash(isList: true)
             .navigationTitle("Artists")
+            .navigationDestination(for: PageRoute.self) { PageDestination(route: $0) }
         }
     }
 }
@@ -737,9 +743,10 @@ struct PlaylistRow: View {
 
 struct PlaylistsView: View {
     @EnvironmentObject private var model: AppModel
+    @Binding var path: [PageRoute]
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 StatusLine()
                 if model.index.playlists.isEmpty && !model.isRefreshing {
@@ -759,6 +766,7 @@ struct PlaylistsView: View {
             .listStyle(.plain)
             .velvetPlayerWash(isList: true)
             .navigationTitle("Playlists")
+            .navigationDestination(for: PageRoute.self) { PageDestination(route: $0) }
         }
     }
 }
