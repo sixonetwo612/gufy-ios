@@ -98,7 +98,7 @@ enum LockScreenMotion {
         var offered: [String] = []
         if supported.contains(MPNowPlayingInfoProperty3x4AnimatedArtwork) { offered.append("tall") }
         if supported.contains(MPNowPlayingInfoProperty1x1AnimatedArtwork) { offered.append("square") }
-        Log.shared.write("lock art motion offered=\(offered.isEmpty ? "none" : offered.joined(separator: ","))")
+        Log.shared.write("lock art motion offered=\(offered.isEmpty ? "none" : offered.joined(separator: ",")) ios=\(UIDevice.current.systemVersion)")
         if supported.contains(MPNowPlayingInfoProperty3x4AnimatedArtwork) {
             result[MPNowPlayingInfoProperty3x4AnimatedArtwork] =
                 make(kind: .tall, albumKey: albumKey, artist: artist, album: album, still: still)
