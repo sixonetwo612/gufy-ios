@@ -4,6 +4,7 @@ import SwiftUI
 struct NowPlayingView: View {
     @EnvironmentObject private var player: PlayerModel
     @EnvironmentObject private var listening: ListeningModel
+    @EnvironmentObject private var mixes: MixesModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var model: AppModel
@@ -156,6 +157,14 @@ struct NowPlayingView: View {
                 }
                 .accessibilityLabel("Lyrics")
                 .accessibilityIdentifier("lyricsButton")
+                if mixes.radioAvailable, let track = player.currentTrack {
+                    Button(action: { Task { await mixes.startRadio(from: track, player: player) } }) {
+                        Image(systemName: "dot.radiowaves.left.and.right")
+                            .foregroundColor(Velvet.Color.muted)
+                    }
+                    .accessibilityLabel("Start radio")
+                    .accessibilityIdentifier("radioButton")
+                }
                 if let track = player.currentTrack {
                     LikeButton(track: track, accent: accent)
                 }

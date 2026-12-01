@@ -186,6 +186,29 @@ final class GufyPlayerUITests: XCTestCase {
     }
 
     // The lyrics page (a built-in fake timed lyric in -FakePlex mode): open it from Now Playing.
+    // Made for you, the weekly recap card, a mix page and the recap on the Stats page.
+    func testMixesAndRecap() {
+        let app = launchFake()
+        XCTAssertTrue(app.staticTexts["Made for you"].waitForExistence(timeout: 60))
+        XCTAssertTrue(element(app, "yourWeekCard").waitForExistence(timeout: 20))
+        app.swipeUp(velocity: .slow)
+        sleep(2)
+        attachScreenshot(named: "20-home-mixes")
+
+        element(app, "yourWeekCard").tap()      // opens the Stats page
+        XCTAssertTrue(element(app, "recapCard").waitForExistence(timeout: 20))
+        sleep(1)
+        attachScreenshot(named: "22-stats-recap")
+        app.buttons["statsDone"].firstMatch.tap()
+
+        let card = element(app, "mixCard")
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        card.tap()
+        XCTAssertTrue(element(app, "mixTitle").waitForExistence(timeout: 10))
+        sleep(2)
+        attachScreenshot(named: "21-mix")
+    }
+
     func testLyricsScreen() {
         let app = launchFake()
         XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 30))

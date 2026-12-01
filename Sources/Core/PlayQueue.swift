@@ -37,7 +37,9 @@ struct PlayQueue {
 
     // A queue of `tracks` that starts at `start`. With `shuffle` the current song stays
     // first and the rest are shuffled.
+    // With `smart` the shuffle follows the smart rules (see SmartShuffle) instead of pure chance.
     static func start<R: RandomNumberGenerator>(tracks: [Track], from start: Int, shuffle: Bool,
+                                                smart: SmartShuffleContext? = nil,
                                                 using generator: inout R) -> PlayQueue {
         var queue = PlayQueue()
         guard tracks.indices.contains(start) else { return queue }
@@ -46,13 +48,14 @@ struct PlayQueue {
             queue.nextID += 1
         }
         queue.index = start
-        if shuffle { queue.shuffle(using: &generator) }
+        if shuffle { queue.shuffle(smart: smart, using: &generator) }
         return queue
     }
 
-    static func start(tracks: [Track], from start: Int, shuffle: Bool) -> PlayQueue {
+    static func start(tracks: [Track], from start: Int, shuffle: Bool,
+                      smart: SmartShuffleContext? = nil) -> PlayQueue {
         var generator = SystemRandomNumberGenerator()
-        return PlayQueue.start(tracks: tracks, from: start, shuffle: shuffle, using: &generator)
+        return PlayQueue.start(tracks: tracks, from: start, shuffle: shuffle, smart: smart, using: &generator)
     }
 
     // MARK: reading
@@ -148,31 +151,37 @@ struct PlayQueue {
     // MARK: shuffle
 
     // Turn shuffle on or off. The current song keeps playing either way.
-    mutating func setShuffle(_ on: Bool) {
+    mutating func setShuffle(_ on: Bool, smart: SmartShuffleContext? = nil) {
         var generator = SystemRandomNumberGenerator()
-        setShuffle(on, using: &generator)
+        setShuffle(on, smart: smart, using: &generator)
     }
 
-    mutating func setShuffle<R: RandomNumberGenerator>(_ on: Bool, using generator: inout R) {
+    mutating func setShuffle<R: RandomNumberGenerator>(_ on: Bool, smart: SmartShuffleContext? = nil,
+                                                       using generator: inout R) {
         guard on != isShuffled else { return }
         if on {
-            shuffle(using: &generator)
+            shuffle(smart: smart, using: &generator)
         } else {
             unshuffle()
         }
     }
 
     // The current song goes first, everything else after it in random order.
-    private mutating func shuffle<R: RandomNumberGenerator>(using generator: inout R) {
+    private mutating func shuffle<R: RandomNumberGenerator>(smart: SmartShuffleContext?, using generator: inout R) {
         guard let current = current else {
             isShuffled = true
             return
         }
         plainOrder = items
-        var rest = items
-        rest.remove(at: index)
-        rest.shuffle(using: &generator)
-        items = [current] + rest
+        if let smart = smart {
+            let entries = items.map { ShuffleEntry(key: $0.track.key, artist: $0.track.artist, album: $0.track.albumKey) }
+            items = SmartShuffle.order(entries, first: index, context: smart).map { items[$0] }
+        } else {
+            var rest = items
+            rest.remove(at: index)
+            rest.shuffle(using: &generator)
+            items = [current] + rest
+        }
         index = 0
         isShuffled = true
     }

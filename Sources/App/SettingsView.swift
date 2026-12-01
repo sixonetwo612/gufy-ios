@@ -7,6 +7,7 @@ struct SettingsView: View {
     @EnvironmentObject private var player: PlayerModel
     @AppStorage(PlaybackQuality.storageKey) private var quality = PlaybackQuality.automatic.rawValue
     @AppStorage(LyricsSettings.onlineKey) private var lyricsOnline = true
+    @AppStorage(SmartShuffleSetting.key) private var smartShuffle = true
     @Environment(\.dismiss) private var dismiss
 
     // Version text, e.g. "v0.1.0 (build 12) abc1234".
@@ -56,6 +57,15 @@ struct SettingsView: View {
                     Text("Playback")
                 } footer: {
                     Text("Automatic plays the original on Wi-Fi and a smaller version on mobile data or in Low Data Mode.")
+                }
+
+                Section {
+                    Toggle("Smart shuffle", isOn: $smartShuffle)
+                        .accessibilityIdentifier("smartShuffleToggle")
+                } header: {
+                    Text("Shuffle")
+                } footer: {
+                    Text("Smart shuffle avoids the same artist twice in a row, plays songs you heard in the last two days later, and picks your liked songs a little more often. Turn it off for a plain random shuffle.")
                 }
 
                 Section {

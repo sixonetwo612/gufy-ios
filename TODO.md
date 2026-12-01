@@ -8,6 +8,12 @@ Phone checks for the lock screen artwork build (iOS 26; then Share log and send 
 - An album that has an Apple Music motion cover should move there (the log shows `lock art kind=tall ... result=ok`). The first time takes a few seconds to download.
 - Turn on Low Power Mode: the lock screen should show the still picture instead.
 
+Phone checks for Phase 5 part C (shuffle, mixes, recap):
+- Shuffle on a big album or the whole library: no artist twice in a row, songs you played in the last two days come late. Settings > Shuffle > "Smart shuffle" off gives a plain random shuffle.
+- Home > "Made for you": after some listening you should see On repeat, Deep cuts, Liked songs (and Rediscover once there is 3+ months of history). Cards are tinted by the first song's cover; a mix page looks like an album page. They rebuild at most once a day (check the first open after a day).
+- A song's long-press menu and the Now Playing radio button show "Start radio" only if your Plex server has sonic analysis (`/nearest` returns songs). Tap it: the song plays, then similar songs.
+- Apple Intelligence phones only (iOS 26+): about a week after first opening the app, Home shows a "Your week" card and Stats shows the recap at the top; the mixes get fun names. Phones without it show nothing. Check it does not appear or run in Low Power Mode, and the battery is not hurt.
+
 Phone checks for Phase 5 part B (lyrics):
 - Open Now Playing > the quote-bubble button: a song with lyrics on Plex or on lrclib.net shows them; the current line is big and bright and follows the song; tap a line to jump there.
 - Settings > "Find lyrics online" off: a song with no lyrics in Plex shows "No lyrics found" and nothing is sent to lrclib.net.
@@ -76,8 +82,7 @@ Step 1 (engine, queue, cache, quality, mini player, Now Playing, queue view, fak
 ## Phase 5: listening
 - DONE part A (2026-12-01): listening history, Plex scrobble with offline queue, likes (heart on Now Playing and song menus, optimistic, reverts if Plex refuses; an offline like is queued), Plex play counts on Artist Top songs, Stats page from Home (week and all-time, streaks, top artists/albums/songs, hour x weekday heat map; `Chart3D` spin on iOS 26).
 - DONE part B (2026-12-01): synced lyrics (Plex lyrics stream, then lrclib.net; opened from the Now Playing quote-bubble button; tap a line to seek; "Find lyrics online" switch in Settings), lyrics translation (Translate toggle, `TranslationSession`, cached), iOS 27 queue reorder, Stats heat map labels fixed.
-- Still to do: smart shuffle and mixes ("also like", deep cuts, similar, stations), worked out on the server or cached.
-- Weekly listening recap and mix names written by Apple's on-device model (`LanguageModelSession`, iOS 26; Apple Intelligence phones only, hidden elsewhere). Runs once a week, not while playing.
+- DONE part C (2026-12-01): smart shuffle (pure seeded function, on by default, switch in Settings; used by every Shuffle button), mixes (On repeat, Rediscover, Deep cuts, Liked songs; built on the phone, cached, at most once a day), song radio from Plex `/nearest` (hidden when it returns nothing), "Made for you" shelf and mix pages, weekly AI recap and mix names via `LanguageModelSession` (hidden when the model is unavailable), "Your week" card on Home and the recap card on Stats.
 
 ## Phase 5b: outside the app (user picked 2026-12-01)
 - One widget extension (1 extra App ID under AltStore; app + extension = 2) holding: home and lock screen widgets (recently played, a "play my mix" button), the Live Activity / Dynamic Island (updated only when the song changes, never per second), and Control Center / Action Button controls (`ControlWidget`).

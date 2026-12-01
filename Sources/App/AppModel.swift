@@ -32,6 +32,11 @@ final class AppModel: ObservableObject {
             plex: client,
             lrclib: LRCLibClient(session: URLSession(configuration: .ephemeral)))
     }()
+    // Finds songs that sound like one song (a made-up neighbour list with -FakePlex).
+    lazy var radio: PlexRadioFetching = {
+        if isFake { return FakeRadio(tracks: { [unowned self] in self.index.tracks }) }
+        return client
+    }()
     // What the app tells Plex about listening (plays and likes).
     var plexSync: PlexSyncing { client }
     // Set by the listening model: called once when the network comes back.

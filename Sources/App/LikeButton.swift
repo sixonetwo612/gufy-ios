@@ -46,6 +46,8 @@ extension View {
 
 private struct LikeMenu: ViewModifier {
     @EnvironmentObject private var listening: ListeningModel
+    @EnvironmentObject private var mixes: MixesModel
+    @EnvironmentObject private var player: PlayerModel
     let track: Track
 
     func body(content: Content) -> some View {
@@ -53,6 +55,11 @@ private struct LikeMenu: ViewModifier {
             Button(action: { listening.toggleLike(track) }) {
                 Label(listening.isLiked(track) ? "Unlike" : "Like",
                       systemImage: listening.isLiked(track) ? "heart.slash" : "heart")
+            }
+            if mixes.radioAvailable {
+                Button(action: { Task { await mixes.startRadio(from: track, player: player) } }) {
+                    Label("Start radio", systemImage: "dot.radiowaves.left.and.right")
+                }
             }
         }
     }

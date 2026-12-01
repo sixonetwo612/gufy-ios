@@ -27,6 +27,10 @@ final class ListeningModel: ObservableObject {
     private var pending: [PlayRecord] = []
     private var plexCounts: [String: Int] = [:]    // plays counted since the library was read
     private var computedKey: String?
+    // How much each song was played, kept in memory so shuffle and mixes never wait for the disk.
+    private(set) var usage: [String: TrackUsage] = [:]
+    private var usageTask: Task<Void, Never>?
+    private var seedTask: Task<Void, Never>?
 
     init(app: AppModel, folder: URL = LibraryCache.defaultFolder(), sync: PlexSyncing? = nil) {
         self.app = app
@@ -39,7 +43,7 @@ final class ListeningModel: ObservableObject {
             history = store
             queue = SyncQueue(file: nil)
             let seeded = FakeHistory.records(tracks: app.index.tracks, now: Date())
-            Task.detached { await store.append(seeded) }
+            seedTask = Task.detached { await store.append(seeded) }
         } else {
             let store = HistoryStore(folder: folder)
             history = store
@@ -55,6 +59,44 @@ final class ListeningModel: ObservableObject {
                 self?.likes[item.key] = item.rating >= 0
             }
         }
+        reloadUsage()
+    }
+
+    // MARK: usage (for smart shuffle and mixes)
+
+    // Reads the history once, off the main thread, and works out the plays per song.
+    func reloadUsage() {
+        let store = history
+        let seed = seedTask
+        usageTask = Task { [weak self] in
+            await seed?.value
+            let now = Int(Date().timeIntervalSince1970)
+            let result = await Task.detached(priority: .utility) { () async -> [String: TrackUsage] in
+                let snapshot = await store.snapshot()
+                return MixMath.usage(records: snapshot.records, archive: snapshot.archive, now: now)
+            }.value
+            self?.usage = result
+        }
+    }
+
+    // The usage once it has finished loading.
+    func usageSnapshot() async -> [String: TrackUsage] {
+        await usageTask?.value
+        return usage
+    }
+
+    // What smart shuffle needs for these songs, or nil when the user chose plain shuffle.
+    func shuffleContext(for tracks: [Track]) -> SmartShuffleContext? {
+        guard SmartShuffleSetting.isOn else { return nil }
+        var last: [String: Int] = [:]
+        var liked = Set<String>()
+        for track in tracks {
+            if let at = usage[track.key]?.lastPlayed, at > 0 { last[track.key] = at }
+            if isLiked(track) { liked.insert(track.key) }
+        }
+        return SmartShuffleContext(lastPlayed: last, liked: liked,
+                                   now: Int(Date().timeIntervalSince1970),
+                                   seed: UInt64.random(in: 0...UInt64.max))
     }
 
     // MARK: following the song that plays
@@ -103,6 +145,8 @@ final class ListeningModel: ObservableObject {
 
     private func counted(_ record: PlayRecord) {
         pending.append(record)
+        MixMath.add(record.time, to: &usage[record.track, default: TrackUsage()],
+                    now: Int(Date().timeIntervalSince1970))
         plexCounts[record.track, default: 0] += 1
         guard !app.isFake, let server = app.server else { return }
         let queue = queue
@@ -187,5 +231,14 @@ final class ListeningModel: ObservableObject {
         stats = result
         computedKey = key
         isComputing = false
+    }
+}
+
+// The "Smart shuffle" choice in Settings (on unless switched off).
+enum SmartShuffleSetting {
+    static let key = "smartShuffle"
+
+    static var isOn: Bool {
+        UserDefaults.standard.object(forKey: key) as? Bool ?? true
     }
 }

@@ -6,6 +6,7 @@ struct GufyApp: App {
     @StateObject private var model: AppModel
     @StateObject private var player: PlayerModel
     @StateObject private var listening: ListeningModel
+    @StateObject private var mixes: MixesModel
     @StateObject private var tone = TonePlayer()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -18,7 +19,11 @@ struct GufyApp: App {
         _model = StateObject(wrappedValue: app)
         let heard = ListeningModel(app: app)
         _listening = StateObject(wrappedValue: heard)
-        _player = StateObject(wrappedValue: PlayerModel(app: app, listening: heard))
+        let playing = PlayerModel(app: app, listening: heard)
+        _player = StateObject(wrappedValue: playing)
+        let made = MixesModel(app: app, listening: heard)
+        made.isPlayerBusy = { [weak playing] in playing?.isStartingSong ?? false }
+        _mixes = StateObject(wrappedValue: made)
     }
 
     var body: some Scene {
@@ -29,6 +34,7 @@ struct GufyApp: App {
                 .environmentObject(model)
                 .environmentObject(player)
                 .environmentObject(listening)
+                .environmentObject(mixes)
                 .environmentObject(tone)
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .background {
@@ -37,6 +43,7 @@ struct GufyApp: App {
                     } else if phase == .active {
                         RunMarker.appBecameActive()
                         listening.flushSync()
+                        mixes.refreshIfDue()
                     }
                 }
         }

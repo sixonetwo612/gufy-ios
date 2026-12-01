@@ -211,6 +211,7 @@ struct ServerPickerView: View {
 struct MainTabView: View {
     @EnvironmentObject private var player: PlayerModel
     @EnvironmentObject private var listening: ListeningModel
+    @EnvironmentObject private var mixes: MixesModel
     @State private var showNowPlaying = false
     @Namespace private var zoom
 
@@ -222,6 +223,7 @@ struct MainTabView: View {
                 NowPlayingView()
                     .environmentObject(player)
                     .environmentObject(listening)
+                    .environmentObject(mixes)
                     .navigationTransition(.zoom(sourceID: "nowPlayingZoom", in: zoom))
             }
     }

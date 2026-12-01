@@ -4,6 +4,7 @@ import SwiftUI
 struct StatsView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var listening: ListeningModel
+    @EnvironmentObject private var mixes: MixesModel
     @Environment(\.dismiss) private var dismiss
     @State private var show3D = false
 
@@ -43,6 +44,8 @@ struct StatsView: View {
         let albums = Dictionary(model.index.albums.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let tracks = Dictionary(model.index.tracks.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
         return VStack(alignment: .leading, spacing: 24) {
+            RecapCard()
+
             HStack(spacing: 12) {
                 bigCard("This week", StatsMath.timeText(seconds: stats.weekSeconds), "\(stats.weekPlays) plays")
                 bigCard("All time", StatsMath.timeText(seconds: stats.allSeconds), "\(stats.allPlays) plays")

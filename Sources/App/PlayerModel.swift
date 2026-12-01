@@ -60,6 +60,10 @@ final class PlayerModel: ObservableObject {
     private var artwork: MPMediaItemArtwork?
     private var animatedArtwork: [String: Any] = [:]   // iOS 26 moving covers, by now-playing key
     private var bag = Set<AnyCancellable>()
+    private var lastLoad = Date.distantPast
+
+    // True for a few seconds after a song was started: background work waits for this to pass.
+    var isStartingSong: Bool { Date().timeIntervalSince(lastLoad) < 4 }
 
     init(app: AppModel, listening: ListeningModel? = nil) {
         self.app = app
@@ -112,7 +116,9 @@ final class PlayerModel: ObservableObject {
     // `shuffle` forces shuffle on or off for this queue; nil keeps it as it was.
     func play(tracks: [Track], from index: Int, shuffle: Bool? = nil) {
         guard tracks.indices.contains(index) else { return }
-        var fresh = PlayQueue.start(tracks: tracks, from: index, shuffle: shuffle ?? queue.isShuffled)
+        let wantShuffle = shuffle ?? queue.isShuffled
+        var fresh = PlayQueue.start(tracks: tracks, from: index, shuffle: wantShuffle,
+                                    smart: wantShuffle ? listening?.shuffleContext(for: tracks) : nil)
         fresh.repeatMode = queue.repeatMode
         queue = fresh
         failuresInARow = 0
@@ -122,7 +128,14 @@ final class PlayerModel: ObservableObject {
     // Play `tracks` in a random order, starting from a random song.
     func playShuffled(tracks: [Track]) {
         guard !tracks.isEmpty else { return }
-        var fresh = PlayQueue.start(tracks: tracks, from: Int.random(in: 0..<tracks.count), shuffle: true)
+        // Smart shuffle picks the first song too; plain shuffle starts anywhere.
+        let smart = listening?.shuffleContext(for: tracks)
+        var start = Int.random(in: 0..<tracks.count)
+        if let smart = smart {
+            let entries = tracks.map { ShuffleEntry(key: $0.key, artist: $0.artist, album: $0.albumKey) }
+            start = SmartShuffle.order(entries, first: nil, context: smart).first ?? start
+        }
+        var fresh = PlayQueue.start(tracks: tracks, from: start, shuffle: true, smart: smart)
         fresh.repeatMode = queue.repeatMode
         queue = fresh
         failuresInARow = 0
@@ -195,7 +208,9 @@ final class PlayerModel: ObservableObject {
     }
 
     func toggleShuffle() {
-        queue.setShuffle(!queue.isShuffled)
+        let turningOn = !queue.isShuffled
+        let smart = turningOn ? listening?.shuffleContext(for: queue.items.map { $0.track }) : nil
+        queue.setShuffle(turningOn, smart: smart)
         queueEdited()
     }
 
@@ -233,6 +248,7 @@ final class PlayerModel: ObservableObject {
     private func loadCurrent(play shouldPlay: Bool, reason: String, startAt: Double = 0) {
         guard let current = queue.current else { return }
         listening?.trackStarted(current.track, playing: shouldPlay, retry: reason == "retry")
+        lastLoad = Date()
         loadGeneration += 1
         waitingForRetry = false
         player.removeAllItems()

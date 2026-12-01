@@ -137,6 +137,7 @@ struct StatusLine: View {
 struct HomeView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var listening: ListeningModel
+    @EnvironmentObject private var mixes: MixesModel
     @State private var picks: [Track] = []
     @State private var showStats = false
 
@@ -171,6 +172,9 @@ struct HomeView: View {
 
                     ContinueHero()
                         .padding(.horizontal, 16)
+
+                    MadeForYouShelf()
+                    YourWeekCard(open: { showStats = true })
 
                     if !picks.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {
@@ -267,6 +271,7 @@ struct HomeView: View {
             }
             .task(id: model.index.tracks.count) {
                 picks = HomeView.pickSongs(from: model.index.tracks)
+                mixes.refreshIfDue()
             }
         }
     }
@@ -305,6 +310,7 @@ struct HomeView: View {
                 StatsView()
                     .environmentObject(model)
                     .environmentObject(listening)
+                    .environmentObject(mixes)
             }
         }
         .padding(.horizontal, 20)
