@@ -3,6 +3,14 @@
 Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN.md`.
 
 ## For Zima
+Phone checks for Phase 6 part A (Gufy server sign-in, equalizer):
+- Settings > Gufy account: type the home address (on home Wi-Fi) and the away address (must start with https://), sign in. It should say signed in; Share log shows `gufy sign-in ok` (never the address).
+- Play a few songs, then check the server's stats page: the plays arrive. Offline plays are kept and sent later (log: `gufy listens sent=N left=M`).
+- Sign out by hand: queued plays are dropped. If the server signs you out (expired), queued plays are kept for the next sign-in.
+- Settings > Equalizer: turn it on, pick Bass boost: the sound changes at once, no gap or click. Drag a band and the preamp: smooth. Off = original sound.
+- Equalizer > Headphones (AutoEQ): search your headphones, pick them: the bands change to their profile. Survives an app restart.
+- Battery: with the equalizer on, 30 minutes of music should not use noticeably more than with it off.
+
 Phone checks for Phase 5b part C (wake-up alarm, iOS 26+):
 - Settings > Wake-up alarm > Add alarm: pick a time two minutes ahead, "Wake up to" a mix, Save. The first time iOS asks to allow alarms. The row shows "Making the alarm sound..." for a moment, then "Rings in 2 min".
 - Lock the phone. It should ring with a clip of the mix's first song (fading in), full-screen like the Clock app. If you hear the standard alarm tone instead, Share log and send it (custom alarm sounds were reported broken in early iOS 26).
@@ -13,7 +21,7 @@ Phone checks for Phase 5b part C (wake-up alarm, iOS 26+):
 Phone checks for Phase 5b part B (widgets, Live Activity, controls):
 - AltStore: after install, check Settings > Share log shows `app group: id=group.xyz.gufy.player.<TEAMID> container=ok` (the App Group still works with the extension). The free account should now use exactly 2 App IDs (Gufy and Gufy Widgets); tell me if AltStore says it ran out of App IDs or refuses the install.
 - Play a song, then add the Gufy widget (small and medium) to the Home Screen: cover, tint and the play/pause button work without opening the app; the medium one lists the last songs. Add the lock screen rectangle (song and artist) and circle (plays the first Made for you mix).
-- Start a song: a Live Activity appears (lock screen and Dynamic Island): cover, title, artist, progress bar that moves by itself, previous / play-pause / next buttons. Pause for 15 minutes: it goes away. Start a song while the app is in the background: if no Live Activity shows, open the app and it starts.
+- (Live Activity is now off by default: turn on Settings > Widgets > "Gufy player on lock screen and Dynamic Island" first.) Start a song: a Live Activity appears (lock screen and Dynamic Island): cover, title, artist, progress bar that moves by itself, previous / play-pause / next buttons. Pause for 15 minutes: it goes away. Start a song while the app is in the background: if no Live Activity shows, open the app and it starts.
 - Control Center > Edit controls: add "Play / Pause" and "Play my mix"; assign one to the Action Button. They should start music with the app closed.
 - Battery: with a song playing 30 minutes, Settings > Battery should not show Gufy using much more than before.
 - Settings > Widget preview shows all the widgets with made-up music.
@@ -124,7 +132,7 @@ Step 1 (engine, queue, cache, quality, mini player, Now Playing, queue view, fak
 - Wake-up alarm (AlarmKit, iOS 26): its sound must be a file in the app or Library/Sounds, so copy a clip of the chosen song there. Custom sounds were reported broken in iOS 26.0: test on the phone.
 
 ## Phase 6: sound and the Gufy server
-- IN PROGRESS part A (2026-12-01): Gufy server sign-in (home and away addresses, Keychain refresh token, listens to `/api/stats/listen`) and the equalizer (10 bands, presets, AutoEQ headphone profiles, `MTAudioProcessingTap`). Contract ade88db on branch p6a; builders on p6a-server and p6a-eq.
+- DONE part A (2026-12-01): Gufy server sign-in (home and away addresses, Keychain refresh token, listens to `/api/stats/listen`) and the equalizer (10 bands, presets, AutoEQ headphone profiles, `MTAudioProcessingTap`). Branch p6a (contract ade88db, merged p6a-server and p6a-eq). Phone checks under "For Zima".
 - Part B next: AutoMix. The server renders each blend (`POST /api/automix/render`, long-poll `/wait`, then `/audio` = raw interleaved stereo float32 at the asked rate). Songs are named by the server's content hash (128-bit XXH64 of the file bytes, `secret_player/src/automix/cache.rs:167`), so the phone needs that hash per song: from the downloaded file, or better a server lookup by Plex id (check what gufy_server offers first). Needs an account with the analyse right.
 - Gufy server sign-in: one account per person (friends too, via the server's invite code), separate from Plex, token in the Keychain. Home address on home Wi-Fi, the Cloudflare tunnel address away (typed in Settings, never committed). Long jobs: start, then check back; never hold a request over 100 s.
 - EQ / AutoEQ for the user's headphones.
