@@ -15,15 +15,20 @@ final class EqualizerModel: ObservableObject {
 
     private static let saveKey = "eq.settings.v1"
     private let defaults: UserDefaults
+    private let persists: Bool
     // The songs PlayerModel has made (the one playing and the preloaded one). Held weakly.
     private let items = NSHashTable<AVPlayerItem>.weakObjects()
     private var loggedAttachProblem = false
 
     init(defaults: UserDefaults = .standard,
-         isFake: Bool = ProcessInfo.processInfo.arguments.contains("-FakePlex")) {
+         isFake: Bool = ProcessInfo.processInfo.arguments.contains("-FakePlex"),
+         persists: Bool? = nil) {
         self.defaults = defaults
         self.isFake = isFake
-        if let data = defaults.data(forKey: Self.saveKey),
+        // The demo (-FakePlex) starts from a clean EQ every launch and saves nothing, so UI tests
+        // never leave settings behind for each other.
+        self.persists = persists ?? !isFake
+        if self.persists, let data = defaults.data(forKey: Self.saveKey),
            let saved = try? JSONDecoder().decode(EQSettings.self, from: data) {
             settings = Self.cleaned(saved)
         }
@@ -112,7 +117,7 @@ final class EqualizerModel: ObservableObject {
 
     // Saves, shows the new summary and hands the new numbers to the audio side.
     private func commit() {
-        if let data = try? JSONEncoder().encode(settings) {
+        if persists, let data = try? JSONEncoder().encode(settings) {
             defaults.set(data, forKey: Self.saveKey)
         }
         summary = settings.summary

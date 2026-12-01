@@ -79,7 +79,7 @@ final class EqualizerTests: XCTestCase {
     private func freshModel(_ name: String = #function) -> (EqualizerModel, UserDefaults) {
         let defaults = UserDefaults(suiteName: "eq-test-\(name)")!
         defaults.removePersistentDomain(forName: "eq-test-\(name)")
-        return (EqualizerModel(defaults: defaults, isFake: true), defaults)
+        return (EqualizerModel(defaults: defaults, isFake: true, persists: true), defaults)
     }
 
     @MainActor
@@ -104,7 +104,7 @@ final class EqualizerTests: XCTestCase {
         model.setEnabled(true)
         model.setPreset("Vocal")
         model.setPreamp(db: -3)
-        let again = EqualizerModel(defaults: defaults, isFake: true)
+        let again = EqualizerModel(defaults: defaults, isFake: true, persists: true)
         XCTAssertEqual(again.settings, model.settings)
         XCTAssertEqual(again.summary, "Vocal")
     }
