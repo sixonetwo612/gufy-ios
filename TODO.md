@@ -41,10 +41,33 @@ Step 1 (engine, queue, cache, quality, mini player, Now Playing, queue view, fak
 - Fetch the next song ahead of time. Quality setting: Original, or a transcode on mobile data.
 - Gapless album test. If gaps are audible, switch to AVAudioEngine.
 
-## Phase 4: downloads
+## Phase 4: the desktop's Velvet look
+- Velvet style after secret_player's DESIGN.md "rich style": deep plum ground, soft glass cards, Manrope + Newsreader titles, covers that glow in their own colour (colour worked out once per cover and cached).
+- Glass menu bar and mini player at the bottom.
+- Rich Home (header, Continue listening hero, quick picks, shelves), rich Now Playing, album and artist pages with banners.
+
+## Phase 5: listening
+- History, stats and streaks. Synced lyrics (fetched only when opened, cached).
+- Ratings and play counts synced to Plex. Smart shuffle and mixes ("also like", deep cuts, similar, stations), worked out on the server or cached.
+
+## Phase 6: sound and the Gufy server
+- Gufy server sign-in: one account per person (friends too, via the server's invite code), separate from Plex, token in the Keychain. Home address on home Wi-Fi, the Cloudflare tunnel address away (typed in Settings, never committed). Long jobs: start, then check back; never hold a request over 100 s.
+- EQ / AutoEQ for the user's headphones.
+- AutoMix: the server makes the blends (it already does on its graphics card); the phone only plays the finished audio. No mixing on the phone.
+
+## Phase 7: stems, karaoke and song analysis
+- All made on the server; the phone fetches and plays the results.
+
+## Phase 8: visualizers
+- The server makes a tiny loudness-over-time file per song; the phone draws from it (no audio analysis on the phone). Runs only while visible, capped frame rate, off in Low Power Mode.
+
+## Phase 9: NFC
+- Tap a tag to play an album or playlist; write tags from the app. First check that AltStore's free signing allows the NFC entitlement.
+
+## Phase 10: downloads
 - Download albums and playlists in the background. A Downloads screen with sizes and delete. Offline mode.
 
-## Phase 5: animated covers everywhere
+## Phase 11: animated covers everywhere
 - Port `secret_player/src/apple_motion.rs`, with a per-album cache (including "none found").
 - A looping, muted `MotionCover` view in the grid, album, artist, Home, mini player and Now Playing.
 - Only on-screen covers play, at most about 6. Pause in the background and in Low Power Mode. Save covers offline for downloaded albums.
@@ -52,4 +75,4 @@ Step 1 (engine, queue, cache, quality, mini player, Now Playing, queue view, fak
 ## Later
 - Gufy account: listens, crash reports, device handoff.
 - Custom alternate covers from the PC.
-- EQ, AutoMix, lyrics. CarPlay needs the paid Apple account.
+- CarPlay needs the paid Apple account. TestFlight ($99 a year, uploaded from CI) would make it easy for friends to install.
