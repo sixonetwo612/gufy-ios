@@ -55,6 +55,7 @@ final class PlayerModel: ObservableObject {
     private var resumeAfterInterruption = false
     private var artworkKey: String?
     private var artwork: MPMediaItemArtwork?
+    private var animatedArtwork: [String: Any] = [:]   // iOS 26 moving covers, by now-playing key
     private var bag = Set<AnyCancellable>()
 
     init(app: AppModel) {
@@ -596,6 +597,7 @@ final class PlayerModel: ObservableObject {
         isPlaying = false
         errorMessage = nil
         artwork = nil
+        animatedArtwork = [:]
         artworkKey = nil
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         cache.cancelDownloads(keeping: [])
@@ -748,22 +750,38 @@ final class PlayerModel: ObservableObject {
         info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? 1.0 : 0.0
         info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = 1.0
         info[MPNowPlayingInfoPropertyMediaType] = MPNowPlayingInfoMediaType.audio.rawValue
-        if artworkKey == track.key, let artwork = artwork {
+        if artworkKey == coverKey(track), let artwork = artwork {
             info[MPMediaItemPropertyArtwork] = artwork
+            for (key, value) in animatedArtwork { info[key] = value }
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
     }
 
-    // Fetches the cover for the lock screen (from the picture cache when it is there).
+    // One cover per album picture: songs of the same album share it, so it is not loaded again.
+    private func coverKey(_ track: Track) -> String {
+        return track.albumKey + "|" + (track.thumb ?? "")
+    }
+
+    // Fetches the big cover for the lock screen (about 1400 px, decoded off the main thread).
+    // Only the current album's picture is kept. On iOS 26 the moving Apple Music covers are
+    // attached too; their video is only fetched later, when iOS asks for it.
     private func loadArtwork() {
         guard !app.isFake, let track = currentTrack, let thumb = track.thumb,
-              let server = app.server, artworkKey != track.key else { return }
+              let server = app.server, artworkKey != coverKey(track) else { return }
+        let wanted = coverKey(track)
         Task { [weak self] in
-            let image = await CoverStore.shared.image(thumb: thumb, side: 600, server: server)
-            guard let self = self, let image = image, self.currentTrack?.key == track.key else { return }
+            let image = await LockScreenStill.load(thumb: thumb, server: server)
+            guard let self = self, let image = image,
+                  let now = self.currentTrack, self.coverKey(now) == wanted else { return }
             self.artwork = PlayerModel.makeArtwork(image)
-            self.artworkKey = track.key
+            self.animatedArtwork = [:]
+            if #available(iOS 26.0, *) {
+                self.animatedArtwork = LockScreenMotion.entries(
+                    albumKey: track.albumKey, artist: track.artist.isEmpty ? track.trackArtist : track.artist,
+                    album: track.album, still: image)
+            }
+            self.artworkKey = wanted
             self.publishNowPlaying()
         }
     }

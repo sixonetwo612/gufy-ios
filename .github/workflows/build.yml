@@ -17,6 +17,21 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Select Xcode 26 (iOS 26 SDK)
+        run: |
+          # The lock-screen motion artwork needs the iOS 26 SDK. List what the image has, pick the newest Xcode 26.
+          ls -d /Applications/Xcode*.app
+          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -vi beta | sort -V | tail -n 1)
+          if [ -z "$XCODE" ]; then
+            echo "No Xcode 26 on this image"
+            exit 1
+          fi
+          echo "Using $XCODE"
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcodebuild -version
+          xcrun --show-sdk-version --sdk iphoneos
+          xcrun simctl list runtimes
+
       - name: Install tools
         run: brew install xcodegen gitleaks
 
