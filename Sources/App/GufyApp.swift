@@ -9,6 +9,8 @@ struct GufyApp: App {
     @StateObject private var mixes: MixesModel
     @StateObject private var tone = TonePlayer()
     @StateObject private var wake: WakeAlarmModel
+    @StateObject private var account: GufyAccountModel
+    @StateObject private var equalizer: EqualizerModel
     @Environment(\.scenePhase) private var scenePhase
 
     // The player needs the app model, so both are made together.
@@ -32,6 +34,12 @@ struct GufyApp: App {
         AppServices.player = playing
         AppServices.mixes = made
         AppServices.wake = alarms
+        let signedIn = GufyAccountModel()
+        _account = StateObject(wrappedValue: signedIn)
+        let eq = EqualizerModel()
+        _equalizer = StateObject(wrappedValue: eq)
+        AppServices.account = signedIn
+        AppServices.equalizer = eq
         WidgetBridgeSetup.install()
         Log.shared.write(SharedContainer.launchLogLine())
     }
@@ -47,17 +55,21 @@ struct GufyApp: App {
                 .environmentObject(mixes)
                 .environmentObject(tone)
                 .environmentObject(wake)
+                .environmentObject(account)
+                .environmentObject(equalizer)
                 .environmentObject(AppServices.router)
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .background {
                         RunMarker.appWentToBackground(playing: player.isPlaying)
                         listening.appBackgrounded()
+                        account.flush()
                     } else if phase == .active {
                         RunMarker.appBecameActive()
                         listening.flushSync()
                         WidgetSync.shared.appBecameActive()
                         mixes.refreshIfDue()
                         wake.syncWithSystem()
+                        account.flush()
                     }
                 }
         }

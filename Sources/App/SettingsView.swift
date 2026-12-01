@@ -7,6 +7,8 @@ struct SettingsView: View {
     @EnvironmentObject private var tone: TonePlayer
     @EnvironmentObject private var player: PlayerModel
     @EnvironmentObject private var wake: WakeAlarmModel
+    @EnvironmentObject private var account: GufyAccountModel
+    @EnvironmentObject private var equalizer: EqualizerModel
     @AppStorage(PlaybackQuality.storageKey) private var quality = PlaybackQuality.automatic.rawValue
     @AppStorage(LyricsSettings.onlineKey) private var lyricsOnline = true
     @AppStorage(SmartShuffleSetting.key) private var smartShuffle = true
@@ -143,6 +145,41 @@ struct SettingsView: View {
                     } footer: {
                         Text("Wake up to a clip of your own music. The music keeps going after you tap Stop.")
                     }
+                }
+
+                // Phase 6: new rows go at the end so the test tone button stays on the first screen for the UI tests.
+                Section {
+                    NavigationLink {
+                        EqualizerView()
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Equalizer")
+                            Text(equalizer.summary)
+                                .font(.footnote)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                    .accessibilityIdentifier("equalizerLink")
+                } header: {
+                    Text("Sound")
+                }
+
+                Section {
+                    NavigationLink {
+                        GufyAccountView()
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Gufy server")
+                            Text(account.statusText)
+                                .font(.footnote)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                    .accessibilityIdentifier("gufyAccountLink")
+                } header: {
+                    Text("Your server")
+                } footer: {
+                    Text("Sign in to your own Gufy server to keep your listening history there and, later, for AutoMix.")
                 }
             }
             .navigationTitle("Settings")
