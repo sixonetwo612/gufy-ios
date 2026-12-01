@@ -273,7 +273,8 @@ final class GufyPlayerUITests: XCTestCase {
         let playButton = app.buttons["playButton"]
         // The list is longer now (shuffle and lyrics sections), so scroll to the test tone.
         _ = playButton.waitForExistence(timeout: 5)
-        if !playButton.isHittable { app.swipeUp() }
+        var swipes = 0
+        while !playButton.isHittable && swipes < 4 { app.swipeUp(); swipes += 1 }
         XCTAssertTrue(playButton.waitForExistence(timeout: 10))
         attachScreenshot(named: "08-settings")
         // The Siri and Shortcuts section sits above the lyrics section; scroll up to it.
