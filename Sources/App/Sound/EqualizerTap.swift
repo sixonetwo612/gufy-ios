@@ -1,0 +1,212 @@
+import AVFoundation
+import MediaToolbox
+import os
+
+// The audio side of the equalizer: an MTAudioProcessingTap that filters each song's audio.
+//
+// Rules for the audio thread (the "process" callback): no allocation, no blocking locks, no logging,
+// no Swift arrays, no class retain/release. So everything it touches is raw memory made up front.
+// New settings reach it through EQShared: the main thread writes under a lock, the audio thread
+// only try-locks and keeps its old numbers when the lock is busy.
+
+// Raw pointers to the one set of settings every tap reads. Plain copyable values.
+struct EQSharedPointers {
+    var lock: UnsafeMutablePointer<os_unfair_lock>
+    var generation: UnsafeMutablePointer<UInt64>   // goes up by one on every change
+    var preampDB: UnsafeMutablePointer<Double>
+    var count: UnsafeMutablePointer<Int32>
+    var kind: UnsafeMutablePointer<Int32>          // `maxSections` entries each from here down
+    var frequency: UnsafeMutablePointer<Double>
+    var q: UnsafeMutablePointer<Double>
+    var gain: UnsafeMutablePointer<Double>
+}
+
+// The settings the taps share. One for the whole app; it lives as long as the app does.
+final class EQShared {
+    static let shared = EQShared()
+    let pointers: EQSharedPointers
+
+    private init() {
+        let n = EQMath.maxSections
+        let lock = UnsafeMutablePointer<os_unfair_lock>.allocate(capacity: 1)
+        lock.initialize(to: os_unfair_lock())
+        let generation = UnsafeMutablePointer<UInt64>.allocate(capacity: 1)
+        generation.initialize(to: 0)
+        let preamp = UnsafeMutablePointer<Double>.allocate(capacity: 1)
+        preamp.initialize(to: 0)
+        let count = UnsafeMutablePointer<Int32>.allocate(capacity: 1)
+        count.initialize(to: 0)
+        let kind = UnsafeMutablePointer<Int32>.allocate(capacity: n)
+        kind.initialize(repeating: 0, count: n)
+        let freq = UnsafeMutablePointer<Double>.allocate(capacity: n)
+        freq.initialize(repeating: 1000, count: n)
+        let q = UnsafeMutablePointer<Double>.allocate(capacity: n)
+        q.initialize(repeating: 1, count: n)
+        let gain = UnsafeMutablePointer<Double>.allocate(capacity: n)
+        gain.initialize(repeating: 0, count: n)
+        pointers = EQSharedPointers(lock: lock, generation: generation, preampDB: preamp, count: count,
+                                    kind: kind, frequency: freq, q: q, gain: gain)
+    }
+
+    // Main thread: hand the taps a new set of filters. The taps pick it up on their next buffer.
+    func publish(filters: [EQFilter], preampDB: Double) {
+        let p = pointers
+        os_unfair_lock_lock(p.lock)
+        let n = min(filters.count, EQMath.maxSections)
+        for i in 0..<n {
+            p.kind[i] = Int32(filters[i].kind.rawValue)
+            p.frequency[i] = filters[i].frequency
+            p.q[i] = filters[i].q
+            p.gain[i] = filters[i].gain
+        }
+        p.count.pointee = Int32(n)
+        p.preampDB.pointee = preampDB
+        p.generation.pointee &+= 1
+        os_unfair_lock_unlock(p.lock)
+    }
+}
+
+// What one tap keeps for itself. Allocated in the tap's init callback, freed in finalize.
+struct EQTapContext {
+    var shared: EQSharedPointers
+    var seen: UInt64                         // the generation of the numbers below
+    var sampleRate: Double
+    var channels: Int32
+    var active: Bool                         // false: the audio goes through untouched
+    var sections: Int32
+    var preGain: Float
+    var coeffs: UnsafeMutablePointer<Float>  // maxSections * 5
+    var state: UnsafeMutablePointer<Float>   // maxChannels * maxSections * 2
+}
+
+private let eqMaxChannels = 8
+
+// Reads the shared settings into the tap's own numbers. `wait` is true only off the audio thread.
+private func eqRefresh(_ ctx: UnsafeMutablePointer<EQTapContext>, wait: Bool) {
+    let p = ctx.pointee.shared
+    if wait {
+        os_unfair_lock_lock(p.lock)
+    } else if !os_unfair_lock_trylock(p.lock) {
+        return   // the main thread is writing: keep the old numbers for this buffer
+    }
+    if p.generation.pointee != ctx.pointee.seen {
+        var sections = 0
+        let count = Int(p.count.pointee)
+        for i in 0..<count {
+            // A flat filter changes nothing, so it is left out to save work.
+            if p.gain[i] == 0 { continue }
+            let kind = EQBandKind(rawValue: Int(p.kind[i])) ?? .peak
+            let c = EQMath.coefficients(kind: kind, frequency: p.frequency[i], gainDB: p.gain[i],
+                                        q: p.q[i], sampleRate: ctx.pointee.sampleRate)
+            let out = ctx.pointee.coeffs + sections * 5
+            out[0] = c.b0
+            out[1] = c.b1
+            out[2] = c.b2
+            out[3] = c.a1
+            out[4] = c.a2
+            sections += 1
+        }
+        ctx.pointee.sections = Int32(sections)
+        ctx.pointee.preGain = EQMath.linearGain(db: p.preampDB.pointee)
+        ctx.pointee.seen = p.generation.pointee
+    }
+    os_unfair_lock_unlock(p.lock)
+}
+
+private let eqTapInit: MTAudioProcessingTapInitCallback = { _, _, storageOut in
+    let n = EQMath.maxSections
+    let coeffs = UnsafeMutablePointer<Float>.allocate(capacity: n * 5)
+    coeffs.initialize(repeating: 0, count: n * 5)
+    let state = UnsafeMutablePointer<Float>.allocate(capacity: eqMaxChannels * n * 2)
+    state.initialize(repeating: 0, count: eqMaxChannels * n * 2)
+    let ctx = UnsafeMutablePointer<EQTapContext>.allocate(capacity: 1)
+    ctx.initialize(to: EQTapContext(shared: EQShared.shared.pointers, seen: UInt64.max, sampleRate: 44100,
+                                    channels: 2, active: false, sections: 0, preGain: 1,
+                                    coeffs: coeffs, state: state))
+    storageOut.pointee = UnsafeMutableRawPointer(ctx)
+}
+
+private let eqTapFinalize: MTAudioProcessingTapFinalizeCallback = { tap in
+    let ctx = MTAudioProcessingTapGetStorage(tap).assumingMemoryBound(to: EQTapContext.self)
+    ctx.pointee.coeffs.deallocate()
+    ctx.pointee.state.deallocate()
+    ctx.deinitialize(count: 1)
+    ctx.deallocate()
+}
+
+// Called before audio flows (not on the audio thread). Checks the format and gets the filters ready.
+private let eqTapPrepare: MTAudioProcessingTapPrepareCallback = { tap, _, format in
+    let ctx = MTAudioProcessingTapGetStorage(tap).assumingMemoryBound(to: EQTapContext.self)
+    let f = format.pointee
+    let isFloat = f.mFormatID == kAudioFormatLinearPCM
+        && (f.mFormatFlags & kAudioFormatFlagIsFloat) != 0 && f.mBitsPerChannel == 32
+    let separate = (f.mFormatFlags & kAudioFormatFlagIsNonInterleaved) != 0
+    let channels = Int(f.mChannelsPerFrame)
+    ctx.pointee.sampleRate = f.mSampleRate
+    ctx.pointee.channels = Int32(channels)
+    ctx.pointee.active = isFloat && separate && channels >= 1 && channels <= eqMaxChannels
+    ctx.pointee.state.update(repeating: 0, count: eqMaxChannels * EQMath.maxSections * 2)
+    ctx.pointee.seen = UInt64.max
+    eqRefresh(ctx, wait: true)
+    let rate = Int(f.mSampleRate)
+    let active = ctx.pointee.active
+    let why = !isFloat ? "not-float" : (!separate ? "interleaved" : "channels")
+    DispatchQueue.main.async {
+        if active {
+            Log.shared.write("eq attach ok rate=\(rate) ch=\(channels)")
+        } else {
+            Log.shared.write("eq attach skipped reason=\(why)")
+        }
+    }
+}
+
+private let eqTapUnprepare: MTAudioProcessingTapUnprepareCallback = { _ in }
+
+// The audio thread. Nothing in here may allocate, wait, log or touch a class.
+private let eqTapProcess: MTAudioProcessingTapProcessCallback = { tap, frames, _, bufferList, framesOut, flagsOut in
+    let status = MTAudioProcessingTapGetSourceAudio(tap, frames, bufferList, flagsOut, nil, framesOut)
+    if status != noErr { return }
+    let ctx = MTAudioProcessingTapGetStorage(tap).assumingMemoryBound(to: EQTapContext.self)
+    if !ctx.pointee.active { return }
+    eqRefresh(ctx, wait: false)
+    let sections = Int(ctx.pointee.sections)
+    let preGain = ctx.pointee.preGain
+    if sections == 0 && preGain == 1 { return }
+    let list = UnsafeMutableAudioBufferListPointer(bufferList)
+    let frameCount = Int(framesOut.pointee)
+    var channel = 0
+    while channel < list.count && channel < eqMaxChannels {
+        let buffer = list[channel]
+        if let data = buffer.mData {
+            let count = min(frameCount, Int(buffer.mDataByteSize) / MemoryLayout<Float>.size)
+            EQMath.processChannel(samples: data.assumingMemoryBound(to: Float.self), count: count,
+                                  coefficients: ctx.pointee.coeffs,
+                                  state: ctx.pointee.state + channel * EQMath.maxSections * 2,
+                                  sections: sections, preGain: preGain)
+        }
+        channel += 1
+    }
+}
+
+enum EQTap {
+    // An audio mix that runs the equalizer on this track, or nil if the tap could not be made.
+    static func makeMix(for track: AVAssetTrack) -> AVAudioMix? {
+        var callbacks = MTAudioProcessingTapCallbacks(
+            version: kMTAudioProcessingTapCallbacksVersion_0,
+            clientInfo: nil,
+            init: eqTapInit,
+            finalize: eqTapFinalize,
+            prepare: eqTapPrepare,
+            unprepare: eqTapUnprepare,
+            process: eqTapProcess)
+        var tapRef: MTAudioProcessingTap?
+        let status = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks,
+                                                kMTAudioProcessingTapCreationFlag_PreEffects, &tapRef)
+        guard status == noErr, let tap = tapRef else { return nil }
+        let parameters = AVMutableAudioMixInputParameters(track: track)
+        parameters.audioTapProcessor = tap
+        let mix = AVMutableAudioMix()
+        mix.inputParameters = [parameters]
+        return mix
+    }
+}

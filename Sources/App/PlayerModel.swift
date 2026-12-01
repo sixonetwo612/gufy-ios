@@ -308,6 +308,9 @@ final class PlayerModel: ObservableObject {
 
     // Gives the item a number and watches it for failure.
     private func register(_ item: AVPlayerItem) -> (item: AVPlayerItem, token: Int) {
+        // Every song item comes through here (file, download or preloaded): the equalizer
+        // gives it its audio mix when it is on, and remembers it so it can be switched on later.
+        AppServices.equalizer?.attach(to: item)
         tokenCounter += 1
         let key = ObjectIdentifier(item)
         tokens[key] = tokenCounter
