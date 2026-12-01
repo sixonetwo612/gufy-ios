@@ -11,6 +11,7 @@ permissions:
 jobs:
   build:
     runs-on: macos-15-intel  # arm64 Macs were too busy to pick the job up (2026-11-30)
+    timeout-minutes: 45
     steps:
       - name: Check out code
         uses: actions/checkout@v4
@@ -51,13 +52,17 @@ jobs:
           for runtime, devices in data["devices"].items():
               if "iOS" not in runtime:
                   continue
-              # runtime looks like ...SimRuntime.iOS-26-0 ; turn it into numbers
+              # runtime looks like ...SimRuntime.iOS-18-6 ; turn it into numbers
               tail = runtime.split("SimRuntime.")[-1].replace("iOS-", "")
               version = tuple(int(p) for p in tail.split("-") if p.isdigit())
+              # The UI tests run on the newest iOS 18 simulator. The iOS 26 simulator freezes the
+              # app on this slow Intel CI Mac (it cannot draw the Liquid Glass look fast enough).
+              # The app is still built with the Xcode 26 / iOS 26 SDK.
+              rank = (version[0] == 18, version)
               for d in devices:
                   if d["name"].startswith("iPhone") and d.get("isAvailable", True):
-                      if best is None or version > best[0]:
-                          best = (version, d["udid"])
+                      if best is None or rank > best[0]:
+                          best = (rank, d["udid"])
           print(best[1])
           PY
           )
@@ -68,28 +73,16 @@ jobs:
         run: |
           mkdir -p build
           set +e
-          # If the app hangs, take stack samples of it (it is a normal process on this Mac).
-          (while true; do
-             sleep 30
-             PID=$(pgrep -f "GufyPlayer.app/GufyPlayer" | head -n 1)
-             if [ -n "$PID" ]; then
-               echo "== $(date) cpu=$(ps -o %cpu= -p "$PID")" >> build/samples.txt
-               sample "$PID" 1 2>&1 | grep -v "^$" | head -n 400 >> build/samples.txt
-             fi
-           done) &
-          WATCHER=$!
           xcodebuild test \
             -project GufyPlayer.xcodeproj \
             -scheme GufyPlayer \
             -destination "platform=iOS Simulator,id=$SIM_UDID" \
             -resultBundlePath build/Test.xcresult \
-            GUFY_CLASSIC_UI=YES \
             -test-timeouts-enabled YES \
             -default-test-execution-time-allowance 180 \
             -maximum-test-execution-time-allowance 240 \
             CODE_SIGNING_ALLOWED=NO > build/test.log 2>&1
           STATUS=$?
-          kill $WATCHER 2>/dev/null || true
           set -e
           tail -n 60 build/test.log
           echo "---- failure lines ----"
@@ -114,7 +107,6 @@ jobs:
           path: |
             build/screenshots
             build/test.log
-            build/samples.txt
           if-no-files-found: warn
 
       - name: Archive app

@@ -437,6 +437,12 @@ struct SearchView: View {
         let results = model.index.search(query)
         return NavigationStack {
             List {
+                TextField("Artists, albums, songs", text: $query)
+                    .textFieldStyle(.roundedBorder)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .accessibilityIdentifier("searchField")
+
                 if !query.isEmpty && results.isEmpty {
                     Text("Nothing found.")
                         .foregroundColor(.secondary)
@@ -484,10 +490,6 @@ struct SearchView: View {
             }
             .listStyle(.plain)
             .navigationTitle("Search")
-            // Apple's own search box (the hand-made text box in a list hung the iOS 26 simulator).
-            .searchable(text: $query, prompt: "Artists, albums, songs")
-            .autocorrectionDisabled()
-            .textInputAutocapitalization(.never)
         }
     }
 }

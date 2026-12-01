@@ -27,26 +27,13 @@ final class GufyPlayerUITests: XCTestCase {
         return app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 
-    // Taps a tab. On iOS 26 the bar floats and may not be a "tab bar" for the tests, so fall
-    // back to any button with that name, and tap again if the tab did not become selected.
     private func tapTab(_ app: XCUIApplication, _ name: String) {
         let inBar = app.tabBars.buttons[name]
-        let tab = inBar.waitForExistence(timeout: 10) ? inBar : app.buttons[name].firstMatch
-        XCTAssertTrue(tab.waitForExistence(timeout: 10), "tab \(name) not found")
-        tab.tap()
-        if !tab.isSelected {
-            sleep(1)
-            tab.tap()
+        if inBar.waitForExistence(timeout: 5) {
+            inBar.tap()
+        } else {
+            app.buttons[name].firstMatch.tap()
         }
-    }
-
-    // Writes what the app shows into the results, so a failure can be understood without a Mac.
-    private func attachTree(_ app: XCUIApplication, named name: String) {
-        let attachment = XCTAttachment(string: app.debugDescription)
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
-        attachScreenshot(named: name)
     }
 
     func testEveryScreen() {
@@ -80,12 +67,7 @@ final class GufyPlayerUITests: XCTestCase {
         attachScreenshot(named: "06-playlists")
 
         tapTab(app, "Search")
-        // Apple's search box: a search field (or, failing that, a plain text field).
-        var field = app.searchFields.firstMatch
-        if !field.waitForExistence(timeout: 15) {
-            attachTree(app, named: "search-field-missing")
-            field = app.textFields.firstMatch
-        }
+        let field = element(app, "searchField")
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()
         field.typeText("night")
