@@ -62,13 +62,29 @@ enum WakeAlarmText {
     //   [7, 3, 3]              -> "Tue, Sat"        (unsorted input and repeats are fine)
     // Short names: Mon Tue Wed Thu Fri Sat Sun.
     static func repeatText(_ weekdays: [Int]) -> String {
-        return "" // TODO(builder-core)
+        // Keep only real weekday numbers, without repeats.
+        let days = Set(weekdays.filter { (1...7).contains($0) })
+        if days.isEmpty { return "Once" }
+        if days.count == 7 { return "Every day" }
+        if days == [2, 3, 4, 5, 6] { return "Weekdays" }
+        if days == [1, 7] { return "Weekends" }
+        let names = [1: "Sun", 2: "Mon", 3: "Tue", 4: "Wed", 5: "Thu", 6: "Fri", 7: "Sat"]
+        // Monday first, as in the day buttons.
+        return WakeAlarmRules.weekdayOrder.filter { days.contains($0) }
+            .compactMap { names[$0] }.joined(separator: ", ")
     }
 
     // One letter per day button, in `WakeAlarmRules.weekdayOrder`: 2 -> "M", 3 -> "T", 4 -> "W",
     // 5 -> "T", 6 -> "F", 7 -> "S", 1 -> "S". Anything else -> "".
     static func dayLetter(_ weekday: Int) -> String {
-        return "" // TODO(builder-core)
+        switch weekday {
+        case 2: return "M"
+        case 3, 5: return "T"
+        case 4: return "W"
+        case 6: return "F"
+        case 7, 1: return "S"
+        default: return ""
+        }
     }
 
     // How long until the alarm rings, shown under the list.
@@ -82,7 +98,19 @@ enum WakeAlarmText {
     //   3 days 5 h        -> "Rings in 3 days"
     //   0 or less         -> "Rings now"
     static func untilText(from now: Date, to ring: Date) -> String {
-        return "" // TODO(builder-core)
+        let seconds = ring.timeIntervalSince(now)
+        if seconds <= 0 { return "Rings now" }
+        // A day or more: whole days, rounded down (decided on the raw seconds).
+        if seconds >= 24 * 3600 {
+            let days = Int(seconds / 86400)
+            return days == 1 ? "Rings in 1 day" : "Rings in \(days) days"
+        }
+        // Less than a day: minutes rounded up.
+        let minutes = Int((seconds / 60).rounded(.up))
+        if minutes < 60 { return "Rings in \(minutes) min" }
+        let hours = minutes / 60
+        let rest = minutes % 60
+        return rest == 0 ? "Rings in \(hours) h" : "Rings in \(hours) h \(rest) min"
     }
 }
 
@@ -98,25 +126,50 @@ enum WakeAlarmMath {
     //   23:30, [3, 4] -> 2026-12-01 23:30
     static func nextRing(after now: Date, hour: Int, minute: Int, weekdays: [Int],
                          calendar: Calendar) -> Date {
-        return now // TODO(builder-core)
+        let days = Set(weekdays.filter { (1...7).contains($0) })
+        var base = DateComponents()
+        base.hour = hour
+        base.minute = minute
+        base.second = 0
+        // No weekdays: any day. Otherwise ask the calendar once per weekday.
+        var candidates: [DateComponents] = [base]
+        if !days.isEmpty {
+            candidates = days.map { day in
+                var parts = base
+                parts.weekday = day
+                return parts
+            }
+        }
+        let found = candidates.compactMap {
+            calendar.nextDate(after: now, matching: $0, matchingPolicy: .nextTime)
+        }
+        // The earliest one wins. (Falls back to `now` only if the calendar finds nothing.)
+        return found.min() ?? now
     }
 
     // The soonest ring among the alarms that are on, or nil when none is on.
     static func nextRing(of alarms: [WakeAlarm], after now: Date, calendar: Calendar) -> Date? {
-        return nil // TODO(builder-core)
+        // Only alarms that are switched on count.
+        return alarms.filter { $0.isOn }
+            .map { nextRing(after: now, hour: $0.hour, minute: $0.minute,
+                            weekdays: $0.weekdays, calendar: calendar) }
+            .min()
     }
 
     // Where the clip starts in a song of this length (seconds): past the quiet intro.
     //   >= 90 s -> 30;   40 ..< 90 s -> 10;   shorter (or unknown, 0) -> 0
     static func clipStart(durationSeconds: Double) -> Double {
-        return 0 // TODO(builder-core)
+        if durationSeconds >= 90 { return 30 }
+        if durationSeconds >= 40 { return 10 }
+        return 0
     }
 
     // How long the clip is: `WakeAlarmRules.clipSeconds`, or less when the song ends first.
     // Never below 0. (duration 0 means unknown: use clipSeconds.)
     //   duration 200, start 30 -> 28;   duration 45, start 10 -> 28;   duration 20, start 0 -> 20
     static func clipLength(durationSeconds: Double, start: Double) -> Double {
-        return 0 // TODO(builder-core)
+        if durationSeconds <= 0 { return WakeAlarmRules.clipSeconds }
+        return max(0, min(WakeAlarmRules.clipSeconds, durationSeconds - start))
     }
 
     // The loudness to apply at `t` seconds into a clip of `length` seconds.
@@ -126,7 +179,15 @@ enum WakeAlarmMath {
     //   length 28: t 0 -> 0.2;  t 2 -> 0.6;  t 4 -> 1.0;  t 10 -> 1.0;  t 27.25 -> 0.5;  t 28 -> 0.0
     //   length 3:  t 1.5 -> 0.5 (fade in says 0.5, fade out says 1.0)
     static func fadeGain(at t: Double, length: Double) -> Float {
-        return 1 // TODO(builder-core)
+        if length <= 0 { return 0 }
+        let time = min(max(t, 0), length)
+        // Fade in: straight line from fadeInFrom up to 1.
+        let fadeIn = Double(WakeAlarmRules.fadeInFrom)
+            + (1 - Double(WakeAlarmRules.fadeInFrom)) * min(time / WakeAlarmRules.fadeInSeconds, 1)
+        // Fade out: straight line from 1 down to 0 over the last fadeOutSeconds.
+        let outStart = length - WakeAlarmRules.fadeOutSeconds
+        let fadeOut = time >= outStart ? (length - time) / WakeAlarmRules.fadeOutSeconds : 1
+        return Float(max(0, min(fadeIn, fadeOut)))
     }
 }
 
@@ -140,11 +201,16 @@ struct WakeAlarmStore {
     }
 
     func load() -> [WakeAlarm] {
-        return [] // TODO(builder-core)
+        guard let data = try? Data(contentsOf: file),
+              let alarms = try? JSONDecoder().decode([WakeAlarm].self, from: data) else { return [] }
+        return alarms
     }
 
     // Writes atomically, creating the folder when needed. Errors are ignored (logged by the caller).
     func save(_ alarms: [WakeAlarm]) {
-        // TODO(builder-core)
+        guard let data = try? JSONEncoder().encode(alarms) else { return }
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(),
+                                                 withIntermediateDirectories: true)
+        try? data.write(to: file, options: .atomic)
     }
 }
