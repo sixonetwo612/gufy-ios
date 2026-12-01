@@ -230,46 +230,88 @@ actor GufyServerClient {
     // POST /api/analysis/lookup {"songs":[{"hash":h,"rate":rate}, ...]} (1 to 200 hashes)
     // -> a JSON list of AnalysisKnown. Queues nothing on the server.
     func analysisLookup(hashes: [String], rate: Int) async throws -> [AnalysisKnown] {
-        // TODO(core)
-        throw GufyError.server(501)
+        let body = try JSONEncoder().encode(LookupBody(songs: hashes.map { LookupSong(hash: $0, rate: rate) }))
+        let (status, data) = try await authorized("/api/analysis/lookup", body: body)
+        try checkAutoMix(status, data)
+        return try decodeAutoMix([AnalysisKnown].self, from: data, status: status)
     }
 
     // POST /api/analysis/request {"hash":h,"rate":rate,"priority":"now"} -> AnalysisKnown.
     func requestAnalysis(hash: String, rate: Int) async throws -> AnalysisKnown {
-        // TODO(core)
-        throw GufyError.server(501)
+        let body = try JSONEncoder().encode(RequestBody(hash: hash, rate: rate, priority: "now"))
+        let (status, data) = try await authorized("/api/analysis/request", body: body)
+        try checkAutoMix(status, data)
+        return try decodeAutoMix(AnalysisKnown.self, from: data, status: status)
     }
 
     // GET /api/analysis/{hash}/wait?rate=<rate>&timeout=<seconds> -> AnalysisKnown.
     // The server holds it up to `timeout` (it allows 25 at most; ask 20).
     func waitAnalysis(hash: String, rate: Int, timeout: Int = 20) async throws -> AnalysisKnown {
-        // TODO(core)
-        throw GufyError.server(501)
+        let path = "/api/analysis/\(hash)/wait?rate=\(rate)&timeout=\(timeout)"
+        let (status, data) = try await authorized(path, body: nil, method: "GET")
+        try checkAutoMix(status, data)
+        return try decodeAutoMix(AnalysisKnown.self, from: data, status: status)
     }
 
     // POST /api/automix/render with the ask -> AutoMixState.
     func startRender(_ ask: AutoMixAsk) async throws -> AutoMixState {
-        // TODO(core)
-        throw GufyError.server(501)
+        let body = try JSONEncoder().encode(ask)
+        let (status, data) = try await authorized("/api/automix/render", body: body)
+        try checkAutoMix(status, data)
+        return try decodeAutoMix(AutoMixState.self, from: data, status: status)
     }
 
     // GET /api/automix/render/{key}/wait?timeout=<seconds> -> AutoMixState (also "missing").
     func waitRender(key: String, timeout: Int = 20) async throws -> AutoMixState {
-        // TODO(core)
-        throw GufyError.server(501)
+        let path = "/api/automix/render/\(key)/wait?timeout=\(timeout)"
+        let (status, data) = try await authorized(path, body: nil, method: "GET")
+        try checkAutoMix(status, data)
+        return try decodeAutoMix(AutoMixState.self, from: data, status: status)
     }
 
     // GET /api/automix/render/{key}/entry -> the raw gzipped bytes (see AutoMixEntry).
     func renderEntry(key: String) async throws -> Data {
-        // TODO(core)
-        throw GufyError.server(501)
+        let (status, data) = try await authorized("/api/automix/render/\(key)/entry", body: nil, method: "GET")
+        try checkAutoMix(status, data)
+        return data
     }
 
     // GET /api/automix/render/{key}/audio -> the raw float32 stereo bytes (see BlendWAV).
     // A 404 (not made yet) throws GufyError.server(404).
     func renderAudio(key: String) async throws -> Data {
-        // TODO(core)
-        throw GufyError.server(501)
+        let (status, data) = try await authorized("/api/automix/render/\(key)/audio", body: nil, method: "GET")
+        try checkAutoMix(status, data)
+        return data
+    }
+
+    private struct LookupSong: Encodable {
+        let hash: String
+        let rate: Int
+    }
+
+    private struct LookupBody: Encodable {
+        let songs: [LookupSong]
+    }
+
+    private struct RequestBody: Encodable {
+        let hash: String
+        let rate: Int
+        let priority: String
+    }
+
+    // Anything but 200 is an error; a 403 here means the account may not analyse songs.
+    private func checkAutoMix(_ status: Int, _ data: Data) throws {
+        guard status == 200 else {
+            if status == 403 { throw GufyError.notAllowed }
+            throw GufyError.from(status: status, body: data, signingIn: false)
+        }
+    }
+
+    private func decodeAutoMix<T: Decodable>(_ type: T.Type, from data: Data, status: Int) throws -> T {
+        guard let value = try? JSONDecoder().decode(T.self, from: data) else {
+            throw GufyError.server(status)
+        }
+        return value
     }
 
     // MARK: tokens
@@ -303,12 +345,12 @@ actor GufyServerClient {
 
     // A call that needs the access token: refreshes first when it is old, and once more
     // (then tries the call again) when the server says 401.
-    private func authorized(_ path: String, body: Data) async throws -> (Int, Data) {
+    private func authorized(_ path: String, body: Data?, method: String = "POST") async throws -> (Int, Data) {
         let used = try await validAccessToken()
-        var result = try await send(path, body: body, bearer: used)
+        var result = try await send(path, body: body, bearer: used, method: method)
         if result.0 == 401 {
             let fresh = try await newerToken(than: used)
-            result = try await send(path, body: body, bearer: fresh)
+            result = try await send(path, body: body, bearer: fresh, method: method)
         }
         return result
     }
@@ -356,18 +398,18 @@ actor GufyServerClient {
 
     // MARK: the request itself
 
-    // POSTs JSON to the chosen address. When the address does not answer (a connection error)
+    // Sends to the chosen address (POST with a JSON body, or GET). When the address does not answer (a connection error)
     // and there is another one, chooses again and tries once more.
-    private func send(_ path: String, body: Data, bearer: String?) async throws -> (Int, Data) {
+    private func send(_ path: String, body: Data?, bearer: String?, method: String = "POST") async throws -> (Int, Data) {
         var triedAgain = false
         while true {
             guard let choice = await picker.choose() else { throw GufyError.noAddress }
             guard let url = URL(string: choice.base + path) else { throw GufyError.noAddress }
             var request = URLRequest(url: url)
-            request.httpMethod = "POST"
+            request.httpMethod = method
             request.httpBody = body
-            request.timeoutInterval = 30
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.timeoutInterval = method == "GET" ? 60 : 30
+            if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
             request.setValue("application/json", forHTTPHeaderField: "Accept")
             if let token = bearer { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
             do {

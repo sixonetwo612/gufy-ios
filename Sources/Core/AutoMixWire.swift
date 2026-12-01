@@ -1,4 +1,5 @@
 import Foundation
+import Compression
 
 // What the phone and the Gufy server say to each other about AutoMix blends.
 //
@@ -73,8 +74,10 @@ enum AutoMixKey {
     // Example: defaults at 44100 -> "v5p7_44100_11_nokey_20001_free_auto".
     // With longBlends and keyShift on, matchTempo off, at 48000 -> "v5p7_48000_10_nokey_21101_free_auto".
     static func settings(rate: Int, options: AutoMixOptions, engine: String = AutoMixEngine.version) -> String {
-        // TODO(core)
-        return ""
+        func bit(_ on: Bool) -> String { on ? "1" : "0" }
+        let first = bit(options.trimSilence) + bit(options.matchTempo)
+        let second = bit(options.keyShift) + bit(options.longBlends) + bit(options.waysOut) + bit(options.tightBeats)
+        return "\(engine)_\(rate)_\(first)_nokey_2\(second)_\(AutoMixAdvice.none.tag)_auto"
     }
 
     // The whole name: "<outHash>_<inHash>_<settings>_1000" (1000 = both songs at the same gain).
@@ -82,8 +85,7 @@ enum AutoMixKey {
     // "00000000000000000000000000000000_11111111111111111111111111111111_v5p7_44100_11_nokey_20001_free_auto_1000"
     static func make(outHash: String, inHash: String, rate: Int, options: AutoMixOptions,
                      engine: String = AutoMixEngine.version) -> String {
-        // TODO(core)
-        return ""
+        return "\(outHash)_\(inHash)_\(settings(rate: rate, options: options, engine: engine))_1000"
     }
 
     // When the server's engine is another version it refuses the name with a reason like
@@ -92,8 +94,16 @@ enum AutoMixKey {
     // starts with "<outHash>_<inHash>_", and it only holds [A-Za-z0-9_.-] (67 to 400 characters).
     // Otherwise nil.
     static func serverName(fromReason reason: String, outHash: String, inHash: String) -> String? {
-        // TODO(core)
-        return nil
+        let start = "this engine names the blend "
+        guard let startRange = reason.range(of: start) else { return nil }
+        let rest = reason[startRange.upperBound...]
+        guard let endRange = rest.range(of: ", not ") else { return nil }
+        let name = String(rest[..<endRange.lowerBound])
+        guard name.hasPrefix("\(outHash)_\(inHash)_") else { return nil }
+        guard name.count >= 67, name.count <= 400 else { return nil }
+        let allowed = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-")
+        guard name.allSatisfy({ allowed.contains($0) }) else { return nil }
+        return name
     }
 }
 
@@ -114,9 +124,38 @@ struct AutoMixAsk: Encodable, Equatable {
     var outGain = 1.0
     var inGain = 1.0
 
-    // TODO(core): encode(to:) writing exactly: key, rate, earliest, position, in_duration
-    // (number or null), options, keys (null), out_gain, in_gain, advice, cues (null),
-    // out_name (""), in_name ("").
+    private enum CodingKeys: String, CodingKey {
+        case key, rate, earliest, position
+        case inDuration = "in_duration"
+        case options, keys
+        case outGain = "out_gain"
+        case inGain = "in_gain"
+        case advice, cues
+        case outName = "out_name"
+        case inName = "in_name"
+    }
+
+    // Writes all 13 keys, with null where the server wants null.
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(key, forKey: .key)
+        try c.encode(rate, forKey: .rate)
+        try c.encode(earliest, forKey: .earliest)
+        try c.encode(position, forKey: .position)
+        if let length = inDuration {
+            try c.encode(length, forKey: .inDuration)
+        } else {
+            try c.encodeNil(forKey: .inDuration)
+        }
+        try c.encode(options, forKey: .options)
+        try c.encodeNil(forKey: .keys)
+        try c.encode(outGain, forKey: .outGain)
+        try c.encode(inGain, forKey: .inGain)
+        try c.encode(advice, forKey: .advice)
+        try c.encodeNil(forKey: .cues)
+        try c.encode("", forKey: .outName)
+        try c.encode("", forKey: .inName)
+    }
 }
 
 // The server's answer about a blend: POST /api/automix/render and GET .../wait.
@@ -127,8 +166,15 @@ struct AutoMixState: Decodable, Equatable {
     enum Kind: Equatable { case ready, queued, working, failed, unavailable, missing, other }
     // "ready", "queued", ... map to their case; anything else is .other.
     var kind: Kind {
-        // TODO(core)
-        return .other
+        switch state {
+        case "ready": return .ready
+        case "queued": return .queued
+        case "working": return .working
+        case "failed": return .failed
+        case "unavailable": return .unavailable
+        case "missing": return .missing
+        default: return .other
+        }
     }
 }
 
@@ -144,7 +190,21 @@ struct AnalysisKnown: Decodable, Equatable {
     var reason: String?
     var needsUpload: Bool
 
-    // TODO(core): init(from:) with the missing-key defaults above.
+    private enum CodingKeys: String, CodingKey {
+        case hash, state, ready, rates, reason
+        case needsUpload = "needs_upload"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        hash = try c.decode(String.self, forKey: .hash)
+        state = try c.decode(String.self, forKey: .state)
+        ready = try c.decode(Bool.self, forKey: .ready)
+        rates = try c.decodeIfPresent([Int].self, forKey: .rates) ?? []
+        reason = try c.decodeIfPresent(String.self, forKey: .reason)
+        needsUpload = try c.decodeIfPresent(Bool.self, forKey: .needsUpload) ?? false
+    }
+
     init(hash: String, state: String, ready: Bool, rates: [Int] = [], reason: String? = nil, needsUpload: Bool = false) {
         self.hash = hash; self.state = state; self.ready = ready; self.rates = rates
         self.reason = reason; self.needsUpload = needsUpload
@@ -166,8 +226,39 @@ enum AutoMixWireError: Error, Equatable {
 // Throws .notGzip when the first two bytes are not 1f 8b, .badGzip when inflating fails.
 enum Gzip {
     static func inflate(_ data: Data) throws -> Data {
-        // TODO(core)
-        throw AutoMixWireError.badGzip
+        let bytes = [UInt8](data)
+        guard bytes.count >= 2, bytes[0] == 0x1f, bytes[1] == 0x8b else { throw AutoMixWireError.notGzip }
+        // Header (10 bytes), trailer (8 bytes) and at least nothing between them.
+        guard bytes.count >= 18, bytes[2] == 8 else { throw AutoMixWireError.badGzip }
+        let flags = bytes[3]
+        var pos = 10
+        if flags & 0x04 != 0 {
+            guard pos + 2 <= bytes.count else { throw AutoMixWireError.badGzip }
+            let length = Int(bytes[pos]) | (Int(bytes[pos + 1]) << 8)
+            pos += 2 + length
+        }
+        // FNAME (0x08) and FCOMMENT (0x10): text ending in a zero byte.
+        for flag: UInt8 in [0x08, 0x10] where flags & flag != 0 {
+            while pos < bytes.count && bytes[pos] != 0 { pos += 1 }
+            pos += 1
+        }
+        if flags & 0x02 != 0 { pos += 2 }
+        let end = bytes.count - 8
+        guard pos <= end else { throw AutoMixWireError.badGzip }
+        var size = 0
+        for i in 0..<4 { size |= Int(bytes[end + i]) << (8 * i) }
+        if size == 0 { return Data() }
+        // A sanity limit: a blend entry or its audio is never anywhere near this big.
+        guard size <= 1_500_000_000 else { throw AutoMixWireError.badGzip }
+        var out = [UInt8](repeating: 0, count: size)
+        let written = bytes.withUnsafeBufferPointer { src in
+            out.withUnsafeMutableBufferPointer { dst in
+                compression_decode_buffer(dst.baseAddress!, size, src.baseAddress! + pos, end - pos,
+                                          nil, COMPRESSION_ZLIB)
+            }
+        }
+        guard written == size else { throw AutoMixWireError.badGzip }
+        return Data(out)
     }
 }
 
@@ -185,8 +276,16 @@ struct AutoMixEntry: Equatable {
 
     // Throws .tooShort when the inflated bytes are under 24, or a Gzip error.
     static func decode(gzipped: Data) throws -> AutoMixEntry {
-        // TODO(core)
-        throw AutoMixWireError.tooShort
+        let bytes = [UInt8](try Gzip.inflate(gzipped))
+        guard bytes.count >= 24 else { throw AutoMixWireError.tooShort }
+        func word(_ at: Int) -> UInt64 {
+            var value: UInt64 = 0
+            for i in 0..<8 { value |= UInt64(bytes[at + i]) << UInt64(8 * i) }
+            return value
+        }
+        return AutoMixEntry(joinFrames: Int(truncatingIfNeeded: word(0)),
+                            resumeFrame: Int(truncatingIfNeeded: word(8)),
+                            outStart: Double(bitPattern: word(16)))
     }
 }
 
@@ -223,8 +322,18 @@ struct BlendSplice: Equatable {
     // Example 3: example 1 with outgoingDuration 180.2 -> nil.
     static func make(entry: AutoMixEntry, renderFrames: Int, rate: Int,
                      outgoingDuration: Double?, incomingDuration: Double?) -> BlendSplice? {
-        // TODO(core)
-        return nil
+        let join = entry.joinFrames
+        guard renderFrames > 0, rate > 0, join >= 0, join <= renderFrames else { return nil }
+        guard entry.resumeFrame >= 0, entry.outStart.isFinite, entry.outStart >= 0 else { return nil }
+        let outgoingEnd = entry.outStart + AutoMixEngine.preroll
+        let fromFrame = Int((AutoMixEngine.preroll * Double(rate)).rounded())
+        let toFrame = renderFrames - join / 2
+        guard toFrame > fromFrame else { return nil }
+        if let length = outgoingDuration, outgoingEnd >= length - 0.05 { return nil }
+        let incomingFrom = Double(entry.resumeFrame + (join - join / 2)) / Double(rate)
+        if let length = incomingDuration, incomingFrom >= length - 1 { return nil }
+        return BlendSplice(outgoingEnd: outgoingEnd, fromFrame: fromFrame, toFrame: toFrame,
+                           incomingFrom: incomingFrom, rate: rate)
     }
 }
 
@@ -240,7 +349,30 @@ enum BlendWAV {
     static let headerSize = 56
 
     static func make(pcm: Data, rate: Int, fromFrame: Int, toFrame: Int) -> Data {
-        // TODO(core)
-        return Data()
+        let total = pcm.count / 8
+        let from = min(max(fromFrame, 0), total)
+        let to = min(max(toFrame, from), total)
+        let frames = to - from
+        let dataBytes = frames * 8
+
+        var out = Data()
+        out.reserveCapacity(headerSize + dataBytes)
+        func text(_ s: String) { out.append(contentsOf: Array(s.utf8)) }
+        func u32(_ v: Int) {
+            let n = UInt32(truncatingIfNeeded: v)
+            out.append(contentsOf: [UInt8(n & 0xff), UInt8((n >> 8) & 0xff), UInt8((n >> 16) & 0xff), UInt8((n >> 24) & 0xff)])
+        }
+        func u16(_ v: Int) {
+            out.append(contentsOf: [UInt8(v & 0xff), UInt8((v >> 8) & 0xff)])
+        }
+        text("RIFF"); u32(headerSize + dataBytes - 8); text("WAVE")
+        text("fmt "); u32(16); u16(3); u16(2); u32(rate); u32(rate * 8); u16(8); u16(32)
+        text("fact"); u32(4); u32(frames)
+        text("data"); u32(dataBytes)
+        if dataBytes > 0 {
+            let start = pcm.startIndex + from * 8
+            out.append(pcm[start..<(start + dataBytes)])
+        }
+        return out
     }
 }
