@@ -92,4 +92,19 @@ final class GufyPlayerUITests: XCTestCase {
         sleep(1)
         attachScreenshot(named: "09-tone-playing")
     }
+
+    // The sign-in screen while waiting for Plex, with a made-up code (-FakeSignIn: no network).
+    func testSignInWaitingScreen() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FakeSignIn"]
+        app.launch()
+
+        XCTAssertTrue(element(app, "pinCode").waitForExistence(timeout: 20))
+        XCTAssertTrue(element(app, "openPlexPage").exists)
+        attachScreenshot(named: "10-sign-in-waiting")
+
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(element(app, "signInButton").waitForExistence(timeout: 10))
+        attachScreenshot(named: "11-sign-in")
+    }
 }

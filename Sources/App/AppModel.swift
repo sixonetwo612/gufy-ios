@@ -23,10 +23,23 @@ final class AppModel: ObservableObject {
     private let cache = LibraryCache(folder: LibraryCache.defaultFolder())
     private let client = PlexClient(clientID: AppModel.clientID())
     private var signInTask: Task<Void, Never>?
+    private let authSheet = PlexAuthSheet()
+    private var pending: PendingPin?          // the PIN being waited on, if any
+    private var pollFailuresInARow = 0
+
+    // True with the -FakeSignIn launch argument: shows the code-waiting screen with a
+    // made-up code and never touches the network (for screenshots).
+    let isFakeSignIn: Bool
 
     init() {
-        isFake = ProcessInfo.processInfo.arguments.contains("-FakePlex")
-        if isFake {
+        let arguments = ProcessInfo.processInfo.arguments
+        isFake = arguments.contains("-FakePlex")
+        isFakeSignIn = arguments.contains("-FakeSignIn")
+        if isFakeSignIn {
+            pinCode = "fake7k2m9q4x8w3n5r6t1y0zab"
+            authURL = client.authURL(code: "fake-code")
+            phase = .signedOut
+        } else if isFake {
             index = LibraryIndex(library: FakeLibrary.make())
             server = FakeLibrary.server
             phase = .ready
@@ -49,6 +62,7 @@ final class AppModel: ObservableObject {
     private func start() {
         guard Keychain.get(Keychain.accountToken) != nil else {
             phase = .signedOut
+            resumeSignInIfWaiting()
             return
         }
         if var saved = cache.loadServer(), let token = Keychain.get(Keychain.serverToken) {
@@ -65,7 +79,23 @@ final class AppModel: ObservableObject {
         }
     }
 
+    // If iOS closed the app while the user was on Plex's page, keep waiting on that PIN.
+    private func resumeSignInIfWaiting() {
+        guard let saved = PendingPin.load() else { return }
+        show(saved)
+        Log.shared.write("sign-in: resuming the wait on a saved PIN")
+        signInTask = Task { [weak self] in
+            await self?.waitForApproval(saved)
+        }
+    }
+
     // MARK: sign-in
+    //
+    // How it works: ask plex.tv for a PIN, open Plex's page (in a sheet inside the app)
+    // where the user approves it, and keep asking plex.tv whether the PIN has been
+    // approved. We ask every 2 seconds, and also straight away when the sheet closes
+    // and when the app comes back to the front. The PIN (never a token) is saved, so a
+    // relaunch keeps waiting on it if iOS closed the app in the meantime.
 
     func beginSignIn() {
         signInTask?.cancel()
@@ -78,40 +108,131 @@ final class AppModel: ObservableObject {
     func cancelSignIn() {
         signInTask?.cancel()
         signInTask = nil
+        authSheet.close()
+        pending = nil
+        PendingPin.clear()
         pinCode = nil
         authURL = nil
+    }
+
+    // Opens (or reopens) Plex's page in the in-app sheet.
+    func openSignInPage() {
+        guard let url = authURL, !isFakeSignIn else { return }
+        authSheet.open(url) { [weak self] _ in
+            // Whether approved or closed, ask plex.tv now instead of waiting for the timer.
+            self?.checkPinNow(reason: "Plex page closed")
+        }
+    }
+
+    // Called when the app comes back to the front.
+    func appBecameActive() {
+        checkPinNow(reason: "app back in front")
     }
 
     private func runSignIn() async {
         do {
             let pin = try await client.startPin()
-            pinCode = pin.code
-            authURL = client.authURL(code: pin.code)
-            Log.shared.write("sign-in: waiting for the PIN to be approved")
-            // Ask every 2 seconds, for up to 15 minutes.
-            for _ in 0..<450 {
-                try await Task.sleep(nanoseconds: 2_000_000_000)
-                if let token = try? await client.pollPin(id: pin.id) {
-                    Keychain.set(token, for: Keychain.accountToken)
-                    Log.shared.write("sign-in: approved")
-                    pinCode = nil
-                    authURL = nil
-                    phase = .choosingServer
-                    await findServers()
-                    return
-                }
-            }
-            message = "The sign-in code ran out. Try again."
-            pinCode = nil
-            authURL = nil
+            let saved = PendingPin(id: pin.id, code: pin.code, created: Date())
+            saved.save()
+            show(saved)
+            Log.shared.write("sign-in: got a PIN (app id ends \(client.clientID.suffix(4))), waiting for approval")
+            openSignInPage()
+            await waitForApproval(saved)
         } catch is CancellationError {
             return
         } catch {
             message = "Could not start sign-in: \(error.localizedDescription)"
-            Log.shared.write("sign-in failed: \(error.localizedDescription)")
-            pinCode = nil
-            authURL = nil
+            Log.shared.write("sign-in failed to start: \(error.localizedDescription)")
+            clearPending()
         }
+    }
+
+    // Shows the waiting screen for a PIN.
+    private func show(_ pin: PendingPin) {
+        pending = pin
+        pinCode = pin.code
+        authURL = client.authURL(code: pin.code)
+    }
+
+    private func clearPending() {
+        pending = nil
+        PendingPin.clear()
+        pinCode = nil
+        authURL = nil
+    }
+
+    // Asks plex.tv every 2 seconds until the PIN is approved, runs out, or is cancelled.
+    private func waitForApproval(_ pin: PendingPin) async {
+        while !pin.isExpired() {
+            if Task.isCancelled || pending != pin { return }
+            if await checkPin(pin) { return }
+            do {
+                try await Task.sleep(nanoseconds: 2_000_000_000)
+            } catch {
+                return  // cancelled
+            }
+        }
+        guard pending == pin else { return }
+        Log.shared.write("sign-in: the PIN ran out before it was approved")
+        message = "The sign-in code ran out. Try again."
+        authSheet.close()
+        clearPending()
+    }
+
+    // One question to plex.tv outside the 2-second timer.
+    private func checkPinNow(reason: String) {
+        guard let pin = pending, phase == .signedOut, !isFakeSignIn else { return }
+        Log.shared.write("sign-in: checking now (\(reason))")
+        Task { [weak self] in
+            _ = await self?.checkPin(pin)
+        }
+    }
+
+    // Asks once whether the PIN is approved. True when sign-in is finished (or the PIN
+    // is gone). Failures are written to the log (never the token) and waiting goes on.
+    private func checkPin(_ pin: PendingPin) async -> Bool {
+        do {
+            guard let token = try await client.pollPin(id: pin.id) else {
+                pollFailuresInARow = 0
+                return false
+            }
+            finishSignIn(pin: pin, token: token)
+            return true
+        } catch is CancellationError {
+            return false
+        } catch {
+            pollFailuresInARow += 1
+            let status = (error as? PlexError)?.status.map { "HTTP \($0)" } ?? "no HTTP status"
+            Log.shared.write("sign-in: check failed (\(status), \(pollFailuresInARow) in a row): \(error.localizedDescription)")
+            if (error as? PlexError)?.status == 404, pending == pin {
+                // plex.tv no longer knows this PIN (it ran out or was used up).
+                message = "The sign-in code is no longer valid. Try again."
+                authSheet.close()
+                clearPending()
+                signInTask?.cancel()
+                return true
+            }
+            if pollFailuresInARow >= 5 {
+                message = "Cannot reach plex.tv right now. Still trying…"
+            }
+            return false
+        }
+    }
+
+    // The PIN was approved: keep the token in the Keychain and move on to the servers.
+    private func finishSignIn(pin: PendingPin, token: String) {
+        // Two checks can answer at once; only the first one counts.
+        guard pending == pin, phase == .signedOut else { return }
+        Keychain.set(token, for: Keychain.accountToken)
+        Log.shared.write("sign-in: approved")
+        authSheet.close()
+        clearPending()
+        signInTask?.cancel()
+        signInTask = nil
+        pollFailuresInARow = 0
+        message = nil
+        phase = .choosingServer
+        Task { await findServers() }
     }
 
     // MARK: servers

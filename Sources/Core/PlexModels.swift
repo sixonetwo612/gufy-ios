@@ -117,6 +117,10 @@ struct ListedServer: Equatable {
 // An error with a plain message that never holds a token.
 struct PlexError: Error, LocalizedError, Equatable {
     let message: String
-    init(_ message: String) { self.message = message }
+    let status: Int?          // the HTTP status, when the server answered with an error
+    init(_ message: String, status: Int? = nil) {
+        self.message = message
+        self.status = status
+    }
     var errorDescription: String? { message }
 }

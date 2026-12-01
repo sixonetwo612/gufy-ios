@@ -3,8 +3,18 @@ import SwiftUI
 // Picks the screen for where the app is: signing in, choosing a server, or the library.
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
+        screen
+            // Back from another app (or the Plex page): ask plex.tv about the PIN at once.
+            .onChange(of: scenePhase) { _, newPhase in
+                if newPhase == .active { model.appBecameActive() }
+            }
+    }
+
+    @ViewBuilder
+    private var screen: some View {
         switch model.phase {
         case .starting:
             ProgressView()
@@ -21,7 +31,6 @@ struct RootView: View {
 // Sign in with a Plex PIN: show the code, open Plex's page, wait for approval.
 struct SignInView: View {
     @EnvironmentObject private var model: AppModel
-    @Environment(\.openURL) private var openURL
 
     var body: some View {
         NavigationStack {
@@ -46,9 +55,14 @@ struct SignInView: View {
                             .font(.system(.title3, design: .monospaced))
                             .textSelection(.enabled)
                             .accessibilityIdentifier("pinCode")
-                        if let url = model.authURL {
-                            Button("Open Plex sign-in") { openURL(url) }
+                        Text("Approve Gufy on the Plex page. If you closed it, open it again.")
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+                            .multilineTextAlignment(.center)
+                        if model.authURL != nil {
+                            Button("Open Plex sign-in") { model.openSignInPage() }
                                 .buttonStyle(.borderedProminent)
+                                .accessibilityIdentifier("openPlexPage")
                         }
                         ProgressView("Waiting for Plex…")
                         Button("Cancel") { model.cancelSignIn() }
@@ -76,10 +90,6 @@ struct SignInView: View {
                     SettingsButton()
                 }
             }
-        }
-        // Open Plex's page by itself as soon as there is a code.
-        .onChange(of: model.authURL) { _, newValue in
-            if let url = newValue { openURL(url) }
         }
     }
 }

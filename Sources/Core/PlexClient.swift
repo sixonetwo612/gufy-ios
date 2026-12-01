@@ -40,6 +40,7 @@ final class PlexClient: @unchecked Sendable {
     private struct Failure: Error {
         let message: String
         let retry: Bool
+        var status: Int? = nil
     }
 
     // One try at fetching JSON. Messages name only the path, so no address or token leaks.
@@ -53,7 +54,8 @@ final class PlexClient: @unchecked Sendable {
         }
         let (data, response) = result
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-            return .failure(Failure(message: "\(place) answered \(http.statusCode)", retry: http.statusCode >= 500))
+            return .failure(Failure(message: "\(place) answered \(http.statusCode)", retry: http.statusCode >= 500,
+                                    status: http.statusCode))
         }
         do {
             return .success(try PlexParse.object(from: data))
@@ -66,6 +68,7 @@ final class PlexClient: @unchecked Sendable {
     func getJSON(_ url: URL, token: String?, timeout: TimeInterval, method: String = "GET", tries: Int = 3) async throws -> Any {
         let request = makeRequest(url, token: token, timeout: timeout, method: method)
         var last = "no answer"
+        var lastStatus: Int?
         for attempt in 0..<tries {
             if attempt > 0 {
                 try await Task.sleep(nanoseconds: UInt64(retryDelay * Double(attempt) * 1_000_000_000))
@@ -75,12 +78,13 @@ final class PlexClient: @unchecked Sendable {
                 return json
             case .failure(let failure):
                 last = failure.message
+                lastStatus = failure.status
                 if !failure.retry {
-                    throw PlexError(last)
+                    throw PlexError(last, status: lastStatus)
                 }
             }
         }
-        throw PlexError(last)
+        throw PlexError(last, status: lastStatus)
     }
 
     private func url(_ text: String) throws -> URL {
@@ -98,11 +102,20 @@ final class PlexClient: @unchecked Sendable {
         return pin
     }
 
-    // The page where the account owner approves this app.
+    // Where Plex's page sends the browser once the user has approved this app.
+    // The in-app sign-in sheet watches for this scheme and then closes by itself.
+    static let callbackScheme = "gufy-auth"
+    static let forwardURL = "gufy-auth://signed-in"
+
+    // The page where the account owner approves this app. Everything after "#?" is
+    // read by Plex's web page like a query, so each value is percent-encoded.
     func authURL(code: String) -> URL? {
         let id = PlexClient.encode(clientID)
         let pin = PlexClient.encode(code)
-        return URL(string: "https://app.plex.tv/auth#?clientID=\(id)&code=\(pin)&context%5Bdevice%5D%5Bproduct%5D=Gufy%20Player")
+        let forward = PlexClient.encode(PlexClient.forwardURL)
+        let product = PlexClient.encode(PlexClient.product)
+        return URL(string: "https://app.plex.tv/auth#?clientID=\(id)&code=\(pin)&forwardUrl=\(forward)"
+                   + "&context%5Bdevice%5D%5Bproduct%5D=\(product)")
     }
 
     // The account token once the PIN is approved, nil while it is still waiting.
