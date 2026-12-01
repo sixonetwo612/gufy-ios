@@ -3,7 +3,14 @@
 Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN.md`.
 
 ## For Zima
-Nothing waiting. Phase 2 works on the phone (2026-12-01: sign-in, server, library). Phase 2 is fully done, mobile data included. Next is phase 3 (playback). Check in phase 3: back on home Wi-Fi the app should switch back to the home address instead of staying on the internet one.
+**Phase 3, step 1: playback engine.** Read DESIGN.md first, especially "Performance and battery" (a standing rule for every change). Port the playback URLs from `secret_player/src/plex.rs` (`stream_url`, `transcode_url`; find by name).
+- `Sources/Core`: a pure queue model (play list from index, next, previous, shuffle that keeps the current song, repeat off/all/one, move/remove, history) with unit tests; a song file cache (download a whole song to Caches in one burst, keep the current + next 2, size limit with oldest-first eviction) with tests through the URLProtocol stub.
+- `Sources/App`: one player built on AVQueuePlayer that plays from the cached file when it is ready, else streams; preloads the next song; lock screen and Control Center (play/pause/next/previous/seek, cover, title, artist, album; Now Playing info set on change only); pauses for calls/Siri and when headphones are unplugged, resumes after an interruption only when iOS says it should.
+- Quality: Original on Wi-Fi; a transcode on mobile data and in Low Data Mode (setting in Settings: Automatic / Original / Smaller). Use NWPathMonitor to switch quality and re-pick the server address (home vs internet) when the network changes.
+- UI: tap a song in an album, artist, playlist or search to play from there; a mini player above the tab bar; a Now Playing screen (cover, title, progress bar with seek, play/pause/next/previous, shuffle, repeat) and a queue view. Progress updates only while visible.
+- Fake mode: `-FakePlex` plays a short built-in tone file per song so UI tests can play, skip and screenshot the mini player, Now Playing and queue.
+- Performance tests (see DESIGN.md "Measure"), with a 20,000-song fake library.
+- Check: CI green, screenshots of the new screens, TODO updated. The user then tests on the phone: lock screen, calls, headphones, mobile data, and a gapless album.
 
 ## Phase 0: accounts and tools (the user)
 - [x] GitHub account. On the PC, install GitHub CLI (`winget install GitHub.cli`), then run `gh auth login`.

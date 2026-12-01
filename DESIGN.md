@@ -37,3 +37,14 @@ A native iPhone app for the Gufy music player, built for free with no Mac.
 - **Downloads:** background URLSession, which keeps going when the app is closed. Covers are downloaded with AVAssetDownloadURLSession.
 - **Animated covers:** only covers that are on screen play, at most about 6 at once. All of them pause in the background and in Low Power Mode. The lock screen stays a still picture, because iOS doesn't let apps animate it.
 - **The local worker can't check Swift work.** It can only be compiled on GitHub's Macs, so code goes to `builder` or the Zima box, and the check is the CI run.
+
+## Performance and battery (a standing rule)
+The user wants this app as fast and as easy on the battery as possible, always. Every change is judged by this, and every phase ends with a check of it.
+- **Radio time is the biggest cost.** Fetch in short bursts, then let the radio sleep: download a whole song (and the next one) to a disk cache in one go and play from the file, instead of trickling a stream for the length of the song. One shared URLSession (HTTP/2, keep-alive). Honour Low Data Mode and mobile data: use the transcode quality there.
+- **No work while idle.** No timers or polling when nothing is happening. Progress updates (about 2 per second) only while a progress bar is on screen. Now Playing info on the lock screen is set when something changes (song, play/pause, seek), not every second.
+- **Main thread stays free.** JSON decoding, grouping, search and image decoding run off the main thread. Views never recompute library grouping in `body`.
+- **Images:** ask Plex's photo transcoder for the exact pixel size shown, decode with ImageIO downsampling, keep a memory cache with a size limit plus a disk cache. No full-size covers in lists.
+- **Lists:** `List`/`LazyVGrid`/`LazyVStack` only, with stable ids.
+- **Animations:** only Apple's standard ones; nothing animates continuously. Animated covers (phase 5) follow their own limits above.
+- **Network changes are events:** use NWPathMonitor to re-pick the server address (home vs internet) when the network changes, never a timer.
+- **Measure:** CI runs XCTest performance tests (`XCTCPUMetric`, `XCTMemoryMetric`, `XCTClockMetric`) for library load, grouping, search and scrolling with a large fake library (20,000 songs), and the numbers are written to the log so they can be compared between builds.
