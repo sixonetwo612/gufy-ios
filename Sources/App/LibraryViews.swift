@@ -57,6 +57,34 @@ struct TrackRow: View {
     }
 }
 
+// A song row you can tap to play from there: the queue becomes the list it is shown in.
+struct PlayableRow: View {
+    @EnvironmentObject private var player: PlayerModel
+    let track: Track
+    let queue: [Track]
+    var showNumber = false
+
+    var body: some View {
+        Button(action: {
+            if let index = queue.firstIndex(where: { $0.key == track.key }) {
+                player.play(tracks: queue, from: index)
+            }
+        }) {
+            HStack {
+                TrackRow(track: track, showNumber: showNumber)
+                if player.currentTrack?.key == track.key {
+                    Image(systemName: "speaker.wave.2.fill")
+                        .font(.caption)
+                        .foregroundColor(.accentColor)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("trackRow")
+    }
+}
+
 // Opens the Settings sheet (test tone, log, sign out).
 struct SettingsButton: View {
     @EnvironmentObject private var model: AppModel
@@ -255,7 +283,7 @@ struct AlbumView: View {
             .listRowSeparator(.hidden)
 
             ForEach(album.tracks) { track in
-                TrackRow(track: track, showNumber: true)
+                PlayableRow(track: track, queue: album.tracks, showNumber: true)
             }
         }
         .listStyle(.plain)
@@ -330,7 +358,7 @@ struct ArtistView: View {
             }
             Section {
                 ForEach(artist.tracks) { track in
-                    TrackRow(track: track)
+                    PlayableRow(track: track, queue: artist.tracks)
                 }
             } header: {
                 Text("Songs")
@@ -392,7 +420,7 @@ struct PlaylistView: View {
 
     var body: some View {
         List(playlist.tracks) { track in
-            TrackRow(track: track)
+            PlayableRow(track: track, queue: playlist.tracks)
         }
         .listStyle(.plain)
         .navigationTitle(playlist.title)
@@ -453,7 +481,7 @@ struct SearchView: View {
                 if !results.tracks.isEmpty {
                     Section {
                         ForEach(results.tracks) { track in
-                            TrackRow(track: track)
+                            PlayableRow(track: track, queue: results.tracks)
                         }
                     } header: {
                         Text("Songs")

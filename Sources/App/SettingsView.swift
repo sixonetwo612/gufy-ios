@@ -4,6 +4,8 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var tone: TonePlayer
+    @EnvironmentObject private var player: PlayerModel
+    @AppStorage(PlaybackQuality.storageKey) private var quality = PlaybackQuality.automatic.rawValue
     @Environment(\.dismiss) private var dismiss
 
     // Version text, e.g. "v0.1.0 (build 12) abc1234".
@@ -43,7 +45,23 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Button(action: { tone.toggle() }) {
+                    Picker("Quality", selection: $quality) {
+                        ForEach(PlaybackQuality.allCases, id: \.rawValue) { choice in
+                            Text(choice.title).tag(choice.rawValue)
+                        }
+                    }
+                    .accessibilityIdentifier("qualityPicker")
+                } header: {
+                    Text("Playback")
+                } footer: {
+                    Text("Automatic plays the original on Wi-Fi and a smaller version on mobile data or in Low Data Mode.")
+                }
+
+                Section {
+                    Button(action: {
+                        player.pause()
+                        tone.toggle()
+                    }) {
                         Text(tone.isPlaying ? "Pause test tone" : "Play test tone")
                     }
                     .accessibilityIdentifier("playButton")

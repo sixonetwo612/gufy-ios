@@ -24,6 +24,11 @@ final class AppModel: ObservableObject {
     let isFake: Bool
     private let cache = LibraryCache(folder: LibraryCache.defaultFolder())
     private let client = PlexClient(clientID: AppModel.clientID())
+    // Wi-Fi or mobile data; the player and the server-address check both read it.
+    let network = NetworkWatcher()
+    private var repickTask: Task<Void, Never>?
+    // This install's id for Plex (also used in song addresses).
+    var plexClientID: String { client.clientID }
     private var signInTask: Task<Void, Never>?
     private let authSheet = PlexAuthSheet()
     private var pending: PendingPin?          // the PIN being waited on, if any
@@ -53,6 +58,7 @@ final class AppModel: ObservableObject {
             Log.shared.write("fake library loaded")
         } else {
             start()
+            network.start { [weak self] in self?.networkChanged() }
         }
     }
 
@@ -357,15 +363,8 @@ final class AppModel: ObservableObject {
         defer { isRefreshing = false }
 
         // Find the best address again (home Wi-Fi or away), keeping the same server.
-        if !current.machine.isEmpty,
-           let account = Keychain.get(Keychain.accountToken),
-           let found = try? await client.servers(accountToken: account),
-           let same = found.first(where: { $0.machine == current.machine }) {
-            current = same
-            server = same
-            Keychain.set(same.token, for: Keychain.serverToken)
-            try? cache.saveServer(same)
-        }
+        await repickServer()
+        current = server ?? current
 
         do {
             message = index.tracks.isEmpty ? "Loading your library…" : nil
@@ -380,6 +379,32 @@ final class AppModel: ObservableObject {
         } catch {
             message = "Could not refresh the library: \(error.localizedDescription)"
             Log.shared.write("library refresh failed: \(error.localizedDescription)")
+        }
+    }
+
+    // Asks plex.tv which address of the server answers best now, and switches to it.
+    private func repickServer() async {
+        guard !isFake, let current = server, !current.machine.isEmpty,
+              let account = Keychain.get(Keychain.accountToken),
+              let found = try? await client.servers(accountToken: account),
+              let same = found.first(where: { $0.machine == current.machine }),
+              same != current else { return }
+        server = same
+        Keychain.set(same.token, for: Keychain.serverToken)
+        try? cache.saveServer(same)
+        Log.shared.write("server address re-picked, remote=\(same.remote)")
+    }
+
+    // The network changed (Wi-Fi or mobile data). One check after a short settle time,
+    // so the song downloads and the library use the right address (home or internet).
+    func networkChanged() {
+        guard !isFake, phase == .ready, network.state.isOnline else { return }
+        repickTask?.cancel()
+        repickTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard !Task.isCancelled, let self = self, !self.isRefreshing else { return }
+            Log.shared.write("network changed, wifi=\(self.network.state.onWiFi), expensive=\(self.network.state.isExpensive)")
+            await self.repickServer()
         }
     }
 

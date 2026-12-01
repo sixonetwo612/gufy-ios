@@ -211,14 +211,19 @@ struct MainTabView: View {
     var body: some View {
         TabView {
             HomeView()
+                .miniPlayerInset()
                 .tabItem { Label("Home", systemImage: "house") }
             AlbumsView()
+                .miniPlayerInset()
                 .tabItem { Label("Albums", systemImage: "square.stack") }
             ArtistsView()
+                .miniPlayerInset()
                 .tabItem { Label("Artists", systemImage: "music.mic") }
             PlaylistsView()
+                .miniPlayerInset()
                 .tabItem { Label("Playlists", systemImage: "music.note.list") }
             SearchView()
+                .miniPlayerInset()
                 .tabItem { Label("Search", systemImage: "magnifyingglass") }
         }
     }

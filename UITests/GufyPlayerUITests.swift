@@ -75,6 +75,61 @@ final class GufyPlayerUITests: XCTestCase {
         attachScreenshot(named: "07-search")
     }
 
+    // Play a song from an album, then look at the mini player, Now Playing and the queue.
+    func testPlaybackScreens() {
+        let app = launchFake()
+        XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 30))
+
+        tapTab(app, "Albums")
+        let albumCell = element(app, "albumCell")
+        XCTAssertTrue(albumCell.waitForExistence(timeout: 30))
+        albumCell.tap()
+        let row = app.buttons.matching(identifier: "trackRow").firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 30))
+        row.tap()
+
+        // The mini player appears above the tab bar and shows a pause button (it is playing).
+        let mini = element(app, "miniPlayer")
+        XCTAssertTrue(mini.waitForExistence(timeout: 30))
+        XCTAssertTrue(app.buttons["Pause"].firstMatch.waitForExistence(timeout: 30))
+        attachScreenshot(named: "13-mini-player")
+
+        // Skip with the mini player's next button, then pause and play again.
+        let miniNext = app.buttons["miniNext"].firstMatch
+        XCTAssertTrue(miniNext.waitForExistence(timeout: 30))
+        miniNext.tap()
+        let miniToggle = app.buttons["miniPlayPause"].firstMatch
+        XCTAssertTrue(miniToggle.waitForExistence(timeout: 30))
+        miniToggle.tap()
+        XCTAssertTrue(app.buttons["Play"].firstMatch.waitForExistence(timeout: 30))
+        miniToggle.tap()
+        XCTAssertTrue(app.buttons["Pause"].firstMatch.waitForExistence(timeout: 30))
+
+        // Now Playing.
+        app.buttons["miniPlayerOpen"].firstMatch.tap()
+        XCTAssertTrue(element(app, "nowPlayingTitle").waitForExistence(timeout: 30))
+        XCTAssertTrue(element(app, "progressSlider").waitForExistence(timeout: 30))
+        sleep(1)
+        attachScreenshot(named: "14-now-playing")
+
+        let shuffle = app.buttons["shuffleButton"].firstMatch
+        XCTAssertTrue(shuffle.waitForExistence(timeout: 30))
+        shuffle.tap()
+        app.buttons["repeatButton"].firstMatch.tap()
+        app.buttons["nextButton"].firstMatch.tap()
+        sleep(1)
+        attachScreenshot(named: "15-now-playing-shuffle")
+
+        // The queue.
+        app.buttons["queueButton"].firstMatch.tap()
+        XCTAssertTrue(element(app, "queueCurrent").waitForExistence(timeout: 30))
+        sleep(1)
+        attachScreenshot(named: "16-queue")
+        app.buttons["queueDone"].firstMatch.tap()
+        app.buttons["nowPlayingDone"].firstMatch.tap()
+        XCTAssertTrue(element(app, "miniPlayer").waitForExistence(timeout: 30))
+    }
+
     // The phase 1 test tone and Share log button live in Settings.
     func testSettingsAndTestTone() {
         let app = launchFake()
