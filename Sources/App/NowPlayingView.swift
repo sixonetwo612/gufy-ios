@@ -22,7 +22,7 @@ struct NowPlayingView: View {
                 VStack(spacing: 20) {
                     if let track = track {
                         CoverView(thumb: track.thumb, title: track.album, pixels: 600, corner: Velvet.Shape.cover)
-                            .frame(maxWidth: 270)
+                            .frame(maxWidth: 230)
                             // The glow: the cover's colour, 15% toward white.
                             .shadow(color: Velvet.Color.glowShadow(tint), radius: 13, x: 0, y: 12)
                             .padding(.top, 8)

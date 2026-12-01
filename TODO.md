@@ -8,6 +8,13 @@ Phone checks for the lock screen artwork build (iOS 26; then Share log and send 
 - An album that has an Apple Music motion cover should move there (the log shows `lock art kind=tall ... result=ok`). The first time takes a few seconds to download.
 - Turn on Low Power Mode: the lock screen should show the still picture instead.
 
+Phone checks for Phase 4 (rich pages):
+- Real covers' glow colours and the hero tints (Home, Album, Artist, Now Playing).
+- The tab bar shrinking on scroll, and the zoom into Now Playing.
+- Swipe from the left edge goes back after the custom back pill.
+- Done button is readable on Now Playing and the queue; Up next shows and "Full queue" opens.
+- The quality pill on mobile data; Dynamic Type on the hero buttons; how the app icon looks.
+
 ## Phase 0: accounts and tools (the user)
 - [x] GitHub account. On the PC, install GitHub CLI (`winget install GitHub.cli`), then run `gh auth login`.
 - [x] Set the git name for commits: `git config --global user.name "<name>"` (and an email, or GitHub's no-reply address).
@@ -44,7 +51,7 @@ Step 1 (engine, queue, cache, quality, mini player, Now Playing, queue view, fak
 - DONE (part A, 2026-12-01): Velvet foundation in `Sources/App/Velvet/` (colours, Manrope/Newsreader fonts with Dynamic Type, card/row styles, plum background with cover-colour wash), cover colour maths in `Sources/Core/CoverColor.swift` (unit-tested) and the cached sampler (`CoverTint.swift`), iOS 26 chrome (mini player as tab bar accessory, bar shrinks on scroll, Liquid Glass transport buttons, zoom into Now Playing, symbol replace + haptics; iOS 18 fallback floats the mini player above the bar). Theme applied to existing pages only.
 - Part A leftovers: no heart/like exists yet, so `.symbolEffect(.drawOn)` is not used anywhere; add it when likes arrive. The phone must check the real covers' glow colours, the tab bar shrinking on scroll, and the zoom.
 - App icon: the layered Icon Composer `Resources/AppIcon.icon` builds in CI (actool accepted it; the IPA has the AppIcon renditions and CFBundleIconName = AppIcon), so no asset-set fallback is needed. The phone must check how it looks (dark, clear, tinted) and the Dynamic Type layout.
-- Part B (to do): rich Home (header, Continue listening hero, quick picks, shelves), rich Now Playing (glass card, lyrics / Up next below), album and artist pages with banners and heroes, stat pills.
+- DONE (part B, 2026-12-01): rich Home (caps date, serif greeting, stat pills, Continue listening hero tinted by the last-played album, quick picks, Recently added / Playlists / Artists shelves), rich Album page (back pill with swipe-back kept, tinted hero, card-row tracklist with accent bar), rich Artist page (newest-release tint, Top songs, Discography, Appears on), rich Now Playing (cover-colour wash, glowing cover, state pills, Up next linking to the full queue, readable Done). No continuous animations; tints cached in memory and on disk; progress updates stay in one small view. UI tests green with new screenshots (home, home scrolled, album, artist, now playing). **Phase 4 done.**
 - Velvet style after secret_player's DESIGN.md "rich style": deep plum ground, soft glass cards, Manrope + Newsreader titles, covers that glow in their own colour (colour worked out once per cover and cached).
 - Glass menu bar and mini player at the bottom.
 - Rich Home (header, Continue listening hero, quick picks, shelves), rich Now Playing, album and artist pages with banners.

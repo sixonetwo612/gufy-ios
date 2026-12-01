@@ -355,8 +355,9 @@ private struct ContinueHero: View {
                 .buttonStyle(VelvetPillStyle(filled: false))
                 .accessibilityIdentifier("heroShuffle")
                 Button(action: skipTapped(album)) {
-                    pillLabel("Skip", icon: "forward.fill")
+                    Image(systemName: "forward.fill")
                 }
+                .accessibilityLabel("Skip")
                 .buttonStyle(VelvetPillStyle(filled: false))
                 .accessibilityIdentifier("heroSkip")
             }
