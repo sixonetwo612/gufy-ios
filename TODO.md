@@ -2,6 +2,9 @@
 
 Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN.md`.
 
+## CI notes
+- UI tests are retried once on failure (`-retry-tests-on-failure -test-iterations 2` in build.yml, 2026-12-01): the CI simulator stalls now and then (late keyboard, slow first query). A test that fails twice in a row is a real fault. If one test keeps needing the retry, fix that test.
+
 ## For Zima
 Phone checks for Phase 6 part A (Gufy server sign-in, equalizer):
 - Settings > Gufy account: type the home address (on home Wi-Fi) and the away address (must start with https://), sign in. It should say signed in; Share log shows `gufy sign-in ok` (never the address).

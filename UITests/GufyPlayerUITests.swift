@@ -74,6 +74,9 @@ final class GufyPlayerUITests: XCTestCase {
         let field = element(app, "searchField")
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()
+        // The keyboard sometimes comes up late on the CI simulator: wait for it, tap again if needed.
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 5) { field.tap() }
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         field.typeText("night")
         XCTAssertTrue(app.staticTexts["Night Orchard"].firstMatch.waitForExistence(timeout: 10))
         attachScreenshot(named: "07-search")
