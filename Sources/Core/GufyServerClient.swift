@@ -44,6 +44,7 @@ enum GufyError: Error, Equatable, LocalizedError {
     case cannotReach
     case signedOut
     case noAddress
+    case notAllowed
     case server(Int)
 
     var errorDescription: String? { message }
@@ -60,6 +61,7 @@ enum GufyError: Error, Equatable, LocalizedError {
         case .cannotReach: return "Can't reach your server. Check the address and your connection."
         case .signedOut: return "Your server signed you out. Sign in again."
         case .noAddress: return "Type your server's address first."
+        case .notAllowed: return "Your Gufy account can't make blends. Ask the server's owner for the analyse right."
         case .server: return "The server had a problem. Try again later."
         }
     }
@@ -73,6 +75,7 @@ enum GufyError: Error, Equatable, LocalizedError {
         case .nameTaken: return 409
         case .invalid: return 422
         case .tooManyTries: return 429
+        case .notAllowed: return 403
         case .server(let code): return code
         case .cannotReach, .signedOut, .noAddress: return nil
         }
@@ -216,6 +219,57 @@ actor GufyServerClient {
             throw GufyError.server(status)
         }
         return done
+    }
+
+    // MARK: AutoMix (phase 6 part B)
+    //
+    // All of these need an account the server lets analyse songs: a 403 throws
+    // GufyError.notAllowed (not .wrongInviteCode). Other failures: GufyError.from(status:...).
+    // GETs go through the same address choice, token refresh and 401 retry as the POSTs.
+
+    // POST /api/analysis/lookup {"songs":[{"hash":h,"rate":rate}, ...]} (1 to 200 hashes)
+    // -> a JSON list of AnalysisKnown. Queues nothing on the server.
+    func analysisLookup(hashes: [String], rate: Int) async throws -> [AnalysisKnown] {
+        // TODO(core)
+        throw GufyError.server(501)
+    }
+
+    // POST /api/analysis/request {"hash":h,"rate":rate,"priority":"now"} -> AnalysisKnown.
+    func requestAnalysis(hash: String, rate: Int) async throws -> AnalysisKnown {
+        // TODO(core)
+        throw GufyError.server(501)
+    }
+
+    // GET /api/analysis/{hash}/wait?rate=<rate>&timeout=<seconds> -> AnalysisKnown.
+    // The server holds it up to `timeout` (it allows 25 at most; ask 20).
+    func waitAnalysis(hash: String, rate: Int, timeout: Int = 20) async throws -> AnalysisKnown {
+        // TODO(core)
+        throw GufyError.server(501)
+    }
+
+    // POST /api/automix/render with the ask -> AutoMixState.
+    func startRender(_ ask: AutoMixAsk) async throws -> AutoMixState {
+        // TODO(core)
+        throw GufyError.server(501)
+    }
+
+    // GET /api/automix/render/{key}/wait?timeout=<seconds> -> AutoMixState (also "missing").
+    func waitRender(key: String, timeout: Int = 20) async throws -> AutoMixState {
+        // TODO(core)
+        throw GufyError.server(501)
+    }
+
+    // GET /api/automix/render/{key}/entry -> the raw gzipped bytes (see AutoMixEntry).
+    func renderEntry(key: String) async throws -> Data {
+        // TODO(core)
+        throw GufyError.server(501)
+    }
+
+    // GET /api/automix/render/{key}/audio -> the raw float32 stereo bytes (see BlendWAV).
+    // A 404 (not made yet) throws GufyError.server(404).
+    func renderAudio(key: String) async throws -> Data {
+        // TODO(core)
+        throw GufyError.server(501)
     }
 
     // MARK: tokens
