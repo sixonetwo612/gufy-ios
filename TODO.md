@@ -28,6 +28,11 @@ Phone checks for the lock screen artwork build (iOS 26; then Share log and send 
 - Play a song, lock the phone, tap the art on the lock screen: it should go full-screen, top to bottom, sharp.
 - An album that has an Apple Music motion cover should move there (the log shows `lock art kind=tall ... result=ok`). The first time takes a few seconds to download.
 - Turn on Low Power Mode: the lock screen should show the still picture instead.
+- OPEN (2026-12-01): on the phone the cover stays still. The first log showed iOS never asked for the video (only `kind=still` lines). The build from 2026-12-01 logs why; read these lines after playing *2093* or *AftërLyfe* and locking the phone:
+  - `lock art motion offered=none` → iOS offers Gufy no moving art on this phone or iOS version; nothing the app can fix.
+  - `offered=tall,square` but no `asked=` lines → iOS has the entries but never asks for them.
+  - `asked=video` then `cache=miss` / `result=...` → the download ran; `result=failed reason=...` names the failing step.
+  - It now tries up to 3 editions of an album, and old "no motion cover" marks were cleared.
 
 Phone checks for Phase 5 part C (shuffle, mixes, recap):
 - Shuffle on a big album or the whole library: no artist twice in a row, songs you played in the last two days come late. Settings > Shuffle > "Smart shuffle" off gives a plain random shuffle.
