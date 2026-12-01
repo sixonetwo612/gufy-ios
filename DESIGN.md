@@ -99,3 +99,10 @@ Goal: the lock screen looks like Apple Music on iOS 26: tap the cover and it fil
 - Buttons in widgets, the Live Activity and controls are `AudioPlaybackIntent`s in `Sources/Shared`. They run inside the app process; `PlaybackBridge.handler` (set in `GufyApp.init`) does the work. In the extension the handler is nil.
 - Live Activity: started when playback starts (needs the app in the foreground, so a failed start from the background is retried when the app opens), updated only on song change, play/pause or seek; progress is `ProgressView(timerInterval:)`. Ended 15 minutes after pausing, on sign-out, and restarted on a song change before iOS's 8 hour limit.
 - The widget views live in `Sources/Shared/WidgetViews.swift` so Settings > Widget preview can draw them in the fake library for screenshots.
+
+## Wake-up alarm (phase 5b part C)
+- iOS 26+ only (AlarmKit); before that Settings hides it. The system rings the alarm, so Gufy runs nothing on a timer or in the background. Up to 6 alarms, saved in `wake-alarms.json` (Application Support).
+- Each alarm: time, repeat days (none = once), what to play (my top mix, a mix, a playlist, or shuffle everything), snooze (9 minutes, a countdown Live Activity drawn by `WakeAlarmActivity` in the widget extension) and "Keep playing after Stop".
+- The sound is a 28 s clip of the first song of the choice, cut once when the alarm is saved (again only when the choice changed or the file is missing): from 30 s into the song (10 s for short songs), fading in from 20 % over 4 s and out over the last 1.5 s, written as 16-bit CAF into Library/Sounds. If that fails the standard alarm sound is used. Orphan clips are deleted on launch.
+- Stop runs `WakeStopIntent` (an `AudioPlaybackIntent` + `LiveActivityIntent` in `Sources/Shared`, handled in the app through `WakeBridge`), which starts the chosen music when "Keep playing" is on. When the app opens, a one-time alarm that already rang is shown as off, and a repeating one missing from the system is scheduled again.
+- `WakeScheduling` hides AlarmKit; the demo (-FakePlex) uses `FakeWakeScheduler` and one sample alarm.

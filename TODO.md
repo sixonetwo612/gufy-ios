@@ -3,6 +3,13 @@
 Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN.md`.
 
 ## For Zima
+Phone checks for Phase 5b part C (wake-up alarm, iOS 26+):
+- Settings > Wake-up alarm > Add alarm: pick a time two minutes ahead, "Wake up to" a mix, Save. The first time iOS asks to allow alarms. The row shows "Making the alarm sound..." for a moment, then "Rings in 2 min".
+- Lock the phone. It should ring with a clip of the mix's first song (fading in), full-screen like the Clock app. If you hear the standard alarm tone instead, Share log and send it (custom alarm sounds were reported broken in early iOS 26).
+- Tap Snooze: the lock screen shows "Snoozing" with a countdown, and it rings again after 9 minutes. Tap Stop: with "Keep playing after Stop" on, the mix starts playing (also with the app closed); with it off, nothing plays.
+- A one-time alarm shows as off after it rang; a weekday alarm stays on and rings again the next weekday. Deleting an alarm removes it from the lock screen schedule too.
+- Battery: nothing should run between alarms (Settings > Battery shows no extra Gufy use).
+
 Phone checks for Phase 5b part B (widgets, Live Activity, controls):
 - AltStore: after install, check Settings > Share log shows `app group: id=group.xyz.gufy.player.<TEAMID> container=ok` (the App Group still works with the extension). The free account should now use exactly 2 App IDs (Gufy and Gufy Widgets); tell me if AltStore says it ran out of App IDs or refuses the install.
 - Play a song, then add the Gufy widget (small and medium) to the Home Screen: cover, tint and the play/pause button work without opening the app; the medium one lists the last songs. Add the lock screen rectangle (song and artist) and circle (plays the first Made for you mix).
@@ -101,7 +108,8 @@ Step 1 (engine, queue, cache, quality, mini player, Now Playing, queue view, fak
 ## Phase 5b: outside the app (user picked 2026-12-01)
 - DONE part A (2026-12-01): App Intents for Siri and Shortcuts (play album/artist/playlist/mix, shuffle all, pause, resume, next, previous, "Play or Pause" toggle), five App Shortcuts with Siri phrases, Spotlight indexing of albums, artists and playlists (only when the library changed, never in Low Power Mode), tapping a result opens that page, a Siri and Shortcuts section in Settings. CI now ad-hoc signs the app with the App Group entitlement, ready for the widget extension.
 - DONE part B (2026-12-01): one widget extension `GufyWidgets` (home small and medium Now Playing, lock screen rectangle and circle, Live Activity and Dynamic Island, Control Center play/pause and "Play my mix"), data through the App Group (`WidgetSnapshot`, only written on song change, play/pause or mix rebuild), buttons are `AudioPlaybackIntent`s run by the app. Mix pages now number rows by list position. CI checks the IPA holds the appex. Phone checks above.
-- Still to do: App Intents / Siri extras and part C, the AlarmKit wake-up.
+- DONE part C (2026-12-01): wake-up alarm (AlarmKit, iOS 26+): up to 6 alarms with time, repeat days, what to play (top mix, a mix, a playlist, shuffle everything), 9 minute snooze with a lock screen countdown, "Keep playing after Stop". The alarm sound is a 28 s faded clip of the first song, made once when saved. Settings > Wake-up alarm. Phone checks above.
+- Still to do: unit tests for WakeAlarmModel (needs a test-only AppModel init that does not read -FakePlex from the launch arguments).
 - Try later: the iOS 27 `.audio` App Schema (`@AppIntent(schema: .audio.playAudio)` and the entity schemas), behind `#available(iOS 27, *)`. Its required shapes are not known yet; build a small test first. Then remove `.github/workflows/sdk-dump.yml`.
 - One widget extension (1 extra App ID under AltStore; app + extension = 2) holding: home and lock screen widgets (recently played, a "play my mix" button), the Live Activity / Dynamic Island (updated only when the song changes, never per second), and Control Center / Action Button controls (`ControlWidget`).
 - Shared data through an App Group: AltStore renames groups, so read the real group id from Info.plist `ALTAppGroups` at runtime, never hard-code it.
