@@ -161,6 +161,7 @@ final class GufyPlayerUITests: XCTestCase {
         app.swipeUp()
         sleep(1)
         attachScreenshot(named: "18b-stats-lists")
+        app.swipeDown()      // the top bar may have shrunk away while scrolling (iOS 27)
         app.buttons["statsDone"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 30))
 
@@ -245,12 +246,14 @@ final class GufyPlayerUITests: XCTestCase {
 
         let playButton = app.buttons["playButton"]
         XCTAssertTrue(playButton.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["Share log"].exists || app.staticTexts["Share log"].exists)
         attachScreenshot(named: "08-settings")
-
         playButton.tap()
         sleep(1)
         attachScreenshot(named: "09-tone-playing")
+        // The list is longer now (lyrics switch), so the log button may be below the fold.
+        if !(app.buttons["Share log"].exists || app.staticTexts["Share log"].exists) { app.swipeUp() }
+        XCTAssertTrue(app.buttons["Share log"].waitForExistence(timeout: 5) || app.staticTexts["Share log"].exists)
+
     }
 
     // The sign-in screen while waiting for Plex, with a made-up code (-FakeSignIn: no network).
