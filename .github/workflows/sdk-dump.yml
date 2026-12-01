@@ -1,0 +1,31 @@
+name: SDK dump
+# Temporary: copies Apple's real Swift interfaces out of Xcode 27 so the code can be written against them.
+on:
+  workflow_dispatch:
+jobs:
+  dump:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - name: Select Xcode 27
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -vi beta | sort -V | tail -n 1)
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcodebuild -version
+      - name: Copy interfaces
+        continue-on-error: true
+        run: |
+          mkdir -p build/if
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          for FW in AppIntents WidgetKit ActivityKit AlarmKit CoreSpotlight MediaPlayer MediaSession NowPlaying _AppIntents_SwiftUI _AppIntents_UIKit; do
+            for F in $(find "$SDK/System/Library/Frameworks/$FW.framework" -name 'arm64e-apple-ios.swiftinterface' 2>/dev/null); do
+              cp "$F" "build/if/$FW-$(basename $(dirname "$F") .swiftmodule).swiftinterface"
+            done
+          done
+          ls "$SDK/System/Library/Frameworks" > build/if/frameworks.txt
+          ls -la build/if
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sdk-dump
+          path: build/if
