@@ -3,7 +3,7 @@
 Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN.md`.
 
 ## For Zima
-Nothing waiting. Phase 2 works on the phone (2026-12-01: sign-in, server, library). Left from phase 2: try it on mobile data. Next is phase 3 (playback).
+Nothing waiting. Phase 2 works on the phone (2026-12-01: sign-in, server, library). Phase 2 is fully done, mobile data included. Next is phase 3 (playback). Check in phase 3: back on home Wi-Fi the app should switch back to the home address instead of staying on the internet one.
 
 ## Phase 0: accounts and tools (the user)
 - [x] GitHub account. On the PC, install GitHub CLI (`winget install GitHub.cli`), then run `gh auth login`.
@@ -25,7 +25,7 @@ Nothing waiting. Phase 2 works on the phone (2026-12-01: sign-in, server, librar
 - [x] Sign-in fix 2 (2026-12-01): the phone log showed Plex's approve page never approving (polls fine, PIN never approved). Main button is now "Sign in with a code": a short 4-character code, shown big, typed on plex.tv/link in the in-app sheet. "Sign in on the Plex page" stays as the second way (approve link back to the desktop's exact shape, no forwardUrl). A still-good saved PIN is reused instead of making a new one; on HTTP 429 the app says to wait a minute and checks less often. Sheet opens/closes and check results are logged. CI green (run 46554743957).
 - [x] Sign-in fix 3 (2026-12-01): on the phone the approve page works now that forwardUrl is gone (forwardUrl was the cause). "Sign in with Plex" (approve page) is the main button again; "Sign in with a code" (plex.tv/link) is the backup.
 - [x] (the user) Install the new build with AltStore and sign in to the real Plex: server found and library loads (2026-12-01).
-- [ ] (the user) Same check on mobile data, away from home Wi-Fi.
+- [x] (the user) Same check on mobile data: refresh works, Settings shows "Over the internet" (2026-12-01).
 - [ ] Check that streaming works on mobile data away from home (Plex Pass may be needed for remote playback).
 
 ## Phase 3: playback
