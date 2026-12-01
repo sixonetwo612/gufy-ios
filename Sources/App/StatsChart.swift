@@ -1,53 +1,55 @@
 import SwiftUI
-import Charts
 
 private let weekdayNames = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
-private struct Cell: Identifiable {
-    let day: String
-    let hour: String
-    let plays: Int
-    var id: String { day + hour }
-}
-
 // Plays by weekday (rows) and hour (columns) as a heat map. Works on every iOS version.
+// Built as plain rows (a label, then 24 cells) so each day name sits exactly beside its row.
 struct StatsHeatmap: View {
     let grid: [[Int]]
 
-    private var cells: [Cell] {
-        var result: [Cell] = []
-        for day in 0..<min(7, grid.count) {
-            for hour in 0..<min(24, grid[day].count) {
-                result.append(Cell(day: weekdayNames[day], hour: String(format: "%02d", hour), plays: grid[day][hour]))
-            }
-        }
-        return result
+    private func plays(_ day: Int, _ hour: Int) -> Int {
+        guard day < grid.count, hour < grid[day].count else { return 0 }
+        return grid[day][hour]
     }
 
     var body: some View {
         let top = max(1, grid.flatMap { $0 }.max() ?? 1)
-        Chart(cells) { cell in
-            RectangleMark(x: .value("Hour", cell.hour), y: .value("Day", cell.day),
-                          width: .ratio(0.9), height: .ratio(0.9))
-                .foregroundStyle(cell.plays == 0 ? Color.white.opacity(0.05)
-                                 : Velvet.Color.primary.opacity(0.25 + 0.75 * Double(cell.plays) / Double(top)))
-        }
-        .chartXAxis {
-            AxisMarks(values: .automatic) { value in
-                if let hour = value.as(String.self), ["00", "06", "12", "18"].contains(hour) {
-                    AxisValueLabel().foregroundStyle(Velvet.Color.muted)
+        Grid(horizontalSpacing: 2, verticalSpacing: 3) {
+            // Hour labels above the columns: 00, 06, 12, 18.
+            GridRow {
+                Color.clear.frame(width: 34, height: 14)
+                ForEach(0..<24, id: \.self) { hour in
+                    Color.clear
+                        .frame(height: 14)
+                        .overlay(alignment: .leading) {
+                            if hour % 6 == 0 {
+                                Text(String(format: "%02d", hour))
+                                    .font(Velvet.Font.medium(10, relativeTo: .caption2))
+                                    .foregroundStyle(Velvet.Color.muted)
+                                    .fixedSize()
+                            }
+                        }
+                }
+            }
+            ForEach(0..<7, id: \.self) { day in
+                GridRow {
+                    Text(weekdayNames[day])
+                        .font(Velvet.Font.medium(11, relativeTo: .caption2))
+                        .foregroundStyle(Velvet.Color.muted)
+                        .frame(width: 34, alignment: .leading)
+                    ForEach(0..<24, id: \.self) { hour in
+                        let count = plays(day, hour)
+                        RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                            .fill(count == 0 ? Color.white.opacity(0.05)
+                                  : Velvet.Color.primary.opacity(0.25 + 0.75 * Double(count) / Double(top)))
+                            .frame(height: 24)
+                    }
                 }
             }
         }
-        .chartYAxis {
-            AxisMarks(values: weekdayNames) { _ in
-                AxisValueLabel(centered: true).foregroundStyle(Velvet.Color.muted)
-            }
-        }
-        .chartYScale(domain: weekdayNames)
-        .frame(height: 220)
         .padding(14)
         .velvetCard()
+        .accessibilityElement(children: .ignore)
         .accessibilityIdentifier("statsHeatmap")
         .accessibilityLabel("Plays by weekday and hour")
     }

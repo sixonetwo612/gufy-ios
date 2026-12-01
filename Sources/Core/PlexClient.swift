@@ -301,3 +301,73 @@ extension PlexClient: PlexSyncing {
         try await perform(address, token: server.token, method: "PUT")
     }
 }
+
+// MARK: lyrics
+
+// A lyrics file attached to a song on the Plex server (a Stream with streamType 4).
+struct PlexLyricStream: Equatable {
+    let key: String       // e.g. "/library/streams/123"
+    let format: String    // "lrc" (timed) or "txt" (plain), lower case
+}
+
+// What the lyrics loader needs from Plex (a stub in tests).
+protocol PlexLyricsFetching {
+    func lyricStreams(server: PlexServer, trackKey: String) async throws -> [PlexLyricStream]
+    func lyricText(server: PlexServer, streamKey: String) async throws -> String
+}
+
+extension PlexParse {
+    // The lyrics streams in a song's metadata reply, timed ones first.
+    static func lyricStreams(_ json: Any) -> [PlexLyricStream] {
+        var found: [PlexLyricStream] = []
+        for item in metadata(json) {
+            guard let song = item as? JSON else { continue }
+            for media in (song["Media"] as? [Any]) ?? [] {
+                for part in ((media as? JSON)?["Part"] as? [Any]) ?? [] {
+                    for entry in ((part as? JSON)?["Stream"] as? [Any]) ?? [] {
+                        guard let stream = entry as? JSON, int(stream["streamType"]) == 4,
+                              let key = stream["key"] as? String, key.hasPrefix("/") else { continue }
+                        var format = text(stream["format"]).lowercased()
+                        if format.isEmpty { format = text(stream["codec"]).lowercased() }
+                        found.append(PlexLyricStream(key: key, format: format))
+                    }
+                }
+            }
+        }
+        // Timed lyrics are worth more than plain ones.
+        return found.filter { $0.format == "lrc" } + found.filter { $0.format != "lrc" }
+    }
+}
+
+extension PlexClient: PlexLyricsFetching {
+    // The song's lyrics streams, read from its metadata page.
+    func lyricStreams(server: PlexServer, trackKey: String) async throws -> [PlexLyricStream] {
+        let address = server.uri + "/library/metadata/\(PlexClient.encode(trackKey))"
+        let json = try await getJSON(try URLValue.make(address), token: server.token, timeout: 20, tries: 2)
+        return PlexParse.lyricStreams(json)
+    }
+
+    // The text of one lyrics stream.
+    func lyricText(server: PlexServer, streamKey: String) async throws -> String {
+        let url = try URLValue.make(server.uri + streamKey)
+        var request = makeRequest(url, token: server.token, timeout: 20)
+        request.setValue("*/*", forHTTPHeaderField: "Accept")
+        let result: (Data, URLResponse)
+        do {
+            result = try await session.data(for: request)
+        } catch {
+            throw PlexError("\(url.path): \(error.localizedDescription)")
+        }
+        if let http = result.1 as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw PlexError("\(url.path) answered \(http.statusCode)", status: http.statusCode)
+        }
+        return String(decoding: result.0, as: UTF8.self)
+    }
+}
+
+private enum URLValue {
+    static func make(_ text: String) throws -> URL {
+        guard let url = URL(string: text) else { throw PlexError("bad address") }
+        return url
+    }
+}

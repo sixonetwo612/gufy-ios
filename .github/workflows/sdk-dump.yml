@@ -1,0 +1,37 @@
+name: SDK dump
+on:
+  workflow_dispatch:
+jobs:
+  dump:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - name: Select Xcode 27
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -vi beta | sort -V | tail -n 1)
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+      - name: Dump
+        continue-on-error: true
+        run: |
+          mkdir -p build
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          {
+            echo "SDK=$SDK"
+            echo "== files"
+            find "$SDK/System/Library/Frameworks/SwiftUI.framework" "$SDK/System/Library/Frameworks/Translation.framework" -maxdepth 4 2>/dev/null | head -n 40
+            find "$SDK" \( -name '*.swiftinterface' -o -name '*.swiftmodule' \) 2>/dev/null | grep -iE 'SwiftUI|Translation' | head -n 20
+            echo "== print-module SwiftUI"
+            xcrun --sdk iphoneos swift-ide-test -print-module -module-to-print=SwiftUI -source-filename /dev/null -sdk "$SDK" -target arm64-apple-ios18.0 2>&1 > build/swiftui-api.txt || true
+            wc -l build/swiftui-api.txt
+            grep -n -E 'reorder|toolbarMinimization' build/swiftui-api.txt | cut -c1-300 | head -n 60
+            echo "== print-module Translation"
+            xcrun --sdk iphoneos swift-ide-test -print-module -module-to-print=Translation -source-filename /dev/null -sdk "$SDK" -target arm64-apple-ios18.0 2>&1 > build/translation-api.txt || true
+            wc -l build/translation-api.txt
+            grep -n -B1 -A2 -E 'installedSource|class TranslationSession|func translations|struct Request|struct Response|func translationTask' build/translation-api.txt | cut -c1-300 | head -n 80
+          } > build/sdk-dump.txt 2>&1 || true
+          cat build/sdk-dump.txt | head -n 200
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sdk-dump
+          path: build/
