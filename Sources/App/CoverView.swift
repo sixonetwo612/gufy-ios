@@ -1,0 +1,94 @@
+import SwiftUI
+import UIKit
+
+// Loads album covers through Plex's photo transcoder and keeps them
+// in memory and on disk (Caches/covers), so each is fetched once.
+@MainActor
+final class CoverStore {
+    static let shared = CoverStore()
+
+    private let memory = NSCache<NSString, UIImage>()
+    private let folder: URL
+
+    private init() {
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        folder = caches.appendingPathComponent("covers", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        memory.countLimit = 300
+    }
+
+    func image(thumb: String, side: Int, server: PlexServer) async -> UIImage? {
+        // The file name is a hash of server + picture + size; no token in it.
+        let key = Format.fnv1a64Hex("\(server.machine)|\(thumb)|\(side)")
+        if let found = memory.object(forKey: key as NSString) {
+            return found
+        }
+        let file = folder.appendingPathComponent(key + ".img")
+        if let data = try? Data(contentsOf: file), let image = UIImage(data: data) {
+            memory.setObject(image, forKey: key as NSString)
+            return image
+        }
+        guard let request = PlexClient.coverRequest(server: server, thumb: thumb, side: side) else { return nil }
+        guard let result = try? await URLSession.shared.data(for: request) else { return nil }
+        let (data, response) = result
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            return nil
+        }
+        guard let image = UIImage(data: data) else { return nil }
+        try? data.write(to: file, options: .atomic)
+        memory.setObject(image, forKey: key as NSString)
+        return image
+    }
+}
+
+// A square cover. Shows a coloured tile with the first letter until the picture
+// arrives (and always in the fake library). Callers set the width.
+struct CoverView: View {
+    @EnvironmentObject private var model: AppModel
+    let thumb: String?
+    let title: String
+    var pixels: Int = 300
+    var corner: CGFloat = 8
+
+    @State private var image: UIImage?
+
+    var body: some View {
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                if let image = image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    placeholder
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: corner))
+            .task(id: thumb) {
+                await load()
+            }
+    }
+
+    private var placeholder: some View {
+        let hash = Format.fnv1a64(title)
+        let hue = Double(hash % 360) / 360.0
+        let top = Color(hue: hue, saturation: 0.55, brightness: 0.85)
+        let bottom = Color(hue: hue, saturation: 0.75, brightness: 0.45)
+        let letter = title.first.map { String($0).uppercased() } ?? "♪"
+        return LinearGradient(colors: [top, bottom], startPoint: .topLeading, endPoint: .bottomTrailing)
+            .overlay {
+                GeometryReader { geometry in
+                    Text(letter)
+                        .font(.system(size: geometry.size.width * 0.42, weight: .bold, design: .rounded))
+                        .foregroundColor(.white.opacity(0.9))
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                }
+            }
+    }
+
+    private func load() async {
+        guard !model.isFake, let thumb = thumb, let server = model.server else { return }
+        image = await CoverStore.shared.image(thumb: thumb, side: pixels, server: server)
+    }
+}

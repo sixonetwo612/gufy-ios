@@ -1,0 +1,122 @@
+import Foundation
+
+// One song as the Plex server lists it.
+struct Track: Codable, Hashable, Identifiable {
+    var id: String { key }
+
+    let key: String            // Plex's "ratingKey"
+    let title: String
+    let artist: String         // the album's artist
+    let trackArtist: String    // set when the song's own artist differs ("A & B")
+    let album: String
+    let albumKey: String
+    let number: Int?           // track number on its disc
+    let disc: Int?
+    let durationMs: Int?
+    let part: String           // path of the audio file on the server
+    let container: String
+    let codec: String
+    let bitrate: Int?
+    let bitDepth: Int?
+    let samplingRate: Int?
+    let thumb: String?         // cover picture path on the server
+    let year: Int?
+    let addedAt: Int           // seconds since 1970, 0 when unknown
+    let genre: String
+
+    init(
+        key: String, title: String, artist: String = "", trackArtist: String = "",
+        album: String = "", albumKey: String = "", number: Int? = nil, disc: Int? = nil,
+        durationMs: Int? = nil, part: String = "", container: String = "", codec: String = "",
+        bitrate: Int? = nil, bitDepth: Int? = nil, samplingRate: Int? = nil,
+        thumb: String? = nil, year: Int? = nil, addedAt: Int = 0, genre: String = ""
+    ) {
+        self.key = key
+        self.title = title
+        self.artist = artist
+        self.trackArtist = trackArtist
+        self.album = album
+        self.albumKey = albumKey
+        self.number = number
+        self.disc = disc
+        self.durationMs = durationMs
+        self.part = part
+        self.container = container
+        self.codec = codec
+        self.bitrate = bitrate
+        self.bitDepth = bitDepth
+        self.samplingRate = samplingRate
+        self.thumb = thumb
+        self.year = year
+        self.addedAt = addedAt
+        self.genre = genre
+    }
+
+    // The artist line under a song's title.
+    var shownArtist: String {
+        return trackArtist.isEmpty ? artist : trackArtist
+    }
+}
+
+// A playlist with its songs in playlist order.
+struct Playlist: Codable, Hashable, Identifiable {
+    var id: String { key }
+    let key: String
+    let title: String
+    let tracks: [Track]
+}
+
+// Everything read from the server; this is what gets cached as JSON.
+struct MusicLibrary: Codable {
+    var tracks: [Track]
+    var playlists: [Playlist]
+    var fetchedAt: Date
+
+    static let empty = MusicLibrary(tracks: [], playlists: [], fetchedAt: Date(timeIntervalSince1970: 0))
+}
+
+// A Plex server the app talks to.
+// The token is kept out of the saved JSON on purpose: it lives in the Keychain.
+struct PlexServer: Codable, Hashable, Identifiable {
+    var id: String { machine.isEmpty ? uri : machine }
+
+    var name: String
+    var uri: String           // best address that answered, without a trailing "/"
+    var machine: String       // the server's own id ("clientIdentifier"), may be empty
+    var remote: Bool          // true when reached from outside its home network
+    var token: String = ""
+
+    enum CodingKeys: String, CodingKey {
+        case name, uri, machine, remote
+    }
+
+    init(name: String, uri: String, machine: String, remote: Bool, token: String) {
+        self.name = name
+        self.uri = uri
+        self.machine = machine
+        self.remote = remote
+        self.token = token
+    }
+}
+
+// A sign-in PIN from plex.tv.
+struct PlexPin: Equatable {
+    let id: Int
+    let code: String
+}
+
+// A server as plex.tv lists it, with its addresses best first.
+struct ListedServer: Equatable {
+    let name: String
+    let token: String
+    let machine: String?
+    let connections: [String]
+    let local: [Bool]          // whether each address is on the server's own network
+}
+
+// An error with a plain message that never holds a token.
+struct PlexError: Error, LocalizedError, Equatable {
+    let message: String
+    init(_ message: String) { self.message = message }
+    var errorDescription: String? { message }
+}

@@ -25,6 +25,9 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         GufyCommit: "$(GUFY_COMMIT)"
         UIBackgroundModes: [audio]
+        NSLocalNetworkUsageDescription: "Gufy connects to your Plex server on your home network."
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
         ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]

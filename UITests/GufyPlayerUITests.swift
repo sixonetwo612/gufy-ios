@@ -1,6 +1,12 @@
 import XCTest
 
+// Opens the app with the built-in fake library (-FakePlex) and attaches a
+// screenshot of every screen, so the screens can be checked without a Mac.
 final class GufyPlayerUITests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = true
+    }
+
     private func attachScreenshot(named name: String) {
         let shot = XCUIScreen.main.screenshot()
         let attachment = XCTAttachment(screenshot: shot)
@@ -9,16 +15,81 @@ final class GufyPlayerUITests: XCTestCase {
         add(attachment)
     }
 
-    func testLaunchAndPlay() {
+    private func launchFake() -> XCUIApplication {
         let app = XCUIApplication()
+        app.launchArguments = ["-FakePlex"]
         app.launch()
+        return app
+    }
+
+    // Anything with this accessibility id, whatever kind of element it is.
+    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
+        return app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    private func tapTab(_ app: XCUIApplication, _ name: String) {
+        let inBar = app.tabBars.buttons[name]
+        if inBar.waitForExistence(timeout: 5) {
+            inBar.tap()
+        } else {
+            app.buttons[name].firstMatch.tap()
+        }
+    }
+
+    func testEveryScreen() {
+        let app = launchFake()
+
+        XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 20))
+        attachScreenshot(named: "01-home")
+
+        tapTab(app, "Albums")
+        let albumCell = element(app, "albumCell")
+        XCTAssertTrue(albumCell.waitForExistence(timeout: 10))
+        attachScreenshot(named: "02-albums")
+
+        albumCell.tap()
+        XCTAssertTrue(element(app, "albumTitle").waitForExistence(timeout: 10))
+        sleep(1)
+        attachScreenshot(named: "03-album")
+
+        tapTab(app, "Artists")
+        let artistCell = element(app, "artistCell")
+        XCTAssertTrue(artistCell.waitForExistence(timeout: 10))
+        attachScreenshot(named: "04-artists")
+
+        artistCell.tap()
+        XCTAssertTrue(element(app, "artistSummary").waitForExistence(timeout: 10))
+        sleep(1)
+        attachScreenshot(named: "05-artist")
+
+        tapTab(app, "Playlists")
+        XCTAssertTrue(element(app, "playlistCell").waitForExistence(timeout: 10))
+        attachScreenshot(named: "06-playlists")
+
+        tapTab(app, "Search")
+        let field = element(app, "searchField")
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("night")
+        XCTAssertTrue(app.staticTexts["Night Orchard"].firstMatch.waitForExistence(timeout: 10))
+        attachScreenshot(named: "07-search")
+    }
+
+    // The phase 1 test tone and Share log button live in Settings.
+    func testSettingsAndTestTone() {
+        let app = launchFake()
+
+        let settings = element(app, "settingsButton")
+        XCTAssertTrue(settings.waitForExistence(timeout: 20))
+        settings.tap()
 
         let playButton = app.buttons["playButton"]
         XCTAssertTrue(playButton.waitForExistence(timeout: 10))
-        attachScreenshot(named: "01-home")
+        XCTAssertTrue(app.buttons["Share log"].exists || app.staticTexts["Share log"].exists)
+        attachScreenshot(named: "08-settings")
 
         playButton.tap()
         sleep(1)
-        attachScreenshot(named: "02-playing")
+        attachScreenshot(named: "09-tone-playing")
     }
 }

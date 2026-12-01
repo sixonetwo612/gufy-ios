@@ -1,0 +1,246 @@
+import Foundation
+
+// Talks to plex.tv and to the user's Plex server (ported from secret_player's plex.rs).
+// All calls are async. Tokens go in a request header, never into the log.
+final class PlexClient: @unchecked Sendable {
+    static let product = "Gufy Player"
+    static let pageSize = 200
+
+    let clientID: String
+    private let session: URLSession
+    private let retryDelay: Double
+
+    // `session` is swapped for a stubbed one in tests; `retryDelay` is in seconds.
+    init(clientID: String, session: URLSession = .shared, retryDelay: Double = 0.6) {
+        self.clientID = clientID
+        self.session = session
+        self.retryDelay = retryDelay
+    }
+
+    // MARK: requests
+
+    // A request with Plex's identifying headers (and the token, when given).
+    func makeRequest(_ url: URL, token: String?, timeout: TimeInterval, method: String = "GET") -> URLRequest {
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
+        request.httpMethod = method
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(clientID, forHTTPHeaderField: "X-Plex-Client-Identifier")
+        request.setValue(PlexClient.product, forHTTPHeaderField: "X-Plex-Product")
+        request.setValue(version, forHTTPHeaderField: "X-Plex-Version")
+        request.setValue("iOS", forHTTPHeaderField: "X-Plex-Platform")
+        request.setValue("iPhone", forHTTPHeaderField: "X-Plex-Device")
+        request.setValue(PlexClient.product, forHTTPHeaderField: "X-Plex-Device-Name")
+        if let token = token {
+            request.setValue(token, forHTTPHeaderField: "X-Plex-Token")
+        }
+        return request
+    }
+
+    private struct Failure: Error {
+        let message: String
+        let retry: Bool
+    }
+
+    // One try at fetching JSON. Messages name only the path, so no address or token leaks.
+    private func fetchOnce(_ request: URLRequest) async -> Result<Any, Failure> {
+        let place = request.url?.path ?? "?"
+        let result: (Data, URLResponse)
+        do {
+            result = try await session.data(for: request)
+        } catch {
+            return .failure(Failure(message: "\(place): \(error.localizedDescription)", retry: true))
+        }
+        let (data, response) = result
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            return .failure(Failure(message: "\(place) answered \(http.statusCode)", retry: http.statusCode >= 500))
+        }
+        do {
+            return .success(try PlexParse.object(from: data))
+        } catch {
+            return .failure(Failure(message: "\(place): the answer was not JSON", retry: false))
+        }
+    }
+
+    // Dropped connections happen, especially over the relay, so up to 3 tries are made.
+    func getJSON(_ url: URL, token: String?, timeout: TimeInterval, method: String = "GET", tries: Int = 3) async throws -> Any {
+        let request = makeRequest(url, token: token, timeout: timeout, method: method)
+        var last = "no answer"
+        for attempt in 0..<tries {
+            if attempt > 0 {
+                try await Task.sleep(nanoseconds: UInt64(retryDelay * Double(attempt) * 1_000_000_000))
+            }
+            switch await fetchOnce(request) {
+            case .success(let json):
+                return json
+            case .failure(let failure):
+                last = failure.message
+                if !failure.retry {
+                    throw PlexError(last)
+                }
+            }
+        }
+        throw PlexError(last)
+    }
+
+    private func url(_ text: String) throws -> URL {
+        guard let url = URL(string: text) else { throw PlexError("bad address") }
+        return url
+    }
+
+    // MARK: sign-in
+
+    // Asks plex.tv for a sign-in PIN.
+    func startPin() async throws -> PlexPin {
+        let json = try await getJSON(try url("https://plex.tv/api/v2/pins?strong=true"),
+                                     token: nil, timeout: 15, method: "POST", tries: 1)
+        guard let pin = PlexParse.pin(json) else { throw PlexError("Plex sent no PIN") }
+        return pin
+    }
+
+    // The page where the account owner approves this app.
+    func authURL(code: String) -> URL? {
+        let id = PlexClient.encode(clientID)
+        let pin = PlexClient.encode(code)
+        return URL(string: "https://app.plex.tv/auth#?clientID=\(id)&code=\(pin)&context%5Bdevice%5D%5Bproduct%5D=Gufy%20Player")
+    }
+
+    // The account token once the PIN is approved, nil while it is still waiting.
+    func pollPin(id: Int) async throws -> String? {
+        let json = try await getJSON(try url("https://plex.tv/api/v2/pins/\(id)"), token: nil, timeout: 15)
+        return PlexParse.authToken(json)
+    }
+
+    // MARK: servers
+
+    // Servers on the account that answer, each through its best address. Every address
+    // of every server is tried at once, and one only counts when the server answering is
+    // the one listed. The order of `listedServer` decides which answer wins.
+    func servers(accountToken: String) async throws -> [PlexServer] {
+        let json = try await getJSON(try url("https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=1"),
+                                     token: accountToken, timeout: 15)
+        let listed = ((json as? [Any]) ?? []).compactMap {
+            PlexParse.listedServer($0, accountToken: accountToken)
+        }
+
+        let answered: [[Bool]] = await withTaskGroup(of: (Int, Int, Bool).self, returning: [[Bool]].self) { group in
+            for (s, server) in listed.enumerated() {
+                for (c, uri) in server.connections.enumerated() {
+                    group.addTask {
+                        let ok = await self.answers(uri: uri, token: server.token, machine: server.machine)
+                        return (s, c, ok)
+                    }
+                }
+            }
+            var table = listed.map { Array(repeating: false, count: $0.connections.count) }
+            for await row in group {
+                table[row.0][row.1] = row.2
+            }
+            return table
+        }
+
+        var found: [PlexServer] = []
+        for (s, server) in listed.enumerated() {
+            guard let at = answered[s].firstIndex(of: true) else { continue }
+            let local = at < server.local.count ? server.local[at] : false
+            found.append(PlexServer(name: server.name, uri: server.connections[at],
+                                    machine: server.machine ?? "", remote: !local, token: server.token))
+        }
+        return found
+    }
+
+    // Whether the server answers at an address and is the one it should be (an address on
+    // the home network could be someone else's machine). An unreadable answer counts as yes.
+    func answers(uri: String, token: String, machine: String?) async -> Bool {
+        guard let address = URL(string: uri + "/identity") else { return false }
+        let request = makeRequest(address, token: token, timeout: 4)
+        guard let result = try? await session.data(for: request) else { return false }
+        let (data, response) = result
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            return false
+        }
+        guard let machine = machine else { return true }
+        guard let json = try? PlexParse.object(from: data),
+              let said = PlexParse.machineIdentifier(json) else { return true }
+        return said == machine
+    }
+
+    // MARK: library
+
+    // Keys of the server's music libraries.
+    func musicSections(server: PlexServer) async throws -> [String] {
+        let json = try await getJSON(try url(server.uri + "/library/sections"), token: server.token, timeout: 20)
+        return PlexParse.musicSections(json)
+    }
+
+    // Every song of one music library, read 200 at a time.
+    // `progress` hears (read so far, total) after each page.
+    func tracks(server: PlexServer, section: String,
+                progress: (@MainActor (Int, Int) -> Void)? = nil) async throws -> [Track] {
+        var all: [Track] = []
+        var start = 0
+        while true {
+            let address = server.uri + "/library/sections/\(PlexClient.encode(section))/all?type=10&includeGuids=1"
+                + "&X-Plex-Container-Start=\(start)&X-Plex-Container-Size=\(PlexClient.pageSize)"
+            let json = try await getJSON(try url(address), token: server.token, timeout: 120)
+            let page = PlexParse.tracksPage(json)
+            if page.count == 0 { break }
+            all.append(contentsOf: page.tracks)
+            start += page.count
+            if let progress = progress {
+                await progress(start, max(page.total, start))
+            }
+            if start >= page.total { break }
+        }
+        return all
+    }
+
+    // Audio playlists with their songs. A playlist that cannot be read is skipped.
+    func playlists(server: PlexServer) async throws -> [Playlist] {
+        let json = try await getJSON(try url(server.uri + "/playlists?playlistType=audio"), token: server.token, timeout: 60)
+        var result: [Playlist] = []
+        for entry in PlexParse.playlistList(json) {
+            let address = server.uri + "/playlists/\(PlexClient.encode(entry.key))/items"
+            guard let items = try? await getJSON(try url(address), token: server.token, timeout: 60) else { continue }
+            result.append(Playlist(key: entry.key, title: entry.title, tracks: PlexParse.playlistItems(items)))
+        }
+        return result
+    }
+
+    // The whole library: every music section, then the playlists.
+    func library(server: PlexServer, progress: (@MainActor (Int, Int) -> Void)? = nil) async throws -> MusicLibrary {
+        var all: [Track] = []
+        for section in try await musicSections(server: server) {
+            all.append(contentsOf: try await tracks(server: server, section: section, progress: progress))
+        }
+        let lists = (try? await playlists(server: server)) ?? []
+        return MusicLibrary(tracks: all, playlists: lists, fetchedAt: Date())
+    }
+
+    // MARK: covers
+
+    // A request for a cover through Plex's photo transcoder, `side` pixels square.
+    // `upscale` lets small pictures grow (thumbnails); large covers keep their size.
+    static func coverRequest(server: PlexServer, thumb: String, side: Int, upscale: Bool = true) -> URLRequest? {
+        let query = "width=\(side)&height=\(side)&minSize=1&upscale=\(upscale ? 1 : 0)&url=\(encode(thumb))"
+        guard let url = URL(string: server.uri + "/photo/:/transcode?" + query) else { return nil }
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        request.setValue("image/*", forHTTPHeaderField: "Accept")
+        request.setValue(server.token, forHTTPHeaderField: "X-Plex-Token")
+        return request
+    }
+
+    // The cover path of one song, read from its metadata page (for a large cover).
+    func largeCoverThumb(server: PlexServer, trackKey: String) async throws -> String? {
+        let address = server.uri + "/library/metadata/\(PlexClient.encode(trackKey))"
+        let json = try await getJSON(try url(address), token: server.token, timeout: 20)
+        return PlexParse.coverThumb(json)
+    }
+
+    // Percent-encodes everything except letters, digits and "-._~".
+    static func encode(_ text: String) -> String {
+        var allowed = CharacterSet()
+        allowed.insert(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
+        return text.addingPercentEncoding(withAllowedCharacters: allowed) ?? text
+    }
+}
