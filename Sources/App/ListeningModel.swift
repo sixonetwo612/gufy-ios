@@ -148,6 +148,13 @@ final class ListeningModel: ObservableObject {
         MixMath.add(record.time, to: &usage[record.track, default: TrackUsage()],
                     now: Int(Date().timeIntervalSince1970))
         plexCounts[record.track, default: 0] += 1
+        // Also queue it for the user's own Gufy server (does nothing when signed out).
+        if let song = app.index.tracks.first(where: { $0.key == record.track }) {
+            AppServices.account?.recordListen(title: song.title,
+                                              artist: song.trackArtist.isEmpty ? song.artist : song.trackArtist,
+                                              album: song.album, seconds: record.seconds,
+                                              playedAt: Date(timeIntervalSince1970: Double(record.time)))
+        }
         guard !app.isFake, let server = app.server else { return }
         let queue = queue
         let sync = sync

@@ -49,6 +49,8 @@ enum Keychain {
     static let service = "xyz.gufy.player"
     static let accountToken = "plex-account-token"
     static let serverToken = "plex-server-token"
+    // The refresh token for the user's own Gufy server.
+    static let gufyRefreshToken = "gufy-refresh-token"
 
     private static func baseQuery(_ name: String) -> [String: Any] {
         return [

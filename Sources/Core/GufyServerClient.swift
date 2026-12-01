@@ -1,0 +1,335 @@
+import Foundation
+
+// What the server hands back after a sign-in, account creation or refresh.
+struct GufySession: Decodable, Equatable {
+    struct User: Decodable, Equatable {
+        let id: String
+        let username: String
+    }
+
+    let accessToken: String
+    let expiresIn: Int          // seconds, about 900
+    let refreshToken: String
+    let user: User
+
+    enum CodingKeys: String, CodingKey {
+        case accessToken = "access_token"
+        case expiresIn = "expires_in"
+        case refreshToken = "refresh_token"
+        case user
+    }
+}
+
+// What the server says after taking listens.
+struct GufyAccepted: Decodable, Equatable {
+    let accepted: Int
+    let totalSeconds: Int
+    let totalPlays: Int
+
+    enum CodingKeys: String, CodingKey {
+        case accepted
+        case totalSeconds = "total_seconds"
+        case totalPlays = "total_plays"
+    }
+}
+
+// Everything that can go wrong, with a plain-English line for the page.
+enum GufyError: Error, Equatable, LocalizedError {
+    case wrongLogin
+    case wrongInviteCode
+    case registrationClosed
+    case nameTaken
+    case invalid(field: String, reason: String)
+    case tooManyTries
+    case cannotReach
+    case signedOut
+    case noAddress
+    case server(Int)
+
+    var errorDescription: String? { message }
+
+    var message: String {
+        switch self {
+        case .wrongLogin: return "Wrong name or password."
+        case .wrongInviteCode: return "That invite code is not right."
+        case .registrationClosed: return "This server is not taking new accounts."
+        case .nameTaken: return "That name is already taken."
+        case .invalid(let field, let reason):
+            return field.isEmpty ? "The server says no: \(reason)." : "The server says the \(field) \(reason)."
+        case .tooManyTries: return "Too many tries. Wait a minute, then try again."
+        case .cannotReach: return "Can't reach your server. Check the address and your connection."
+        case .signedOut: return "Your server signed you out. Sign in again."
+        case .noAddress: return "Type your server's address first."
+        case .server: return "The server had a problem. Try again later."
+        }
+    }
+
+    // The HTTP status for the log, or nil when there was none.
+    var status: Int? {
+        switch self {
+        case .wrongLogin: return 401
+        case .wrongInviteCode: return 403
+        case .registrationClosed: return 503
+        case .nameTaken: return 409
+        case .invalid: return 422
+        case .tooManyTries: return 429
+        case .server(let code): return code
+        case .cannotReach, .signedOut, .noAddress: return nil
+        }
+    }
+
+    // Turns a failed answer into an error. `body` is the server's JSON error, when it sent one.
+    static func from(status: Int, body: Data, signingIn: Bool) -> GufyError {
+        switch status {
+        case 401: return signingIn ? .wrongLogin : .signedOut
+        case 403: return .wrongInviteCode
+        case 409: return .nameTaken
+        case 422, 400:
+            let info = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
+            let reason = info?["message"] as? String ?? "is not allowed"
+            return .invalid(field: info?["field"] as? String ?? "", reason: reason)
+        case 429: return .tooManyTries
+        case 503: return .registrationClosed
+        default: return .server(status)
+        }
+    }
+}
+
+// Where the long-lived refresh token is kept.
+protocol GufyTokenStore: AnyObject, Sendable {
+    func load() -> String?
+    func save(_ token: String)
+    func clear()
+}
+
+// The real one: the iPhone's Keychain.
+final class KeychainTokenStore: GufyTokenStore {
+    func load() -> String? { Keychain.get(Keychain.gufyRefreshToken) }
+    func save(_ token: String) { Keychain.set(token, for: Keychain.gufyRefreshToken) }
+    func clear() { Keychain.delete(Keychain.gufyRefreshToken) }
+}
+
+// A store that forgets everything at exit (the demo and the tests).
+final class MemoryTokenStore: GufyTokenStore, @unchecked Sendable {
+    private let lock = NSLock()
+    private var token: String?
+
+    init(token: String? = nil) { self.token = token }
+
+    func load() -> String? { lock.lock(); defer { lock.unlock() }; return token }
+    func save(_ token: String) { lock.lock(); self.token = token; lock.unlock() }
+    func clear() { lock.lock(); token = nil; lock.unlock() }
+}
+
+// Talks to the user's own Gufy server.
+//
+// The server's refresh tokens work once: each refresh hands back a new one and the old one dies
+// (using an old one again ends the whole sign-in). So this is an actor, the new refresh token is
+// saved the moment it arrives, and several calls that need a refresh share a single one.
+actor GufyServerClient {
+    private let picker: GufyAddressPicker
+    private let http: URLSession
+    private let tokens: GufyTokenStore
+    private let now: @Sendable () -> Date
+    private let log: @Sendable (String) -> Void
+
+    private var accessToken: String?
+    private var accessExpires = Date.distantPast
+    private var refreshing: Task<String, Error>?
+    private var onSignedOut: (@Sendable () -> Void)?
+
+    init(picker: GufyAddressPicker, session: URLSession = .shared, tokens: GufyTokenStore,
+         now: @escaping @Sendable () -> Date = { Date() },
+         log: @escaping @Sendable (String) -> Void = { Log.shared.write($0) }) {
+        self.picker = picker
+        self.http = session
+        self.tokens = tokens
+        self.now = now
+        self.log = log
+    }
+
+    // Called when the server refuses a refresh and the app signs out by itself.
+    func setOnSignedOut(_ handler: @escaping @Sendable () -> Void) {
+        onSignedOut = handler
+    }
+
+    var isSignedIn: Bool { tokens.load() != nil }
+
+    // "Home" or "Away": the address used last.
+    func addressName() async -> String? {
+        return await picker.lastUsed?.name
+    }
+
+    // MARK: sign in, create account, sign out
+
+    func signIn(username: String, password: String) async throws -> GufySession {
+        let body = try JSONEncoder().encode(["username": username, "password": password])
+        let (status, data) = try await send("/api/auth/login", body: body, bearer: nil)
+        guard status == 200 else {
+            let error = GufyError.from(status: status, body: data, signingIn: true)
+            log("gufy sign-in failed status=\(status)")
+            throw error
+        }
+        let session = try accept(data)
+        log("gufy sign-in ok")
+        return session
+    }
+
+    func register(username: String, password: String, inviteCode: String?) async throws -> GufySession {
+        var fields = ["username": username, "password": password]
+        if let code = inviteCode, !code.isEmpty { fields["invite_code"] = code }
+        let body = try JSONEncoder().encode(fields)
+        let (status, data) = try await send("/api/auth/register", body: body, bearer: nil)
+        guard status == 201 || status == 200 else {
+            let error = GufyError.from(status: status, body: data, signingIn: false)
+            log("gufy register failed status=\(status)")
+            throw error
+        }
+        let session = try accept(data)
+        log("gufy register ok")
+        return session
+    }
+
+    // Tells the server (when it can be reached), and always forgets the tokens here.
+    func signOut() async {
+        if tokens.load() != nil {
+            do {
+                let token = try await validAccessToken()
+                let refresh = tokens.load() ?? ""
+                let body = try JSONEncoder().encode(LogoutBody(refreshToken: refresh, everywhere: false))
+                let (status, _) = try await send("/api/auth/logout", body: body, bearer: token)
+                log("gufy sign-out status=\(status)")
+            } catch {
+                log("gufy sign-out offline")
+            }
+        }
+        forgetTokens()
+    }
+
+    // MARK: listens
+
+    func sendListens(_ listens: [GufyListen]) async throws -> GufyAccepted {
+        let body = try JSONEncoder().encode(ListenBatch(events: listens.map(GufyListenWire.init)))
+        let (status, data) = try await authorized("/api/stats/listen", body: body)
+        guard status == 200 else { throw GufyError.from(status: status, body: data, signingIn: false) }
+        guard let done = try? JSONDecoder().decode(GufyAccepted.self, from: data) else {
+            throw GufyError.server(status)
+        }
+        return done
+    }
+
+    // MARK: tokens
+
+    private struct LogoutBody: Encodable {
+        let refreshToken: String
+        let everywhere: Bool
+        enum CodingKeys: String, CodingKey { case refreshToken = "refresh_token", everywhere }
+    }
+
+    private struct ListenBatch: Encodable {
+        let events: [GufyListenWire]
+    }
+
+    // Keeps a good answer: saves the new refresh token FIRST, then the short-lived one.
+    private func accept(_ data: Data) throws -> GufySession {
+        guard let session = try? JSONDecoder().decode(GufySession.self, from: data) else {
+            throw GufyError.server(200)
+        }
+        tokens.save(session.refreshToken)
+        accessToken = session.accessToken
+        accessExpires = now().addingTimeInterval(TimeInterval(session.expiresIn))
+        return session
+    }
+
+    private func forgetTokens() {
+        tokens.clear()
+        accessToken = nil
+        accessExpires = .distantPast
+    }
+
+    // A call that needs the access token: refreshes first when it is old, and once more
+    // (then tries the call again) when the server says 401.
+    private func authorized(_ path: String, body: Data) async throws -> (Int, Data) {
+        let used = try await validAccessToken()
+        var result = try await send(path, body: body, bearer: used)
+        if result.0 == 401 {
+            let fresh = try await newerToken(than: used)
+            result = try await send(path, body: body, bearer: fresh)
+        }
+        return result
+    }
+
+    // The access token when it is still good for another minute, else a fresh one.
+    private func validAccessToken() async throws -> String {
+        if let token = accessToken, now() < accessExpires.addingTimeInterval(-60) { return token }
+        return try await refresh()
+    }
+
+    // After a 401: if another call already got a new token, use that; otherwise refresh.
+    private func newerToken(than used: String) async throws -> String {
+        if let token = accessToken, token != used { return token }
+        return try await refresh()
+    }
+
+    // One refresh at a time: callers that arrive meanwhile wait for the same one.
+    private func refresh() async throws -> String {
+        if let running = refreshing { return try await running.value }
+        let task = Task { try await self.doRefresh() }
+        refreshing = task
+        defer { refreshing = nil }
+        return try await task.value
+    }
+
+    private func doRefresh() async throws -> String {
+        guard let old = tokens.load() else { throw GufyError.signedOut }
+        let body = try JSONEncoder().encode(["refresh_token": old])
+        let (status, data) = try await send("/api/auth/refresh", body: body, bearer: nil)
+        if status == 200 {
+            let session = try accept(data)
+            log("gufy refresh ok")
+            return session.accessToken
+        }
+        if status == 401 || status == 403 {
+            // The server will not take this refresh token any more: this phone is signed out.
+            log("gufy refresh refused status=\(status)")
+            forgetTokens()
+            onSignedOut?()
+            throw GufyError.signedOut
+        }
+        log("gufy refresh failed status=\(status)")
+        throw GufyError.from(status: status, body: data, signingIn: false)
+    }
+
+    // MARK: the request itself
+
+    // POSTs JSON to the chosen address. When the address does not answer (a connection error)
+    // and there is another one, chooses again and tries once more.
+    private func send(_ path: String, body: Data, bearer: String?) async throws -> (Int, Data) {
+        var triedAgain = false
+        while true {
+            guard let choice = await picker.choose() else { throw GufyError.noAddress }
+            guard let url = URL(string: choice.base + path) else { throw GufyError.noAddress }
+            var request = URLRequest(url: url)
+            request.httpMethod = "POST"
+            request.httpBody = body
+            request.timeoutInterval = 30
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue("application/json", forHTTPHeaderField: "Accept")
+            if let token = bearer { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
+            do {
+                let (data, response) = try await http.data(for: request)
+                guard let status = (response as? HTTPURLResponse)?.statusCode else { throw GufyError.cannotReach }
+                return (status, data)
+            } catch let error as GufyError {
+                throw error
+            } catch {
+                if !triedAgain, await picker.hasBoth {
+                    triedAgain = true
+                    await picker.invalidate()
+                    continue
+                }
+                throw GufyError.cannotReach
+            }
+        }
+    }
+}
