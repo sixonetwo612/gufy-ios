@@ -276,6 +276,12 @@ final class GufyPlayerUITests: XCTestCase {
         if !playButton.isHittable { app.swipeUp() }
         XCTAssertTrue(playButton.waitForExistence(timeout: 10))
         attachScreenshot(named: "08-settings")
+        // The Siri and Shortcuts section sits above the lyrics section; scroll up to it.
+        let siriFooter = app.staticTexts["Say “Shuffle my music in Gufy”, or make your own in the Shortcuts app."]
+        var tries = 0
+        while !siriFooter.isHittable && tries < 4 { app.swipeDown(); tries += 1 }
+        attachScreenshot(named: "23-settings-siri")
+        if !playButton.isHittable { app.swipeUp() }
         playButton.tap()
         sleep(1)
         attachScreenshot(named: "09-tone-playing")
