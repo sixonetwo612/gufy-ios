@@ -1,5 +1,4 @@
 import Foundation
-import Compression
 
 // What the phone and the Gufy server say to each other about AutoMix blends.
 //
@@ -221,9 +220,10 @@ enum AutoMixWireError: Error, Equatable {
 }
 
 // gzip (RFC 1952) as the server's flate2 writes it. Reads the header (with any FEXTRA, FNAME,
-// FCOMMENT and FHCRC parts), inflates the raw deflate data with Apple's Compression framework
-// (COMPRESSION_ZLIB is raw deflate), and uses the trailer's size to size the output.
-// Throws .notGzip when the first two bytes are not 1f 8b, .badGzip when inflating fails.
+// FCOMMENT and FHCRC parts), inflates the raw deflate data with our own decoder (Inflate.swift; Apple's
+// Compression framework returned wrong results on the iOS 18 simulator), and checks the
+// trailer's size and CRC32.
+// Throws .notGzip when the first two bytes are not 1f 8b, .badGzip when inflating or a check fails.
 enum Gzip {
     static func inflate(_ data: Data) throws -> Data {
         let bytes = [UInt8](data)
@@ -245,30 +245,25 @@ enum Gzip {
         if flags & 0x02 != 0 { pos += 2 }
         let end = bytes.count - 8
         guard pos <= end else { throw AutoMixWireError.badGzip }
+        // Trailer: CRC32 of the original data, then its size, both little-endian.
+        var crc: UInt32 = 0
         var size = 0
-        for i in 0..<4 { size |= Int(bytes[end + i]) << (8 * i) }
-        if size == 0 { return Data() }
+        for i in 0..<4 {
+            crc |= UInt32(bytes[end + i]) << UInt32(8 * i)
+            size |= Int(bytes[end + 4 + i]) << (8 * i)
+        }
         // A sanity limit: a blend entry or its audio is never anywhere near this big.
         guard size <= 1_500_000_000 else { throw AutoMixWireError.badGzip }
-        // Some room to spare: the decoder can stop short when the buffer is exactly full.
-        let capacity = size + 4096
-        var out = [UInt8](repeating: 0, count: capacity)
-        let written = bytes.withUnsafeBufferPointer { src in
-            out.withUnsafeMutableBufferPointer { dst in
-                compression_decode_buffer(dst.baseAddress!, capacity, src.baseAddress! + pos, end - pos,
-                                          nil, COMPRESSION_ZLIB)
-            }
-        }
-        if written == size { return Data(out[0..<size]) }
-        // Second way: Foundation's own raw-deflate decoder.
-        let inflated: Data
+        // Our own small decoder (the entry is tiny), so the unpacking is the same everywhere.
+        let body = Array(bytes[pos..<end])
+        let out: [UInt8]
         do {
-            inflated = try (Data(bytes[pos..<end]) as NSData).decompressed(using: .zlib) as Data
+            out = try Inflate.raw(body, expectedSize: size)
         } catch {
             throw AutoMixWireError.badGzip
         }
-        guard inflated.count == size else { throw AutoMixWireError.badGzip }
-        return inflated
+        guard out.count == size, CRC32.checksum(out) == crc else { throw AutoMixWireError.badGzip }
+        return Data(out)
     }
 }
 
