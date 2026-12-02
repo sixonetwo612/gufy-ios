@@ -180,6 +180,37 @@ Step 1 (engine, queue, cache, quality, mini player, Now Playing, queue view, fak
 - A looping, muted `MotionCover` view in the grid, album, artist, Home, mini player and Now Playing.
 - Only on-screen covers play, at most about 6. Pause in the background and in Low Power Mode. Save covers offline for downloaded albums.
 
+## Phase 12: the owner's wishlist (picked 2026-12-02 on the wishlist page, db doc picks/wishlist)
+Now Playing redesign (picked, building on branch np-pull): pull-down sheet with no Done buttons anywhere, cover edge to edge,
+blurred cover background plus a Black (OLED) option, basic controls only, small icon row (Lyrics, Queue, Visualizer, More),
+centred bold title, song-shape progress bar, cover shrinks on pause, cover flies up on open, optional lyric line under the song.
+Edge visualizer (picked on the edge page, db doc picks/edge): liquid bar, 36 pt headroom, slides under the bar, cover colour
+plus colour options, smooth bounce plus motion options, ceiling and auto-level, settles flat when paused, all six looks, uses
+the whole top edge including part of the rounded corners.
+Wanted, in build batches (S small, M medium, L large):
+- [ ] Batch 1, quick wins: island heart button (S), island edge in the cover colour (S), StandBy view (S), more Control Center
+      buttons (S), sleep timer (S), soft pause and play (S), stop after this song or album (S), play when headphones connect (S),
+      swipe any song to queue it (S), undo (S), pinch to change grid size (S), pin favourites to the top of Home (S), recent
+      searches (S), swipe the mini player to skip (S), shake to shuffle (S), low-power look (S), search in Settings (S)
+- [ ] Batch 2, cover gestures (after the Now Playing redesign): double-tap the cover to like (S), hold the cover for a menu (S),
+      pinch to see the cover full size (S), about this album card (S), feel the beat haptics (S), song share card (S),
+      lyric share cards (S)
+- [ ] Batch 3, looks: theme picker (M), whole app tints to the playing cover (M), font choices (S), flat mode (S), alternate
+      app icons (S), lyrics text choices (S), sideways Now Playing (M)
+- [ ] Batch 4, playback and queue: simple crossfade when AutoMix is off (M), slowed and sped-up modes (M), save the queue as a
+      playlist (S), earlier queues (M), make and edit playlists (M), sort and filter the library (M)
+- [ ] Batch 5, AutoMix and server: AutoMix countdown in the island (M), AutoMix styles (M), mix into this song now (M), smooth
+      order (M), build a set (M), party queue (L), more like this (L), search by tempo, key or mood (M), search inside lyrics (M)
+- [ ] Batch 6, visualizers and lyrics: favourite looks (S), change look on the drop (S), visualizer made from the cover (M),
+      screensaver mode (M), send the visualizer to a TV (M), fix out-of-sync lyrics (S), word-by-word highlight (M)
+- [ ] Batch 7, offline, stats and care: storage page (S), separate download quality (S), year in review (L), first heard (S),
+      streaks and milestones (S), artist stats (S), back up settings to the Gufy server (M)
+Maybe later (21): island sleep timer, up next in the big island, lyric line in the island, big home screen widget, lock screen
+mood button, swipe the cover to skip, cover pulses on the beat, even volume across songs, up next strip, decade shelves, mood
+tiles, albums not finished, on this day, mix point on the progress bar, karaoke score, auto-download favourites, keep recent
+songs offline, listening clock, control haptics, VoiceOver check, Apple Watch app.
+Not wanted: Gufy's island on by default, live now-playing web page. CarPlay not picked.
+
 ## Later
 - Apple Watch app: AltStore cannot install watch apps (its signing ignores the Watch folder), so it needs the paid account and TestFlight. Until then the watch's built-in Now Playing already controls Gufy. If built: streams on its own over Bluetooth headphones, or works as a remote.
 - iOS 27's new NowPlaying framework (`MediaSession`) may replace MPNowPlayingInfoCenter: check when it settles.
