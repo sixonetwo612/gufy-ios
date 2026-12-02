@@ -115,7 +115,8 @@ Goal: the lock screen looks like Apple Music on iOS 26: tap the cover and it fil
 - Logs never hold an address, token, username, song, artist or album.
 
 ## Equalizer (phase 6 part A)
-- Same as the desktop player: 10 peaking bands (31 Hz to 16 kHz, Q 1.4, ±12 dB), preamp, presets Flat, Bass boost, Treble boost, Vocal, V shape; RBJ cookbook filters.
+- Same as the desktop player: 10 peaking bands (31 Hz to 16 kHz, Q 1.4, ±12 dB), preamp (-12 to +12 dB), presets Flat, Bass boost, Treble boost, Vocal, V shape; RBJ cookbook filters.
+- Preamp: the part at or below 0 dB still gets automatic headroom (lowered by the height of the EQ boost); any boost above 0 dB is added on top of that. After the filters, a stereo-linked peak limiter (ceiling -1 dBFS, instant attack, 150 ms release; `EQMath.limit`, one Float of state per song, reset in prepare, only runs while the EQ is on) keeps loud parts from crackling. The old soft limiter stays after it as a last backstop.
 - AutoEQ: the headphone list (AutoEq's INDEX.md on GitHub) is fetched only when the search page opens and kept 30 days; a picked profile's parametric filters replace the bands until "Back to my EQ".
 - Runs as an `MTAudioProcessingTap` in each song's audio mix. When the EQ is off, songs get no audio mix at all, so it costs nothing. The audio thread never allocates, blocks or logs.
 

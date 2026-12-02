@@ -38,8 +38,8 @@ enum EQMath {
     static let gainStep = 0.5
     // Room for a headphone profile's filters in the audio side.
     static let maxSections = 10
-    // The preamp only lowers the volume.
-    static let preampRange: ClosedRange<Double> = -12...0
+    // The preamp can lower or raise the volume. Above 0 dB the limiter keeps loud parts from crackling.
+    static let preampRange: ClosedRange<Double> = -12...12
     // Frames over which new filter settings fade in (about 21 ms at 48 kHz).
     static let rampFrames = 1024
 
@@ -117,12 +117,45 @@ enum EQMath {
         return peak
     }
 
-    // The preamp that really gets used: never above minus the curve's peak, so a boost cannot go over full scale.
+    // The preamp that really gets used. The part at or below 0 dB gets automatic headroom (never above
+    // minus the curve's peak, so the EQ boost alone cannot go over full scale). Any boost above 0 dB
+    // is added on top, and the limiter catches what gets too loud.
     static func safePreampDB(filters: [EQFilter], preampDB: Double) -> Double {
-        return min(preampDB, -curvePeakDB(filters: filters))
+        return min(min(preampDB, 0), -curvePeakDB(filters: filters)) + max(preampDB, 0)
     }
 
     // MARK: limiter
+
+    // The peak limiter's ceiling: -1 dBFS.
+    static let limiterThreshold: Float = 0.891251
+
+    // How fast the limiter lets go after a loud part (150 ms), as a per-frame step.
+    static func limiterRelease(sampleRate: Double) -> Float {
+        return Float(1 - exp(-1 / (0.15 * sampleRate)))
+    }
+
+    // A peak limiter over all channels together (so the stereo picture does not shift). Audio thread safe.
+    //  channels: one pointer per channel, all with at least `count` frames; edited in place
+    //  gain: one Float that holds the current volume factor (1 = untouched), kept between calls
+    // It clamps down at once when the loudest channel passes the ceiling and slowly comes back up.
+    // The soft limiter then runs as a last backstop.
+    static func limit(channels: UnsafePointer<UnsafeMutablePointer<Float>>, channelCount: Int, count: Int,
+                      gain: UnsafeMutablePointer<Float>, release: Float) {
+        let t = limiterThreshold
+        var g = gain.pointee
+        for i in 0..<count {
+            var peak: Float = 0
+            for c in 0..<channelCount { peak = max(peak, abs(channels[c][i])) }
+            let target: Float = peak > t ? t / peak : 1
+            if target < g {
+                g = target
+            } else {
+                g += (target - g) * release
+            }
+            for c in 0..<channelCount { channels[c][i] = softLimit(channels[c][i] * g) }
+        }
+        gain.pointee = g
+    }
 
     // A soft ceiling: untouched up to -1 dB, then bends smoothly towards 1 and never passes it.
     static func softLimit(_ x: Float) -> Float {
@@ -204,7 +237,7 @@ enum EQMath {
         return rampLeft - frames
     }
 
-    // Runs one channel through all the slots, in place, then the soft limiter.
+    // Runs one channel through all the slots, in place. The limiter (EQMath.limit) runs afterwards on all channels.
     //  current/step: the settings at the first frame and how much each number moves per frame
     //  rampLeft: how many more frames the fade lasts (0 = settings are steady)
     //  state: `slots` blocks of 2 Doubles (the filter memory), kept between calls
@@ -248,7 +281,7 @@ enum EQMath {
                 }
                 s += 1
             }
-            samples[i] = softLimit(Float(x))
+            samples[i] = Float(x)
         }
     }
 
@@ -269,9 +302,11 @@ struct EQStream {
     var step: [Double]
     var state: [Double]
     var rampLeft = 0
+    var limiter: EQLimiter
 
     init(sampleRate: Double) {
         self.sampleRate = sampleRate
+        limiter = EQLimiter(sampleRate: sampleRate)
         let n = EQMath.paramCount(slots: EQMath.maxSections)
         current = [Double](repeating: 0, count: n)
         target = current
@@ -339,6 +374,7 @@ struct EQStream {
                 }
             }
         }
+        out = limiter.process([out])[0]
         return out
     }
 }
@@ -406,7 +442,7 @@ struct EQSettings: Codable, Equatable {
         return preset
     }
 
-    // A preamp can only lower the volume (a boost would push the sound over full scale).
+    // Rounds a preamp to the 0.5 dB steps and keeps it in -12...+12.
     static func snappedPreamp(_ db: Double) -> Double {
         let stepped = (db / EQMath.gainStep).rounded() * EQMath.gainStep
         return min(EQMath.preampRange.upperBound, max(EQMath.preampRange.lowerBound, stepped))
@@ -416,5 +452,35 @@ struct EQSettings: Codable, Equatable {
     static func snapped(_ db: Double) -> Double {
         let stepped = (db / EQMath.gainStep).rounded() * EQMath.gainStep
         return min(EQMath.gainRange.upperBound, max(EQMath.gainRange.lowerBound, stepped))
+    }
+}
+
+// A test-friendly wrapper around EQMath.limit (it holds ordinary arrays; the audio thread uses EQMath.limit directly).
+struct EQLimiter {
+    var gain: Float = 1
+    let release: Float
+
+    init(sampleRate: Double) {
+        release = EQMath.limiterRelease(sampleRate: sampleRate)
+    }
+
+    // One array per channel (all the same length). Returns the limited copy; the gain carries over to the next call.
+    mutating func process(_ channels: [[Float]]) -> [[Float]] {
+        guard let count = channels.first?.count, count > 0 else { return channels }
+        var out = channels
+        var pointers: [UnsafeMutablePointer<Float>] = []
+        for c in 0..<out.count {
+            let p = UnsafeMutablePointer<Float>.allocate(capacity: count)
+            p.initialize(from: out[c], count: count)
+            pointers.append(p)
+        }
+        pointers.withUnsafeBufferPointer { ptrs in
+            EQMath.limit(channels: ptrs.baseAddress!, channelCount: ptrs.count, count: count, gain: &gain, release: release)
+        }
+        for c in 0..<out.count {
+            out[c] = Array(UnsafeBufferPointer(start: pointers[c], count: count))
+            pointers[c].deallocate()
+        }
+        return out
     }
 }

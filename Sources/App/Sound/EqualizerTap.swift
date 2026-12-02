@@ -95,6 +95,8 @@ struct EQTapContext {
     var meterLevels: UnsafeMutablePointer<Float>   // the 8 levels of the last finished window
     var meterRunning: Bool
     var badBuffers: Int                            // buffers where the filters made broken numbers; 3 = give up (pass through)
+    var limiterGain: UnsafeMutablePointer<Float>   // the peak limiter's current volume factor (1 = untouched)
+    var limiterRelease: Float                      // how fast it lets go, per frame (set in prepare)
 }
 
 private let eqMaxChannels = 8
@@ -149,6 +151,8 @@ private let eqTapInit: MTAudioProcessingTapInitCallback = { _, clientInfo, stora
     state.initialize(repeating: 0, count: eqMaxChannels * n * 2)
     let meterLevels = UnsafeMutablePointer<Float>.allocate(capacity: EdgeMath.bands)
     meterLevels.initialize(repeating: 0, count: EdgeMath.bands)
+    let limiterGain = UnsafeMutablePointer<Float>.allocate(capacity: 1)
+    limiterGain.initialize(to: 1)
     let ctx = UnsafeMutablePointer<EQTapContext>.allocate(capacity: 1)
     ctx.initialize(to: EQTapContext(shared: EQShared.shared.pointers, seen: UInt64.max, sampleRate: 44100,
                                     channels: 2, active: false,
@@ -156,7 +160,8 @@ private let eqTapInit: MTAudioProcessingTapInitCallback = { _, clientInfo, stora
                                     token: token, voice: VoiceShared.shared.pointers, ramp: VoiceRamp(),
                                     expected: 0, hasExpected: false, channelPointers: channelPointers,
                                     meter: BandMeter(sampleRate: 44100), meterLevels: meterLevels, meterRunning: false,
-                                    badBuffers: 0))
+                                    badBuffers: 0, limiterGain: limiterGain,
+                                    limiterRelease: EQMath.limiterRelease(sampleRate: 44100)))
     storageOut.pointee = UnsafeMutableRawPointer(ctx)
 }
 
@@ -169,6 +174,7 @@ private let eqTapFinalize: MTAudioProcessingTapFinalizeCallback = { tap in
     ctx.pointee.channelPointers.deallocate()
     ctx.pointee.meter.deallocate()
     ctx.pointee.meterLevels.deallocate()
+    ctx.pointee.limiterGain.deallocate()
     ctx.deinitialize(count: 1)
     ctx.deallocate()
 }
@@ -189,6 +195,9 @@ private let eqTapPrepare: MTAudioProcessingTapPrepareCallback = { tap, _, format
                                                  channels: channels, maxChannels: eqMaxChannels)
         && f.mSampleRate >= 8000 && f.mSampleRate <= 384000
     ctx.pointee.badBuffers = 0
+    // The limiter starts fresh for each song and format.
+    ctx.pointee.limiterGain.pointee = 1
+    ctx.pointee.limiterRelease = EQMath.limiterRelease(sampleRate: f.mSampleRate)
     ctx.pointee.state.update(repeating: 0, count: eqMaxChannels * EQMath.maxSections * 2)
     ctx.pointee.seen = UInt64.max
     eqRefresh(ctx, wait: true)
@@ -320,14 +329,20 @@ private let eqTapProcess: MTAudioProcessingTapProcessCallback = { tap, frames, _
     // Flat settings: the audio passes untouched (and the filter memory is cleared for next time).
     if EQMath.isFlat(current: ctx.pointee.current, slots: slots, rampLeft: ctx.pointee.rampLeft) {
         ctx.pointee.state.update(repeating: 0, count: eqMaxChannels * slots * 2)
+        ctx.pointee.limiterGain.pointee = 1
     } else {
         let list = UnsafeMutableAudioBufferListPointer(bufferList)
         var channel = 0
+        var limitCount = frameCount
+        var limitChannels = 0
         while channel < list.count && channel < eqMaxChannels {
             let buffer = list[channel]
             if let data = buffer.mData {
                 let count = min(frameCount, Int(buffer.mDataByteSize) / MemoryLayout<Float>.size)
                 let floats = data.assumingMemoryBound(to: Float.self)
+                limitCount = min(limitCount, count)
+                ctx.pointee.channelPointers[limitChannels] = floats
+                limitChannels += 1
                 EQMath.processChannelRamped(samples: floats, count: count,
                                             current: ctx.pointee.current, step: ctx.pointee.step,
                                             rampLeft: ctx.pointee.rampLeft,
@@ -341,6 +356,11 @@ private let eqTapProcess: MTAudioProcessingTapProcessCallback = { tap, frames, _
                 }
             }
             channel += 1
+        }
+        // Peak limiter over all channels together, then the soft limiter as a last backstop.
+        if limitChannels > 0 {
+            EQMath.limit(channels: UnsafePointer(ctx.pointee.channelPointers), channelCount: limitChannels,
+                         count: limitCount, gain: ctx.pointee.limiterGain, release: ctx.pointee.limiterRelease)
         }
         ctx.pointee.rampLeft = EQMath.advanceRamp(current: ctx.pointee.current, step: ctx.pointee.step,
                                                   target: ctx.pointee.target, slots: slots,
