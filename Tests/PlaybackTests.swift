@@ -14,8 +14,12 @@ final class PlaybackTests: XCTestCase {
         var mobile = NetworkState(); mobile.isExpensive = true
         var lowData = NetworkState(); lowData.isConstrained = true
         XCTAssertEqual(PlaybackQuality.automatic.variant(on: wifi), .original)
-        XCTAssertEqual(PlaybackQuality.automatic.variant(on: mobile), .transcode(kbps: 192))
+        XCTAssertEqual(PlaybackQuality.automatic.variant(on: mobile), .transcode(kbps: 320))
         XCTAssertEqual(PlaybackQuality.automatic.variant(on: lowData), .transcode(kbps: 192))
+        // Low Data Mode wins even on mobile data.
+        var both = mobile; both.isConstrained = true
+        XCTAssertEqual(PlaybackQuality.automatic.variant(on: both), .transcode(kbps: 192))
+        XCTAssertEqual(PlaybackQuality.highKbps, 320)
     }
 
     func testFixedQualityIgnoresNetwork() {

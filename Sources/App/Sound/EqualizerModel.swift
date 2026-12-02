@@ -99,7 +99,7 @@ final class EqualizerModel: ObservableObject {
 
     func setPreamp(db: Double) {
         guard settings.headphone == nil else { return }
-        let value = EQSettings.snapped(db)
+        let value = EQSettings.snappedPreamp(db)
         guard settings.preamp != value else { return }
         settings.preamp = value
         commit()
@@ -130,7 +130,7 @@ final class EqualizerModel: ObservableObject {
         var gains = s.gains.prefix(EQMath.bandCount).map { EQSettings.snapped($0) }
         while gains.count < EQMath.bandCount { gains.append(0) }
         s.gains = gains
-        s.preamp = EQSettings.snapped(s.preamp)
+        s.preamp = EQSettings.snappedPreamp(s.preamp)
         if let h = s.headphone {
             if h.filters.isEmpty || h.filters.count > EQMath.maxSections { s.headphone = nil }
         }
@@ -149,7 +149,11 @@ final class EqualizerModel: ObservableObject {
     // The taps read these numbers. While the EQ is off they get a flat EQ (the tap may exist only for Karaoke).
     private func publishToTaps() {
         if settings.enabled {
-            EQShared.shared.publish(filters: settings.activeFilters, preampDB: settings.activePreamp)
+            // The preamp is lowered by the height of the boost, so the sound has headroom. The curve is
+            // measured here on the main thread, never on the audio thread.
+            let filters = settings.activeFilters
+            let safe = EQMath.safePreampDB(filters: filters, preampDB: settings.activePreamp)
+            EQShared.shared.publish(filters: filters, preampDB: safe)
         } else {
             EQShared.shared.publish(filters: [], preampDB: 0)
         }

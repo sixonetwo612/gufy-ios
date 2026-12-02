@@ -4,7 +4,7 @@ import XCTest
 // The equalizer's maths, presets and saved settings (no audio hardware involved).
 final class EqualizerTests: XCTestCase {
     private func assertCoefficients(_ c: BiquadCoefficients, _ expected: [Double], file: StaticString = #filePath, line: UInt = #line) {
-        let got = [Double(c.b0), Double(c.b1), Double(c.b2), Double(c.a1), Double(c.a2)]
+        let got = [c.b0, c.b1, c.b2, c.a1, c.a2]
         for (g, e) in zip(got, expected) {
             XCTAssertEqual(g, e, accuracy: 1e-5, file: file, line: line)
         }
@@ -46,10 +46,12 @@ final class EqualizerTests: XCTestCase {
         XCTAssertEqual(change, 6.0, accuracy: 0.3)
     }
 
-    func testPreampScalesAndOutputIsClamped() {
+    func testPreampScalesAndOutputNeverPassesFullScale() {
         let out = EQMath.filtered([0.5, -0.5, 0.9], filters: [], preampDB: 12, sampleRate: 44100)
-        // +12 dB is about x3.98, so 0.5 becomes about 1.99 and is clamped to 1.
-        XCTAssertEqual(out, [1, -1, 1])
+        // +12 dB is about x3.98, so 0.5 would be 1.99: the soft limiter holds it just under 1.
+        XCTAssertEqual(out[0], 1, accuracy: 1e-4)
+        XCTAssertEqual(out[1], -1, accuracy: 1e-4)
+        for v in out { XCTAssertLessThanOrEqual(abs(v), 1) }
         let quiet = EQMath.filtered([0.1], filters: [], preampDB: -6.0206, sampleRate: 44100)
         XCTAssertEqual(quiet[0], 0.05, accuracy: 0.0005)
     }
@@ -73,6 +75,127 @@ final class EqualizerTests: XCTestCase {
         XCTAssertEqual(EQSettings.snapped(-0.2), 0)
         XCTAssertEqual(EQSettings.snapped(40), 12)
         XCTAssertEqual(EQSettings.snapped(-40), -12)
+    }
+
+    func testPreampOnlyLowersAndStaysInRange() {
+        XCTAssertEqual(EQSettings.snappedPreamp(3), 0)
+        XCTAssertEqual(EQSettings.snappedPreamp(-3.2), -3)
+        XCTAssertEqual(EQSettings.snappedPreamp(-40), -12)
+    }
+
+    // MARK: headroom, curve and limiter
+
+    private func bandFilters(_ gains: [Double]) -> [EQFilter] {
+        return EQSettings(enabled: true, preset: "Custom", gains: gains, preamp: 0, headphone: nil).bandFilters
+    }
+
+    private func presetFilters(_ name: String) -> [EQFilter] {
+        return bandFilters(EQPresets.named(name)!.gains)
+    }
+
+    func testCurvePeakOfThePresets() {
+        XCTAssertEqual(EQMath.curvePeakDB(filters: presetFilters("Flat")), 0.0, accuracy: 0.02)
+        XCTAssertEqual(EQMath.curvePeakDB(filters: presetFilters("Bass boost")), 7.15, accuracy: 0.02)
+        XCTAssertEqual(EQMath.curvePeakDB(filters: presetFilters("Treble boost")), 6.41, accuracy: 0.02)
+        XCTAssertEqual(EQMath.curvePeakDB(filters: presetFilters("Vocal")), 5.41, accuracy: 0.02)
+        XCTAssertEqual(EQMath.curvePeakDB(filters: presetFilters("V shape")), 5.85, accuracy: 0.02)
+        XCTAssertEqual(EQMath.curvePeakDB(filters: bandFilters([Double](repeating: 12, count: 10))), 18.5, accuracy: 0.02)
+        XCTAssertEqual(EQMath.curvePeakDB(filters: presetFilters("Treble boost"), sampleRate: 44100), 6.31, accuracy: 0.02)
+    }
+
+    func testCurvePeakOfOneBand() {
+        let boost = EQFilter(kind: .peak, frequency: 1000, q: 1.4, gain: 6)
+        let cut = EQFilter(kind: .peak, frequency: 1000, q: 1.4, gain: -6)
+        XCTAssertEqual(EQMath.curvePeakDB(filters: [boost]), 6.0, accuracy: 0.005)
+        XCTAssertEqual(EQMath.curvePeakDB(filters: [cut]), 0.0, accuracy: 0.005)
+    }
+
+    func testMagnitudeOfFilters() {
+        let peak = EQMath.coefficients(kind: .peak, frequency: 1000, gainDB: 6, q: 1.4, sampleRate: 48000)
+        XCTAssertEqual(EQMath.magnitudeDB(peak, frequency: 1000, sampleRate: 48000), 6.0, accuracy: 0.001)
+        XCTAssertEqual(EQMath.magnitudeDB(peak, frequency: 100, sampleRate: 48000), 0.0335, accuracy: 0.001)
+        let low = EQMath.coefficients(kind: .lowShelf, frequency: 100, gainDB: 6, q: 0.7, sampleRate: 48000)
+        XCTAssertEqual(EQMath.magnitudeDB(low, frequency: 20, sampleRate: 48000), 5.9847, accuracy: 0.001)
+        XCTAssertEqual(EQMath.magnitudeDB(low, frequency: 10000, sampleRate: 48000), 0.0, accuracy: 0.001)
+        let high = EQMath.coefficients(kind: .highShelf, frequency: 8000, gainDB: -4, q: 0.7, sampleRate: 48000)
+        XCTAssertEqual(EQMath.magnitudeDB(high, frequency: 20000, sampleRate: 48000), -3.9957, accuracy: 0.001)
+        XCTAssertEqual(EQMath.magnitudeDB(high, frequency: 100, sampleRate: 48000), 0.0, accuracy: 0.001)
+    }
+
+    func testSafePreamp() {
+        XCTAssertEqual(EQMath.safePreampDB(filters: presetFilters("Bass boost"), preampDB: 0), -7.15, accuracy: 0.02)
+        XCTAssertEqual(EQMath.safePreampDB(filters: presetFilters("Bass boost"), preampDB: -10), -10, accuracy: 1e-9)
+        XCTAssertEqual(EQMath.safePreampDB(filters: presetFilters("Flat"), preampDB: 3), 0, accuracy: 1e-9)
+        // A headphone profile already carries a safe preamp, which stays as it is.
+        let autoEQ = [EQFilter(kind: .peak, frequency: 1000, q: 1.4, gain: 6)]
+        XCTAssertEqual(EQMath.safePreampDB(filters: autoEQ, preampDB: -6.5), -6.5, accuracy: 1e-9)
+    }
+
+    func testSoftLimit() {
+        let cases: [(Float, Float)] = [(0.5, 0.5), (0.891251, 0.891251), (0.95, 0.944882), (1.0, 0.974074),
+                                       (1.5, 0.999997), (4.0, 1.0), (-1.2, -0.999259)]
+        for (input, expected) in cases {
+            XCTAssertEqual(EQMath.softLimit(input), expected, accuracy: 1e-5)
+        }
+        XCTAssertLessThanOrEqual(abs(EQMath.softLimit(100)), 1)
+    }
+
+    func testBoostedLoudSineDoesNotClip() {
+        let rate = 48000.0
+        let input: [Float] = (0..<48000).map { Float(sin(2 * Double.pi * 50 * Double($0) / rate)) }
+        let filters = presetFilters("Bass boost")
+        let preamp = EQMath.safePreampDB(filters: filters, preampDB: 0)
+        let out = EQMath.filtered(input, filters: filters, preampDB: preamp, sampleRate: rate)
+        XCTAssertLessThanOrEqual(out.map { abs($0) }.max() ?? 0, 1.0)
+        let lastHalf = out[24000...].map { abs($0) }.max() ?? 0
+        XCTAssertGreaterThan(lastHalf, 0.85)
+        XCTAssertLessThanOrEqual(lastHalf, 1.0)
+    }
+
+    private func sine(_ count: Int, from start: Int, amplitude: Double = 0.2) -> [Float] {
+        return (start..<(start + count)).map { Float(amplitude * sin(2 * Double.pi * 1000 * Double($0) / 48000)) }
+    }
+
+    private func largestJump(_ x: ArraySlice<Float>) -> Float {
+        var best: Float = 0
+        var previous = x.first ?? 0
+        for v in x.dropFirst() {
+            best = max(best, abs(v - previous))
+            previous = v
+        }
+        return best
+    }
+
+    func testChangingAnotherBandDoesNotPop() {
+        var gains = [Double](repeating: 0, count: 10)
+        gains[5] = 6
+        var stream = EQStream(sampleRate: 48000)
+        stream.snap(filters: bandFilters(gains), preampDB: 0)
+        let before = stream.process(sine(4800, from: 0))
+        // Band 0 goes from 0 to +0.5 dB: the 1 kHz filter in slot 5 must keep its memory.
+        gains[0] = 0.5
+        stream.retarget(filters: bandFilters(gains), preampDB: 0)
+        let after = stream.process(sine(4096, from: 4800))
+        let jumpBefore = largestJump(before[(4800 - 2048)...])
+        let jumpAfter = largestJump(after[..<2048])
+        XCTAssertGreaterThan(jumpBefore, 0.01)
+        XCTAssertLessThanOrEqual(jumpAfter, jumpBefore * 1.5)
+    }
+
+    func testBigGainChangeFadesInWithoutSpikes() {
+        var stream = EQStream(sampleRate: 48000)
+        stream.snap(filters: bandFilters([Double](repeating: 0, count: 10)), preampDB: 0)
+        _ = stream.process(sine(4800, from: 0))
+        var gains = [Double](repeating: 0, count: 10)
+        gains[5] = 12
+        stream.retarget(filters: bandFilters(gains), preampDB: 0)
+        let out = stream.process(sine(4096, from: 4800))
+        // Steady level: +12 dB is about x3.98 of 0.2.
+        let expected: Float = 0.2 * 3.981
+        let settled = out[1536..<(1536 + 48)].map { abs($0) }.max() ?? 0
+        XCTAssertEqual(settled, expected, accuracy: expected * 0.03)
+        let steadyJump = largestJump(out[3000...])
+        XCTAssertLessThanOrEqual(largestJump(out[...]), steadyJump * 1.5)
     }
 
     @MainActor
@@ -107,6 +230,15 @@ final class EqualizerTests: XCTestCase {
         let again = EqualizerModel(defaults: defaults, isFake: true, persists: true)
         XCTAssertEqual(again.settings, model.settings)
         XCTAssertEqual(again.summary, "Vocal")
+    }
+
+    @MainActor
+    func testPositivePreampIsClampedToZero() {
+        let (model, _) = freshModel()
+        model.setPreamp(db: 5)
+        XCTAssertEqual(model.settings.preamp, 0)
+        model.setPreamp(db: -4)
+        XCTAssertEqual(model.settings.preamp, -4)
     }
 
     @MainActor

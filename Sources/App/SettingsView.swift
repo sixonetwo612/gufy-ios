@@ -70,7 +70,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Playback")
                 } footer: {
-                    Text("Automatic plays the original on Wi-Fi and a smaller version on mobile data or in Low Data Mode.")
+                    Text("Automatic plays the original on Wi-Fi, high quality (320 kbps) on mobile data, and a smaller version in Low Data Mode.")
                 }
 
                 Section {

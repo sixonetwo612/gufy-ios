@@ -648,9 +648,9 @@ final class PlayerModel: ObservableObject {
         return PlaybackQuality.saved().variant(on: app.network.state)
     }
 
-    // The version to use for one song: the smaller one when its original would not play.
+    // The version to use for one song: a 320 kbps version when its original would not play.
     private func variant(for track: Track) -> PlaybackVariant {
-        if smallOnly.contains(track.key) { return .transcode(kbps: PlaybackQuality.smallerKbps) }
+        if smallOnly.contains(track.key) { return .transcode(kbps: PlaybackQuality.highKbps) }
         return variantNow()
     }
 

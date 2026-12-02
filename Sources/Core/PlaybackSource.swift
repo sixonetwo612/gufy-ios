@@ -16,6 +16,8 @@ enum PlaybackQuality: String, CaseIterable, Identifiable {
     static let storageKey = "playbackQuality"
     // The size of the smaller version: an MP3 made by Plex's transcoder.
     static let smallerKbps = 192
+    // The high quality version used on mobile data.
+    static let highKbps = 320
 
     var title: String {
         switch self {
@@ -30,14 +32,17 @@ enum PlaybackQuality: String, CaseIterable, Identifiable {
         return defaults.string(forKey: storageKey).flatMap(PlaybackQuality.init(rawValue:)) ?? .automatic
     }
 
-    // Original on Wi-Fi; the smaller version on mobile data and in Low Data Mode.
+    // Original on Wi-Fi; high quality (320 kbps) on mobile data; the smaller version in Low Data Mode.
     func variant(on network: NetworkState) -> PlaybackVariant {
         switch self {
         case .original: return .original
         case .smaller: return .transcode(kbps: PlaybackQuality.smallerKbps)
         case .automatic:
-            if network.isExpensive || network.isConstrained {
+            if network.isConstrained {
                 return .transcode(kbps: PlaybackQuality.smallerKbps)
+            }
+            if network.isExpensive {
+                return .transcode(kbps: PlaybackQuality.highKbps)
             }
             return .original
         }

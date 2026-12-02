@@ -75,10 +75,13 @@ struct EQTapContext {
     var sampleRate: Double
     var channels: Int32
     var active: Bool                         // false: the audio goes through untouched
-    var sections: Int32
-    var preGain: Float
-    var coeffs: UnsafeMutablePointer<Float>  // maxSections * 5
-    var state: UnsafeMutablePointer<Float>   // maxChannels * maxSections * 2
+    // The filters are a fixed set of slots (slot i is filter i), as Doubles: per slot 5 coefficients,
+    // then the preamp factor (EQMath.paramCount). `current` fades to `target` over EQMath.rampFrames.
+    var current: UnsafeMutablePointer<Double>
+    var target: UnsafeMutablePointer<Double>
+    var step: UnsafeMutablePointer<Double>   // how much `current` moves per frame while fading
+    var rampLeft: Int                        // frames of fade still to go (0 = steady)
+    var state: UnsafeMutablePointer<Double>  // maxChannels * maxSections * 2
     // Karaoke (voice stage)
     var token: Int                           // the item's number (PlayerModel's per-item token)
     var voice: VoiceSharedPointers
@@ -99,24 +102,19 @@ private func eqRefresh(_ ctx: UnsafeMutablePointer<EQTapContext>, wait: Bool) {
         return   // the main thread is writing: keep the old numbers for this buffer
     }
     if p.generation.pointee != ctx.pointee.seen {
-        var sections = 0
+        let slots = EQMath.maxSections
+        let target = ctx.pointee.target
+        EQMath.writeFlat(target, slots: slots)
         let count = Int(p.count.pointee)
-        for i in 0..<count {
-            // A flat filter changes nothing, so it is left out to save work.
-            if p.gain[i] == 0 { continue }
+        for i in 0..<min(count, slots) {
             let kind = EQBandKind(rawValue: Int(p.kind[i])) ?? .peak
-            let c = EQMath.coefficients(kind: kind, frequency: p.frequency[i], gainDB: p.gain[i],
-                                        q: p.q[i], sampleRate: ctx.pointee.sampleRate)
-            let out = ctx.pointee.coeffs + sections * 5
-            out[0] = c.b0
-            out[1] = c.b1
-            out[2] = c.b2
-            out[3] = c.a1
-            out[4] = c.a2
-            sections += 1
+            EQMath.writeSlot(target + i * 5, kind: kind, frequency: p.frequency[i], gainDB: p.gain[i],
+                             q: p.q[i], sampleRate: ctx.pointee.sampleRate)
         }
-        ctx.pointee.sections = Int32(sections)
-        ctx.pointee.preGain = EQMath.linearGain(db: p.preampDB.pointee)
+        target[slots * 5] = EQMath.linearGain(db: p.preampDB.pointee)
+        // Fade to the new numbers instead of jumping, so nothing clicks.
+        ctx.pointee.rampLeft = EQMath.beginRamp(current: ctx.pointee.current, target: target,
+                                                step: ctx.pointee.step, slots: slots)
         ctx.pointee.seen = p.generation.pointee
     }
     os_unfair_lock_unlock(p.lock)
@@ -132,14 +130,21 @@ private let eqTapInit: MTAudioProcessingTapInitCallback = { _, clientInfo, stora
     }
     let channelPointers = UnsafeMutablePointer<UnsafeMutablePointer<Float>>.allocate(capacity: eqMaxChannels)
     let n = EQMath.maxSections
-    let coeffs = UnsafeMutablePointer<Float>.allocate(capacity: n * 5)
-    coeffs.initialize(repeating: 0, count: n * 5)
-    let state = UnsafeMutablePointer<Float>.allocate(capacity: eqMaxChannels * n * 2)
+    let params = EQMath.paramCount(slots: n)
+    let current = UnsafeMutablePointer<Double>.allocate(capacity: params)
+    let target = UnsafeMutablePointer<Double>.allocate(capacity: params)
+    let step = UnsafeMutablePointer<Double>.allocate(capacity: params)
+    current.initialize(repeating: 0, count: params)
+    target.initialize(repeating: 0, count: params)
+    step.initialize(repeating: 0, count: params)
+    EQMath.writeFlat(current, slots: n)
+    EQMath.writeFlat(target, slots: n)
+    let state = UnsafeMutablePointer<Double>.allocate(capacity: eqMaxChannels * n * 2)
     state.initialize(repeating: 0, count: eqMaxChannels * n * 2)
     let ctx = UnsafeMutablePointer<EQTapContext>.allocate(capacity: 1)
     ctx.initialize(to: EQTapContext(shared: EQShared.shared.pointers, seen: UInt64.max, sampleRate: 44100,
-                                    channels: 2, active: false, sections: 0, preGain: 1,
-                                    coeffs: coeffs, state: state,
+                                    channels: 2, active: false,
+                                    current: current, target: target, step: step, rampLeft: 0, state: state,
                                     token: token, voice: VoiceShared.shared.pointers, ramp: VoiceRamp(),
                                     expected: 0, hasExpected: false, channelPointers: channelPointers))
     storageOut.pointee = UnsafeMutableRawPointer(ctx)
@@ -147,7 +152,9 @@ private let eqTapInit: MTAudioProcessingTapInitCallback = { _, clientInfo, stora
 
 private let eqTapFinalize: MTAudioProcessingTapFinalizeCallback = { tap in
     let ctx = MTAudioProcessingTapGetStorage(tap).assumingMemoryBound(to: EQTapContext.self)
-    ctx.pointee.coeffs.deallocate()
+    ctx.pointee.current.deallocate()
+    ctx.pointee.target.deallocate()
+    ctx.pointee.step.deallocate()
     ctx.pointee.state.deallocate()
     ctx.pointee.channelPointers.deallocate()
     ctx.deinitialize(count: 1)
@@ -168,6 +175,11 @@ private let eqTapPrepare: MTAudioProcessingTapPrepareCallback = { tap, _, format
     ctx.pointee.state.update(repeating: 0, count: eqMaxChannels * EQMath.maxSections * 2)
     ctx.pointee.seen = UInt64.max
     eqRefresh(ctx, wait: true)
+    // A new song starts straight at the settings (no fade from nothing).
+    let params = EQMath.paramCount(slots: EQMath.maxSections)
+    ctx.pointee.current.update(from: ctx.pointee.target, count: params)
+    ctx.pointee.step.update(repeating: 0, count: params)
+    ctx.pointee.rampLeft = 0
     ctx.pointee.hasExpected = false
     ctx.pointee.ramp = VoiceRamp()
     let rate = Int(f.mSampleRate)
@@ -236,23 +248,29 @@ private let eqTapProcess: MTAudioProcessingTapProcessCallback = { tap, frames, _
     if !ctx.pointee.active { return }
     voiceStage(ctx, bufferList, frameCount: Int(framesOut.pointee), range: range)
     eqRefresh(ctx, wait: false)
-    let sections = Int(ctx.pointee.sections)
-    let preGain = ctx.pointee.preGain
-    if sections == 0 && preGain == 1 { return }
-    let list = UnsafeMutableAudioBufferListPointer(bufferList)
+    let slots = EQMath.maxSections
     let frameCount = Int(framesOut.pointee)
+    // Flat settings: the audio passes untouched (and the filter memory is cleared for next time).
+    if EQMath.isFlat(current: ctx.pointee.current, slots: slots, rampLeft: ctx.pointee.rampLeft) {
+        ctx.pointee.state.update(repeating: 0, count: eqMaxChannels * slots * 2)
+        return
+    }
+    let list = UnsafeMutableAudioBufferListPointer(bufferList)
     var channel = 0
     while channel < list.count && channel < eqMaxChannels {
         let buffer = list[channel]
         if let data = buffer.mData {
             let count = min(frameCount, Int(buffer.mDataByteSize) / MemoryLayout<Float>.size)
-            EQMath.processChannel(samples: data.assumingMemoryBound(to: Float.self), count: count,
-                                  coefficients: ctx.pointee.coeffs,
-                                  state: ctx.pointee.state + channel * EQMath.maxSections * 2,
-                                  sections: sections, preGain: preGain)
+            EQMath.processChannelRamped(samples: data.assumingMemoryBound(to: Float.self), count: count,
+                                        current: ctx.pointee.current, step: ctx.pointee.step,
+                                        rampLeft: ctx.pointee.rampLeft,
+                                        state: ctx.pointee.state + channel * slots * 2, slots: slots)
         }
         channel += 1
     }
+    ctx.pointee.rampLeft = EQMath.advanceRamp(current: ctx.pointee.current, step: ctx.pointee.step,
+                                              target: ctx.pointee.target, slots: slots,
+                                              rampLeft: ctx.pointee.rampLeft, frames: frameCount)
 }
 
 enum EQTap {

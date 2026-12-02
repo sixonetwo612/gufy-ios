@@ -126,11 +126,15 @@ struct EqualizerView: View {
             }
             Slider(value: Binding(get: { settings.preamp },
                                   set: { equalizer.setPreamp(db: $0) }),
-                   in: EQMath.gainRange, step: EQMath.gainStep)
+                   in: EQMath.preampRange, step: EQMath.gainStep)
                 .tint(Velvet.Color.primary)
                 .accessibilityLabel("Preamp")
                 .accessibilityValue("\(Self.dbText(settings.preamp)) decibels")
                 .accessibilityIdentifier("eqPreamp")
+            Text("Gufy lowers the volume by itself when you boost, so the sound never distorts.")
+                .font(Velvet.Font.medium(12, relativeTo: .caption))
+                .foregroundColor(Velvet.Color.muted)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(16)
         .velvetCard()
