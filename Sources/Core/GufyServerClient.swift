@@ -34,6 +34,12 @@ struct GufyAccepted: Decodable, Equatable {
 }
 
 // Everything that can go wrong, with a plain-English line for the page.
+// What the masks call can say besides a plain failure (the stem mixer shows each in its own words).
+enum MasksFetchError: Error, Equatable {
+    case notReady      // 404: no masks for this song and rate yet
+    case notAllowed    // 403: the account may not use song analysis
+}
+
 enum GufyError: Error, Equatable, LocalizedError {
     case wrongLogin
     case wrongInviteCode
@@ -314,6 +320,20 @@ actor GufyServerClient {
         default:
             try checkAutoMix(status, data)
             return .unknown
+        }
+    }
+
+    // GET /api/analysis/{hash}/masks/{rate} -> the whole song's masks (a GMB1 file, see MaskFile).
+    // 404 -> MasksFetchError.notReady (the server has not made them for this song yet);
+    // 403 -> MasksFetchError.notAllowed (the account lacks the analyse right); others GufyError.from(...).
+    // The server has 44100, 48000, 88200 and 96000 only: ask for no other rate.
+    func masks(hash: String, rate: Int) async throws -> Data {
+        let (status, data) = try await authorized("/api/analysis/\(hash)/masks/\(rate)", body: nil, method: "GET")
+        switch status {
+        case 200: return data
+        case 404: throw MasksFetchError.notReady
+        case 403: throw MasksFetchError.notAllowed
+        default: throw GufyError.from(status: status, body: data, signingIn: false)
         }
     }
 

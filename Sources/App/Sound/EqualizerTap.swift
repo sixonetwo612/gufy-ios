@@ -3,8 +3,9 @@ import MediaToolbox
 import os
 import Synchronization
 
-// The audio side of the equalizer and of Karaoke: one MTAudioProcessingTap per song that first takes
-// the voice out (VoiceStage, only for the item that has the voice) and then filters the audio (EQ).
+// The audio side of the equalizer, of Karaoke and of the stem mixer: one MTAudioProcessingTap per song that
+// first takes the voice out (VoiceStage, only for the item that has the voice), then runs the stem mixer
+// (StemProcessor, only while masks are ready and the mixer is in use) and then filters the audio (EQ).
 // The EQ stage does nothing while the equalizer is off (the tap may exist only for Karaoke).
 //
 // Rules for the audio thread (the "process" callback): no allocation, no blocking locks, no logging,
@@ -90,6 +91,12 @@ struct EQTapContext {
     var expected: Int                        // where the next buffer should start (song frames)
     var hasExpected: Bool
     var channelPointers: UnsafeMutablePointer<UnsafeMutablePointer<Float>>   // maxChannels entries
+    // Stem mixer (stem stage). The processor is made in prepare for the item's rate and freed in unprepare/finalize.
+    var stemShared: StemSharedPointers
+    var stem: StemProcessor? = nil
+    var stemEngaged: Bool = false            // the processor has run on this stretch (until a seek or the next song)
+    var stemExpected: Int = 0                // where the next buffer should start (song frames)
+    var stemHasExpected: Bool = false
     // The edge visualizer's meter (EdgeViz.swift): measures the final audio, only while the edge is on screen.
     var meter: BandMeter
     var meterLevels: UnsafeMutablePointer<Float>   // the 8 levels of the last finished window
@@ -155,6 +162,7 @@ private let eqTapInit: MTAudioProcessingTapInitCallback = { _, clientInfo, stora
                                     current: current, target: target, step: step, rampLeft: 0, state: state,
                                     token: token, voice: VoiceShared.shared.pointers, ramp: VoiceRamp(),
                                     expected: 0, hasExpected: false, channelPointers: channelPointers,
+                                    stemShared: StemShared.shared.pointers,
                                     meter: BandMeter(sampleRate: 44100), meterLevels: meterLevels, meterRunning: false,
                                     badBuffers: 0))
     storageOut.pointee = UnsafeMutableRawPointer(ctx)
@@ -162,6 +170,8 @@ private let eqTapInit: MTAudioProcessingTapInitCallback = { _, clientInfo, stora
 
 private let eqTapFinalize: MTAudioProcessingTapFinalizeCallback = { tap in
     let ctx = MTAudioProcessingTapGetStorage(tap).assumingMemoryBound(to: EQTapContext.self)
+    ctx.pointee.stem?.deallocate()
+    ctx.pointee.stem = nil
     ctx.pointee.current.deallocate()
     ctx.pointee.target.deallocate()
     ctx.pointee.step.deallocate()
@@ -189,6 +199,14 @@ private let eqTapPrepare: MTAudioProcessingTapPrepareCallback = { tap, _, format
                                                  channels: channels, maxChannels: eqMaxChannels)
         && f.mSampleRate >= 8000 && f.mSampleRate <= 384000
     ctx.pointee.badBuffers = 0
+    // The stem mixer's processor for this item's rate (stereo only). Made here, never on the audio thread.
+    ctx.pointee.stem?.deallocate()
+    ctx.pointee.stem = nil
+    ctx.pointee.stemEngaged = false
+    ctx.pointee.stemHasExpected = false
+    if ctx.pointee.active, channels == 2, let layout = StemRates.layout(rate: Int(f.mSampleRate)) {
+        ctx.pointee.stem = StemProcessor(size: layout.size, hop: layout.hop)
+    }
     ctx.pointee.state.update(repeating: 0, count: eqMaxChannels * EQMath.maxSections * 2)
     ctx.pointee.seen = UInt64.max
     eqRefresh(ctx, wait: true)
@@ -210,6 +228,7 @@ private let eqTapPrepare: MTAudioProcessingTapPrepareCallback = { tap, _, format
     DispatchQueue.main.async {
         // Karaoke wants to know the rate this item is processed at (the voice must match it).
         Task { @MainActor in AppServices.karaoke?.tapPrepared(token: token, rate: rate, channels: channels, active: active) }
+        Task { @MainActor in AppServices.stem?.tapPrepared(token: token, rate: rate, channels: channels, active: active) }
         if active {
             Log.shared.write("eq attach ok rate=\(rate) ch=\(channels)")
         } else {
@@ -218,7 +237,13 @@ private let eqTapPrepare: MTAudioProcessingTapPrepareCallback = { tap, _, format
     }
 }
 
-private let eqTapUnprepare: MTAudioProcessingTapUnprepareCallback = { _ in }
+private let eqTapUnprepare: MTAudioProcessingTapUnprepareCallback = { tap in
+    // Audio has stopped flowing: the stem processor is not in use any more.
+    let ctx = MTAudioProcessingTapGetStorage(tap).assumingMemoryBound(to: EQTapContext.self)
+    ctx.pointee.stem?.deallocate()
+    ctx.pointee.stem = nil
+    ctx.pointee.stemEngaged = false
+}
 
 // Karaoke's part of the audio thread: takes the voice out of (or keeps only the voice in) this buffer.
 // Only the item whose number matches the shared one gets the voice (the player pre-rolls the NEXT item).
@@ -258,6 +283,41 @@ private func voiceStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList:
                        voice: UnsafePointer(voice), voiceFrames: shared.pointee.frames,
                        voiceChannels: shared.pointee.channels, startFrame: resolved.start + offset,
                        notBefore: notBefore, lag: shared.pointee.lag, ramp: &ctx.pointee.ramp)
+}
+
+// The stem mixer's part of the audio thread: scales the song's parts (voice, drums, bass, other) with the
+// server's masks. Runs only when this item's masks are ready AND (the levels are not flat OR it already ran
+// since the last seek), so a slider going back to flat does not make a second 46 ms jump; otherwise the
+// audio passes untouched at no cost. The shared lock is held for the whole stage, so the mask memory cannot
+// be freed under us; when the main thread holds it we skip this buffer (the processor then restarts itself).
+private func stemStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList: UnsafeMutablePointer<AudioBufferList>,
+                       frameCount: Int, range: CMTimeRange) {
+    guard let processor = ctx.pointee.stem, frameCount > 0, range.start.isValid else { return }
+    let rate = ctx.pointee.sampleRate
+    let reported = Int((range.start.seconds * rate).rounded())
+    let resolved = VoiceStage.resolveStart(reported: reported, expected: ctx.pointee.stemHasExpected ? ctx.pointee.stemExpected : nil)
+    ctx.pointee.stemExpected = resolved.start + frameCount
+    ctx.pointee.stemHasExpected = true
+    // A seek or a first buffer: not engaged until the levels ask for it again.
+    if !resolved.continuous { ctx.pointee.stemEngaged = false }
+    let p = ctx.pointee.stemShared
+    if !os_unfair_lock_trylock(p.lock) { return }
+    defer { os_unfair_lock_unlock(p.lock) }
+    let shared = p.state
+    guard shared.pointee.token == ctx.pointee.token, shared.pointee.ready,
+          shared.pointee.rate == Int(rate) else { return }
+    let levels = shared.pointee.levels
+    if levels.isFlat && !ctx.pointee.stemEngaged { return }
+    let list = UnsafeMutableAudioBufferListPointer(bufferList)
+    if list.count != 2 { return }
+    guard let leftData = list[0].mData, let rightData = list[1].mData else { return }
+    let count = min(frameCount, Int(list[0].mDataByteSize) / MemoryLayout<Float>.size,
+                    Int(list[1].mDataByteSize) / MemoryLayout<Float>.size)
+    if count < 1 { return }
+    ctx.pointee.stemEngaged = true
+    processor.process(left: leftData.assumingMemoryBound(to: Float.self),
+                      right: rightData.assumingMemoryBound(to: Float.self),
+                      frames: count, songFrame: resolved.start, levels: levels, window: shared.pointee.window)
 }
 
 // The edge visualizer's part of the audio thread: measures the 8 bands of the final audio, but only while
@@ -314,6 +374,7 @@ private let eqTapProcess: MTAudioProcessingTapProcessCallback = { tap, frames, _
     let ctx = MTAudioProcessingTapGetStorage(tap).assumingMemoryBound(to: EQTapContext.self)
     if !ctx.pointee.active { return }
     voiceStage(ctx, bufferList, frameCount: Int(framesOut.pointee), range: range)
+    stemStage(ctx, bufferList, frameCount: Int(framesOut.pointee), range: range)
     eqRefresh(ctx, wait: false)
     let slots = EQMath.maxSections
     let frameCount = Int(framesOut.pointee)

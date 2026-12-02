@@ -256,6 +256,7 @@ final class PlayerModel: ObservableObject {
                 self?.publishNowPlaying()
                 self?.objectWillChange.send()   // lets the progress bar show the new spot
                 self?.scheduleAutoMix()
+                AppServices.stem?.positionChanged()
             }
         }
         publishNowPlaying()
@@ -329,7 +330,9 @@ final class PlayerModel: ObservableObject {
         player.insert(made.item, after: nil)
         trackedItem = made.item
         if startAt > 1 {
-            player.seek(to: CMTime(seconds: startAt, preferredTimescale: 600))
+            player.seek(to: CMTime(seconds: startAt, preferredTimescale: 600)) { _ in
+                Task { @MainActor in AppServices.stem?.positionChanged() }
+            }
         }
         if shouldPlay {
             activateSession()
@@ -360,6 +363,30 @@ final class PlayerModel: ObservableObject {
             notBefore = active.incomingFrom - active.offset
         }
         karaoke.itemChanged(token: token, offset: offset, notBefore: notBefore)
+        AppServices.stem?.itemChanged(token: token, offset: offset, notBefore: notBefore)
+    }
+
+    // The stem mixer's one-shot wake-up: when playback reaches `seconds` of the song's own time, the mixer
+    // moves its decoded blocks on (an event like AutoMix's boundary mark, not a timer). nil removes the mark.
+    private var stemMark: Any?
+    func setStemMark(atSongSeconds seconds: Double?) {
+        if let mark = stemMark {
+            player.removeTimeObserver(mark)
+            stemMark = nil
+        }
+        guard let seconds = seconds, player.currentItem != nil else { return }
+        let at = seconds - shownOffset
+        guard at > 0 else { return }
+        let time = NSValue(time: CMTime(seconds: at, preferredTimescale: 600))
+        stemMark = player.addBoundaryTimeObserver(forTimes: [time], queue: .main) {
+            Task { @MainActor in AppServices.stem?.positionChanged() }
+        }
+    }
+
+    // The song after this one (for the stem mixer's masks), or nil when it is not on the phone or is this song.
+    var nextSong: BlendSong? {
+        guard let upcoming = queue.itemAfterEnd(), upcoming.id != queue.current?.id else { return nil }
+        return blendSong(for: upcoming.track)
     }
 
     // True when this song can play without the server (downloaded or already cached).

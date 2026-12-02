@@ -9,11 +9,13 @@ struct NowPlayingView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var karaoke: KaraokeModel
+    @EnvironmentObject private var stemMixer: StemMixerModel
     @EnvironmentObject private var songInfo: SongInfoModel
     @EnvironmentObject private var equalizer: EqualizerModel
     @State private var showQueue = false
     @State private var showLyrics = false
     @State private var showKaraoke = false
+    @State private var showStemMixer = false
     @State private var showSongInfo = false
     @State private var showMilk = false
     @State private var skipTick = 0
@@ -119,6 +121,11 @@ struct NowPlayingView: View {
                     .environmentObject(karaoke)
                     .presentationDetents([.height(300), .medium])
             }
+            .sheet(isPresented: $showStemMixer) {
+                StemMixerSheet()
+                    .environmentObject(stemMixer)
+                    .presentationDetents([.medium, .large])
+            }
             .sheet(isPresented: $showQueue) {
                 QueueView()
                     .environmentObject(player)
@@ -178,7 +185,7 @@ struct NowPlayingView: View {
             .sensoryFeedback(.impact(weight: .light), trigger: player.isPlaying)
             .sensoryFeedback(.impact(weight: .light), trigger: skipTick)
 
-            HStack(spacing: 32) {
+            HStack(spacing: 24) {
                 Button(action: { player.toggleShuffle() }) {
                     Image(systemName: "shuffle")
                         .foregroundColor(player.queue.isShuffled ? accent : Velvet.Color.muted)
@@ -203,6 +210,12 @@ struct NowPlayingView: View {
                 }
                 .accessibilityLabel(karaoke.mode == .normal ? "Karaoke" : "Karaoke on")
                 .accessibilityIdentifier("karaokeButton")
+                Button(action: { showStemMixer = true }) {
+                    Image(systemName: "slider.vertical.3")
+                        .foregroundColor(stemMixer.levels.isFlat ? Velvet.Color.muted : accent)
+                }
+                .accessibilityLabel(stemMixer.levels.isFlat ? "Mixer" : "Mixer on")
+                .accessibilityIdentifier("stemMixerButton")
                 if mixes.radioAvailable, let track = player.currentTrack {
                     Button(action: { Task { await mixes.startRadio(from: track, player: player) } }) {
                         Image(systemName: "dot.radiowaves.left.and.right")

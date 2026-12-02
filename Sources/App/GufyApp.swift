@@ -15,6 +15,7 @@ struct GufyApp: App {
     @StateObject private var automix: AutoMixModel
     @StateObject private var songInfo: SongInfoModel
     @StateObject private var karaoke: KaraokeModel
+    @StateObject private var stemMixer: StemMixerModel
     @StateObject private var downloads: DownloadsModel
     @Environment(\.scenePhase) private var scenePhase
 
@@ -77,13 +78,20 @@ struct GufyApp: App {
         singer.player = playing
         _karaoke = StateObject(wrappedValue: singer)
         AppServices.karaoke = singer
+        // The 4-part stem mixer (Phase 7B): the same song hash and server as Karaoke, its own masks.
+        let stems = StemMixerModel(client: signedIn.client, hashes: hashes, app: app, isFake: demo)
+        stems.isSignedIn = { [weak signedIn] in signedIn?.username != nil }
+        stems.player = playing
+        _stemMixer = StateObject(wrappedValue: stems)
+        AppServices.stem = stems
         // The user's own moving covers: the store gets the server client (not in the demo).
         if !demo {
             OwnMotionCoverStore.shared.configure(client: signedIn.client, isSignedIn: { [weak signedIn] in signedIn?.username != nil })
         }
-        signedIn.onSignedIn = { [weak mixer, weak singer, weak info] in
+        signedIn.onSignedIn = { [weak mixer, weak singer, weak stems, weak info] in
             mixer?.accountSignedIn()
             singer?.accountSignedIn()
+            stems?.accountSignedIn()
             info?.accountSignedIn()
             OwnMotionCoverStore.shared.refreshIfDue()
         }
@@ -110,6 +118,7 @@ struct GufyApp: App {
                 .environmentObject(automix)
                 .environmentObject(songInfo)
                 .environmentObject(karaoke)
+                .environmentObject(stemMixer)
                 .environmentObject(downloads)
                 .environmentObject(AppServices.router)
                 .onChange(of: scenePhase) { _, phase in
