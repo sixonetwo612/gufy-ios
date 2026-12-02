@@ -118,7 +118,7 @@ Goal: the lock screen looks like Apple Music on iOS 26: tap the cover and it fil
 - Same as the desktop player: 10 peaking bands (31 Hz to 16 kHz, Q 1.4, ±12 dB), preamp (-12 to +12 dB), presets Flat, Bass boost, Treble boost, Vocal, V shape; RBJ cookbook filters.
 - Preamp: the part at or below 0 dB still gets automatic headroom (lowered by the height of the EQ boost); any boost above 0 dB is added on top of that. After the filters, a stereo-linked peak limiter (ceiling -1 dBFS, instant attack, 150 ms release; `EQMath.limit`, one Float of state per song, reset in prepare, only runs while the EQ is on) keeps loud parts from crackling. The old soft limiter stays after it as a last backstop.
 - AutoEQ: the headphone list (AutoEq's INDEX.md on GitHub) is fetched only when the search page opens and kept 30 days; a picked profile's parametric filters replace the bands until "Back to my EQ".
-- Runs as an `MTAudioProcessingTap` in each song's audio mix. When the EQ is off, songs get no audio mix at all, so it costs nothing. The audio thread never allocates, blocks or logs.
+- Runs as an `MTAudioProcessingTap` in each song's audio mix. Every song gets its tap once, when it is made (see "Smooth transitions"); with the EQ off the tap passes the audio through untouched. The audio thread never allocates, blocks or logs.
 
 ## AutoMix (phase 6 part B)
 - The Gufy server renders each blend with its copy of the desktop engine, from its own library files; the phone never mixes. It names songs by ContentHash (two XXH64 of the file's bytes, as the desktop), worked out from the cached file only when that file is the Original (Wi-Fi) download, and remembered per song so later plays (even on mobile data) know it.
@@ -130,6 +130,13 @@ Goal: the lock screen looks like Apple Music on iOS 26: tap the cover and it fil
 - Settings > Sound: AutoMix (on), Keep albums gapless (off), Longer blends (off), Use on mobile data (off). Wi-Fi only unless that toggle is on (a blend is 7-20 MB of raw audio); Low Data Mode always blocks. A 403 says the account lacks the analyse right and AutoMix waits until the next sign-in.
 - Fake mode (`-FakePlex`): off unless `-FakeAutoMix`; then a FakeBlendMaker makes a 4 second tone blend at once so the UI test sees the whole path on the simulator. `-FakeShortSongs` makes the demo album songs 30 to 34 seconds long so the test can wait for a song to end (dragging the simulator slider does not always seek). The "Mix" pill shows only while a blend is lined up.
 - Logs say what happened (ask, ready, skipped reason=, dropped reason=, played) and never a hash, name, address or token.
+
+## Smooth transitions (no clicks)
+- Every song item gets its audio tap ONCE, before it is queued, and keeps it. A playing item's `audioMix` is never swapped or set to nil (that rebuilds the audio chain and clicks); EQ, Karaoke, stem mixer, edge line and Milk only change numbers the tap already reads. With nothing wanted the tap passes the audio through.
+- A tap that starts (prepare) has cold filters, so it starts flat and fades to the EQ settings over `EQMath.rampFrames` (1024 frames, about 23 ms), and fades its sound in from 0 over 20 ms (`SmoothTransition`). A blend item skips the sound fade-in (it carries on from the song before; a dip would be heard) but still ramps its filters.
+- The outgoing song's stop time uses a 1/7,056,000 s scale (whole ticks at 44.1 and 48 kHz) so it ends on the blend's first sample; the blend file itself holds the cross-fade, so the outgoing item is not faded separately.
+- After a blend, Karaoke's voice part comes in over 0.1 s (`voiceEntryGain`) instead of jumping on.
+- Not solved here: AVQueuePlayer's own hand-off between two items has no guaranteed sample-exact join. If a phone still hears a tick at the blend start, the fix is one stitched `AVComposition` of the outgoing tail, the blend and the incoming song, built when the blend arrives.
 
 ## Karaoke and Song info (phase 7 part A)
 - The server separates each song's voice (`/api/analysis/{hash}/vocals`, a `vocals.gvox` file: zstd blocks of 16-bit second differences, see VoiceFile.swift) and works out a song map (`/map`: tempo, Camelot key, sections, singing stretches, energy per bar). The phone never separates or analyses audio; it only subtracts the server's voice and draws the map.

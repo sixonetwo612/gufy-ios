@@ -104,6 +104,11 @@ struct EQTapContext {
     var badBuffers: Int                            // buffers where the filters made broken numbers; 3 = give up (pass through)
     var limiterGain: UnsafeMutablePointer<Float>   // the peak limiter's current volume factor (1 = untouched)
     var limiterRelease: Float                      // how fast it lets go, per frame (set in prepare)
+    // Fade-in on the first buffers after prepare (a song that starts from nothing). Blend items skip it:
+    // they carry on from the song before, and a dip in the middle of a blend would be heard.
+    var continuesPrevious: Bool
+    var fadeDone: Int                              // frames of the fade-in already played
+    var fadeTotal: Int                             // frames the fade-in lasts (0 = none)
 }
 
 private let eqMaxChannels = 8
@@ -138,9 +143,11 @@ private func eqRefresh(_ ctx: UnsafeMutablePointer<EQTapContext>, wait: Bool) {
 private let eqTapInit: MTAudioProcessingTapInitCallback = { _, clientInfo, storageOut in
     // clientInfo is a small Int made by EQTap.makeMix: the item's number. Read it and free it here.
     var token = 0
+    var continues = false
     if let raw = clientInfo {
         let box = raw.assumingMemoryBound(to: Int.self)
-        token = box.pointee
+        token = box[0]
+        continues = box[1] != 0
         box.deallocate()
     }
     let channelPointers = UnsafeMutablePointer<UnsafeMutablePointer<Float>>.allocate(capacity: eqMaxChannels)
@@ -169,7 +176,8 @@ private let eqTapInit: MTAudioProcessingTapInitCallback = { _, clientInfo, stora
                                     stemShared: StemShared.shared.pointers,
                                     meter: BandMeter(sampleRate: 44100), meterLevels: meterLevels, meterRunning: false,
                                     badBuffers: 0, limiterGain: limiterGain,
-                                    limiterRelease: EQMath.limiterRelease(sampleRate: 44100)))
+                                    limiterRelease: EQMath.limiterRelease(sampleRate: 44100),
+                                    continuesPrevious: continues, fadeDone: 0, fadeTotal: 0))
     storageOut.pointee = UnsafeMutableRawPointer(ctx)
 }
 
@@ -218,12 +226,14 @@ private let eqTapPrepare: MTAudioProcessingTapPrepareCallback = { tap, _, format
     ctx.pointee.limiterRelease = EQMath.limiterRelease(sampleRate: f.mSampleRate)
     ctx.pointee.state.update(repeating: 0, count: eqMaxChannels * EQMath.maxSections * 2)
     ctx.pointee.seen = UInt64.max
-    eqRefresh(ctx, wait: true)
-    // A new song starts straight at the settings (no fade from nothing).
-    let params = EQMath.paramCount(slots: EQMath.maxSections)
-    ctx.pointee.current.update(from: ctx.pointee.target, count: params)
-    ctx.pointee.step.update(repeating: 0, count: params)
+    // The filters start cold (empty memory), so they must not jump to the settings: start flat and fade
+    // to the settings over EQMath.rampFrames (about 23 ms). eqRefresh sets the fade up from `current`.
+    EQMath.writeFlat(ctx.pointee.current, slots: EQMath.maxSections)
     ctx.pointee.rampLeft = 0
+    eqRefresh(ctx, wait: true)
+    // The sound itself fades in over about 20 ms on the first buffers (not for a blend item).
+    ctx.pointee.fadeDone = 0
+    ctx.pointee.fadeTotal = ctx.pointee.continuesPrevious ? 0 : SmoothTransition.fadeInFrames(sampleRate: f.mSampleRate)
     ctx.pointee.hasExpected = false
     ctx.pointee.ramp = VoiceRamp()
     // A fresh meter for this song's sample rate (made here, never on the audio thread).
@@ -371,6 +381,26 @@ private func meterStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList:
     }
 }
 
+// Fades the first ~20 ms after prepare in from silence (pure maths: SmoothTransition). Nothing allocates.
+private func fadeInStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList: UnsafeMutablePointer<AudioBufferList>,
+                         frameCount: Int) {
+    let total = ctx.pointee.fadeTotal
+    let done = ctx.pointee.fadeDone
+    if done >= total { return }
+    let list = UnsafeMutableAudioBufferListPointer(bufferList)
+    var channel = 0
+    while channel < list.count && channel < eqMaxChannels {
+        let buffer = list[channel]
+        if let data = buffer.mData {
+            let count = min(frameCount, Int(buffer.mDataByteSize) / MemoryLayout<Float>.size)
+            SmoothTransition.applyFadeIn(samples: data.assumingMemoryBound(to: Float.self), count: count,
+                                         startFrame: done, total: total)
+        }
+        channel += 1
+    }
+    ctx.pointee.fadeDone = done + frameCount
+}
+
 // The audio thread. Nothing in here may allocate, wait, log or touch a class.
 private let eqTapProcess: MTAudioProcessingTapProcessCallback = { tap, frames, _, bufferList, framesOut, flagsOut in
     var range = CMTimeRange()
@@ -427,6 +457,7 @@ private let eqTapProcess: MTAudioProcessingTapProcessCallback = { tap, frames, _
                                                   target: ctx.pointee.target, slots: slots,
                                                   rampLeft: ctx.pointee.rampLeft, frames: frameCount)
     }
+    fadeInStage(ctx, bufferList, frameCount: frameCount)
     // The edge visualizer measures what is left: the final audio, also when the EQ was flat.
     meterStage(ctx, bufferList, frameCount: frameCount)
 }
@@ -434,9 +465,11 @@ private let eqTapProcess: MTAudioProcessingTapProcessCallback = { tap, frames, _
 enum EQTap {
     // An audio mix that runs the voice stage and the equalizer on this track, or nil if the tap could
     // not be made. `token` is the item's number (PlayerModel's), so only the right item gets the voice.
-    static func makeMix(for track: AVAssetTrack, token: Int) -> AVAudioMix? {
-        let box = UnsafeMutablePointer<Int>.allocate(capacity: 1)
+    // `continuesPreviousAudio`: this item carries on from the song before (an AutoMix blend), so no fade-in.
+    static func makeMix(for track: AVAssetTrack, token: Int, continuesPreviousAudio: Bool = false) -> AVAudioMix? {
+        let box = UnsafeMutablePointer<Int>.allocate(capacity: 2)
         box.initialize(to: token)
+        (box + 1).initialize(to: continuesPreviousAudio ? 1 : 0)
         var callbacks = MTAudioProcessingTapCallbacks(
             version: kMTAudioProcessingTapCallbacksVersion_0,
             clientInfo: UnsafeMutableRawPointer(box),

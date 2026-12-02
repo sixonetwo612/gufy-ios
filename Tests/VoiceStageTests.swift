@@ -217,9 +217,12 @@ final class VoiceStageTests: XCTestCase {
         let out = run(song: song, voice: voice, voiceChannels: 1, start: offsetFrames,
                       notBefore: offsetFrames + notBefore, ramp: &ramp)
         for f in 0..<notBefore { XCTAssertEqual(out[0][f], 0.4) }
+        // After the blend the voice eases in over 4800 frames (0 at the first frame, then a straight line).
         for f in notBefore..<400 {
-            XCTAssertEqual(out[0][f], 0.4 - Float(voice[offsetFrames + f]) * scale, accuracy: 1e-6)
+            let entry = Float(f - notBefore) / Float(VoiceStage.rampFrames)
+            XCTAssertEqual(out[0][f], 0.4 - Float(voice[offsetFrames + f]) * scale * entry, accuracy: 1e-6)
         }
+        XCTAssertEqual(out[0][notBefore], 0.4, accuracy: 1e-6)
     }
 
     func testNormalModeChangesNothing() {

@@ -221,3 +221,4 @@ Not wanted: Gufy's island on by default, live now-playing web page. CarPlay not 
 - Custom alternate covers from the PC.
 - CarPlay needs the paid Apple account. TestFlight ($99 a year, uploaded from CI) would make it easy for friends to install.
 - [x] EQ preamp can boost to +12 dB with a limiter
+- [x] Smooth transitions (2026-12-02): one tap per song kept for life (no audio mix swaps on playing items), cold filter and sound fade-in on tap start, exact blend stop time, voice eases in after a blend. Needs a phone check (branch am-smooth).

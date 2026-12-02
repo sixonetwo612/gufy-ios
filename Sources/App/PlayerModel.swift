@@ -500,7 +500,8 @@ final class PlayerModel: ObservableObject {
             nextQueueID = upcoming.id
             let wanted = upcoming.id
             preloadTask = Task { [weak self] in
-                await equalizer.attachAndWait(to: item, token: token)
+                // The next song follows straight on from this one (gapless albums), so no fade-in from silence.
+                await equalizer.attachAndWait(to: item, token: token, continuesPrevious: true)
                 guard let self = self, !Task.isCancelled, self.nextToken == token, self.nextQueueID == wanted,
                       self.player.currentItem != nil else { return }
                 let made = self.register(item, presetToken: token)
@@ -1064,7 +1065,7 @@ final class PlayerModel: ObservableObject {
         // Give it its number and audio mix now, while it is not in the queue.
         tokenCounter += 1
         let token = tokenCounter
-        if let equalizer = AppServices.equalizer { await equalizer.attachAndWait(to: blendItem, token: token) }
+        if let equalizer = AppServices.equalizer { await equalizer.attachAndWait(to: blendItem, token: token, continuesPrevious: true) }
         // Things may have changed while the item was built.
         if let reason = stale(outItem) {
             BlendFileGuard.hold(nil)
@@ -1081,7 +1082,8 @@ final class PlayerModel: ObservableObject {
         let registered = register(blendItem, presetToken: token)
         player.insert(blendItem, after: outItem)
         // Set once, after the blend is queued, so the song never ends with nothing lined up.
-        outItem.forwardPlaybackEndTime = CMTime(seconds: stopAt, preferredTimescale: 600)
+        // Exact to the sample at 44.1 and 48 kHz (a 1/600 s scale could land up to 40 samples off the blend's first sample, which clicks).
+        outItem.forwardPlaybackEndTime = CMTime(seconds: stopAt, preferredTimescale: SmoothTransition.exactTimescale)
         nextToken = registered.token
         nextQueueID = nextID
         tidyTokens()
