@@ -3,6 +3,7 @@ import UIKit
 import ImageIO
 import MediaPlayer
 import AVFoundation
+import Accessibility
 
 // The big, sharp cover for the lock screen, and (on iOS 26) the moving Apple Music cover.
 //
@@ -126,7 +127,7 @@ enum LockScreenMotion {
         @unknown default: thermal = "unknown"
         }
         func flag(_ on: Bool) -> Int { on ? 1 : 0 }
-        Log.shared.write("lock art motion offered=\(offered.isEmpty ? "none" : offered.joined(separator: ",")) ios=\(UIDevice.current.systemVersion) lowPower=\(flag(ProcessInfo.processInfo.isLowPowerModeEnabled)) reduceMotion=\(flag(UIAccessibility.isReduceMotionEnabled)) autoplayVideo=\(flag(UIAccessibility.isVideoAutoplayEnabled)) thermal=\(thermal)")
+        Log.shared.write("lock art motion offered=\(offered.isEmpty ? "none" : offered.joined(separator: ",")) ios=\(UIDevice.current.systemVersion) lowPower=\(flag(ProcessInfo.processInfo.isLowPowerModeEnabled)) reduceMotion=\(flag(UIAccessibility.isReduceMotionEnabled)) autoplayVideo=\(flag(UIAccessibility.isVideoAutoplayEnabled)) animatedImages=\(flag(AccessibilitySettings.animatedImagesEnabled)) thermal=\(thermal)")
 
         // The screen's real pixel width: the video is chosen at least this wide.
         let side = Int(UIScreen.main.nativeBounds.width)
