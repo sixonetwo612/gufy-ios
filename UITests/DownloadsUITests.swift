@@ -78,8 +78,6 @@ final class DownloadsUITests: XCTestCase {
     }
 
     func testDownloadFinishes() throws {
-        throw XCTSkip("needs the engine") // TODO(merge)
-
         let app = launch()
         openFirstAlbum(app)
         let button = element(app, "downloadButton")
