@@ -162,13 +162,16 @@ Step 1 (engine, queue, cache, quality, mini player, Now Playing, queue view, fak
 - Tap a tag to play an album or playlist; write tags from the app. First check that AltStore's free signing allows the NFC entitlement.
 
 ## Phase 10: downloads
-- Download albums and playlists in the background. A Downloads screen with sizes and delete. Offline mode.
+- BUILT (2026-12-02, branch p10, not released): albums and playlists download in the background (one background URLSession, one song at a time), the Downloads screen (Home card), the round download button, downloaded marks on song rows, Settings → Downloads (Quality, Use mobile data, Offline mode, size). See DESIGN.md "Downloads". Tests: DownloadPlanTests, DownloadStoreTests, DownloadQueueTests, DownloadsUITests (screenshots 31, 31b, 31c, 31d).
+- Phone checks: download an album on Wi-Fi, close the app, check it finishes; turn on Airplane mode and play it; Offline mode skips songs not on the phone; delete one group, then Delete all; size in Settings goes back to 0 MB; a playlist download; mobile data off waits for Wi-Fi.
+- Not checked on a phone: background wake-ups (handleBackgroundEvents), real URLSession downloads, covers offline, battery.
+- Known gap: unfinished downloads restart at the next app-active, network change or settings change, not right when the library loads.
 
 ## Phase 11: animated covers everywhere
 - DONE (2026-12-02, branch p7): moving covers in the grid, album header, mini player and Now Playing; full-screen tall lock cover for every album (Apple's, the user's own, or a phone-made pan); the user's own animated cover.webp files via the Gufy server (server branch motion-covers). See DESIGN.md "Moving covers". Phone checks: sign in to Gufy, play DANGEROUS SUMMER and an unreleased album with a cover.webp, lock the phone.
 - DONE (2026-12-02, branch p7-calm, merged into p7): the phone-made lock cover is calmer: a slow "Breathe" (6 % zoom in and out over the loop) in one of three versions per album (centre, lean left, lean right), picked from the album key so it stays the same for that album. Old pan videos are deleted and remade (cache revision 2). Not checked on a phone: how it feels, restarts on wake, smoothness after compression.
 - Server (2026-12-02, installed): own covers now play frame-for-frame at their own speed (24/25/30 fps), and each own cover is also listed under the unreleased-era name `*Album`, so an era album uses the release's moving cover.
-- Still to do: save covers offline for downloaded albums (with phase 10).
+- Still covers are saved offline with downloads (Phase 10). Still to do: save moving covers offline for downloaded albums.
 - Port `secret_player/src/apple_motion.rs`, with a per-album cache (including "none found").
 - A looping, muted `MotionCover` view in the grid, album, artist, Home, mini player and Now Playing.
 - Only on-screen covers play, at most about 6. Pause in the background and in Low Power Mode. Save covers offline for downloaded albums.
