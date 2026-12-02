@@ -124,7 +124,7 @@ struct NowPlayingView: View {
             .sheet(isPresented: $showStemMixer) {
                 StemMixerSheet()
                     .environmentObject(stemMixer)
-                    .presentationDetents([.medium, .large])
+                    .presentationDetents([.large]) // the medium height cut off the last row
             }
             .sheet(isPresented: $showQueue) {
                 QueueView()
