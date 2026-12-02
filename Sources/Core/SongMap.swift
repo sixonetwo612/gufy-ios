@@ -1,0 +1,106 @@
+import Foundation
+
+// What the Gufy server worked out about a song (`GET /api/analysis/{hash}/map`, the server's
+// analyzer/gufy_analyzer/songmap.py). Shown on the Song info sheet. Every field but `version`
+// and `duration` may be missing or null (a song with no beat has no tempo; no music, no key).
+//
+// The JSON: {"version":1, "duration":212.4, "tempo":{"bpm":122.03,"steady":0.91} or null,
+//   "key":{"camelot":"8A","strength":0.71,"chroma":[12 numbers]} or null,
+//   "intro_end":15.2 or null, "outro_start":190.0 or null, "sections":[0.0, 16.0, 48.0] or null,
+//   "singing":[[12.0, 40.5], [60.0, 90.0]] or null, "energy":[0.42, 0.55, ...] or null}
+// `sections` are start times in seconds, `singing` [start, end] stretches, `energy` one number
+// 0...1 per bar, the bars spread evenly over the song. Unknown fields are ignored.
+struct SongMap: Decodable, Equatable {
+    struct Tempo: Decodable, Equatable {
+        var bpm: Double
+        var steady: Double
+    }
+
+    struct Key: Decodable, Equatable {
+        var camelot: String
+        var strength: Double
+    }
+
+    var version: Int
+    var duration: Double
+    var tempo: Tempo?
+    var key: Key?
+    var introEnd: Double?
+    var outroStart: Double?
+    var sections: [Double]?
+    var singing: [[Double]]?
+    var energy: [Double]?
+
+    private enum CodingKeys: String, CodingKey {
+        case version, duration, tempo, key, sections, singing, energy
+        case introEnd = "intro_end"
+        case outroStart = "outro_start"
+    }
+
+    init(version: Int = 1, duration: Double, tempo: Tempo? = nil, key: Key? = nil,
+         introEnd: Double? = nil, outroStart: Double? = nil, sections: [Double]? = nil,
+         singing: [[Double]]? = nil, energy: [Double]? = nil) {
+        self.version = version
+        self.duration = duration
+        self.tempo = tempo
+        self.key = key
+        self.introEnd = introEnd
+        self.outroStart = outroStart
+        self.sections = sections
+        self.singing = singing
+        self.energy = energy
+    }
+}
+
+extension SongMap {
+    // "122 BPM" (rounded to a whole number); nil without a tempo or with bpm <= 0.
+    var bpmText: String? {
+        // TODO(builder-B)
+        return nil
+    }
+
+    // True when the tempo holds steady (steady >= 0.8).
+    var isSteady: Bool {
+        // TODO(builder-B)
+        return false
+    }
+
+    // "A minor · 8A"; just "8A" when the code is not on the wheel; nil without a key.
+    var keyText: String? {
+        // TODO(builder-B)
+        return nil
+    }
+
+    // The index of the section playing at `seconds` (the last start <= seconds); nil without
+    // sections or before the first start. Example: sections [0, 16, 48]: 0 -> 0, 15.9 -> 0, 16 -> 1, 300 -> 2.
+    func section(at seconds: Double) -> Int? {
+        // TODO(builder-B)
+        return nil
+    }
+
+    // True when `seconds` falls inside a singing stretch (start <= seconds < end).
+    func isSinging(at seconds: Double) -> Bool {
+        // TODO(builder-B)
+        return false
+    }
+}
+
+// The answer to GufyServerClient.voice(hash:).
+enum VoiceFetch: Equatable {
+    case ready(Data)  // the voice file's bytes
+    case notYet       // the server is making it (409)
+    case unknown      // the server has never seen the song (404)
+}
+
+// The Camelot wheel: code -> key name.
+// 1A A♭ minor, 1B B major, 2A E♭ minor, 2B F♯ major, 3A B♭ minor, 3B D♭ major,
+// 4A F minor, 4B A♭ major, 5A C minor, 5B E♭ major, 6A G minor, 6B B♭ major,
+// 7A D minor, 7B F major, 8A A minor, 8B C major, 9A E minor, 9B G major,
+// 10A B minor, 10B D major, 11A F♯ minor, 11B A major, 12A D♭ minor, 12B E major.
+// Case-insensitive ("8a" works); anything else -> nil.
+enum Camelot {
+    static func keyName(_ code: String) -> String? {
+        // TODO(builder-B)
+        return nil
+    }
+}

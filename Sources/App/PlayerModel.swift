@@ -45,6 +45,9 @@ final class PlayerModel: ObservableObject {
     }
 
     var currentTrack: Track? { queue.current?.track }
+    // The song playing as the Gufy server knows it (its Original file), or nil while its file is
+    // not on disk yet. Used by Song info and Karaoke.
+    var currentSong: BlendSong? { currentTrack.flatMap { blendSong(for: $0) } }
     var hasSong: Bool { queue.current != nil }
 
     private let app: AppModel

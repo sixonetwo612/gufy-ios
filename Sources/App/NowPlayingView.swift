@@ -8,8 +8,12 @@ struct NowPlayingView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var karaoke: KaraokeModel
+    @EnvironmentObject private var songInfo: SongInfoModel
     @State private var showQueue = false
     @State private var showLyrics = false
+    @State private var showKaraoke = false
+    @State private var showSongInfo = false
     @State private var skipTick = 0
 
     var body: some View {
@@ -84,6 +88,25 @@ struct NowPlayingView: View {
                     .accessibilityLabel("Queue")
                     .accessibilityIdentifier("queueButton")
                 }
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(action: { showSongInfo = true }) {
+                        Image(systemName: "info.circle")
+                            .foregroundStyle(Velvet.Color.text)
+                    }
+                    .accessibilityLabel("Song info")
+                    .accessibilityIdentifier("songInfoButton")
+                }
+            }
+            .sheet(isPresented: $showSongInfo) {
+                SongInfoSheet()
+                    .environmentObject(player)
+                    .environmentObject(songInfo)
+            }
+            .sheet(isPresented: $showKaraoke) {
+                KaraokeSheet()
+                    .environmentObject(player)
+                    .environmentObject(karaoke)
+                    .presentationDetents([.height(300), .medium])
             }
             .sheet(isPresented: $showQueue) {
                 QueueView()
@@ -157,6 +180,12 @@ struct NowPlayingView: View {
                 }
                 .accessibilityLabel("Lyrics")
                 .accessibilityIdentifier("lyricsButton")
+                Button(action: { showKaraoke = true }) {
+                    Image(systemName: "music.mic")
+                        .foregroundColor(karaoke.mode == .normal ? Velvet.Color.muted : accent)
+                }
+                .accessibilityLabel(karaoke.mode == .normal ? "Karaoke" : "Karaoke on")
+                .accessibilityIdentifier("karaokeButton")
                 if mixes.radioAvailable, let track = player.currentTrack {
                     Button(action: { Task { await mixes.startRadio(from: track, player: player) } }) {
                         Image(systemName: "dot.radiowaves.left.and.right")

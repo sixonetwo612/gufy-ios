@@ -12,6 +12,8 @@ struct GufyApp: App {
     @StateObject private var account: GufyAccountModel
     @StateObject private var equalizer: EqualizerModel
     @StateObject private var automix: AutoMixModel
+    @StateObject private var songInfo: SongInfoModel
+    @StateObject private var karaoke: KaraokeModel
     @Environment(\.scenePhase) private var scenePhase
 
     // The player needs the app model, so both are made together.
@@ -43,17 +45,31 @@ struct GufyApp: App {
         AppServices.equalizer = eq
         // AutoMix: blends made by the Gufy server (the demo uses a fake maker with -FakeAutoMix).
         let demo = ProcessInfo.processInfo.arguments.contains("-FakePlex")
+        // One book of song hashes for everything that names songs to the server.
+        let hashes = HashBook()
         let maker: BlendMaker
         if demo {
             maker = FakeBlendMaker()
         } else {
-            maker = ServerBlendMaker(client: signedIn.client)
+            maker = ServerBlendMaker(client: signedIn.client, hashes: hashes)
         }
         let mixer = AutoMixModel(maker: maker, isFake: demo)
         mixer.isSignedIn = { [weak signedIn] in signedIn?.username != nil }
-        signedIn.onSignedIn = { [weak mixer] in mixer?.accountSignedIn() }
         _automix = StateObject(wrappedValue: mixer)
         playing.automix = mixer
+        // Song info and Karaoke (Phase 7): what the server worked out about a song, and its voice.
+        let info = SongInfoModel(client: signedIn.client, hashes: hashes, isFake: demo)
+        info.isSignedIn = { [weak signedIn] in signedIn?.username != nil }
+        _songInfo = StateObject(wrappedValue: info)
+        let singer = KaraokeModel(client: signedIn.client, hashes: hashes, app: app, isFake: demo)
+        singer.isSignedIn = { [weak signedIn] in signedIn?.username != nil }
+        singer.player = playing
+        _karaoke = StateObject(wrappedValue: singer)
+        AppServices.karaoke = singer
+        signedIn.onSignedIn = { [weak mixer, weak singer] in
+            mixer?.accountSignedIn()
+            singer?.accountSignedIn()
+        }
         WidgetBridgeSetup.install()
         Log.shared.write(SharedContainer.launchLogLine())
     }
@@ -72,6 +88,8 @@ struct GufyApp: App {
                 .environmentObject(account)
                 .environmentObject(equalizer)
                 .environmentObject(automix)
+                .environmentObject(songInfo)
+                .environmentObject(karaoke)
                 .environmentObject(AppServices.router)
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .background {

@@ -11,5 +11,6 @@ enum AppServices {
     static var wake: WakeAlarmModel?
     static var account: GufyAccountModel?
     static var equalizer: EqualizerModel?
+    static var karaoke: KaraokeModel?
     static let router = AppRouter()
 }

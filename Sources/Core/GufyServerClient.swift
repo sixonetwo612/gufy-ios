@@ -236,9 +236,10 @@ actor GufyServerClient {
         return try decodeAutoMix([AnalysisKnown].self, from: data, status: status)
     }
 
-    // POST /api/analysis/request {"hash":h,"rate":rate,"priority":"now"} -> AnalysisKnown.
-    func requestAnalysis(hash: String, rate: Int) async throws -> AnalysisKnown {
-        let body = try JSONEncoder().encode(RequestBody(hash: hash, rate: rate, priority: "now"))
+    // POST /api/analysis/request {"hash":h,"rate":rate,"priority":p} -> AnalysisKnown.
+    // `priority` is "now" (AutoMix, karaoke: someone is waiting) or "soon".
+    func requestAnalysis(hash: String, rate: Int, priority: String = "now") async throws -> AnalysisKnown {
+        let body = try JSONEncoder().encode(RequestBody(hash: hash, rate: rate, priority: priority))
         let (status, data) = try await authorized("/api/analysis/request", body: body)
         try checkAutoMix(status, data)
         return try decodeAutoMix(AnalysisKnown.self, from: data, status: status)
@@ -282,6 +283,23 @@ actor GufyServerClient {
         let (status, data) = try await authorized("/api/automix/render/\(key)/audio", body: nil, method: "GET")
         try checkAutoMix(status, data)
         return data
+    }
+
+    // GET /api/analysis/{hash}/map -> the song's SongMap (tempo, key, sections, energy).
+    // 404 (not worked out yet, or an unknown song) -> nil. Other failures as above
+    // (403 -> GufyError.notAllowed; a body that is not a SongMap -> GufyError.server(200)).
+    func songMap(hash: String) async throws -> SongMap? {
+        // TODO(builder-B)
+        return nil
+    }
+
+    // GET /api/analysis/{hash}/vocals -> the song's voice file (see VoiceFile), about 20 MB.
+    // 200 -> .ready(the raw bytes); 409 -> .notYet (the server has the song and has now queued
+    // its voice; ask again later); 404 -> .unknown (the server has never seen the song: call
+    // requestAnalysis(hash:rate:) first). 403 -> GufyError.notAllowed; others GufyError.from(...).
+    func voice(hash: String) async throws -> VoiceFetch {
+        // TODO(builder-B)
+        return .unknown
     }
 
     private struct LookupSong: Encodable {
