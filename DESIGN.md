@@ -156,3 +156,11 @@ Goal: the lock screen looks like Apple Music on iOS 26: tap the cover and it fil
   - Sound: the audio tap's meter also publishes the three energies and the last 512 samples of each side, only while the picture is on screen. No levels (AirPlay) → the desktop's pretend motion.
   - Battery: runs only while it is on screen and the app is active; 60 fps, 30 fps in Low Power Mode or when the phone is hot; nothing is made until it is first opened.
   - Screen (MilkView.swift, MilkModel.swift, Core/MilkShow.swift): opened with the wave button on Now Playing (full-screen cover). Tap shows the name, close, previous and next; swipe changes the look. A CAMetalLayer driven by a CADisplayLink (not MTKView). Settings → "Full-screen visualizer": Preset (Shuffle or one look), Quality, Change every (seconds). When the cover gives no colours, three shades of the cover's tint are used.
+
+## Downloads (Phase 10)
+- Keep an album or playlist on the phone: a Download button on the album page and the playlist page; Library → Downloads lists them with size and progress (swipe to delete, Delete all).
+- Core/DownloadStore keeps the list and files in Application Support/Gufy/Downloads (not Caches, so iOS never empties it; excluded from iCloud backup). Core/DownloadPlan holds the rules (order, progress, when to wait).
+- App/Downloads/DownloadsModel uses one background URLSession ("gufy.downloads"), one song at a time, so downloads go on while the app is closed. Reuses a song already in the play cache.
+- Settings → Downloads: Quality (Original by default, High 320, Smaller 192), "Use mobile data" (off), "Offline mode" (only play what is on the phone). Never downloads in Low Data Mode.
+- Playback: a downloaded file plays first. In Offline mode or with no network, songs that are not on the phone are skipped at once, never retried.
+- Covers of downloaded groups are saved too, so they show offline.
