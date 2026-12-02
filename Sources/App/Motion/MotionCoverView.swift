@@ -110,6 +110,8 @@ struct MotionCoverLayer: View {
     let album: MotionAlbum
     let isFake: Bool
     let network: () -> NetworkState
+    // Part of the test id, so a test can tell which cover is moving ("motionCover.header").
+    var idSuffix = ""
 
     @StateObject private var slot = MotionCoverSlot()
     @State private var showing = false
@@ -124,7 +126,7 @@ struct MotionCoverLayer: View {
                     .id(url)
                     // The UI test looks for this once the video is really on screen.
                     .accessibilityElement(children: .ignore)
-                    .accessibilityIdentifier(showing ? "motionCover" : "motionCoverLoading")
+                    .accessibilityIdentifier(showing ? "motionCover\(idSuffix)" : "motionCoverLoading\(idSuffix)")
             }
         }
         .allowsHitTesting(false)

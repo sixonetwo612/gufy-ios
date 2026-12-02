@@ -46,7 +46,7 @@ final class MotionCoverUITests: XCTestCase {
         XCTAssertTrue(element(app, "albumTitle").waitForExistence(timeout: 30))
 
         // The video is made on first use, then fades in over the still cover.
-        XCTAssertTrue(element(app, "motionCover").waitForExistence(timeout: 60),
+        XCTAssertTrue(element(app, "motionCover.header").waitForExistence(timeout: 60),
                       "the album page's cover should be moving")
         sleep(1)
         attachScreenshot(named: "moving-cover")
@@ -74,7 +74,8 @@ final class MotionCoverUITests: XCTestCase {
         albumCell.tap()
         XCTAssertTrue(element(app, "albumTitle").waitForExistence(timeout: 30))
         sleep(3)
-        XCTAssertFalse(element(app, "motionCover").exists)
+        XCTAssertFalse(element(app, "motionCover.header").exists)
+        XCTAssertFalse(element(app, "motionCover.grid").exists)
     }
 
     // The album grid covers move too.
@@ -85,6 +86,8 @@ final class MotionCoverUITests: XCTestCase {
         let albumCell = element(app, "albumCell")
         XCTAssertTrue(albumCell.waitForExistence(timeout: 30))
         // Albums in the grid move.
-        XCTAssertTrue(element(app, "motionCover").waitForExistence(timeout: 60))
+        XCTAssertTrue(element(app, "motionCover.grid").waitForExistence(timeout: 60))
+        sleep(1)
+        attachScreenshot(named: "moving-cover-grid")
     }
 }

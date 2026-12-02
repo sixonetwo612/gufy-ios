@@ -9,7 +9,8 @@ struct AlbumTile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            CoverView(thumb: album.thumb, title: album.title, motion: MotionAlbum(album: album))
+            CoverView(thumb: album.thumb, title: album.title, motion: MotionAlbum(album: album),
+                      motionIdSuffix: ".grid")
             Text(album.title)
                 .font(Velvet.Font.semibold(15, relativeTo: .subheadline))
                 .lineLimit(1)
@@ -489,7 +490,7 @@ struct AlbumView: View {
 
                 VStack(spacing: 8) {
                     CoverView(thumb: album.thumb, title: album.title, pixels: 600, corner: Velvet.Shape.cover,
-                              motion: MotionAlbum(album: album))
+                              motion: MotionAlbum(album: album), motionIdSuffix: ".header")
                         .frame(width: 220)
                         .shadow(color: Velvet.Color.glowShadow(tint), radius: 13, x: 0, y: 12)
                         .padding(.bottom, 12)

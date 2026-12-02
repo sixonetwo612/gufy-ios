@@ -52,6 +52,7 @@ struct CoverView: View {
     // The album this cover shows, when it is one album's cover: then it may move (Apple's motion cover).
     // Mixes, playlists and artist portraits leave it nil and stay still.
     var motion: MotionAlbum? = nil
+    var motionIdSuffix = ""
 
     @State private var image: UIImage?
 
@@ -70,7 +71,7 @@ struct CoverView: View {
             .overlay {
                 // The moving cover fades in over the still one once its first picture is ready.
                 if let motion = motion {
-                    MotionCoverLayer(album: motion, isFake: model.isFake, network: { model.network.state })
+                    MotionCoverLayer(album: motion, isFake: model.isFake, network: { model.network.state }, idSuffix: motionIdSuffix)
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: corner))
