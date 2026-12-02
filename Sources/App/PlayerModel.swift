@@ -500,7 +500,8 @@ final class PlayerModel: ObservableObject {
             nextQueueID = upcoming.id
             let wanted = upcoming.id
             preloadTask = Task { [weak self] in
-                await equalizer.attachAndWait(to: item, token: token)
+                // The next song follows straight on from this one (gapless albums), so no fade-in from silence.
+                await equalizer.attachAndWait(to: item, token: token, continuesPrevious: true)
                 guard let self = self, !Task.isCancelled, self.nextToken == token, self.nextQueueID == wanted,
                       self.player.currentItem != nil else { return }
                 let made = self.register(item, presetToken: token)
