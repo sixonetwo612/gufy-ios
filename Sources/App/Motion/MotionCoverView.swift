@@ -15,7 +15,11 @@ final class MotionPlayerUIView: UIView {
     private var looper: AVPlayerLooper?
     private var readyObservation: NSKeyValueObservation?
     private var statusObservation: NSKeyValueObservation?
+    private var controlObservation: NSKeyValueObservation?
+    private var noteTokens: [NSObjectProtocol] = []
     private var started = false
+    private var sourceURL: URL?
+    private var rebuilds = 0
 
     // Called once on the main thread when the first picture can be shown / when playing failed.
     var onShowing: (() -> Void)?
@@ -24,6 +28,14 @@ final class MotionPlayerUIView: UIView {
     func start(_ url: URL) {
         guard !started else { return }
         started = true
+        sourceURL = url
+        rebuilds = 0
+        build(url)
+        watchForStops()
+    }
+
+    // Makes the player and the looper (also used to start over after a failure).
+    private func build(_ url: URL) {
         alpha = 0
         clipsToBounds = true
         isUserInteractionEnabled = false
@@ -50,9 +62,78 @@ final class MotionPlayerUIView: UIView {
         }
         statusObservation = loop.observe(\.status, options: [.new]) { [weak self] looper, _ in
             guard looper.status == .failed else { return }
-            DispatchQueue.main.async { self?.onFailed?() }
+            DispatchQueue.main.async { self?.looperFailed() }
+        }
+        // iOS can pause a player on its own (an audio interruption, the music starting or
+        // stopping, a stall). Nothing else would ever start it again, so it stood still for good.
+        controlObservation = queue.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.resumeIfNeeded() }
         }
         queue.play()
+    }
+
+    // Events (not timers) after which a paused cover must start again.
+    private func watchForStops() {
+        let center = NotificationCenter.default
+        let names: [Notification.Name] = [
+            AVAudioSession.interruptionNotification,
+            AVAudioSession.mediaServicesWereResetNotification,
+            AVPlayerItem.playbackStalledNotification,
+            UIApplication.didBecomeActiveNotification,
+            UIApplication.willEnterForegroundNotification,
+        ]
+        noteTokens = names.map { name in
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.resumeIfNeeded() }
+            }
+        }
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        resumeIfNeeded()
+    }
+
+    // The player stopped by itself: play again when it should be playing (see MotionResume).
+    private func resumeIfNeeded() {
+        guard let queue = player else { return }
+        let state = MotionResume.State(
+            wantsToPlay: started,
+            onScreen: window != nil,
+            appActive: UIApplication.shared.applicationState == .active,
+            paused: queue.timeControlStatus == .paused)
+        switch MotionResume.action(state) {
+        case .none: break
+        case .play: queue.play()
+        }
+    }
+
+    // The looper failed or lost its item: start over a few times, then give up (the still stays).
+    private func looperFailed() {
+        if MotionResume.mayRebuild(attempts: rebuilds) {
+            rebuild()
+        } else {
+            onFailed?()
+        }
+    }
+
+    private func rebuild() {
+        guard let url = sourceURL, started else { return }
+        guard MotionResume.mayRebuild(attempts: rebuilds) else { onFailed?(); return }
+        rebuilds += 1
+        teardownPlayer()
+        build(url)
+    }
+
+    private func teardownPlayer() {
+        readyObservation = nil
+        statusObservation = nil
+        controlObservation = nil
+        player?.pause()
+        looper?.disableLooping()
+        videoLayer.player = nil
+        looper = nil
+        player = nil
     }
 
     private func fadeIn() {
@@ -63,19 +144,14 @@ final class MotionPlayerUIView: UIView {
 
     // Stops and lets go of everything. Safe to call twice.
     func stop() {
-        readyObservation = nil
-        statusObservation = nil
-        player?.pause()
-        looper?.disableLooping()
-        videoLayer.player = nil
-        looper = nil
-        player = nil
         started = false
+        for token in noteTokens { NotificationCenter.default.removeObserver(token) }
+        noteTokens = []
+        teardownPlayer()
     }
 
     deinit {
-        readyObservation = nil
-        statusObservation = nil
+        for token in noteTokens { NotificationCenter.default.removeObserver(token) }
     }
 }
 
