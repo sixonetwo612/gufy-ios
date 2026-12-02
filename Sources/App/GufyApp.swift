@@ -15,6 +15,7 @@ struct GufyApp: App {
     @StateObject private var automix: AutoMixModel
     @StateObject private var songInfo: SongInfoModel
     @StateObject private var karaoke: KaraokeModel
+    @StateObject private var downloads: DownloadsModel
     @Environment(\.scenePhase) private var scenePhase
 
     // The player needs the app model, so both are made together.
@@ -28,6 +29,8 @@ struct GufyApp: App {
         _listening = StateObject(wrappedValue: heard)
         let playing = PlayerModel(app: app, listening: heard)
         _player = StateObject(wrappedValue: playing)
+        // Downloads (Phase 10). TODO(dl-engine): hand the model to the player.
+        _downloads = StateObject(wrappedValue: DownloadsModel(app: app))
         let made = MixesModel(app: app, listening: heard)
         made.isPlayerBusy = { [weak playing] in playing?.isStartingSong ?? false }
         _mixes = StateObject(wrappedValue: made)
@@ -103,6 +106,7 @@ struct GufyApp: App {
                 .environmentObject(automix)
                 .environmentObject(songInfo)
                 .environmentObject(karaoke)
+                .environmentObject(downloads)
                 .environmentObject(AppServices.router)
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .background {
