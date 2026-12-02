@@ -9,7 +9,7 @@ struct AlbumTile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            CoverView(thumb: album.thumb, title: album.title)
+            CoverView(thumb: album.thumb, title: album.title, motion: MotionAlbum(album: album))
             Text(album.title)
                 .font(Velvet.Font.semibold(15, relativeTo: .subheadline))
                 .lineLimit(1)
@@ -44,7 +44,8 @@ struct TrackRow: View {
                     .foregroundColor(Velvet.Color.muted)
                     .frame(width: 28, alignment: .trailing)
             } else {
-                CoverView(thumb: track.thumb, title: track.album, pixels: 150, corner: 4)
+                CoverView(thumb: track.thumb, title: track.album, pixels: 150, corner: 4,
+                          motion: MotionAlbum(track: track))
                     .frame(width: 44)
             }
             VStack(alignment: .leading, spacing: 2) {
@@ -354,7 +355,8 @@ private struct ContinueHero: View {
         let track = player.currentTrack
         return VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 16) {
-                CoverView(thumb: album.thumb, title: album.title, pixels: 300, corner: Velvet.Shape.cover)
+                CoverView(thumb: album.thumb, title: album.title, pixels: 300, corner: Velvet.Shape.cover,
+                          motion: MotionAlbum(album: album))
                     .frame(width: 108)
                     .shadow(color: Velvet.Color.glowShadow(tint), radius: 13, x: 0, y: 12)
                 VStack(alignment: .leading, spacing: 5) {
@@ -486,7 +488,8 @@ struct AlbumView: View {
                 .padding(.horizontal, 20)
 
                 VStack(spacing: 8) {
-                    CoverView(thumb: album.thumb, title: album.title, pixels: 600, corner: Velvet.Shape.cover)
+                    CoverView(thumb: album.thumb, title: album.title, pixels: 600, corner: Velvet.Shape.cover,
+                              motion: MotionAlbum(album: album))
                         .frame(width: 220)
                         .shadow(color: Velvet.Color.glowShadow(tint), radius: 13, x: 0, y: 12)
                         .padding(.bottom, 12)
@@ -821,7 +824,8 @@ struct SearchView: View {
                                 AlbumView(album: album)
                             } label: {
                                 HStack(spacing: 12) {
-                                    CoverView(thumb: album.thumb, title: album.title, pixels: 150, corner: 6)
+                                    CoverView(thumb: album.thumb, title: album.title, pixels: 150, corner: 6,
+                                              motion: MotionAlbum(album: album))
                                         .frame(width: 44)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(album.title)

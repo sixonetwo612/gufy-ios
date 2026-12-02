@@ -38,9 +38,11 @@ actor AppleMotionService {
 
     // The local video for an album, or nil (the lock screen then keeps the still picture).
     // `side` is the smaller side, in pixels, of the size iOS asked for.
-    func videoFile(albumKey: String, artist: String, album: String, kind: MotionKind, side: Int) async -> URL? {
+    // `logName` starts each log line ("lock art" for the lock screen, "cover motion" inside the app).
+    func videoFile(albumKey: String, artist: String, album: String, kind: MotionKind, side: Int,
+                   logName: String = "lock art") async -> URL? {
         let name = cache.name(albumKey: albumKey, kind: kind)
-        let label = "lock art kind=\(kind.rawValue) size=\(side)"
+        let label = "\(logName) kind=\(kind.rawValue) size=\(side)"
         switch cache.lookup(albumKey: albumKey, kind: kind) {
         case .file(let url):
             log.write("\(label) cache=hit")
@@ -65,6 +67,11 @@ actor AppleMotionService {
         let result = await task.value
         running[name] = nil
         return result
+    }
+
+    // What the cache already knows, without any network: a file, "no motion cover", or nothing yet.
+    func status(albumKey: String, kind: MotionKind) -> MotionCache.Entry {
+        return cache.lookup(albumKey: albumKey, kind: kind)
     }
 
     private func download(albumKey: String, artist: String, album: String, kind: MotionKind,

@@ -13,6 +13,7 @@ struct SettingsView: View {
     @AppStorage(PlaybackQuality.storageKey) private var quality = PlaybackQuality.automatic.rawValue
     @AppStorage(LyricsSettings.onlineKey) private var lyricsOnline = true
     @AppStorage(SmartShuffleSetting.key) private var smartShuffle = true
+    @AppStorage(MotionCoverCenter.settingKey) private var movingCovers = true
     @AppStorage(WidgetSync.liveActivityKey) private var liveActivity = false
     @AppStorage(WidgetSync.liveActivityClosesOnPauseKey) private var liveActivityClosesOnPause = true
     @Environment(\.dismiss) private var dismiss
@@ -70,6 +71,18 @@ struct SettingsView: View {
                     Text("Playback")
                 } footer: {
                     Text("Automatic plays the original on Wi-Fi and a smaller version on mobile data or in Low Data Mode.")
+                }
+
+                Section {
+                    Toggle("Moving covers", isOn: $movingCovers)
+                        .accessibilityIdentifier("movingCoversToggle")
+                        .onChange(of: movingCovers) { _, _ in
+                            MotionCoverCenter.shared.settingChanged()
+                        }
+                } header: {
+                    Text("Covers")
+                } footer: {
+                    Text("Album covers that Apple Music animates move in the app. New ones download only on Wi-Fi. Paused in Low Power Mode.")
                 }
 
                 Section {

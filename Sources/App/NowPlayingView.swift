@@ -29,7 +29,8 @@ struct NowPlayingView: View {
             ScrollView {
                 VStack(spacing: 20) {
                     if let track = track {
-                        CoverView(thumb: track.thumb, title: track.album, pixels: 600, corner: Velvet.Shape.cover)
+                        CoverView(thumb: track.thumb, title: track.album, pixels: 600, corner: Velvet.Shape.cover,
+                                  motion: MotionAlbum(track: track))
                             .frame(maxWidth: 230)
                             // The glow: the cover's colour, 15% toward white.
                             .shadow(color: Velvet.Color.glowShadow(tint), radius: 13, x: 0, y: 12)
@@ -308,7 +309,8 @@ private struct UpNextSection: View {
                 ForEach(next) { item in
                     Button(action: { player.jump(toQueueID: item.id) }) {
                         HStack(spacing: 12) {
-                            CoverView(thumb: item.track.thumb, title: item.track.album, pixels: 150, corner: 6)
+                            CoverView(thumb: item.track.thumb, title: item.track.album, pixels: 150, corner: 6,
+                                      motion: MotionAlbum(track: item.track))
                                 .frame(width: 40)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.track.title)
