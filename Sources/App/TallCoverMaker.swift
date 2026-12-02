@@ -18,7 +18,7 @@ final class TallCoverMaker: @unchecked Sendable {
     // How many clips were really made (not served from disk). For tests.
     private let lock = NSLock()
     private var made = 0
-    var madeCount: Int { lock.lock(); defer { lock.unlock() }; return made }
+    var madeCount: Int { lock.withLock { made } }
     // The last job; the next one waits for it, so only one clip is made at a time.
     private var tail: Task<URL?, Never>?
 
@@ -31,14 +31,15 @@ final class TallCoverMaker: @unchecked Sendable {
 
     // The clip for this album: from disk when we have it, otherwise made now. Nil = none.
     func file(albumKey: String, still: UIImage, width: Int) async -> URL? {
-        lock.lock()
-        let previous = tail
-        let job = Task(priority: .utility) { [self] () -> URL? in
-            _ = await previous?.value
-            return await run(albumKey: albumKey, still: still, width: width)
+        let job: Task<URL?, Never> = lock.withLock {
+            let previous = tail
+            let next = Task(priority: .utility) { [self] () -> URL? in
+                _ = await previous?.value
+                return await run(albumKey: albumKey, still: still, width: width)
+            }
+            tail = next
+            return next
         }
-        tail = job
-        lock.unlock()
         return await job.value
     }
 
@@ -82,7 +83,7 @@ final class TallCoverMaker: @unchecked Sendable {
             Log.shared.write("lock art tall skipped reason=failed")
             return nil
         }
-        lock.lock(); made += 1; lock.unlock()
+        lock.withLock { made += 1 }
         let bytes = (try? fm.attributesOfItem(atPath: target.path)[.size] as? Int) ?? 0
         let ms = Int(Date().timeIntervalSince(start) * 1000)
         Log.shared.write("lock art tall made ms=\(ms) bytes=\(bytes)")

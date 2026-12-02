@@ -107,10 +107,13 @@ enum LockScreenMotion {
     // then offered. A shape with no video (or a video of the wrong shape) is left out, so an
     // album without a motion cover gets no animated artwork at all.
     @MainActor
-    static func prepare(albumKey: String, artist: String, album: String, still: UIImage) async -> [String: Any] {
+    static func prepare(albumKey: String, artist: String, album: String, still: UIImage,
+                        network: NetworkState = NetworkState()) async -> [String: Any] {
         let supported = MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys
+        // Settings > "Fill the lock screen" off: square only, no tall shape at all.
+        let fillScreen = UserDefaults.standard.object(forKey: "lock.fillScreen") as? Bool ?? true
         var shapes: [(key: String, kind: MotionKind)] = []
-        if supported.contains(MPNowPlayingInfoProperty3x4AnimatedArtwork) {
+        if fillScreen && supported.contains(MPNowPlayingInfoProperty3x4AnimatedArtwork) {
             shapes.append((key: MPNowPlayingInfoProperty3x4AnimatedArtwork, kind: .tall))
         }
         if supported.contains(MPNowPlayingInfoProperty1x1AnimatedArtwork) {
@@ -133,11 +136,32 @@ enum LockScreenMotion {
         let side = Int(UIScreen.main.nativeBounds.width)
         var result: [String: Any] = [:]
         for shape in shapes {
-            var found = await AppleMotionService.shared.videoFile(
-                albumKey: albumKey, artist: artist, album: album, kind: shape.kind, side: side)
-            // Apple has no tall video for this album: make one from the still cover (cached on disk).
-            if found == nil && shape.kind == .tall {
-                found = await TallCoverMaker.shared.file(albumKey: albumKey, still: still, width: side)
+            let mayDownload = OwnMotionCoverStore.mayDownload(network: network)
+            let store = OwnMotionCoverStore.shared
+            var found: URL?
+            if shape.kind == .tall {
+                // Tall: Apple first, then the user's own, then a pan made on the phone (cached on disk).
+                let apple = await AppleMotionService.shared.videoFile(
+                    albumKey: albumKey, artist: artist, album: album, kind: .tall, side: side)
+                let own = apple != nil ? nil
+                    : await store.videoFile(artist: artist, album: album, tall: true, mayDownload: mayDownload)
+                switch MotionSourcePick.lockTall(apple: apple != nil, own: own != nil, canMake: true) {
+                case .apple: found = apple
+                case .own: found = own
+                case .phoneMade: found = await TallCoverMaker.shared.file(albumKey: albumKey, still: still, width: side)
+                case .none: found = nil
+                }
+            } else {
+                // Square: the user's own first, then Apple.
+                let own = await store.videoFile(artist: artist, album: album, tall: false, mayDownload: mayDownload)
+                let apple = own != nil ? nil
+                    : await AppleMotionService.shared.videoFile(
+                        albumKey: albumKey, artist: artist, album: album, kind: .square, side: side)
+                switch MotionSourcePick.lockSquare(own: own != nil, apple: apple != nil) {
+                case .own: found = own
+                case .apple: found = apple
+                default: found = nil
+                }
             }
             guard let file = found else { continue }
             guard let video = await inspect(file) else {

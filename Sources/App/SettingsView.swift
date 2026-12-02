@@ -14,6 +14,7 @@ struct SettingsView: View {
     @AppStorage(LyricsSettings.onlineKey) private var lyricsOnline = true
     @AppStorage(SmartShuffleSetting.key) private var smartShuffle = true
     @AppStorage(MotionCoverCenter.settingKey) private var movingCovers = true
+    @AppStorage("lock.fillScreen") private var fillLockScreen = true
     @AppStorage(WidgetSync.liveActivityKey) private var liveActivity = false
     @AppStorage(WidgetSync.liveActivityClosesOnPauseKey) private var liveActivityClosesOnPause = true
     @Environment(\.dismiss) private var dismiss
@@ -79,10 +80,12 @@ struct SettingsView: View {
                         .onChange(of: movingCovers) { _, _ in
                             MotionCoverCenter.shared.settingChanged()
                         }
+                    Toggle("Fill the lock screen", isOn: $fillLockScreen)
+                        .accessibilityIdentifier("fillLockScreenToggle")
                 } header: {
                     Text("Covers")
                 } footer: {
-                    Text("Album covers that Apple Music animates move in the app, even with Reduce Motion on. New ones download only on Wi-Fi. Paused in Low Power Mode.")
+                    Text("Album covers that Apple Music animates move in the app, even with Reduce Motion on. New ones download only on Wi-Fi. Paused in Low Power Mode.\n\nMoving lock screen covers need iOS 26, Auto-Play Animated Images on (Settings › Accessibility › Motion), and Low Power Mode and Low Data Mode off.")
                 }
 
                 Section {
