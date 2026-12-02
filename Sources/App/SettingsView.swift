@@ -16,6 +16,9 @@ struct SettingsView: View {
     @AppStorage(SmartShuffleSetting.key) private var smartShuffle = true
     @AppStorage(MotionCoverCenter.settingKey) private var movingCovers = true
     @AppStorage("lock.fillScreen") private var fillLockScreen = true
+    @AppStorage(MilkShow.presetKey) private var milkPreset = MilkShow.shuffleValue
+    @AppStorage(MilkShow.qualityKey) private var milkQuality = MilkQuality.medium.rawValue
+    @AppStorage(MilkShow.changeEveryKey) private var milkChangeEvery = MilkShow.defaultChangeEvery
     @AppStorage(WidgetSync.liveActivityKey) private var liveActivity = false
     @AppStorage(WidgetSync.liveActivityClosesOnPauseKey) private var liveActivityClosesOnPause = true
     @Environment(\.dismiss) private var dismiss
@@ -228,6 +231,34 @@ struct SettingsView: View {
                     Text("Mini player edge")
                 } footer: {
                     Text("Moves with the music. Pauses in Low Power Mode and when the app is in the background.")
+                }
+
+                Section {
+                    Picker("Preset", selection: $milkPreset) {
+                        Text("Shuffle").tag(MilkShow.shuffleValue)
+                        ForEach(MilkEngine.presets, id: \.name) { preset in
+                            Text(preset.name).tag(preset.name)
+                        }
+                    }
+                    .accessibilityIdentifier("milkPresetPicker")
+                    Picker("Quality", selection: $milkQuality) {
+                        ForEach(MilkQuality.allCases, id: \.self) { quality in
+                            Text(quality.displayName).tag(quality.rawValue)
+                        }
+                    }
+                    .accessibilityIdentifier("milkQualityPicker")
+                    if milkPreset == MilkShow.shuffleValue {
+                        Picker("Change every", selection: $milkChangeEvery) {
+                            ForEach(MilkShow.changeEveryChoices, id: \.self) { seconds in
+                                Text("\(seconds) seconds").tag(seconds)
+                            }
+                        }
+                        .accessibilityIdentifier("milkChangeEveryPicker")
+                    }
+                } header: {
+                    Text("Full-screen visualizer")
+                } footer: {
+                    Text("Open it with the wave button on Now Playing. Tap to show the buttons, swipe to change the look. Lower quality saves battery.")
                 }
 
                 Section {

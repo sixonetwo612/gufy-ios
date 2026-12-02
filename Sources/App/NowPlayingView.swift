@@ -10,10 +10,12 @@ struct NowPlayingView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var karaoke: KaraokeModel
     @EnvironmentObject private var songInfo: SongInfoModel
+    @EnvironmentObject private var equalizer: EqualizerModel
     @State private var showQueue = false
     @State private var showLyrics = false
     @State private var showKaraoke = false
     @State private var showSongInfo = false
+    @State private var showMilk = false
     @State private var skipTick = 0
 
     var body: some View {
@@ -97,6 +99,14 @@ struct NowPlayingView: View {
                     .accessibilityLabel("Song info")
                     .accessibilityIdentifier("songInfoButton")
                 }
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(action: { showMilk = true }) {
+                        Image(systemName: "waveform.path.ecg")
+                            .foregroundStyle(Velvet.Color.text)
+                    }
+                    .accessibilityLabel("Full-screen visualizer")
+                    .accessibilityIdentifier("milkButton")
+                }
             }
             .sheet(isPresented: $showSongInfo) {
                 SongInfoSheet()
@@ -113,6 +123,12 @@ struct NowPlayingView: View {
                 QueueView()
                     .environmentObject(player)
                     .environmentObject(listening)
+            }
+            .fullScreenCover(isPresented: $showMilk) {
+                MilkView()
+                    .environmentObject(player)
+                    .environmentObject(model)
+                    .environmentObject(equalizer)
             }
             .fullScreenCover(isPresented: $showLyrics) {
                 LyricsView()

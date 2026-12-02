@@ -24,10 +24,12 @@ final class EqualizerModel: ObservableObject {
     private(set) var karaokeWanted = false
     // True while the mini player edge visualizer is switched on: songs need the tap to measure the sound.
     private(set) var edgeVizWanted = false
+    // True while a full-screen Milk view is on screen: same reason.
+    private(set) var milkWanted = false
     private var allItems: [AVPlayerItem] { items.keyEnumerator().allObjects.compactMap { $0 as? AVPlayerItem } }
     // True when new songs get an audio mix (so they must be prepared before they are queued).
     var wantsTap: Bool { needsTap }
-    private var needsTap: Bool { settings.enabled || karaokeWanted || edgeVizWanted }
+    private var needsTap: Bool { settings.enabled || karaokeWanted || edgeVizWanted || milkWanted }
     private var loggedAttachProblem = false
 
     init(defaults: UserDefaults = .standard,
@@ -71,7 +73,7 @@ final class EqualizerModel: ObservableObject {
         karaokeWanted = on
         if on {
             for item in allItems { install(on: item) }
-        } else if !settings.enabled && !edgeVizWanted {
+        } else if !settings.enabled && !edgeVizWanted && !milkWanted {
             // Let the voice fade out first (4800 frames is 0.1 s), then take the tap away.
             Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 400_000_000)
@@ -87,7 +89,18 @@ final class EqualizerModel: ObservableObject {
         edgeVizWanted = on
         if on {
             for item in allItems { install(on: item) }
-        } else if !settings.enabled && !karaokeWanted {
+        } else if !settings.enabled && !karaokeWanted && !milkWanted {
+            for item in allItems { item.audioMix = nil }
+        }
+    }
+
+    // MilkView: a full-screen Milk view appeared or went away.
+    func setMilkWanted(_ on: Bool) {
+        guard on != milkWanted else { return }
+        milkWanted = on
+        if on {
+            for item in allItems { install(on: item) }
+        } else if !settings.enabled && !karaokeWanted && !edgeVizWanted {
             for item in allItems { item.audioMix = nil }
         }
     }
@@ -103,7 +116,7 @@ final class EqualizerModel: ObservableObject {
             for item in allItems { install(on: item) }
         } else {
             Log.shared.write("eq off")
-            if !karaokeWanted && !edgeVizWanted { for item in allItems { item.audioMix = nil } }
+            if !karaokeWanted && !edgeVizWanted && !milkWanted { for item in allItems { item.audioMix = nil } }
         }
     }
 
