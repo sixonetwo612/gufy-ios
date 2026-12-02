@@ -51,6 +51,18 @@ final class EqualizerModel: ObservableObject {
         if needsTap { install(on: item) }
     }
 
+    // Like `attach`, but waits until the song has its audio mix. PlayerModel uses it for a blend item
+    // BEFORE putting it into the player's queue, so the mix is never added to an item that is already
+    // lined up or playing (that would rebuild its audio chain and can drop the sound for a moment).
+    func attachAndWait(to item: AVPlayerItem, token: Int) async {
+        items.setObject(NSNumber(value: token), forKey: item)
+        guard needsTap else { return }
+        guard let tracks = try? await item.asset.loadTracks(withMediaType: .audio), let track = tracks.first else { return }
+        guard EQMixPolicy.shouldAssign(needsTap: needsTap, hasMix: item.audioMix != nil, tokenKnown: true),
+              let mix = EQTap.makeMix(for: track, token: token) else { return }
+        item.audioMix = mix
+    }
+
     // KaraokeModel: Karaoke was switched on or off.
     func setKaraokeWanted(_ on: Bool) {
         guard on != karaokeWanted else { return }
@@ -180,8 +192,11 @@ final class EqualizerModel: ObservableObject {
             var failure: String?
             do {
                 let tracks = try await item.asset.loadTracks(withMediaType: .audio)
-                guard let self = self, self.needsTap, item.audioMix == nil,
-                      let token = self.items.object(forKey: item)?.intValue else { return }
+                let token = self?.items.object(forKey: item)?.intValue
+                guard let self = self,
+                      EQMixPolicy.shouldAssign(needsTap: self.needsTap, hasMix: item.audioMix != nil,
+                                               tokenKnown: token != nil),
+                      let token = token else { return }
                 if let track = tracks.first, let mix = EQTap.makeMix(for: track, token: token) {
                     item.audioMix = mix
                     return
