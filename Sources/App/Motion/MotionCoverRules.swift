@@ -33,7 +33,6 @@ struct MotionAlbum: Equatable {
 struct MotionConditions: Equatable {
     var appIsActive = true          // false in the background
     var lowPowerMode = false
-    var reduceMotion = false
     var thermalState = ProcessInfo.ThermalState.nominal
     var settingOn = true            // Settings > Moving covers
 
@@ -55,7 +54,6 @@ enum MotionRules {
         if !c.settingOn { return "setting" }
         if !c.appIsActive { return "background" }
         if c.lowPowerMode { return "lowPower" }
-        if c.reduceMotion { return "reduceMotion" }
         if c.tooHot { return "thermal" }
         return nil
     }

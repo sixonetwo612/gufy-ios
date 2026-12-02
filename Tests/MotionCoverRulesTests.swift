@@ -32,11 +32,12 @@ final class MotionCoverRulesTests: XCTestCase {
         XCTAssertEqual(MotionRules.pauseReason(c), "lowPower")
     }
 
-    func testReduceMotionStops() {
-        var c = MotionConditions()
-        c.reduceMotion = true
-        XCTAssertFalse(MotionRules.mayPlay(c))
-        XCTAssertEqual(MotionRules.pauseReason(c), "reduceMotion")
+    // Reduce Motion is NOT a reason to pause: the user's own "Moving covers" switch is the control.
+    // The rules do not even know about it, so covers play with it on.
+    func testReduceMotionDoesNotPause() {
+        let c = MotionConditions()
+        XCTAssertTrue(MotionRules.mayPlay(c))
+        XCTAssertNotEqual(MotionRules.pauseReason(c), "reduceMotion")
     }
 
     func testThermalSeriousAndCriticalStopButFairDoesNot() {

@@ -6,7 +6,7 @@ import UIKit
 //
 // Everything is event driven (no timers, no polling):
 // - a cover that appears tells the center; one that leaves tells it again;
-// - background, Low Power Mode, Reduce Motion, heat and the Settings switch each post a
+// - background, Low Power Mode, heat and the Settings switch each post a
 //   notification, and the center re-decides when one arrives;
 // - Apple is asked about a cover only after it stayed on screen for one second (one cancellable sleep).
 // It never touches the music: no audio session, no Now Playing info.
@@ -37,7 +37,6 @@ final class MotionCoverCenter {
         var start = MotionConditions()
         start.appIsActive = UIApplication.shared.applicationState != .background
         start.lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
-        start.reduceMotion = UIAccessibility.isReduceMotionEnabled
         start.thermalState = ProcessInfo.processInfo.thermalState
         start.settingOn = MotionCoverCenter.settingIsOn
         conditions = start
@@ -51,9 +50,6 @@ final class MotionCoverCenter {
         }
         notes.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.update { $0.lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled } }
-        }
-        notes.addObserver(forName: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.update { $0.reduceMotion = UIAccessibility.isReduceMotionEnabled } }
         }
         notes.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.update { $0.thermalState = ProcessInfo.processInfo.thermalState } }

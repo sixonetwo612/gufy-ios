@@ -82,7 +82,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Covers")
                 } footer: {
-                    Text("Album covers that Apple Music animates move in the app. New ones download only on Wi-Fi. Paused in Low Power Mode.")
+                    Text("Album covers that Apple Music animates move in the app, even with Reduce Motion on. New ones download only on Wi-Fi. Paused in Low Power Mode.")
                 }
 
                 Section {
