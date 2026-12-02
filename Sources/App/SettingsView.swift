@@ -113,9 +113,11 @@ struct SettingsView: View {
                         .accessibilityIdentifier("movingCoversToggle")
                         .onChange(of: movingCovers) { _, _ in
                             MotionCoverCenter.shared.settingChanged()
+                            downloads.settingsChanged()   // kept moving covers of downloads follow this switch
                         }
                     Toggle("Fill the lock screen", isOn: $fillLockScreen)
                         .accessibilityIdentifier("fillLockScreenToggle")
+                        .onChange(of: fillLockScreen) { _, _ in downloads.settingsChanged() }
                 } header: {
                     Text("Covers")
                 } footer: {

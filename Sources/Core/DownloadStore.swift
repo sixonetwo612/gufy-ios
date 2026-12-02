@@ -2,7 +2,7 @@ import Foundation
 
 // The saved list of downloaded albums and playlists, and their song and cover files.
 // Folder layout: <folder>/index.json (groups + songs), <folder>/songs/<fnv1a64Hex("trackKey|tag")>.<ext>,
-// <folder>/covers/<fnv1a64Hex(thumb)>.jpg. The folder is excluded from iCloud backup.
+// <folder>/covers/<fnv1a64Hex(thumb)>.jpg, <folder>/motion/<hash>.mp4 (kept moving covers, see DownloadMotionPlan). The folder is excluded from iCloud backup.
 // Thread safe (one lock); every change rewrites index.json atomically. A song listed in the index whose file is
 // missing on disk is dropped when the store loads. Never logs names, keys or paths.
 final class DownloadStore: @unchecked Sendable {
@@ -30,6 +30,7 @@ final class DownloadStore: @unchecked Sendable {
         let fm = FileManager.default
         try? fm.createDirectory(at: songsFolder, withIntermediateDirectories: true)
         try? fm.createDirectory(at: coversFolder, withIntermediateDirectories: true)
+        try? fm.createDirectory(at: motionFolder, withIntermediateDirectories: true)
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         var mutableFolder = folder
@@ -58,10 +59,13 @@ final class DownloadStore: @unchecked Sendable {
             try? fm.removeItem(at: file)
         }
         if changed { saveIndex() }
+        // Kept moving covers of albums that are no longer downloaded (or half-copied files) are not needed.
+        pruneMotion()
     }
 
     var songsFolder: URL { folder.appendingPathComponent("songs", isDirectory: true) }
     var coversFolder: URL { folder.appendingPathComponent("covers", isDirectory: true) }
+    var motionFolder: URL { folder.appendingPathComponent("motion", isDirectory: true) }
     private var indexFile: URL { folder.appendingPathComponent("index.json") }
 
     // Oldest first.
@@ -95,25 +99,27 @@ final class DownloadStore: @unchecked Sendable {
     }
 
     // Removes a group and deletes the song files no other group lists. Returns how many song files were deleted.
-    // Covers stay (they are small and shared). Unknown group → 0.
+    // Covers stay (they are small and shared). Its kept moving covers go unless another album group still needs them.
+    // Unknown group → 0.
     @discardableResult
     func remove(kind: DownloadKind, key: String) -> Int {
         return locked {
             guard let i = groupList.firstIndex(where: { $0.kind == kind && $0.key == key }) else { return 0 }
             groupList.remove(at: i)
             let deleted = deleteUnusedSongs()
+            pruneMotion()
             saveIndex()
             return deleted
         }
     }
 
-    // Removes every group, song and cover.
+    // Removes every group, song, cover and kept moving cover.
     func removeAll() {
         locked {
             let fm = FileManager.default
             groupList = []
             songMap = [:]
-            for dir in [songsFolder, coversFolder] {
+            for dir in [songsFolder, coversFolder, motionFolder] {
                 for file in (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [] {
                     try? fm.removeItem(at: file)
                 }
@@ -174,16 +180,71 @@ final class DownloadStore: @unchecked Sendable {
         return locked { DownloadPlan.progress(of: group, songs: songMap) }
     }
 
-    // Bytes of all song files plus covers.
+    // Bytes of all song files plus covers plus kept moving covers.
     var totalBytes: Int64 {
-        return locked {
-            var total = songMap.values.reduce(Int64(0)) { $0 + $1.bytes }
+        return locked { () -> Int64 in
+            var sizes = songMap.values.map { $0.bytes }
+            sizes += fileSizes(in: coversFolder)
+            sizes += fileSizes(in: motionFolder)
+            return DownloadMotionPlan.totalBytes(sizes)
+        }
+    }
+
+    // MARK: kept moving covers
+
+    // What is known about an album's moving cover of one shape.
+    func motionState(albumKey: String, kind: MotionKind, now: Date = Date()) -> MotionKeepState {
+        return locked { () -> MotionKeepState in
             let fm = FileManager.default
-            for file in (try? fm.contentsOfDirectory(at: coversFolder, includingPropertiesForKeys: nil)) ?? [] {
-                let size = (try? fm.attributesOfItem(atPath: file.path))?[.size] as? NSNumber
-                total += size?.int64Value ?? 0
+            let video = motionFolder.appendingPathComponent(DownloadMotionPlan.videoName(albumKey: albumKey, kind: kind))
+            if fm.fileExists(atPath: video.path) { return .kept }
+            let note = motionFolder.appendingPathComponent(DownloadMotionPlan.noneName(albumKey: albumKey, kind: kind))
+            if let date = (try? fm.attributesOfItem(atPath: note.path))?[.modificationDate] as? Date {
+                if !DownloadMotionPlan.noneExpired(markedAt: date, now: now) { return .noneFound }
+                try? fm.removeItem(at: note)
             }
-            return total
+            return .missing
+        }
+    }
+
+    // The kept video for an album, or nil. Needs no network.
+    func motionFile(albumKey: String, kind: MotionKind) -> URL? {
+        let url = motionFolder.appendingPathComponent(DownloadMotionPlan.videoName(albumKey: albumKey, kind: kind))
+        return locked { FileManager.default.fileExists(atPath: url.path) ? url : nil }
+    }
+
+    // Copies a finished video in as the album's kept video. False (nothing kept) when no album group lists this
+    // album any more or the copy fails.
+    @discardableResult
+    func keepMotion(albumKey: String, kind: MotionKind, copying source: URL) -> Bool {
+        return locked { () -> Bool in
+            guard groupList.contains(where: { $0.kind == .album && $0.key == albumKey }) else { return false }
+            let fm = FileManager.default
+            try? fm.createDirectory(at: motionFolder, withIntermediateDirectories: true)
+            let target = motionFolder.appendingPathComponent(DownloadMotionPlan.videoName(albumKey: albumKey, kind: kind))
+            // Copy under a temporary name first, so a half-copied file is never taken for a video.
+            let temp = motionFolder.appendingPathComponent(UUID().uuidString + ".part")
+            do {
+                try fm.copyItem(at: source, to: temp)
+                try? fm.removeItem(at: target)
+                try fm.moveItem(at: temp, to: target)
+            } catch {
+                try? fm.removeItem(at: temp)
+                return false
+            }
+            let note = motionFolder.appendingPathComponent(DownloadMotionPlan.noneName(albumKey: albumKey, kind: kind))
+            try? fm.removeItem(at: note)
+            return true
+        }
+    }
+
+    // Remembers that this album has no moving cover of this shape (so it is not looked for again for 30 days).
+    func markNoMotion(albumKey: String, kind: MotionKind) {
+        locked {
+            guard groupList.contains(where: { $0.kind == .album && $0.key == albumKey }) else { return }
+            let note = motionFolder.appendingPathComponent(DownloadMotionPlan.noneName(albumKey: albumKey, kind: kind))
+            try? FileManager.default.createDirectory(at: motionFolder, withIntermediateDirectories: true)
+            FileManager.default.createFile(atPath: note.path, contents: Data())
         }
     }
 
@@ -206,6 +267,23 @@ final class DownloadStore: @unchecked Sendable {
 
     private func coverURL(_ thumb: String) -> URL {
         return coversFolder.appendingPathComponent(Format.fnv1a64Hex(thumb) + ".jpg")
+    }
+
+    private func fileSizes(in dir: URL) -> [Int64] {
+        let fm = FileManager.default
+        return ((try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []).map {
+            ((try? fm.attributesOfItem(atPath: $0.path))?[.size] as? NSNumber)?.int64Value ?? 0
+        }
+    }
+
+    // Deletes kept moving-cover files no album group wants. Call with the lock held (or from init).
+    private func pruneMotion() {
+        let fm = FileManager.default
+        let names = ((try? fm.contentsOfDirectory(at: motionFolder, includingPropertiesForKeys: nil)) ?? [])
+            .map { $0.lastPathComponent }
+        for name in DownloadMotionPlan.unusedFiles(onDisk: names, groups: groupList) {
+            try? fm.removeItem(at: motionFolder.appendingPathComponent(name))
+        }
     }
 
     private func locked<T>(_ body: () -> T) -> T {

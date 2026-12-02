@@ -32,6 +32,12 @@ enum LockScreenStill {
                 Log.shared.write("lock art kind=still size=\(side) cache=hit")
                 return image
             }
+            // A still saved with a downloaded album works with no network (about 600 px; enough for the lock screen).
+            if let saved = DownloadStore.shared.coverFile(thumb: thumb),
+               let data = try? Data(contentsOf: saved), let image = downsample(data, maxPixel: side) {
+                Log.shared.write("lock art kind=still size=\(side) cache=downloaded")
+                return image
+            }
             guard let request = PlexClient.coverRequest(server: server, thumb: thumb, side: side, upscale: false) else {
                 Log.shared.write("lock art kind=still size=\(side) cache=miss result=failed reason=bad-request")
                 return nil
@@ -138,8 +144,10 @@ enum LockScreenMotion {
         for shape in shapes {
             let mayDownload = OwnMotionCoverStore.mayDownload(network: network)
             let store = OwnMotionCoverStore.shared
-            var found: URL?
-            if shape.kind == .tall {
+            var found: URL? = DownloadStore.shared.motionFile(albumKey: albumKey, kind: shape.kind)   // kept with a downloaded album: no network needed
+            if found != nil {
+                // nothing more to look for
+            } else if shape.kind == .tall {
                 // Tall: Apple first, then the user's own, then a pan made on the phone (cached on disk).
                 let apple = await AppleMotionService.shared.videoFile(
                     albumKey: albumKey, artist: artist, album: album, kind: .tall, side: side)

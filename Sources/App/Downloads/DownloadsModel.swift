@@ -7,6 +7,8 @@ import SwiftUI
 // SongCache file when one exists for the same track and variant. In fake mode (-FakePlex) it "downloads" by writing
 // FakeTone files, ignoring the network. Also saves each group's cover (about 600 px, through the same Plex photo
 // transcoder CoverView uses).
+// After an album's songs are done, its moving covers (square and tall) are kept too (see DownloadMotionPlan), one fetch
+// at a time, under the same network rule as the songs.
 // Battery: no timers and no polling. It only moves on when a song ends, the network changes, a setting changes or
 // the app comes to the front. Logs only counts, bytes and error codes.
 @MainActor
@@ -33,6 +35,8 @@ final class DownloadsModel: ObservableObject {
     private var copyingKey: String?            // the song being copied from the play cache now
     private var failed = Set<String>()         // songs that failed in this app run (not tried again until a change)
     private var coverTried = Set<String>()     // covers asked for in this app run
+    private var motionTried = Set<String>()    // kept moving covers attempted in this app run (by file name)
+    private var motionTask: Task<Void, Never>? // the one moving cover being fetched now
     private var fakeTask: Task<Void, Never>?
 
     init(app: AppModel, store: DownloadStore = .shared) {
@@ -122,12 +126,14 @@ final class DownloadsModel: ObservableObject {
     // Call after Settings changes quality, mobile data or offline mode (re-reads UserDefaults, pauses or resumes).
     func settingsChanged() {
         failed.removeAll()
+        motionTried.removeAll()
         recomputePause()
         kick()
     }
 
     // The app came to the front: a good moment to continue (the library may have loaded since launch).
     func appBecameActive() {
+        motionTried.removeAll()
         recomputePause()
         kick()
     }
@@ -163,6 +169,7 @@ final class DownloadsModel: ObservableObject {
 
     private func networkChanged() {
         failed.removeAll()
+        motionTried.removeAll()
         recomputePause()
         kick()
     }
@@ -213,6 +220,8 @@ final class DownloadsModel: ObservableObject {
             }
             return
         }
+        // Nothing left to start: now is the time to keep moving covers.
+        keepNextMotion()
     }
 
     private func startTask(key: String, source: PlaybackSource, variantTag: String) {
@@ -316,6 +325,63 @@ final class DownloadsModel: ObservableObject {
                 self.store.storeCover(thumb: thumb, data: result.0)
                 self.revision += 1
             }
+        }
+    }
+
+    // MARK: moving covers
+
+    // Keeps the next missing moving cover of a finished album, if any. One at a time; when it ends, kick() asks again.
+    private func keepNextMotion() {
+        guard motionTask == nil, pause == nil, MotionCoverCenter.settingIsOn else { return }
+        // The tall shape is only for the lock screen, so "Fill the lock screen" off skips it.
+        var kinds: [MotionKind] = [.square]
+        if UserDefaults.standard.object(forKey: "lock.fillScreen") as? Bool ?? true { kinds.append(.tall) }
+        let store = self.store
+        let job = DownloadMotionPlan.nextJob(
+            groups: store.groups, kinds: kinds,
+            isComplete: { store.progress(of: $0).isComplete },
+            state: { store.motionState(albumKey: $0, kind: $1) },
+            tried: motionTried)
+        guard let job = job else { return }
+        motionTried.insert(DownloadMotionPlan.videoName(albumKey: job.albumKey, kind: job.kind))
+        motionTask = Task { [weak self] in
+            await self?.keepMotion(job)
+            guard let self = self else { return }
+            self.motionTask = nil
+            self.kick()
+        }
+    }
+
+    // Finds the video (the user's own cover from the Gufy server first, then Apple's, like the moving covers on
+    // screen), copies it into the keep folder, or remembers that the album has none. Logs only the shape and size.
+    private func keepMotion(_ job: MotionKeepJob) async {
+        let tall = job.kind == .tall
+        // Videos already in the cache are used as they are; otherwise they are fetched now.
+        var source = await OwnMotionCoverStore.shared.videoFile(
+            artist: job.artist, album: job.title, tall: tall, mayDownload: true)
+        var isNone = false
+        if source == nil {
+            let side = tall ? Int(UIScreen.main.nativeBounds.width) : MotionRules.videoSide
+            source = await AppleMotionService.shared.videoFile(
+                albumKey: job.albumKey, artist: job.artist, album: job.title, kind: job.kind, side: side,
+                logName: "downloads motion")
+            if source == nil {
+                isNone = await AppleMotionService.shared.status(albumKey: job.albumKey, kind: job.kind) == .noMotion
+            }
+        }
+        if let source = source {
+            let bytes = ((try? FileManager.default.attributesOfItem(atPath: source.path))?[.size] as? NSNumber)?.intValue ?? 0
+            let store = self.store
+            let ok = await Task.detached {
+                store.keepMotion(albumKey: job.albumKey, kind: job.kind, copying: source)
+            }.value
+            Log.shared.write("downloads motion kept kind=\(job.kind.rawValue) ok=\(ok ? 1 : 0) bytes=\(bytes)")
+            if ok { revision += 1 }
+        } else if isNone {
+            store.markNoMotion(albumKey: job.albumKey, kind: job.kind)
+            Log.shared.write("downloads motion none kind=\(job.kind.rawValue)")
+        } else {
+            Log.shared.write("downloads motion failed kind=\(job.kind.rawValue)")
         }
     }
 

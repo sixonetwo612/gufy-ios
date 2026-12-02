@@ -196,6 +196,11 @@ final class MotionCoverSlot: ObservableObject {
             return
         }
         guard let album = album else { return }
+        // A video kept with a downloaded album comes first: it plays with no network at all.
+        if let kept = DownloadStore.shared.motionFile(albumKey: album.key, kind: .square) {
+            if onScreen, !Task.isCancelled { found(kept) }
+            return
+        }
         // The user's own moving cover wins over Apple's (a video already on disk needs no Wi-Fi).
         let own = await OwnMotionCoverStore.shared.videoFile(
             artist: album.artist, album: album.name, tall: false,
