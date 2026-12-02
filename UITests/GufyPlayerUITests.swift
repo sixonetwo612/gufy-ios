@@ -351,7 +351,8 @@ final class GufyPlayerUITests: XCTestCase {
         var tries = 0
         while !siriFooter.isHittable && tries < 4 { app.swipeDown(); tries += 1 }
         attachScreenshot(named: "23-settings-siri")
-        if !playButton.isHittable { app.swipeUp() }
+        var again = 0
+        while !playButton.isHittable && again < 6 { app.swipeUp(); again += 1 }
         playButton.tap()
         sleep(1)
         attachScreenshot(named: "09-tone-playing")
