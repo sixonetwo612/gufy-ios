@@ -225,6 +225,19 @@ struct MilkPreset: Sendable {
     var second: (body: MilkBody, pattern: MilkPattern)?
 }
 
+// How the warp shader reckons the picture's shape. Milk.metal does the same sums (milk_aspect and the radius in
+// milk_warped); this copy is here so they can be tested. The shader gets aspect x and aspect y and uses their ratio.
+enum MilkAspect {
+    // Width over height from the two aspect numbers sent to the shader.
+    static func shape(aspectX: Float, aspectY: Float) -> Float { aspectX / aspectY }
+
+    // 0 in the middle, 1 in the corners, for a picture of this shape. (x, y) is in picture space: x from
+    // -aspect to +aspect, y from -1 to 1.
+    static func warpRadius(x: Float, y: Float, aspect: Float) -> Float {
+        (x * x + y * y).squareRoot() / (aspect * aspect + 1).squareRoot()
+    }
+}
+
 // What a preset has to work with for one frame. A class so the presets can draw into it without copying.
 final class MilkFrame {
     static let mostVertices = 60_000
