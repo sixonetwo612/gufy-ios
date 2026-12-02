@@ -234,6 +234,8 @@ struct NowPlayingView: View {
         }
         .frame(width: 44, height: 44)
         .opacity(0.01)
+        // Kept clear of the status bar, where a tap would not reach it.
+        .padding(.top, 120)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
