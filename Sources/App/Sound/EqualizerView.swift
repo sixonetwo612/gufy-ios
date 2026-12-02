@@ -135,6 +135,13 @@ struct EqualizerView: View {
                 .font(Velvet.Font.medium(12, relativeTo: .caption))
                 .foregroundColor(Velvet.Color.muted)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if settings.preamp > 0 {
+                Text("Above 0 dB, a limiter keeps loud parts from crackling.")
+                    .font(Velvet.Font.medium(12, relativeTo: .caption))
+                    .foregroundColor(Velvet.Color.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("eqPreampLimiterHint")
+            }
         }
         .padding(16)
         .velvetCard()

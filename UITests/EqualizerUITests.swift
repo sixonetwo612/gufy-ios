@@ -44,6 +44,14 @@ final class EqualizerUITests: XCTestCase {
         sleep(1)
         attachScreenshot(named: "27-equalizer")
 
+        // The preamp can go above 0 dB: pushing the slider to its top shows the limiter line.
+        let preamp = element(app, "eqPreamp")
+        var down = 0
+        while !preamp.isHittable && down < 6 { app.swipeUp(); down += 1 }
+        XCTAssertTrue(preamp.waitForExistence(timeout: 10))
+        preamp.adjust(toNormalizedSliderPosition: 1.0)
+        XCTAssertTrue(element(app, "eqPreampLimiterHint").waitForExistence(timeout: 10))
+
         let phones = element(app, "eqHeadphones")
         var more = 0
         while !phones.isHittable && more < 4 { app.swipeUp(); more += 1 }

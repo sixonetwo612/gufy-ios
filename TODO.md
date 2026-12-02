@@ -186,3 +186,4 @@ Step 1 (engine, queue, cache, quality, mini player, Now Playing, queue view, fak
 - Gufy account: listens, crash reports, device handoff.
 - Custom alternate covers from the PC.
 - CarPlay needs the paid Apple account. TestFlight ($99 a year, uploaded from CI) would make it easy for friends to install.
+- [x] EQ preamp can boost to +12 dB with a limiter
