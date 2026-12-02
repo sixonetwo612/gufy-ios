@@ -250,15 +250,25 @@ enum Gzip {
         if size == 0 { return Data() }
         // A sanity limit: a blend entry or its audio is never anywhere near this big.
         guard size <= 1_500_000_000 else { throw AutoMixWireError.badGzip }
-        var out = [UInt8](repeating: 0, count: size)
+        // Some room to spare: the decoder can stop short when the buffer is exactly full.
+        let capacity = size + 4096
+        var out = [UInt8](repeating: 0, count: capacity)
         let written = bytes.withUnsafeBufferPointer { src in
             out.withUnsafeMutableBufferPointer { dst in
-                compression_decode_buffer(dst.baseAddress!, size, src.baseAddress! + pos, end - pos,
+                compression_decode_buffer(dst.baseAddress!, capacity, src.baseAddress! + pos, end - pos,
                                           nil, COMPRESSION_ZLIB)
             }
         }
-        guard written == size else { throw AutoMixWireError.badGzip }
-        return Data(out)
+        if written == size { return Data(out[0..<size]) }
+        // Second way: Foundation's own raw-deflate decoder.
+        let inflated: Data
+        do {
+            inflated = try (Data(bytes[pos..<end]) as NSData).decompressed(using: .zlib) as Data
+        } catch {
+            throw AutoMixWireError.badGzip
+        }
+        guard inflated.count == size else { throw AutoMixWireError.badGzip }
+        return inflated
     }
 }
 

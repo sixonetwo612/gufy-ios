@@ -45,31 +45,31 @@ final class AutoMixUITests: XCTestCase {
     }
 
     // The blend appears as a "Mix" pill, and the song then changes through it.
-    // The fake blend starts 4 seconds before the song's end, so jumping to 95 percent leaves
-    // about 3 to 10 seconds to wait. The whole test takes well under a minute.
+    // -FakeShortSongs makes the songs 30 to 34 seconds long and the fake blend starts 4 seconds
+    // before the end, so the song changes by itself in about half a minute (no dragging needed:
+    // the simulator's slider drag does not always let go, and then no seek happens).
     func testMixPillAndSongChange() {
         let app = XCUIApplication()
-        app.launchArguments = ["-FakePlex", "-FakeAutoMix"]
+        app.launchArguments = ["-FakePlex", "-FakeAutoMix", "-FakeShortSongs"]
         app.launch()
         startPlaying(app)
+        let title = element(app, "nowPlayingTitle")
+        let before = title.label
 
         // The pills (quality, shuffle, repeat, mix) are one element; its text holds "Mix" when a blend is ready.
         let pills = element(app, "statePills")
         XCTAssertTrue(pills.waitForExistence(timeout: 30))
         var sawMix = false
-        for _ in 0..<30 {
+        for _ in 0..<25 {
             if pills.label.lowercased().contains("mix") { sawMix = true; break }
             sleep(1)
         }
         XCTAssertTrue(sawMix, "The Mix pill never showed")
         attachScreenshot(named: "automix-pill")
 
-        // Jump close to the end of the song and wait for the next song.
-        let title = element(app, "nowPlayingTitle")
-        let before = title.label
-        element(app, "progressSlider").adjust(toNormalizedSliderPosition: 0.95)
+        // Wait for the next song.
         var changed = false
-        for _ in 0..<40 {
+        for _ in 0..<50 {
             if title.label != before { changed = true; break }
             sleep(1)
         }
@@ -87,17 +87,19 @@ final class AutoMixUITests: XCTestCase {
         XCTAssertTrue(settings.waitForExistence(timeout: 20))
         settings.tap()
 
-        let toggle = element(app, "automixToggle")
+        // Scroll until the last AutoMix option is on screen (the list only builds rows it shows).
+        let toggle = app.switches["automixToggle"]
+        let longer = app.switches["automixLongToggle"]
         var swipes = 0
-        while !toggle.isHittable && swipes < 6 { app.swipeUp(); swipes += 1 }
+        while !(longer.exists && longer.isHittable) && swipes < 10 { app.swipeUp(); swipes += 1 }
         XCTAssertTrue(toggle.waitForExistence(timeout: 10))
-        XCTAssertTrue(element(app, "automixGaplessToggle").exists)
+        XCTAssertTrue(app.switches["automixGaplessToggle"].waitForExistence(timeout: 5))
         attachScreenshot(named: "automix-settings")
 
-        // Switching AutoMix off hides its options.
-        toggle.tap()
+        // Switching AutoMix off hides its options. Tap the switch itself, at the row's right side.
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         let gone = NSPredicate(format: "exists == false")
-        expectation(for: gone, evaluatedWith: element(app, "automixGaplessToggle"))
+        expectation(for: gone, evaluatedWith: app.switches["automixGaplessToggle"])
         waitForExpectations(timeout: 10)
     }
 }

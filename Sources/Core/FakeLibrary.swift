@@ -24,7 +24,9 @@ enum FakeLibrary {
         "First Light", "Wild Honey", "Night Drive", "Blue Hour", "Wavelength",
     ]
 
-    static func make() -> MusicLibrary {
+    // `shortSongs` (-FakeShortSongs, for UI tests) makes every album song 30 to 34 seconds long,
+    // so a test can watch a song end without moving the progress bar.
+    static func make(shortSongs: Bool = false) -> MusicLibrary {
         var tracks: [Track] = []
         var number = 1000
         for (a, album) in albums.enumerated() {
@@ -40,7 +42,8 @@ enum FakeLibrary {
                     albumKey: "album-\(a)",
                     number: n,
                     disc: 1,
-                    durationMs: 150_000 + ((a * 7 + n * 13) % 20) * 6_000,
+                    durationMs: shortSongs ? 30_000 + ((a * 7 + n * 13) % 5) * 1_000
+                                           : 150_000 + ((a * 7 + n * 13) % 20) * 6_000,
                     part: "/library/parts/\(number)/file.flac",
                     container: "flac",
                     codec: "flac",
