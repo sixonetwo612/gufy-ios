@@ -6,6 +6,13 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
 - UI tests are retried once on failure (`-retry-tests-on-failure -test-iterations 2` in build.yml, 2026-12-01): the CI simulator stalls now and then (late keyboard, slow first query). A test that fails twice in a row is a real fault. If one test keeps needing the retry, fix that test.
 
 ## For Zima
+Phone checks for Phase 6 part B (AutoMix; needs a Gufy account with the analyse right, on Wi-Fi):
+- Settings > Sound: AutoMix is on by default; "Keep albums gapless" and "Longer blends" show under it.
+- Play a playlist of songs from different albums with Original quality on Wi-Fi. About 2.5 min before a song ends the log shows `automix ask`, then `automix spliced`; the "Mix" pill shows in Now Playing; the change of song is a blend, and the log says `automix played`.
+- The time shown after a blend starts near the right spot of the new song (not 0:00 jumping) and seeking in it works; seeking back to the very start reloads the plain song.
+- Skip, seek near the end, or edit the queue while the pill shows: the pill goes away and the next song starts normally (log `automix dropped reason=...`).
+- A song the server's library lacks gives `automix skipped reason=not on server`; on mobile data `reason=cellular`. The EQ still applies during and after a blend.
+
 Phone checks for Phase 6 part A (Gufy server sign-in, equalizer):
 - Settings > Gufy account: type the home address (on home Wi-Fi) and the away address (must start with https://), sign in. It should say signed in; Share log shows `gufy sign-in ok` (never the address).
 - Play a few songs, then check the server's stats page: the plays arrive. Offline plays are kept and sent later (log: `gufy listens sent=N left=M`).
@@ -136,7 +143,7 @@ Step 1 (engine, queue, cache, quality, mini player, Now Playing, queue view, fak
 
 ## Phase 6: sound and the Gufy server
 - DONE part A (2026-12-01): Gufy server sign-in (home and away addresses, Keychain refresh token, listens to `/api/stats/listen`) and the equalizer (10 bands, presets, AutoEQ headphone profiles, `MTAudioProcessingTap`). Branch p6a (contract ade88db, merged p6a-server and p6a-eq). Phone checks under "For Zima".
-- Part B next: AutoMix. The server renders each blend (`POST /api/automix/render`, long-poll `/wait`, then `/audio` = raw interleaved stereo float32 at the asked rate). Songs are named by the server's content hash (128-bit XXH64 of the file bytes, `secret_player/src/automix/cache.rs:167`), so the phone needs that hash per song: from the downloaded file, or better a server lookup by Plex id (check what gufy_server offers first). Needs an account with the analyse right.
+- DONE part B (2026-12-02): AutoMix. The phone hashes Original cached files (two XXH64, as the desktop) and remembers them; within 150 s of a song's end it asks the Gufy server for a blend (analysis lookup at 48000 else 44100, render, 20 s long-polls), then plays: the outgoing song stops early (`forwardPlaybackEndTime`) and the next item becomes a composition of the blend WAV plus the rest of the next song. Wire format follows the server's engine (v5p7) with a retry under the server's own name if it changes. Settings > Sound toggles, "Mix" pill, fake blend for the UI test (`-FakeAutoMix`). Branch p6b (contract 878c2b0). Phone checks under "For Zima". Not done: uploading a song the server lacks.
 - Gufy server sign-in: one account per person (friends too, via the server's invite code), separate from Plex, token in the Keychain. Home address on home Wi-Fi, the Cloudflare tunnel address away (typed in Settings, never committed). Long jobs: start, then check back; never hold a request over 100 s.
 - EQ / AutoEQ for the user's headphones.
 - AutoMix: the server makes the blends (it already does on its graphics card); the phone only plays the finished audio. No mixing on the phone.
