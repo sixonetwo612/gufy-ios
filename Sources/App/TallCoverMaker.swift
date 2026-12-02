@@ -4,7 +4,7 @@ import AVFoundation
 import CoreImage
 import CryptoKit
 
-// Makes a tall (3:4) moving cover from a still picture: a slow sideways drift. iOS 26 fills the whole
+// Makes a tall (3:4) moving cover from a still picture: a slow "Breathe" zoom. iOS 26 fills the whole
 // lock screen only with a tall video, so this is the fallback when Apple has none for the album.
 // Made once per album, kept on disk. The logs never contain names, keys or hashes.
 final class TallCoverMaker: @unchecked Sendable {
@@ -49,7 +49,10 @@ final class TallCoverMaker: @unchecked Sendable {
             Log.shared.write("lock art tall skipped reason=off")
             return nil
         }
-        let target = folder.appendingPathComponent(Self.hex(albumKey) + ".mp4")
+        let style = TallCoverPath.style(albumKey: albumKey)
+        // The look's revision and style are part of the name, so old pan videos are never reused.
+        let target = folder.appendingPathComponent(
+            "r\(TallCoverPath.revision)-\(style.rawValue)-" + Self.hex(albumKey) + ".mp4")
         let fm = FileManager.default
         if fm.fileExists(atPath: target.path) {
             try? fm.setAttributes([.modificationDate: Date()], ofItemAtPath: target.path)
@@ -72,7 +75,7 @@ final class TallCoverMaker: @unchecked Sendable {
             try fm.createDirectory(at: folder, withIntermediateDirectories: true)
             let temp = folder.appendingPathComponent(UUID().uuidString + ".tmp.mp4")
             do {
-                try await render(still: still, size: size, to: temp)
+                try await render(still: still, size: size, style: style, to: temp)
                 try? fm.removeItem(at: target)
                 try fm.moveItem(at: temp, to: target)
             } catch {
@@ -91,11 +94,15 @@ final class TallCoverMaker: @unchecked Sendable {
         return target
     }
 
-    // Keep the newest `maxFiles` clips, delete the rest.
+    // Delete clips from older looks, then keep the newest `maxFiles`, delete the rest.
     private func prune() {
         let fm = FileManager.default
         guard let urls = try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey]) else { return }
-        let clips = urls.filter { $0.pathExtension == "mp4" && !$0.lastPathComponent.hasSuffix(".tmp.mp4") }
+        var clips = urls.filter { $0.pathExtension == "mp4" && !$0.lastPathComponent.hasSuffix(".tmp.mp4") }
+        // Files not starting with the current revision are from an older look.
+        let prefix = "r\(TallCoverPath.revision)-"
+        for old in clips where !old.lastPathComponent.hasPrefix(prefix) { try? fm.removeItem(at: old) }
+        clips = clips.filter { $0.lastPathComponent.hasPrefix(prefix) }
         guard clips.count > maxFiles else { return }
         func date(_ u: URL) -> Date {
             (try? u.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
@@ -110,7 +117,7 @@ final class TallCoverMaker: @unchecked Sendable {
     }
 
     // Draws every frame and writes the H.264 file.
-    private func render(still: UIImage, size: CGSize, to url: URL) async throws {
+    private func render(still: UIImage, size: CGSize, style: TallCoverStyle, to url: URL) async throws {
         guard let picture = CIImage(image: still), picture.extent.width > 0 else { throw MakerError.badImage }
         let imageSize = picture.extent.size
         let w = Int(size.width), h = Int(size.height)
@@ -123,6 +130,7 @@ final class TallCoverMaker: @unchecked Sendable {
             AVVideoCompressionPropertiesKey: [
                 AVVideoAverageBitRateKey: 2_500_000,
                 AVVideoExpectedSourceFrameRateKey: fps,
+                AVVideoMaxKeyFrameIntervalKey: fps * 2,
                 AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
             ] as [String: Any],
         ])
@@ -136,7 +144,7 @@ final class TallCoverMaker: @unchecked Sendable {
         guard writer.startWriting() else { throw MakerError.writer }
         writer.startSession(atSourceTime: .zero)
 
-        let context = CIContext()   // one for the whole clip
+        let context = CIContext(options: [.highQualityDownsample: true])   // one for the whole clip
         let outRect = CGRect(x: 0, y: 0, width: w, height: h)
         let black = CIImage(color: .black).cropped(to: outRect)
         let frames = Int(loop * Double(fps))
@@ -153,12 +161,13 @@ final class TallCoverMaker: @unchecked Sendable {
             guard let pixels = buffer else { throw MakerError.writer }
 
             let t = Double(i) / Double(fps)
-            let place = TallCoverPath.frame(image: imageSize, out: size,
-                                            offset: TallCoverPath.offset(t: t, loop: loop))
+            let pose = TallCoverPath.pose(style: style, t: t, loop: loop)
+            let place = TallCoverPath.frame(image: imageSize, out: size, pose: pose)
             // Core Image counts from the bottom-left, our maths from the top-left: flip y.
             let flippedY = size.height - place.maxY
             let moved = picture
                 .transformed(by: CGAffineTransform(translationX: -picture.extent.minX, y: -picture.extent.minY))
+                .samplingLinear()   // smooth, sub-pixel-exact scaling
                 .transformed(by: CGAffineTransform(scaleX: place.width / imageSize.width,
                                                    y: place.height / imageSize.height))
                 .transformed(by: CGAffineTransform(translationX: place.minX, y: flippedY))
