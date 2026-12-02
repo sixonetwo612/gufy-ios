@@ -1,7 +1,9 @@
 import AVFoundation
 
 // The equalizer: its saved settings and the link to the songs that are playing.
-// When the EQ is off, songs get no audio mix at all, so it costs nothing.
+// It also owns the one audio tap per song, which Karaoke shares (voice stage first, then the EQ).
+// The tap exists when the EQ is on OR Karaoke is wanted; with both off, songs get no audio mix at all,
+// so it costs nothing.
 @MainActor
 final class EqualizerModel: ObservableObject {
     // The small line under "Equalizer" in Settings.
@@ -16,8 +18,12 @@ final class EqualizerModel: ObservableObject {
     private static let saveKey = "eq.settings.v1"
     private let defaults: UserDefaults
     private let persists: Bool
-    // The songs PlayerModel has made (the one playing and the preloaded one). Held weakly.
-    private let items = NSHashTable<AVPlayerItem>.weakObjects()
+    // The songs PlayerModel has made (the one playing and the preloaded one), with their numbers. Held weakly.
+    private let items = NSMapTable<AVPlayerItem, NSNumber>.weakToStrongObjects()
+    // True while Karaoke is on (set by KaraokeModel): songs need the tap even with the EQ off.
+    private(set) var karaokeWanted = false
+    private var allItems: [AVPlayerItem] { items.keyEnumerator().allObjects.compactMap { $0 as? AVPlayerItem } }
+    private var needsTap: Bool { settings.enabled || karaokeWanted }
     private var loggedAttachProblem = false
 
     init(defaults: UserDefaults = .standard,
@@ -33,14 +39,30 @@ final class EqualizerModel: ObservableObject {
             settings = Self.cleaned(saved)
         }
         summary = settings.summary
-        EQShared.shared.publish(filters: settings.activeFilters, preampDB: settings.activePreamp)
+        publishToTaps()
     }
 
-    // PlayerModel calls this once for every AVPlayerItem it makes. When the EQ is on it gives the
-    // item an audio mix that runs the EQ; when off it leaves the item alone.
-    func attach(to item: AVPlayerItem) {
-        items.add(item)
-        if settings.enabled { install(on: item) }
+    // PlayerModel calls this once for every AVPlayerItem it makes, with the item's number. When the EQ is
+    // on or Karaoke is wanted it gives the item the audio mix (the tap); otherwise it leaves the item alone.
+    func attach(to item: AVPlayerItem, token: Int) {
+        items.setObject(NSNumber(value: token), forKey: item)
+        if needsTap { install(on: item) }
+    }
+
+    // KaraokeModel: Karaoke was switched on or off.
+    func setKaraokeWanted(_ on: Bool) {
+        guard on != karaokeWanted else { return }
+        karaokeWanted = on
+        if on {
+            for item in allItems { install(on: item) }
+        } else if !settings.enabled {
+            // Let the voice fade out first (4800 frames is 0.1 s), then take the tap away.
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 400_000_000)
+                guard let self = self, !self.needsTap else { return }
+                for item in self.allItems { item.audioMix = nil }
+            }
+        }
     }
 
     // MARK: what the page changes
@@ -51,10 +73,10 @@ final class EqualizerModel: ObservableObject {
         commit()
         if on {
             Log.shared.write("eq on preset=\(settings.headphone == nil ? settings.preset : "headphone")")
-            for item in items.allObjects { install(on: item) }
+            for item in allItems { install(on: item) }
         } else {
             Log.shared.write("eq off")
-            for item in items.allObjects { item.audioMix = nil }
+            if !karaokeWanted { for item in allItems { item.audioMix = nil } }
         }
     }
 
@@ -90,7 +112,7 @@ final class EqualizerModel: ObservableObject {
         let wasOn = settings.enabled
         settings.enabled = true
         commit()
-        if !wasOn { for item in items.allObjects { install(on: item) } }
+        if !wasOn { for item in allItems { install(on: item) } }
     }
 
     // Drops the headphone profile; the user's own bands and preset come back.
@@ -121,7 +143,16 @@ final class EqualizerModel: ObservableObject {
             defaults.set(data, forKey: Self.saveKey)
         }
         summary = settings.summary
-        EQShared.shared.publish(filters: settings.activeFilters, preampDB: settings.activePreamp)
+        publishToTaps()
+    }
+
+    // The taps read these numbers. While the EQ is off they get a flat EQ (the tap may exist only for Karaoke).
+    private func publishToTaps() {
+        if settings.enabled {
+            EQShared.shared.publish(filters: settings.activeFilters, preampDB: settings.activePreamp)
+        } else {
+            EQShared.shared.publish(filters: [], preampDB: 0)
+        }
     }
 
     // Puts the equalizer on one song. The audio track loads in the background; if anything
@@ -132,8 +163,9 @@ final class EqualizerModel: ObservableObject {
             var failure: String?
             do {
                 let tracks = try await item.asset.loadTracks(withMediaType: .audio)
-                guard let self = self, self.settings.enabled, item.audioMix == nil else { return }
-                if let track = tracks.first, let mix = EQTap.makeMix(for: track) {
+                guard let self = self, self.needsTap, item.audioMix == nil,
+                      let token = self.items.object(forKey: item)?.intValue else { return }
+                if let track = tracks.first, let mix = EQTap.makeMix(for: track, token: token) {
                     item.audioMix = mix
                     return
                 }

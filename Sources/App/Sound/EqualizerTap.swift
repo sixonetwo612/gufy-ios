@@ -2,7 +2,9 @@ import AVFoundation
 import MediaToolbox
 import os
 
-// The audio side of the equalizer: an MTAudioProcessingTap that filters each song's audio.
+// The audio side of the equalizer and of Karaoke: one MTAudioProcessingTap per song that first takes
+// the voice out (VoiceStage, only for the item that has the voice) and then filters the audio (EQ).
+// The EQ stage does nothing while the equalizer is off (the tap may exist only for Karaoke).
 //
 // Rules for the audio thread (the "process" callback): no allocation, no blocking locks, no logging,
 // no Swift arrays, no class retain/release. So everything it touches is raw memory made up front.
@@ -77,6 +79,13 @@ struct EQTapContext {
     var preGain: Float
     var coeffs: UnsafeMutablePointer<Float>  // maxSections * 5
     var state: UnsafeMutablePointer<Float>   // maxChannels * maxSections * 2
+    // Karaoke (voice stage)
+    var token: Int                           // the item's number (PlayerModel's per-item token)
+    var voice: VoiceSharedPointers
+    var ramp: VoiceRamp
+    var expected: Int                        // where the next buffer should start (song frames)
+    var hasExpected: Bool
+    var channelPointers: UnsafeMutablePointer<UnsafeMutablePointer<Float>>   // maxChannels entries
 }
 
 private let eqMaxChannels = 8
@@ -113,7 +122,15 @@ private func eqRefresh(_ ctx: UnsafeMutablePointer<EQTapContext>, wait: Bool) {
     os_unfair_lock_unlock(p.lock)
 }
 
-private let eqTapInit: MTAudioProcessingTapInitCallback = { _, _, storageOut in
+private let eqTapInit: MTAudioProcessingTapInitCallback = { _, clientInfo, storageOut in
+    // clientInfo is a small Int made by EQTap.makeMix: the item's number. Read it and free it here.
+    var token = 0
+    if let raw = clientInfo {
+        let box = raw.assumingMemoryBound(to: Int.self)
+        token = box.pointee
+        box.deallocate()
+    }
+    let channelPointers = UnsafeMutablePointer<UnsafeMutablePointer<Float>>.allocate(capacity: eqMaxChannels)
     let n = EQMath.maxSections
     let coeffs = UnsafeMutablePointer<Float>.allocate(capacity: n * 5)
     coeffs.initialize(repeating: 0, count: n * 5)
@@ -122,7 +139,9 @@ private let eqTapInit: MTAudioProcessingTapInitCallback = { _, _, storageOut in
     let ctx = UnsafeMutablePointer<EQTapContext>.allocate(capacity: 1)
     ctx.initialize(to: EQTapContext(shared: EQShared.shared.pointers, seen: UInt64.max, sampleRate: 44100,
                                     channels: 2, active: false, sections: 0, preGain: 1,
-                                    coeffs: coeffs, state: state))
+                                    coeffs: coeffs, state: state,
+                                    token: token, voice: VoiceShared.shared.pointers, ramp: VoiceRamp(),
+                                    expected: 0, hasExpected: false, channelPointers: channelPointers))
     storageOut.pointee = UnsafeMutableRawPointer(ctx)
 }
 
@@ -130,6 +149,7 @@ private let eqTapFinalize: MTAudioProcessingTapFinalizeCallback = { tap in
     let ctx = MTAudioProcessingTapGetStorage(tap).assumingMemoryBound(to: EQTapContext.self)
     ctx.pointee.coeffs.deallocate()
     ctx.pointee.state.deallocate()
+    ctx.pointee.channelPointers.deallocate()
     ctx.deinitialize(count: 1)
     ctx.deallocate()
 }
@@ -148,10 +168,15 @@ private let eqTapPrepare: MTAudioProcessingTapPrepareCallback = { tap, _, format
     ctx.pointee.state.update(repeating: 0, count: eqMaxChannels * EQMath.maxSections * 2)
     ctx.pointee.seen = UInt64.max
     eqRefresh(ctx, wait: true)
+    ctx.pointee.hasExpected = false
+    ctx.pointee.ramp = VoiceRamp()
     let rate = Int(f.mSampleRate)
     let active = ctx.pointee.active
+    let token = ctx.pointee.token
     let why = !isFloat ? "not-float" : (!separate ? "interleaved" : "channels")
     DispatchQueue.main.async {
+        // Karaoke wants to know the rate this item is processed at (the voice must match it).
+        Task { @MainActor in AppServices.karaoke?.tapPrepared(token: token, rate: rate, channels: channels, active: active) }
         if active {
             Log.shared.write("eq attach ok rate=\(rate) ch=\(channels)")
         } else {
@@ -162,12 +187,54 @@ private let eqTapPrepare: MTAudioProcessingTapPrepareCallback = { tap, _, format
 
 private let eqTapUnprepare: MTAudioProcessingTapUnprepareCallback = { _ in }
 
+// Karaoke's part of the audio thread: takes the voice out of (or keeps only the voice in) this buffer.
+// Only the item whose number matches the shared one gets the voice (the player pre-rolls the NEXT item).
+// The shared lock is held for the whole stage, so the voice cannot be freed under us; when the main
+// thread holds it we skip the voice for this buffer.
+private func voiceStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList: UnsafeMutablePointer<AudioBufferList>,
+                        frameCount: Int, range: CMTimeRange) {
+    if frameCount < 1 || !range.start.isValid { return }
+    let rate = ctx.pointee.sampleRate
+    let reported = Int((range.start.seconds * rate).rounded())
+    let resolved = VoiceStage.resolveStart(reported: reported, expected: ctx.pointee.hasExpected ? ctx.pointee.expected : nil)
+    ctx.pointee.expected = resolved.start + frameCount
+    ctx.pointee.hasExpected = true
+    let p = ctx.pointee.voice
+    if !os_unfair_lock_trylock(p.lock) { return }
+    defer { os_unfair_lock_unlock(p.lock) }
+    let shared = p.state
+    guard shared.pointee.token == ctx.pointee.token, let voice = shared.pointee.voice,
+          shared.pointee.rate == Int(rate) else { return }
+    let list = UnsafeMutableAudioBufferListPointer(bufferList)
+    let channels = list.count
+    if channels < 1 || channels > eqMaxChannels { return }
+    var count = frameCount
+    var channel = 0
+    while channel < channels {
+        guard let data = list[channel].mData else { return }
+        count = min(count, Int(list[channel].mDataByteSize) / MemoryLayout<Float>.size)
+        ctx.pointee.channelPointers[channel] = data.assumingMemoryBound(to: Float.self)
+        channel += 1
+    }
+    ctx.pointee.ramp.retarget(a: shared.pointee.gainA, b: shared.pointee.gainB)
+    // A seek or a first buffer: the voice part fades in again.
+    if !resolved.continuous { ctx.pointee.ramp.restart() }
+    let offset = Int((shared.pointee.offsetSeconds * rate).rounded())
+    let notBefore = Int(((shared.pointee.notBeforeSeconds + shared.pointee.offsetSeconds) * rate).rounded())
+    VoiceStage.process(song: UnsafePointer(ctx.pointee.channelPointers), songChannels: channels, frames: count,
+                       voice: UnsafePointer(voice), voiceFrames: shared.pointee.frames,
+                       voiceChannels: shared.pointee.channels, startFrame: resolved.start + offset,
+                       notBefore: notBefore, lag: shared.pointee.lag, ramp: &ctx.pointee.ramp)
+}
+
 // The audio thread. Nothing in here may allocate, wait, log or touch a class.
 private let eqTapProcess: MTAudioProcessingTapProcessCallback = { tap, frames, _, bufferList, framesOut, flagsOut in
-    let status = MTAudioProcessingTapGetSourceAudio(tap, frames, bufferList, flagsOut, nil, framesOut)
+    var range = CMTimeRange()
+    let status = MTAudioProcessingTapGetSourceAudio(tap, frames, bufferList, flagsOut, &range, framesOut)
     if status != noErr { return }
     let ctx = MTAudioProcessingTapGetStorage(tap).assumingMemoryBound(to: EQTapContext.self)
     if !ctx.pointee.active { return }
+    voiceStage(ctx, bufferList, frameCount: Int(framesOut.pointee), range: range)
     eqRefresh(ctx, wait: false)
     let sections = Int(ctx.pointee.sections)
     let preGain = ctx.pointee.preGain
@@ -189,11 +256,14 @@ private let eqTapProcess: MTAudioProcessingTapProcessCallback = { tap, frames, _
 }
 
 enum EQTap {
-    // An audio mix that runs the equalizer on this track, or nil if the tap could not be made.
-    static func makeMix(for track: AVAssetTrack) -> AVAudioMix? {
+    // An audio mix that runs the voice stage and the equalizer on this track, or nil if the tap could
+    // not be made. `token` is the item's number (PlayerModel's), so only the right item gets the voice.
+    static func makeMix(for track: AVAssetTrack, token: Int) -> AVAudioMix? {
+        let box = UnsafeMutablePointer<Int>.allocate(capacity: 1)
+        box.initialize(to: token)
         var callbacks = MTAudioProcessingTapCallbacks(
             version: kMTAudioProcessingTapCallbacksVersion_0,
-            clientInfo: nil,
+            clientInfo: UnsafeMutableRawPointer(box),
             init: eqTapInit,
             finalize: eqTapFinalize,
             prepare: eqTapPrepare,
@@ -202,7 +272,10 @@ enum EQTap {
         var tapRef: MTAudioProcessingTap?
         let status = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks,
                                                 kMTAudioProcessingTapCreationFlag_PreEffects, &tapRef)
-        guard status == noErr, let tap = tapRef else { return nil }
+        guard status == noErr, let tap = tapRef else {
+            box.deallocate()   // the tap never took it
+            return nil
+        }
         let parameters = AVMutableAudioMixInputParameters(track: track)
         parameters.audioTapProcessor = tap
         let mix = AVMutableAudioMix()
