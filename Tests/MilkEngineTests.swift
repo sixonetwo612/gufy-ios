@@ -39,9 +39,9 @@ final class MilkEngineTests: XCTestCase {
         XCTAssertEqual(presets.count, 70)
         XCTAssertEqual(presets[0].name, "Milk Bloom")
         XCTAssertEqual(presets[0].tip, "A ring of the sound itself, drifting outward and warping as it goes")
-        XCTAssertEqual(presets[58].name, "Pinwheel")
-        XCTAssertEqual(presets[59].name, "Twin Spiral")
-        XCTAssertEqual(presets[67].name, "Solar Wind")
+        XCTAssertEqual(presets[54].name, "Pinwheel")
+        XCTAssertEqual(presets[55].name, "Twin Spiral")
+        XCTAssertEqual(presets[63].name, "Solar Wind")
         XCTAssertEqual(presets[69].name, "Gufy Bounce")
         XCTAssertEqual(Set(presets.map { $0.name }).count, 70, "every name is different")
     }
@@ -103,7 +103,7 @@ final class MilkEngineTests: XCTestCase {
     }
 
     func testDoublePresetFillsTheSecondHalfAndTheTail() {
-        let e = engine(59)   // Twin Spiral
+        let e = engine(55)   // Twin Spiral
         e.step(dt: 1.0 / 30.0, input: MilkInput(), colours: [], feel: MilkFeel())
         XCTAssertTrue(e.hasSecond)
         XCTAssertEqual(e.uniforms[96 + 3], 1, accuracy: tol)
@@ -199,7 +199,7 @@ final class MilkEngineTests: XCTestCase {
         let e = engine(0)
         e.transitionSeconds = 0.5
         e.step(dt: 0.05, input: MilkInput(), colours: [], feel: MilkFeel())
-        e.select(61)   // Mirror Tide, patched with plasma
+        e.select(57)   // Mirror Tide, patched with plasma
         for _ in 0..<15 { e.step(dt: 0.05, input: MilkInput(), colours: [], feel: MilkFeel()) }
         XCTAssertFalse(e.isCutting)
         XCTAssertTrue(e.hasSecond)
