@@ -1,3 +1,4 @@
+import Accelerate
 import Foundation
 
 // Phase 7B: the 4-part stem mixer (voice, drums, bass, other).
@@ -57,25 +58,99 @@ struct MaskFile: Sendable {
     // The blocks in this answer, in order: their first slice and slice count. (The core worker may add
     // private stored properties, e.g. the data and each block's byte range.)
     let blocks: [(firstSlice: Int, sliceCount: Int)]
+    // The whole answer, and where each block's packed bytes start and how long they are.
+    private let data: Data
+    private let blockStarts: [Int]
+    private let blockLengths: [Int]
 
     // Reads the header and block table. The blocks stay packed until `decodeBlock`.
     // Throws `.notMasks` for a wrong magic or a table that does not fit `data`.
     init(data: Data) throws {
-        // TODO(core): parse.
-        throw MaskFileError.notMasks
+        let headerSize = 44
+        let bytes = [UInt8](data)
+        guard bytes.count >= headerSize, bytes[0] == 0x47, bytes[1] == 0x4D, bytes[2] == 0x42, bytes[3] == 0x31 else {
+            throw MaskFileError.notMasks
+        }
+        // Little-endian number of `width` bytes at `at`.
+        func number(_ at: Int, _ width: Int) -> Int {
+            var value: UInt64 = 0
+            for i in 0..<width { value |= UInt64(bytes[at + i]) << UInt64(8 * i) }
+            return Int(truncatingIfNeeded: value)
+        }
+        version = number(4, 4)
+        rate = number(8, 4)
+        size = number(12, 4)
+        hop = number(16, 4)
+        bins = number(20, 4)
+        frames = number(24, 8)
+        totalSlices = number(32, 4)
+        blockSlices = number(36, 4)
+        let count = number(40, 4)
+        guard count >= 0, count <= (bytes.count - headerSize) / 12 else { throw MaskFileError.notMasks }
+        var list: [(firstSlice: Int, sliceCount: Int)] = []
+        var starts: [Int] = []
+        var lengths: [Int] = []
+        var cursor = headerSize + count * 12
+        for i in 0..<count {
+            let entry = headerSize + i * 12
+            list.append((firstSlice: number(entry, 4), sliceCount: number(entry + 4, 4)))
+            let length = number(entry + 8, 4)
+            starts.append(cursor)
+            lengths.append(length)
+            cursor += length
+        }
+        blocks = list
+        blockStarts = starts
+        blockLengths = lengths
+        self.data = Data(bytes)
     }
 
     // Which block in `blocks` holds `slice`, or nil.
     func blockIndex(forSlice slice: Int) -> Int? {
-        // TODO(core)
-        nil
+        for (i, block) in blocks.enumerated() where slice >= block.firstSlice && slice < block.firstSlice + block.sliceCount {
+            return i
+        }
+        return nil
     }
 
     // Unpacks block `index` (zstd, then planes -> interleaved rows). Throws `.damaged` if it does not
     // unpack to exactly `3 * count * bins + 4 * 4 * count` bytes.
     func decodeBlock(_ index: Int) throws -> MaskBlock {
-        // TODO(core)
-        throw MaskFileError.damaged
+        guard index >= 0, index < blocks.count else { throw MaskFileError.damaged }
+        let first = blocks[index].firstSlice
+        let count = blocks[index].sliceCount
+        let start = blockStarts[index]
+        let length = blockLengths[index]
+        guard count >= 0, bins > 0, length >= 0, start + length <= data.count else { throw MaskFileError.damaged }
+        let planeBytes = count * bins
+        let expected = 3 * planeBytes + 16 * count
+        let packed = [UInt8](data[data.startIndex + start ..< data.startIndex + start + length])
+        let plain: [UInt8]
+        do {
+            plain = try Zstd.decompress(packed, maxOutput: expected)
+        } catch {
+            throw MaskFileError.damaged
+        }
+        guard plain.count == expected else { throw MaskFileError.damaged }
+        // Planes (drums, bass, voice) -> one run of [drums, bass, voice] per bin.
+        var rows = [UInt8](repeating: 0, count: 3 * planeBytes)
+        for plane in 0..<3 {
+            let base = plane * planeBytes
+            for i in 0..<planeBytes { rows[i * 3 + plane] = plain[base + i] }
+        }
+        // Then the four buses' power, each `count` float32s.
+        var power: [[Float]] = []
+        var at = 3 * planeBytes
+        for _ in 0..<4 {
+            var bus = [Float](repeating: 0, count: count)
+            for s in 0..<count {
+                let bits = UInt32(plain[at]) | UInt32(plain[at + 1]) << 8 | UInt32(plain[at + 2]) << 16 | UInt32(plain[at + 3]) << 24
+                bus[s] = Float(bitPattern: bits)
+                at += 4
+            }
+            power.append(bus)
+        }
+        return MaskBlock(firstSlice: first, sliceCount: count, bins: bins, rows: rows, power: power)
     }
 
     // The slice whose window ends at song frame `frame`: frame / hop (for frame a multiple of hop).
@@ -105,8 +180,8 @@ struct StemLevels: Codable, Equatable, Sendable {
     // Examples: flat levels give 1 for any bytes whose sum is <= 255; noVoice with (0, 0, 255) gives 0;
     // noVoice with (51, 51, 102) gives (51 + 51 + 51) / 255 = 0.6.
     func gain(drums d: UInt8, bass b: UInt8, voice v: UInt8) -> Float {
-        // TODO(core)
-        1
+        let other = Float(max(0, 255 - Int(d) - Int(b) - Int(v)))
+        return (drums * Float(d) + bass * Float(b) + voice * Float(v) + self.other * other) / 255
     }
 }
 
@@ -128,8 +203,15 @@ struct StemMaskWindow {
 
     // The `bins * 3` bytes for `slice`, or nil when neither span holds it (or `bins` does not match).
     func row(slice: Int, bins wanted: Int) -> UnsafePointer<UInt8>? {
-        // TODO(core)
-        nil
+        guard wanted == bins, wanted > 0 else { return nil }
+        // No array here: this runs on the audio thread.
+        if let rows = current.rows, slice >= current.firstSlice, slice < current.firstSlice + current.sliceCount {
+            return rows + (slice - current.firstSlice) * bins * 3
+        }
+        if let rows = next.rows, slice >= next.firstSlice, slice < next.firstSlice + next.sliceCount {
+            return rows + (slice - next.firstSlice) * bins * 3
+        }
+        return nil
     }
 }
 
@@ -148,28 +230,138 @@ struct StemProcessor {
     let bins: Int
     var latency: Int { size }
 
+    // Everything below is allocated once in `init` and freed in `deallocate`.
+    private let forward: vDSP_DFT_Setup?
+    private let inverse: vDSP_DFT_Setup?
+    private let window: UnsafeMutablePointer<Float>     // Hann window, `size` long
+    private let ringL: UnsafeMutablePointer<Float>      // the last `size` input frames (also the dry delay line)
+    private let ringR: UnsafeMutablePointer<Float>
+    private let accL: UnsafeMutablePointer<Float>       // overlap-add sums for the next `size` output frames
+    private let accR: UnsafeMutablePointer<Float>
+    private let inRe: UnsafeMutablePointer<Float>
+    private let inIm: UnsafeMutablePointer<Float>
+    private let specRe: UnsafeMutablePointer<Float>
+    private let specIm: UnsafeMutablePointer<Float>
+    private let outRe: UnsafeMutablePointer<Float>
+    private let outIm: UnsafeMutablePointer<Float>
+    // Counters: [0] ring position (oldest input), [1] next output slot in acc, [2] frames since reset,
+    // [3] frames-since-reset from which the overlap-add is complete (Int.max = not yet),
+    // [4] song frame expected next, [5] 1 once [4] has been set.
+    private let state: UnsafeMutablePointer<Int>
+
     init(size: Int, hop: Int) {
         self.size = size
         self.hop = hop
         self.bins = size / 2 + 1
-        // TODO(core): allocate the transform setup and buffers.
+        forward = vDSP_DFT_zop_CreateSetup(nil, vDSP_Length(size), .FORWARD)
+        inverse = vDSP_DFT_zop_CreateSetup(nil, vDSP_Length(size), .INVERSE)
+        func make() -> UnsafeMutablePointer<Float> {
+            let p = UnsafeMutablePointer<Float>.allocate(capacity: size)
+            p.initialize(repeating: 0, count: size)
+            return p
+        }
+        window = make()
+        ringL = make(); ringR = make()
+        accL = make(); accR = make()
+        inRe = make(); inIm = make()
+        specRe = make(); specIm = make()
+        outRe = make(); outIm = make()
+        state = UnsafeMutablePointer<Int>.allocate(capacity: 6)
+        state.initialize(repeating: 0, count: 6)
+        state[3] = Int.max
+        for n in 0..<size {
+            window[n] = Float(0.5 - 0.5 * cos(2.0 * Double.pi * Double(n) / Double(size)))
+        }
     }
 
     func deallocate() {
-        // TODO(core)
+        if let forward { vDSP_DFT_DestroySetup(forward) }
+        if let inverse { vDSP_DFT_DestroySetup(inverse) }
+        for p in [window, ringL, ringR, accL, accR, inRe, inIm, specRe, specIm, outRe, outIm] {
+            p.deallocate()
+        }
+        state.deallocate()
     }
 
     // Forget the history (after a seek or a new song). The next `latency` frames come out as the plain
     // input, delayed, so a reset never makes a gap of silence.
     func reset() {
-        // TODO(core)
+        accL.update(repeating: 0, count: size)
+        accR.update(repeating: 0, count: size)
+        state[2] = 0
+        state[3] = Int.max
+    }
+
+    // One window: the last `size` input frames, scaled bin by bin, added into the output sums.
+    // `end` is the song frame the window ends on.
+    private func runWindow(end: Int, levels: StemLevels, window mask: StemMaskWindow) {
+        guard let forward, let inverse else { return }
+        let ringPos = state[0]
+        for n in 0..<size {
+            var at = ringPos + n
+            if at >= size { at -= size }
+            inRe[n] = ringL[at] * window[n]
+            inIm[n] = ringR[at] * window[n]
+        }
+        vDSP_DFT_Execute(forward, inRe, inIm, specRe, specIm)
+        if let row = mask.row(slice: MaskFile.slice(endingAt: end, hop: hop), bins: bins) {
+            for k in 0...(size / 2) {
+                let gain = levels.gain(drums: row[k * 3], bass: row[k * 3 + 1], voice: row[k * 3 + 2])
+                specRe[k] *= gain
+                specIm[k] *= gain
+                let mirror = (size - k) % size
+                if mirror != k {
+                    specRe[mirror] *= gain
+                    specIm[mirror] *= gain
+                }
+            }
+        }
+        vDSP_DFT_Execute(inverse, specRe, specIm, outRe, outIm)
+        let scale = 1 / (Float(size) * 1.5)
+        var slot = state[1]
+        for n in 0..<size {
+            let w = window[n] * scale
+            accL[slot] += outRe[n] * w
+            accR[slot] += outIm[n] * w
+            slot += 1
+            if slot >= size { slot = 0 }
+        }
     }
 
     // Runs `frames` frames of `left`/`right` through the mixer, in place. `songFrame` is the song frame of
     // buffer frame 0; if it is not where the last call ended, this resets first. Windows end on song
     // frames that are multiples of `hop`, so the window ending at frame `s * hop` uses mask slice `s`.
     func process(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, frames: Int,
-                 songFrame: Int, levels: StemLevels, window: StemMaskWindow) {
-        // TODO(core): for now the sound passes through untouched (no delay).
+                 songFrame: Int, levels: StemLevels, window mask: StemMaskWindow) {
+        guard frames > 0, size > 0, hop > 0 else { return }
+        if state[5] == 1 && state[4] != songFrame { reset() }
+        for i in 0..<frames {
+            let frame = songFrame + i
+            // A window ends here: all `size` frames before this one are new enough to use.
+            if frame % hop == 0 && state[2] >= size {
+                runWindow(end: frame, levels: levels, window: mask)
+                if state[3] == Int.max { state[3] = state[2] + size - hop }
+            }
+            let pos = state[0]
+            let slot = state[1]
+            let dryL = ringL[pos]
+            let dryR = ringR[pos]
+            ringL[pos] = left[i]
+            ringR[pos] = right[i]
+            if state[2] >= state[3] {
+                left[i] = accL[slot]
+                right[i] = accR[slot]
+            } else {
+                left[i] = dryL
+                right[i] = dryR
+            }
+            accL[slot] = 0
+            accR[slot] = 0
+            state[0] = pos + 1 >= size ? 0 : pos + 1
+            state[1] = slot + 1 >= size ? 0 : slot + 1
+            if state[2] < Int.max - 1 { state[2] += 1 }
+        }
+        state[4] = songFrame + frames
+        state[5] = 1
     }
 }
