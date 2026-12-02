@@ -20,7 +20,7 @@ final class AutoMixWireTests: XCTestCase {
 
     func testDefaultSettingsName() {
         XCTAssertEqual(AutoMixKey.settings(rate: 44100, options: AutoMixOptions()),
-                       "v5p7_44100_11_nokey_20001_free_auto")
+                       "v7p10_44100_11_nokey_200010_free_auto")
     }
 
     func testChangedSettingsName() {
@@ -28,17 +28,41 @@ final class AutoMixWireTests: XCTestCase {
         options.longBlends = true
         options.keyShift = true
         options.matchTempo = false
-        XCTAssertEqual(AutoMixKey.settings(rate: 48000, options: options), "v5p7_48000_10_nokey_21101_free_auto")
+        XCTAssertEqual(AutoMixKey.settings(rate: 48000, options: options), "v7p10_48000_10_nokey_211010_free_auto")
     }
 
     func testWholeName() {
         XCTAssertEqual(AutoMixKey.make(outHash: zeros, inHash: ones, rate: 44100, options: AutoMixOptions()),
-                       zeros + "_" + ones + "_v5p7_44100_11_nokey_20001_free_auto_1000")
+                       zeros + "_" + ones + "_v7p10_44100_11_nokey_200010_free_auto_1000")
+    }
+
+    func testAutoTradeFlipsTheSixthBit() {
+        var options = AutoMixOptions()
+        options.autoTrade = true
+        XCTAssertEqual(AutoMixKey.settings(rate: 44100, options: options), "v7p10_44100_11_nokey_200011_free_auto")
+    }
+
+    func testOptionsAndAdviceEncodeTheNewKeys() throws {
+        let options = String(decoding: try JSONEncoder().encode(AutoMixOptions()), as: UTF8.self)
+        XCTAssertTrue(options.contains("\"auto_trade\":false"))
+        let advice = String(decoding: try JSONEncoder().encode(AutoMixAdvice.none), as: UTF8.self)
+        XCTAssertTrue(advice.contains("\"avoid_trade\":false"))
+    }
+
+    func testOldJSONWithoutTheNewKeysStillDecodes() throws {
+        let o = #"{"trim_silence":true,"match_tempo":false,"models":false,"key_shift":true,"long_blends":false,"ways_out":false,"tight_beats":true}"#
+        let options = try JSONDecoder().decode(AutoMixOptions.self, from: Data(o.utf8))
+        XCTAssertFalse(options.autoTrade)
+        XCTAssertFalse(options.matchTempo)
+        XCTAssertTrue(options.keyShift)
+        let a = #"{"avoid_lock":false,"most_stretch":1.0,"most_pulses":32,"avoid_key_shift":false,"avoid_long":false}"#
+        let advice = try JSONDecoder().decode(AutoMixAdvice.self, from: Data(a.utf8))
+        XCTAssertEqual(advice, AutoMixAdvice.none)
     }
 
     func testOtherEngineReplacesTheFirstPart() {
         let name = AutoMixKey.make(outHash: zeros, inHash: ones, rate: 44100, options: AutoMixOptions(), engine: "v6p9")
-        XCTAssertEqual(name, zeros + "_" + ones + "_v6p9_44100_11_nokey_20001_free_auto_1000")
+        XCTAssertEqual(name, zeros + "_" + ones + "_v6p9_44100_11_nokey_200010_free_auto_1000")
     }
 
     private func reason(_ name: String) -> String {
@@ -79,10 +103,10 @@ final class AutoMixWireTests: XCTestCase {
         let expected: NSDictionary = [
             "key": "K", "rate": 44100, "earliest": 120.0, "position": 100.0, "in_duration": 200.0,
             "options": ["trim_silence": true, "match_tempo": true, "models": false, "key_shift": false,
-                        "long_blends": false, "ways_out": false, "tight_beats": true] as NSDictionary,
+                        "long_blends": false, "ways_out": false, "tight_beats": true, "auto_trade": false] as NSDictionary,
             "keys": NSNull(), "out_gain": 1.0, "in_gain": 1.0,
             "advice": ["avoid_lock": false, "most_stretch": 1.0, "most_pulses": 32,
-                       "avoid_key_shift": false, "avoid_long": false] as NSDictionary,
+                       "avoid_key_shift": false, "avoid_long": false, "avoid_trade": false] as NSDictionary,
             "cues": NSNull(), "out_name": "", "in_name": ""
         ]
         XCTAssertEqual(try askJSON(ask), expected)

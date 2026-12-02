@@ -5,13 +5,13 @@ import Foundation
 // The server renders a blend from its own copy of the desktop player's engine and its own
 // library files; the phone only names the two songs (by ContentHash) and plays the result.
 // The server's engine copy can be older than the desktop's: the request below follows the
-// SERVER's copy (gufy_server analyzer/render/engine, "v5p7" on 2026-12-01). When the server's
+// SERVER's copy (gufy_server analyzer/render/engine, "v7p10" on 2026-12-02). When the server's
 // engine is updated, a render fails with a reason that holds the server's own name for the
 // blend; `AutoMixKey.serverName(fromReason:...)` reads it so the phone can ask again under it.
 
 enum AutoMixEngine {
-    // The engine version part of the blend's name: cache VERSION 5, planner revision 7.
-    static let version = "v5p7"
+    // The engine version part of the blend's name: cache VERSION 7, planner revision 10.
+    static let version = "v7p10"
     // The render starts this long before the moment it takes over from the outgoing song; its
     // first frames hold the outgoing song's own audio from `outStart`.
     static let preroll = 0.25
@@ -30,6 +30,7 @@ struct AutoMixOptions: Codable, Equatable {
     var longBlends = false
     var waysOut = false
     var tightBeats = true
+    var autoTrade = false
 
     enum CodingKeys: String, CodingKey {
         case trimSilence = "trim_silence"
@@ -39,22 +40,47 @@ struct AutoMixOptions: Codable, Equatable {
         case longBlends = "long_blends"
         case waysOut = "ways_out"
         case tightBeats = "tight_beats"
+        case autoTrade = "auto_trade"
     }
 }
 
-// Advice from what the listener skipped. The phone always sends "no advice" (all five keys,
+// Old saved options have no "auto_trade": read it as off.
+extension AutoMixOptions {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init()
+        trimSilence = try c.decodeIfPresent(Bool.self, forKey: .trimSilence) ?? trimSilence
+        matchTempo = try c.decodeIfPresent(Bool.self, forKey: .matchTempo) ?? matchTempo
+        models = try c.decodeIfPresent(Bool.self, forKey: .models) ?? models
+        keyShift = try c.decodeIfPresent(Bool.self, forKey: .keyShift) ?? keyShift
+        longBlends = try c.decodeIfPresent(Bool.self, forKey: .longBlends) ?? longBlends
+        waysOut = try c.decodeIfPresent(Bool.self, forKey: .waysOut) ?? waysOut
+        tightBeats = try c.decodeIfPresent(Bool.self, forKey: .tightBeats) ?? tightBeats
+        autoTrade = try c.decodeIfPresent(Bool.self, forKey: .autoTrade) ?? autoTrade
+    }
+}
+
+// Advice from what the listener skipped. The phone always sends "no advice" (all six keys,
 // which the server requires): {"avoid_lock":false,"most_stretch":1.0,"most_pulses":32,
-// "avoid_key_shift":false,"avoid_long":false}. Its part of the blend's name is "free".
+// "avoid_key_shift":false,"avoid_long":false,"avoid_trade":false}. Its part of the blend's name is "free".
 struct AutoMixAdvice: Codable, Equatable {
     var avoidLock = false
     var mostStretch = 1.0
     var mostPulses = 32
     var avoidKeyShift = false
     var avoidLong = false
+    var avoidTrade = false
 
     static let none = AutoMixAdvice()
-    // "free" for no advice (all defaults). Anything else is not sent by the phone.
-    var tag: String { self == .none ? "free" : "advised" }
+    // "free" for no advice (all defaults); otherwise the server's own form.
+    var tag: String {
+        if self == .none { return "free" }
+        func bit(_ on: Bool) -> String { on ? "1" : "0" }
+        var text = bit(avoidLock) + bit(avoidKeyShift) + "_\(Int((mostStretch * 100).rounded()))_\(mostPulses)"
+        if avoidLong { text += "_nl" }
+        if avoidTrade { text += "_nt" }
+        return text
+    }
 
     enum CodingKeys: String, CodingKey {
         case avoidLock = "avoid_lock"
@@ -62,26 +88,41 @@ struct AutoMixAdvice: Codable, Equatable {
         case mostPulses = "most_pulses"
         case avoidKeyShift = "avoid_key_shift"
         case avoidLong = "avoid_long"
+        case avoidTrade = "avoid_trade"
+    }
+}
+
+// Old saved advice has no "avoid_trade": read it as off.
+extension AutoMixAdvice {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init()
+        avoidLock = try c.decodeIfPresent(Bool.self, forKey: .avoidLock) ?? avoidLock
+        mostStretch = try c.decodeIfPresent(Double.self, forKey: .mostStretch) ?? mostStretch
+        mostPulses = try c.decodeIfPresent(Int.self, forKey: .mostPulses) ?? mostPulses
+        avoidKeyShift = try c.decodeIfPresent(Bool.self, forKey: .avoidKeyShift) ?? avoidKeyShift
+        avoidLong = try c.decodeIfPresent(Bool.self, forKey: .avoidLong) ?? avoidLong
+        avoidTrade = try c.decodeIfPresent(Bool.self, forKey: .avoidTrade) ?? avoidTrade
     }
 }
 
 enum AutoMixKey {
     // The settings part of a blend's name:
-    //   "<engine>_<rate>_<trim><tempo>_nokey_2<keyShift><long><waysOut><tight>_free_auto"
+    //   "<engine>_<rate>_<trim><tempo>_nokey_2<keyShift><long><waysOut><tight><autoTrade>_free_auto"
     // where each flag is 0 or 1, "2" says the server's own analysis was used, "nokey" says no
     // musical keys were given, "free" is no advice and "auto" is no hand-set mix points.
-    // Example: defaults at 44100 -> "v5p7_44100_11_nokey_20001_free_auto".
-    // With longBlends and keyShift on, matchTempo off, at 48000 -> "v5p7_48000_10_nokey_21101_free_auto".
+    // Example: defaults at 44100 -> "v7p10_44100_11_nokey_200010_free_auto".
+    // With longBlends and keyShift on, matchTempo off, at 48000 -> "v7p10_48000_10_nokey_211010_free_auto".
     static func settings(rate: Int, options: AutoMixOptions, engine: String = AutoMixEngine.version) -> String {
         func bit(_ on: Bool) -> String { on ? "1" : "0" }
         let first = bit(options.trimSilence) + bit(options.matchTempo)
-        let second = bit(options.keyShift) + bit(options.longBlends) + bit(options.waysOut) + bit(options.tightBeats)
+        let second = bit(options.keyShift) + bit(options.longBlends) + bit(options.waysOut) + bit(options.tightBeats) + bit(options.autoTrade)
         return "\(engine)_\(rate)_\(first)_nokey_2\(second)_\(AutoMixAdvice.none.tag)_auto"
     }
 
     // The whole name: "<outHash>_<inHash>_<settings>_1000" (1000 = both songs at the same gain).
     // Example: make(outHash: 32 x "0", inHash: 32 x "1", rate: 44100, options: .init()) ->
-    // "00000000000000000000000000000000_11111111111111111111111111111111_v5p7_44100_11_nokey_20001_free_auto_1000"
+    // "00000000000000000000000000000000_11111111111111111111111111111111_v7p10_44100_11_nokey_200010_free_auto_1000"
     static func make(outHash: String, inHash: String, rate: Int, options: AutoMixOptions,
                      engine: String = AutoMixEngine.version) -> String {
         return "\(outHash)_\(inHash)_\(settings(rate: rate, options: options, engine: engine))_1000"
