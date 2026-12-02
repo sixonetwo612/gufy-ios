@@ -98,6 +98,12 @@ struct CoverView: View {
     }
 
     private func load() async {
+        // A cover saved with a download is used first: no network needed.
+        if let thumb = thumb, let saved = DownloadStore.shared.coverFile(thumb: thumb),
+           let data = try? Data(contentsOf: saved), let picture = UIImage(data: data) {
+            image = picture
+            return
+        }
         guard !model.isFake, let thumb = thumb, let server = model.server else { return }
         image = await CoverStore.shared.image(thumb: thumb, side: pixels, server: server)
     }

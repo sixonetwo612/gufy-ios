@@ -11,6 +11,10 @@ struct SettingsView: View {
     @EnvironmentObject private var equalizer: EqualizerModel
     @EnvironmentObject private var automix: AutoMixModel
     @EnvironmentObject private var edgeViz: EdgeVizModel
+    @EnvironmentObject private var downloads: DownloadsModel
+    @AppStorage(DownloadQuality.storageKey) private var downloadQuality = DownloadQuality.original.rawValue
+    @AppStorage(DownloadSettings.mobileDataKey) private var downloadMobileData = false
+    @AppStorage(DownloadSettings.offlineKey) private var offlineMode = false
     @AppStorage(PlaybackQuality.storageKey) private var quality = PlaybackQuality.automatic.rawValue
     @AppStorage(LyricsSettings.onlineKey) private var lyricsOnline = true
     @AppStorage(SmartShuffleSetting.key) private var smartShuffle = true
@@ -76,6 +80,32 @@ struct SettingsView: View {
                     Text("Playback")
                 } footer: {
                     Text("Automatic plays the original on Wi-Fi, high quality (320 kbps) on mobile data, and a smaller version in Low Data Mode.")
+                }
+
+                Section {
+                    Picker("Quality", selection: $downloadQuality) {
+                        ForEach(DownloadQuality.allCases) { choice in
+                            Text(choice.title).tag(choice.rawValue)
+                        }
+                    }
+                    .accessibilityIdentifier("downloadQualityPicker")
+                    .onChange(of: downloadQuality) { _, _ in downloads.settingsChanged() }
+                    Toggle("Use mobile data", isOn: $downloadMobileData)
+                        .accessibilityIdentifier("downloadMobileDataToggle")
+                        .onChange(of: downloadMobileData) { _, _ in downloads.settingsChanged() }
+                    Toggle("Offline mode", isOn: $offlineMode)
+                        .accessibilityIdentifier("offlineToggle")
+                        .onChange(of: offlineMode) { _, _ in downloads.settingsChanged() }
+                    NavigationLink {
+                        DownloadsView()
+                    } label: {
+                        LabeledContent("Downloaded music", value: DownloadPlan.sizeText(downloads.totalBytes))
+                    }
+                    .accessibilityIdentifier("downloadedMusicLink")
+                } header: {
+                    Text("Downloads")
+                } footer: {
+                    Text("Offline mode plays only music on this phone. Downloads never use Low Data Mode.")
                 }
 
                 Section {
