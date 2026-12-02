@@ -2,8 +2,8 @@ import Foundation
 
 // AutoMix: the settings, and the link to the blend maker. PlayerModel does the playing.
 //
-// Settings (Settings > Sound): AutoMix (on), Keep albums gapless (off), Longer blends (off).
-// Blends are made only on Wi-Fi (a blend is 7 to 20 MB of audio) and only when signed in to the
+// Settings (Settings > Sound): AutoMix (on), Keep albums gapless (off), Longer blends (off), Use on mobile data (off).
+// Blends are made only on Wi-Fi unless mobile data is allowed (a blend is 7 to 20 MB of audio) and only when signed in to the
 // Gufy server. A 403 from the server means this account may not analyse songs: AutoMix then
 // waits until the next sign-in. The demo (-FakePlex) has AutoMix off unless -FakeAutoMix is given.
 @MainActor
@@ -11,10 +11,12 @@ final class AutoMixModel: ObservableObject {
     @Published var enabled: Bool { didSet { if enabled != oldValue { save(enabled, Self.enabledKey) } } }
     @Published var gapless: Bool { didSet { if gapless != oldValue { save(gapless, Self.gaplessKey) } } }
     @Published var longBlends: Bool { didSet { if longBlends != oldValue { save(longBlends, Self.longKey) } } }
+    @Published var mobileData: Bool { didSet { if mobileData != oldValue { save(mobileData, Self.mobileDataKey) } } }
 
     static let enabledKey = "automix.enabled"
     static let gaplessKey = "automix.gapless"
     static let longKey = "automix.long"
+    static let mobileDataKey = "automix.mobileData"
 
     let isFake: Bool
     // Set by GufyApp: true while signed in to the Gufy server.
@@ -37,10 +39,12 @@ final class AutoMixModel: ObservableObject {
             enabled = ProcessInfo.processInfo.arguments.contains("-FakeAutoMix")
             gapless = false
             longBlends = false
+            mobileData = false
         } else {
             enabled = defaults.object(forKey: Self.enabledKey) as? Bool ?? true
             gapless = defaults.object(forKey: Self.gaplessKey) as? Bool ?? false
             longBlends = defaults.object(forKey: Self.longKey) as? Bool ?? false
+            mobileData = defaults.object(forKey: Self.mobileDataKey) as? Bool ?? false
         }
     }
 
@@ -55,7 +59,9 @@ final class AutoMixModel: ObservableObject {
         if !isSignedIn() { return "signed out" }
         if notAllowed { return "not allowed" }
         if !network.isOnline { return "offline" }
-        if !network.onWiFi || network.isExpensive || network.isConstrained { return "not on wifi" }
+        // Low Data Mode always blocks. Off Wi-Fi (or a hotspot) only blocks when mobile data is not allowed.
+        if network.isConstrained { return mobileData ? "low data mode" : "not on wifi" }
+        if !mobileData && (!network.onWiFi || network.isExpensive) { return "not on wifi" }
         return nil
     }
 
