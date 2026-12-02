@@ -50,3 +50,31 @@ enum BlendFileGuard {
         return held.contains(url)
     }
 }
+
+// Fail-open rules for the audio tap: when anything is unexpected, the song's own audio must pass
+// through untouched. A tap that does not understand a format must never mute the song.
+enum EQTapFormat {
+    // True only for 32-bit float, one buffer per channel, 1...maxChannels channels.
+    static func isSupported(isLinearPCM: Bool, isFloat: Bool, bitsPerChannel: Int, nonInterleaved: Bool,
+                            channels: Int, maxChannels: Int) -> Bool {
+        return isLinearPCM && isFloat && bitsPerChannel == 32 && nonInterleaved
+            && channels >= 1 && channels <= maxChannels
+    }
+}
+
+enum EQSafety {
+    // Replaces NaN and infinite samples by silence (a broken filter would otherwise mute the song).
+    // Returns how many were replaced. No allocation: safe on the audio thread.
+    static func scrub(_ samples: UnsafeMutablePointer<Float>, count: Int) -> Int {
+        var bad = 0
+        var i = 0
+        while i < count {
+            if !samples[i].isFinite {
+                samples[i] = 0
+                bad += 1
+            }
+            i += 1
+        }
+        return bad
+    }
+}

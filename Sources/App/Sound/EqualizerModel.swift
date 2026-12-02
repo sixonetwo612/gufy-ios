@@ -25,6 +25,8 @@ final class EqualizerModel: ObservableObject {
     // True while the mini player edge visualizer is switched on: songs need the tap to measure the sound.
     private(set) var edgeVizWanted = false
     private var allItems: [AVPlayerItem] { items.keyEnumerator().allObjects.compactMap { $0 as? AVPlayerItem } }
+    // True when new songs get an audio mix (so they must be prepared before they are queued).
+    var wantsTap: Bool { needsTap }
     private var needsTap: Bool { settings.enabled || karaokeWanted || edgeVizWanted }
     private var loggedAttachProblem = false
 

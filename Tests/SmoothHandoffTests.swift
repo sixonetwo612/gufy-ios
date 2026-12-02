@@ -60,4 +60,36 @@ final class SmoothHandoffTests: XCTestCase {
         BlendFiles.removeOld(olderThan: -1)
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
     }
+
+    // MARK: fail open
+
+    func testFormatCheckAcceptsOnlyFloatSeparateChannels() {
+        func ok(pcm: Bool = true, float: Bool = true, bits: Int = 32, separate: Bool = true, ch: Int = 2) -> Bool {
+            EQTapFormat.isSupported(isLinearPCM: pcm, isFloat: float, bitsPerChannel: bits, nonInterleaved: separate,
+                                    channels: ch, maxChannels: 8)
+        }
+        XCTAssertTrue(ok())
+        XCTAssertTrue(ok(ch: 1))
+        XCTAssertTrue(ok(ch: 8))
+        XCTAssertFalse(ok(pcm: false))
+        XCTAssertFalse(ok(float: false))          // Int16
+        XCTAssertFalse(ok(bits: 16))
+        XCTAssertFalse(ok(separate: false))       // interleaved
+        XCTAssertFalse(ok(ch: 0))
+        XCTAssertFalse(ok(ch: 9))
+    }
+
+    func testScrubReplacesBrokenNumbersAndKeepsTheRest() {
+        var samples: [Float] = [0.5, .nan, -0.25, .infinity, -.infinity, 1]
+        let bad = samples.withUnsafeMutableBufferPointer { EQSafety.scrub($0.baseAddress!, count: 6) }
+        XCTAssertEqual(bad, 3)
+        XCTAssertEqual(samples, [0.5, 0, -0.25, 0, 0, 1])
+    }
+
+    func testScrubLeavesGoodAudioUntouched() {
+        var samples: [Float] = [0, 0.1, -0.9, 1]
+        let bad = samples.withUnsafeMutableBufferPointer { EQSafety.scrub($0.baseAddress!, count: 4) }
+        XCTAssertEqual(bad, 0)
+        XCTAssertEqual(samples, [0, 0.1, -0.9, 1])
+    }
 }
