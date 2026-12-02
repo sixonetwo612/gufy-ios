@@ -8,7 +8,10 @@ import CryptoKit
 // lock screen only with a tall video, so this is the fallback when Apple has none for the album.
 // Made once per album, kept on disk. The logs never contain names, keys or hashes.
 final class TallCoverMaker: @unchecked Sendable {
-    static let shared = TallCoverMaker()
+    // In the fake test mode a short, light clip is made: the test simulator draws every frame on
+    // its CPU, and a full 24-second clip there slows the whole app down while the tests run.
+    static let shared = ProcessInfo.processInfo.arguments.contains("-FakePlex")
+        ? TallCoverMaker(loop: 2, fps: 10) : TallCoverMaker()
 
     private let folder: URL
     private let loop: Double
