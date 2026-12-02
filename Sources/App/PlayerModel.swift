@@ -339,6 +339,22 @@ final class PlayerModel: ObservableObject {
         publishNowPlaying()
         loadArtwork()
         scheduleAutoMix()
+        tellKaraoke()
+    }
+
+    // Karaoke hook: tells it which item plays now (its number), and for an AutoMix blend item where
+    // the song's own audio starts. Called only when the playing item changes (no timers).
+    private func tellKaraoke() {
+        guard let karaoke = AppServices.karaoke else { return }
+        var token: Int?
+        if let item = player.currentItem { token = tokens[ObjectIdentifier(item)] }
+        var offset = 0.0
+        var notBefore = 0.0
+        if let active = activeBlend, active.token == token {
+            offset = active.offset
+            notBefore = active.incomingFrom - active.offset
+        }
+        karaoke.itemChanged(token: token, offset: offset, notBefore: notBefore)
     }
 
     // The player item for the song to play now: its file when it is on disk, else the
@@ -363,8 +379,8 @@ final class PlayerModel: ObservableObject {
     private func register(_ item: AVPlayerItem) -> (item: AVPlayerItem, token: Int) {
         // Every song item comes through here (file, download or preloaded): the equalizer
         // gives it its audio mix when it is on, and remembers it so it can be switched on later.
-        AppServices.equalizer?.attach(to: item)
         tokenCounter += 1
+        AppServices.equalizer?.attach(to: item, token: tokenCounter)
         let key = ObjectIdentifier(item)
         tokens[key] = tokenCounter
         watchers[key] = item.publisher(for: \.status)
@@ -458,6 +474,7 @@ final class PlayerModel: ObservableObject {
             Log.shared.write("song change reason=ended track=\(now.track.key) from=file")
             listening?.trackStarted(now.track, playing: true, retry: false)
         }
+        tellKaraoke()
         syncPreload(force: false)
         startPrefetch()
         publishNowPlaying()
@@ -714,6 +731,7 @@ final class PlayerModel: ObservableObject {
         watchers.removeAll()
         loaders.removeAll()
         trackedItem = nil
+        tellKaraoke()
         waitingForRetry = false
         loadGeneration += 1
         smallOnly.removeAll()
