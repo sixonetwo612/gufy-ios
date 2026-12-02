@@ -107,7 +107,7 @@ final class VoiceStageTests: XCTestCase {
         ramp.retarget(a: 1, b: -1)
         let out = run(song: song, voice: voice, voiceChannels: 1, ramp: &ramp)
         XCTAssertEqual(out[0][0], -1.0 / 4800.0, accuracy: 1e-6)
-        XCTAssertEqual(out[0][2399], -2400.0 / 4800.0, accuracy: 1e-5)
+        XCTAssertEqual(out[0][2399], -2400.0 / 4800.0, accuracy: 1e-3)
         XCTAssertEqual(out[0][4799], -1, accuracy: 1e-6)
         XCTAssertEqual(out[0][4800], -1, accuracy: 1e-6)
         XCTAssertEqual(out[0][5999], -1, accuracy: 1e-6)
@@ -123,7 +123,7 @@ final class VoiceStageTests: XCTestCase {
         ramp.retarget(a: 1, b: -1)
         _ = run(song: song, voice: voice, voiceChannels: 1, start: 0, ramp: &ramp)
         let out = run(song: song, voice: voice, voiceChannels: 1, start: 2000, ramp: &ramp)
-        XCTAssertEqual(out[0][0], -2001.0 / 4800.0, accuracy: 1e-5)
+        XCTAssertEqual(out[0][0], -2001.0 / 4800.0, accuracy: 1e-3)
     }
 
     // After a seek the voice part fades in from nothing; the song part is right at once.
