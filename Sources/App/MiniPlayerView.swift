@@ -19,7 +19,8 @@ struct MiniPlayerView: View {
             HStack(spacing: 10) {
                 Button(action: open) {
                     HStack(spacing: 10) {
-                        CoverView(thumb: track.thumb, title: track.album, pixels: 150, corner: 8)
+                        CoverView(thumb: track.thumb, title: track.album, pixels: 150, corner: 8,
+                                  motion: MotionAlbum(track: track))
                             .frame(width: compact ? 30 : 38)
                             .matchedTransitionSource(id: "nowPlayingZoom", in: zoom)
                         VStack(alignment: .leading, spacing: 1) {
