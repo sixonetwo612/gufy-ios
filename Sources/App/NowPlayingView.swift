@@ -238,6 +238,10 @@ private struct StatePills: View {
             case .all: VelvetTag(text: "Repeat all", icon: "repeat", highlighted: true)
             case .one: VelvetTag(text: "Repeat one", icon: "repeat.1", highlighted: true)
             }
+            // A blend into the next song is lined up.
+            if player.blendAhead {
+                VelvetTag(text: "Mix", icon: "wand.and.stars", highlighted: true)
+            }
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("statePills")

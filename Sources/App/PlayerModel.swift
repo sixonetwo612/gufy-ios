@@ -26,6 +26,23 @@ final class PlayerModel: ObservableObject {
         didSet { if isPlaying != oldValue { listening?.setPlaying(isPlaying) } }
     }
     @Published private(set) var errorMessage: String?
+    // True while an AutoMix blend is lined up for the next change of song (shows the "Mix" pill).
+    @Published private(set) var blendAhead = false
+
+    // AutoMix (DJ-style blends between songs). Set once by GufyApp. See the "AutoMix" section below.
+    var automix: AutoMixModel? {
+        didSet {
+            automixBag.removeAll()
+            guard let automix = automix else { return }
+            // The new value arrives just after these fire, so look at it on the next turn.
+            let changed: (Bool) -> Void = { [weak self] _ in
+                Task { @MainActor in self?.automixSettingsChanged() }
+            }
+            automix.$enabled.dropFirst().sink(receiveValue: changed).store(in: &automixBag)
+            automix.$gapless.dropFirst().sink(receiveValue: changed).store(in: &automixBag)
+            automix.$longBlends.dropFirst().sink(receiveValue: changed).store(in: &automixBag)
+        }
+    }
 
     var currentTrack: Track? { queue.current?.track }
     var hasSong: Bool { queue.current != nil }
@@ -61,6 +78,24 @@ final class PlayerModel: ObservableObject {
     private var animatedArtwork: [String: Any] = [:]   // iOS 26 moving covers, by now-playing key
     private var bag = Set<AnyCancellable>()
     private var lastLoad = Date.distantPast
+
+    // AutoMix state. A blend is "queued" when its item sits after the current song in the player,
+    // and "active" while that item plays (its shown time is the item time plus `offset`).
+    private struct AppliedBlend {
+        let token: Int                 // the number of the blend item
+        let outgoing: AVPlayerItem     // the song that ends early to make room for the blend
+        let offset: Double             // add to the item's time to get the incoming song's own time
+        let incomingFrom: Double       // the earliest second of the incoming song the item holds
+        let outgoingEnd: Double        // seconds into the outgoing song where it stops
+    }
+    private var queuedBlend: AppliedBlend? { didSet { blendAhead = queuedBlend != nil } }
+    private var activeBlend: (token: Int, offset: Double, incomingFrom: Double)?
+    private var blendTask: Task<Void, Never>?       // the blend being made
+    private var blendRun = 0                        // bumped to make older blend work give up
+    private var blendBoundary: Any?                 // the "150 seconds left" mark on the song
+    private var blendTried = Set<String>()          // song pairs already tried (never asked twice)
+    private var blendLoggedSkip = ""
+    private var automixBag = Set<AnyCancellable>()
 
     // True for a few seconds after a song was started: background work waits for this to pass.
     var isStartingSong: Bool { Date().timeIntervalSince(lastLoad) < 4 }
@@ -197,11 +232,24 @@ final class PlayerModel: ObservableObject {
 
     func seek(to seconds: Double) {
         guard player.currentItem != nil else { return }
-        let target = CMTime(seconds: max(0, seconds), preferredTimescale: 600)
+        // AutoMix: a seek past the blend's start, or back before the blend's incoming part, drops the blend.
+        if let queued = queuedBlend, seconds >= queued.outgoingEnd - 0.5 {
+            dropQueuedBlend(reason: "seek")
+        }
+        if let active = activeBlend, let item = player.currentItem,
+           tokens[ObjectIdentifier(item)] == active.token, seconds < active.incomingFrom - 0.05 {
+            Log.shared.write("automix dropped reason=seek")
+            activeBlend = nil
+            loadCurrent(play: isPlaying, reason: "unblend", startAt: max(0, seconds))
+            return
+        }
+        // The blend item's own clock starts earlier than the song's clock.
+        let target = CMTime(seconds: max(0, seconds - shownOffset), preferredTimescale: 600)
         player.seek(to: target) { [weak self] _ in
             Task { @MainActor in
                 self?.publishNowPlaying()
                 self?.objectWillChange.send()   // lets the progress bar show the new spot
+                self?.scheduleAutoMix()
             }
         }
         publishNowPlaying()
@@ -232,7 +280,7 @@ final class PlayerModel: ObservableObject {
     // Seconds into the current song. The progress bar asks for this only while it is on screen.
     func elapsed() -> Double {
         guard player.currentItem != nil else { return savedPosition }
-        let seconds = player.currentTime().seconds
+        let seconds = player.currentTime().seconds + shownOffset
         return seconds.isFinite ? max(0, seconds) : 0
     }
 
@@ -247,10 +295,11 @@ final class PlayerModel: ObservableObject {
     // `reason` goes to the log: tap, next, previous, ended, failed, retry...
     private func loadCurrent(play shouldPlay: Bool, reason: String, startAt: Double = 0) {
         guard let current = queue.current else { return }
-        listening?.trackStarted(current.track, playing: shouldPlay, retry: reason == "retry")
+        listening?.trackStarted(current.track, playing: shouldPlay, retry: reason == "retry" || reason == "unblend")
         lastLoad = Date()
         loadGeneration += 1
         waitingForRetry = false
+        resetBlend()
         player.removeAllItems()
         tokens.removeAll()
         watchers.removeAll()
@@ -286,6 +335,7 @@ final class PlayerModel: ObservableObject {
         startPrefetch()
         publishNowPlaying()
         loadArtwork()
+        scheduleAutoMix()
     }
 
     // The player item for the song to play now: its file when it is on disk, else the
@@ -332,6 +382,7 @@ final class PlayerModel: ObservableObject {
         guard player.currentItem != nil else { return }
         let upcoming = queue.itemAfterEnd()
         if !force, nextToken != nil, nextQueueID == upcoming?.id { return }
+        clearQueuedBlend(reason: "queue")
         for extra in player.items().dropFirst() { player.remove(extra) }
         nextToken = nil
         nextQueueID = nil
@@ -354,9 +405,11 @@ final class PlayerModel: ObservableObject {
 
     // The queue changed (shuffle, repeat, moved or removed songs).
     private func queueEdited() {
+        cancelBlendWork()
         syncPreload(force: true)
         startPrefetch()
         publishNowPlaying()
+        scheduleAutoMix()
     }
 
     // The AVQueuePlayer moved to another song, or ran out of songs.
@@ -375,6 +428,7 @@ final class PlayerModel: ObservableObject {
         }
         guard old !== item else { return }
         guard let token = tokens[ObjectIdentifier(item)], token == nextToken else { return }
+        let wasBlend = queuedBlend?.token == token
         if let old = old, old.status == .failed {
             // The song failed and the player jumped to the queued one. Do not just carry on.
             handleCurrentFailure(of: old, error: nil)
@@ -385,6 +439,14 @@ final class PlayerModel: ObservableObject {
         queue.advanceAfterEnd()
         nextToken = nil
         nextQueueID = nil
+        cancelBlendWork()
+        if wasBlend, let queued = queuedBlend {
+            activeBlend = (queued.token, queued.offset, queued.incomingFrom)
+            queuedBlend = nil
+            Log.shared.write("automix played")
+        } else {
+            activeBlend = nil
+        }
         failuresInARow = 0
         currentHow = "file"
         savedPosition = 0
@@ -397,6 +459,7 @@ final class PlayerModel: ObservableObject {
         startPrefetch()
         publishNowPlaying()
         loadArtwork()
+        scheduleAutoMix()
     }
 
     // Nothing left in the player. Either the last song finished, or the next song was not
@@ -421,6 +484,17 @@ final class PlayerModel: ObservableObject {
         }
         // A queued song failed before its turn: take it out so the player cannot jump onto it.
         guard let token = tokens[ObjectIdentifier(item)], token == nextToken else { return }
+        if queuedBlend?.token == token {
+            // The blend would not play: forget it (the song itself is fine) and line up the plain song.
+            Log.shared.write("automix dropped reason=failed")
+            clearQueuedBlend(reason: nil)
+            player.remove(item)
+            nextToken = nil
+            nextQueueID = nil
+            tidyTokens()
+            syncPreload(force: true)
+            return
+        }
         Log.shared.write("queued song failed \(PlayerModel.describe(item.error))")
         if let key = queue.itemAfterEnd()?.track.key { badKeys.insert(key) }
         player.remove(item)
@@ -446,6 +520,7 @@ final class PlayerModel: ObservableObject {
 
         // Stop whatever the player moved on to (it may already be playing the next song).
         waitingForRetry = true
+        resetBlend()
         player.pause()
         player.removeAllItems()
         tokens.removeAll()
@@ -524,7 +599,7 @@ final class PlayerModel: ObservableObject {
     }
 
     private func elapsed(of item: AVPlayerItem) -> Double {
-        let seconds = item.currentTime().seconds
+        let seconds = item.currentTime().seconds + offset(of: item)
         return seconds.isFinite ? max(0, seconds) : 0
     }
 
@@ -606,6 +681,7 @@ final class PlayerModel: ObservableObject {
                 }
                 if Task.isCancelled { return }
                 self.syncPreload(force: false)
+                self.scheduleAutoMix()
                 self.cache.trim(protecting: self.protectedKeys())
             }
         }
@@ -627,6 +703,8 @@ final class PlayerModel: ObservableObject {
         listening?.trackFinished(ended: false)
         prefetchTask?.cancel()
         prefetchTask = nil
+        resetBlend()
+        blendTried.removeAll()
         player.pause()
         player.removeAllItems()
         tokens.removeAll()
@@ -650,6 +728,205 @@ final class PlayerModel: ObservableObject {
         WidgetSync.shared.stopped()
         cache.cancelDownloads(keeping: [])
         if clearFiles { cache.clear() }
+    }
+
+    // MARK: AutoMix (DJ-style blends between songs)
+    //
+    // How it works: shortly before a song ends, a blend (a short mix of the end of this song and the
+    // start of the next) is made by the Gufy server. The song is told to stop early (at the blend's
+    // start), and the item queued after it is replaced by one that holds the blend and then the rest of
+    // the next song. The player moves on by itself, so nothing runs on a timer. A mark on the song
+    // ("150 seconds left") wakes this up; everything else waits for the server's own long waits.
+    // Logs never hold a song name, a hash or an address.
+
+    // Add this to an item's time to get the song's own time (zero for a normal item).
+    private var shownOffset: Double {
+        guard let item = player.currentItem else { return 0 }
+        return offset(of: item)
+    }
+
+    private func offset(of item: AVPlayerItem) -> Double {
+        if let active = activeBlend, tokens[ObjectIdentifier(item)] == active.token { return active.offset }
+        return 0
+    }
+
+    // A setting (AutoMix, gapless, longer blends) changed: forget old tries and look again.
+    private func automixSettingsChanged() {
+        blendTried.removeAll()
+        cancelBlendWork()
+        if queuedBlend != nil { dropQueuedBlend(reason: "settings") }
+        scheduleAutoMix()
+    }
+
+    private func removeBlendBoundary() {
+        if let mark = blendBoundary {
+            player.removeTimeObserver(mark)
+            blendBoundary = nil
+        }
+    }
+
+    // Stops a blend that is being made, and the wait for the window.
+    private func cancelBlendWork() {
+        blendRun += 1
+        blendTask?.cancel()
+        blendTask = nil
+        removeBlendBoundary()
+    }
+
+    // Undoes a blend that is lined up: the outgoing song plays to its own end again.
+    // The blend item itself is removed by the next syncPreload.
+    private func clearQueuedBlend(reason: String?) {
+        guard let queued = queuedBlend else { return }
+        queued.outgoing.forwardPlaybackEndTime = .invalid
+        queuedBlend = nil
+        if let reason = reason { Log.shared.write("automix dropped reason=\(reason)") }
+    }
+
+    // Drops the lined-up blend and puts the plain next song back.
+    private func dropQueuedBlend(reason: String) {
+        clearQueuedBlend(reason: reason)
+        syncPreload(force: true)
+    }
+
+    private func resetBlend() {
+        cancelBlendWork()
+        clearQueuedBlend(reason: "reload")
+        activeBlend = nil
+    }
+
+    // The song as the blend maker needs it, or nil while its file is not on disk yet.
+    private func blendSong(for track: Track) -> BlendSong? {
+        guard let file = readyFile(for: track) else { return nil }
+        let seconds = Double(track.durationMs ?? 0) / 1000.0
+        if app.isFake {
+            return BlendSong(identity: track.key, file: file, isOriginal: true, duration: seconds)
+        }
+        let original = source(for: track, variant: .original)
+        var isOriginal = false
+        if let original = original, let found = cache.existingFile(for: original), found == file {
+            isOriginal = true
+        }
+        return BlendSong(identity: original?.cacheKey ?? track.key, file: file,
+                         isOriginal: isOriginal, duration: seconds)
+    }
+
+    // Decides whether to ask for a blend now, later (a mark on the song), or not at all.
+    private func scheduleAutoMix(windowReached: Bool = false) {
+        removeBlendBoundary()
+        guard let automix = automix else { return }
+        guard blendTask == nil, queuedBlend == nil, !waitingForRetry else { return }
+        guard let item = player.currentItem, let current = queue.current,
+              let upcoming = queue.itemAfterEnd() else { return }
+        if let reason = AutoMixRules.skipReason(out: current.track, incoming: upcoming.track,
+                                                repeatOne: queue.repeatMode == .one,
+                                                gapless: automix.gapless, enabled: automix.enabled) {
+            let memo = "\(current.id):\(upcoming.id):\(reason)"
+            if reason != "off", memo != blendLoggedSkip {
+                blendLoggedSkip = memo
+                Log.shared.write("automix skipped reason=\(reason)")
+            }
+            return
+        }
+        if let reason = automix.blockReason(network: app.network.state) {
+            let memo = "\(current.id):\(upcoming.id):\(reason)"
+            if memo != blendLoggedSkip {
+                blendLoggedSkip = memo
+                Log.shared.write("automix skipped reason=\(reason)")
+            }
+            return
+        }
+        let pair = "\(current.id):\(upcoming.id)"
+        guard !blendTried.contains(pair) else { return }
+        let total = Double(current.track.durationMs ?? 0) / 1000.0
+        if windowReached || AutoMixRules.inWindow(position: elapsed(), duration: total, window: automix.window) {
+            beginBlend(out: current, incoming: upcoming, pair: pair)
+            return
+        }
+        // Not yet: wake up when the song has `window` seconds left (in the item's own time).
+        let itemDuration = item.duration.seconds
+        guard itemDuration.isFinite, itemDuration > 0 else { return }
+        let at = max(0.1, itemDuration - automix.window - shownOffset)
+        let mark = NSValue(time: CMTime(seconds: at, preferredTimescale: 600))
+        blendBoundary = player.addBoundaryTimeObserver(forTimes: [mark], queue: .main) { [weak self] in
+            Task { @MainActor in self?.scheduleAutoMix(windowReached: true) }
+        }
+    }
+
+    // Asks the maker for a blend (in the background) and splices it in when it arrives.
+    private func beginBlend(out: QueueItem, incoming: QueueItem, pair: String) {
+        guard let automix = automix,
+              let outSong = blendSong(for: out.track), let inSong = blendSong(for: incoming.track) else {
+            // A file is not on disk yet: this is tried again when the next download finishes.
+            return
+        }
+        blendTried.insert(pair)
+        blendRun += 1
+        let run = blendRun
+        let position = elapsed()
+        Log.shared.write("automix ask")
+        blendTask = Task { [weak self] in
+            do {
+                let made = try await automix.make(out: outSong, in: inSong, position: position)
+                guard let self = self, !Task.isCancelled, run == self.blendRun else { return }
+                await self.applyBlend(made, incomingFile: inSong.file, outID: out.id, nextID: incoming.id, run: run)
+            } catch {
+                guard let self = self, !Task.isCancelled, run == self.blendRun else { return }
+                var why = "failed"
+                if let known = error as? BlendError {
+                    why = known.logName
+                } else if case GufyError.notAllowed = error {
+                    why = "not allowed"
+                }
+                Log.shared.write("automix skipped reason=\(why)")
+            }
+            if let self = self, run == self.blendRun { self.blendTask = nil }
+        }
+    }
+
+    // Puts a finished blend into the player: the current song ends early, the queued item becomes the blend.
+    private func applyBlend(_ made: MadeBlend, incomingFile: URL, outID: Int, nextID: Int, run: Int) async {
+        let splice = made.splice
+        guard let outItem = player.currentItem, queue.current?.id == outID,
+              queue.itemAfterEnd()?.id == nextID else {
+            Log.shared.write("automix dropped reason=changed")
+            return
+        }
+        guard splice.outgoingEnd - elapsed() > 1.5 else {
+            Log.shared.write("automix dropped reason=late")
+            return
+        }
+        let composition: AVMutableComposition
+        do {
+            composition = try await BlendComposition.make(blend: made.file, incoming: incomingFile, splice: splice)
+        } catch {
+            Log.shared.write("automix skipped reason=unplayable")
+            return
+        }
+        // Things may have changed while the composition was built.
+        guard run == blendRun, !Task.isCancelled, player.currentItem === outItem,
+              queue.current?.id == outID, queue.itemAfterEnd()?.id == nextID else {
+            Log.shared.write("automix dropped reason=changed")
+            return
+        }
+        guard splice.outgoingEnd - elapsed() > 1.5 else {
+            Log.shared.write("automix dropped reason=late")
+            return
+        }
+        let blendItem = AVPlayerItem(asset: composition)
+        // The outgoing song stops at the blend's start (in its own item time).
+        let stopAt = splice.outgoingEnd - offset(of: outItem)
+        outItem.forwardPlaybackEndTime = CMTime(seconds: stopAt, preferredTimescale: 600)
+        for extra in player.items().dropFirst() { player.remove(extra) }
+        nextToken = nil
+        nextQueueID = nil
+        let registered = register(blendItem)
+        player.insert(blendItem, after: outItem)
+        nextToken = registered.token
+        nextQueueID = nextID
+        tidyTokens()
+        queuedBlend = AppliedBlend(token: registered.token, outgoing: outItem, offset: splice.incomingOffset,
+                                   incomingFrom: splice.incomingFrom, outgoingEnd: splice.outgoingEnd)
+        Log.shared.write("automix spliced")
     }
 
     // MARK: audio session, calls, headphones

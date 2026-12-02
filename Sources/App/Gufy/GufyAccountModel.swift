@@ -27,7 +27,10 @@ final class GufyAccountModel: ObservableObject {
     private let defaults: UserDefaults
     private let addresses: GufyAddressStore
     private let queue: GufyListenQueue
-    private let client: GufyServerClient
+    // The server client. AutoMix uses it too (same sign-in, same address choice).
+    let client: GufyServerClient
+    // Called after every successful sign-in or new account (AutoMix forgets an old "not allowed").
+    var onSignedIn: (() -> Void)?
     private let picker: GufyAddressPicker
     private let now: () -> Date
     private let network = NetworkWatcher()
@@ -198,6 +201,7 @@ final class GufyAccountModel: ObservableObject {
                 username = session.user.username
                 addressInUse = await client.addressName()
                 isWorking = false
+                onSignedIn?()
                 flush()
             } catch let error as GufyError {
                 errorText = error.message
