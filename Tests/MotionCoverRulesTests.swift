@@ -204,4 +204,36 @@ final class MotionCoverRulesTests: XCTestCase {
         gate.leave()
         XCTAssertEqual(gate.active, 0)
     }
+
+    // MARK: restarting a stopped cover
+
+    private func resumeState(wants: Bool = true, onScreen: Bool = true, active: Bool = true,
+                             paused: Bool = true, item: Bool = true) -> MotionResume.State {
+        return MotionResume.State(wantsToPlay: wants, onScreen: onScreen, appActive: active,
+                                  paused: paused, hasItem: item)
+    }
+
+    func testPausedVisibleCoverPlaysAgain() {
+        XCTAssertEqual(MotionResume.action(resumeState()), .play)
+    }
+
+    func testPlayingCoverIsLeftAlone() {
+        XCTAssertEqual(MotionResume.action(resumeState(paused: false)), .none)
+    }
+
+    func testHiddenOrBackgroundOrReleasedCoverStaysStopped() {
+        XCTAssertEqual(MotionResume.action(resumeState(onScreen: false)), .none)
+        XCTAssertEqual(MotionResume.action(resumeState(active: false)), .none)
+        XCTAssertEqual(MotionResume.action(resumeState(wants: false)), .none)
+    }
+
+    func testCoverWithNoVideoLeftIsRebuilt() {
+        XCTAssertEqual(MotionResume.action(resumeState(paused: false, item: false)), .rebuild)
+    }
+
+    func testRebuildsAreLimited() {
+        XCTAssertTrue(MotionResume.mayRebuild(attempts: 0))
+        XCTAssertTrue(MotionResume.mayRebuild(attempts: MotionResume.maxRebuilds - 1))
+        XCTAssertFalse(MotionResume.mayRebuild(attempts: MotionResume.maxRebuilds))
+    }
 }

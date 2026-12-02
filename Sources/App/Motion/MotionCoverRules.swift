@@ -77,6 +77,31 @@ enum MotionRules {
     }
 }
 
+// What a cover's player should do when it finds itself stopped. A looping cover that is visible,
+// in the foreground and wanted must always be playing; iOS can pause it behind our back (audio
+// interruption, music starting, a stall), so every such event asks this.
+enum MotionResume {
+    struct State: Equatable {
+        var wantsToPlay: Bool    // the cover is still started and not released
+        var onScreen: Bool
+        var appActive: Bool
+        var paused: Bool         // the player says "paused" (not just waiting for data)
+        var hasItem: Bool        // the player still has a video queued
+    }
+    enum Action: Equatable { case none, play, rebuild }
+
+    // How many times a broken player is rebuilt before the still is kept.
+    static let maxRebuilds = 3
+
+    static func mayRebuild(attempts: Int) -> Bool { attempts < maxRebuilds }
+
+    static func action(_ s: State) -> Action {
+        guard s.wantsToPlay, s.onScreen, s.appActive else { return .none }
+        if !s.hasItem { return .rebuild }
+        return s.paused ? .play : .none
+    }
+}
+
 // Lets at most `limit` lookups run at once; the others wait in line (no polling). A waiting
 // lookup that is cancelled (its cover left the screen) is let go at once.
 @MainActor
