@@ -2,8 +2,11 @@ import AVFoundation
 
 // The equalizer: its saved settings and the link to the songs that are playing.
 // It also owns the one audio tap per song, which Karaoke shares (voice stage first, then the EQ).
-// The tap exists when the EQ is on OR Karaoke is wanted OR the stem mixer is in use OR the edge visualizer is on; with both off, songs get no audio mix at all,
-// so it costs nothing.
+// Every song gets its tap ONCE, when it is made, and keeps it for its whole life. A song that is already
+// playing never gets its audio mix swapped or removed: that rebuilds the audio chain and clicks. When nothing
+// is wanted the tap passes the audio through untouched (flat EQ, no voice, no mixer, no meter), which is
+// nearly free. So switching the EQ, Karaoke, the stem mixer, the edge line or Milk on or off only changes
+// numbers the tap already reads.
 @MainActor
 final class EqualizerModel: ObservableObject {
     // The small line under "Equalizer" in Settings.
@@ -31,7 +34,7 @@ final class EqualizerModel: ObservableObject {
     private var allItems: [AVPlayerItem] { items.keyEnumerator().allObjects.compactMap { $0 as? AVPlayerItem } }
     // True when new songs get an audio mix (so they must be prepared before they are queued).
     var wantsTap: Bool { needsTap }
-    private var needsTap: Bool { settings.enabled || karaokeWanted || edgeVizWanted || milkWanted || stemWanted }
+    private var needsTap: Bool { true }
     private var loggedAttachProblem = false
 
     init(defaults: UserDefaults = .standard,
@@ -60,12 +63,13 @@ final class EqualizerModel: ObservableObject {
     // Like `attach`, but waits until the song has its audio mix. PlayerModel uses it for a blend item
     // BEFORE putting it into the player's queue, so the mix is never added to an item that is already
     // lined up or playing (that would rebuild its audio chain and can drop the sound for a moment).
-    func attachAndWait(to item: AVPlayerItem, token: Int) async {
+    func attachAndWait(to item: AVPlayerItem, token: Int, continuesPrevious: Bool = false) async {
         items.setObject(NSNumber(value: token), forKey: item)
         guard needsTap else { return }
         guard let tracks = try? await item.asset.loadTracks(withMediaType: .audio), let track = tracks.first else { return }
+        // A blend item carries on from the song before it, so its tap must not fade the sound in from silence.
         guard EQMixPolicy.shouldAssign(needsTap: needsTap, hasMix: item.audioMix != nil, tokenKnown: true),
-              let mix = EQTap.makeMix(for: track, token: token) else { return }
+              let mix = EQTap.makeMix(for: track, token: token, continuesPreviousAudio: continuesPrevious) else { return }
         item.audioMix = mix
     }
 
@@ -73,53 +77,29 @@ final class EqualizerModel: ObservableObject {
     func setKaraokeWanted(_ on: Bool) {
         guard on != karaokeWanted else { return }
         karaokeWanted = on
-        if on {
-            for item in allItems { install(on: item) }
-        } else if !settings.enabled && !edgeVizWanted && !milkWanted && !stemWanted {
-            // Let the voice fade out first (4800 frames is 0.1 s), then take the tap away.
-            Task { [weak self] in
-                try? await Task.sleep(nanoseconds: 400_000_000)
-                guard let self = self, !self.needsTap else { return }
-                for item in self.allItems { item.audioMix = nil }
-            }
-        }
+        // On or off: nothing to install, every song already has its tap.
+        // Off: the tap stays; the voice stage fades the change out (VoiceRamp) and then does nothing.
     }
 
-    // StemMixerModel: the mixer is in use (or no longer). Same pattern as Karaoke: a short wait before the tap goes.
+    // StemMixerModel: the mixer is in use (or no longer).
     func setStemWanted(_ on: Bool) {
         guard on != stemWanted else { return }
         stemWanted = on
-        if on {
-            for item in allItems { install(on: item) }
-        } else if !settings.enabled && !karaokeWanted && !edgeVizWanted && !milkWanted {
-            Task { [weak self] in
-                try? await Task.sleep(nanoseconds: 400_000_000)
-                guard let self = self, !self.needsTap else { return }
-                for item in self.allItems { item.audioMix = nil }
-            }
-        }
+        // Nothing to install: every song already has its tap.
     }
 
     // EdgeVizModel: the edge visualizer was switched on or off in Settings.
     func setEdgeVizWanted(_ on: Bool) {
         guard on != edgeVizWanted else { return }
         edgeVizWanted = on
-        if on {
-            for item in allItems { install(on: item) }
-        } else if !settings.enabled && !karaokeWanted && !milkWanted && !stemWanted {
-            for item in allItems { item.audioMix = nil }
-        }
+        // Nothing to install: every song already has its tap.
     }
 
     // MilkView: a full-screen Milk view appeared or went away.
     func setMilkWanted(_ on: Bool) {
         guard on != milkWanted else { return }
         milkWanted = on
-        if on {
-            for item in allItems { install(on: item) }
-        } else if !settings.enabled && !karaokeWanted && !edgeVizWanted && !stemWanted {
-            for item in allItems { item.audioMix = nil }
-        }
+        // Nothing to install: every song already has its tap.
     }
 
     // MARK: what the page changes
@@ -130,10 +110,8 @@ final class EqualizerModel: ObservableObject {
         commit()
         if on {
             Log.shared.write("eq on preset=\(settings.headphone == nil ? settings.preset : "headphone")")
-            for item in allItems { install(on: item) }
         } else {
             Log.shared.write("eq off")
-            if !karaokeWanted && !edgeVizWanted && !milkWanted && !stemWanted { for item in allItems { item.audioMix = nil } }
         }
     }
 
@@ -166,10 +144,8 @@ final class EqualizerModel: ObservableObject {
     func applyHeadphone(name: String, profile: AutoEQProfile) {
         settings.headphone = EQHeadphone(name: name, preamp: profile.preamp, filters: profile.filters)
         Log.shared.write("eq headphone applied filters=\(profile.filters.count)")
-        let wasOn = settings.enabled
         settings.enabled = true
         commit()
-        if !wasOn { for item in allItems { install(on: item) } }
     }
 
     // Drops the headphone profile; the user's own bands and preset come back.

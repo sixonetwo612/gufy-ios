@@ -89,6 +89,8 @@ enum VoiceStage {
             let songFrame = startFrame + frame
             let at = songFrame + lag
             let hasVoice = songFrame >= notBefore && at >= 0 && at < voiceFrames
+            // After a blend the voice part comes in over 0.1 s instead of jumping on.
+            let entry = SmoothTransition.voiceEntryGain(songFrame: songFrame, notBefore: notBefore, total: rampFrames)
             var channel = 0
             while channel < songChannels {
                 var v: Float = 0
@@ -110,7 +112,7 @@ enum VoiceStage {
                     }
                 }
                 let s = song[channel]
-                s[frame] = a * s[frame] + b * v * scale
+                s[frame] = a * s[frame] + b * v * scale * entry
                 channel += 1
             }
             frame += 1

@@ -1,4 +1,5 @@
 import XCTest
+import CoreMedia
 @testable import GufyPlayer
 
 // The rules that keep song changes and blend arrival free of audio glitches.
@@ -91,5 +92,67 @@ final class SmoothHandoffTests: XCTestCase {
         let bad = samples.withUnsafeMutableBufferPointer { EQSafety.scrub($0.baseAddress!, count: 4) }
         XCTAssertEqual(bad, 0)
         XCTAssertEqual(samples, [0, 0.1, -0.9, 1])
+    }
+}
+
+// Fade-in, exact stop time and the voice's gentle entry after a blend.
+final class SmoothTransitionTests: XCTestCase {
+    func testFadeLengthIs20ms() {
+        XCTAssertEqual(SmoothTransition.fadeInFrames(sampleRate: 44100), 882)
+        XCTAssertEqual(SmoothTransition.fadeInFrames(sampleRate: 48000), 960)
+        XCTAssertEqual(SmoothTransition.fadeInFrames(sampleRate: 0), 0)
+    }
+
+    func testFadeGainNumbers() {
+        XCTAssertEqual(SmoothTransition.fadeGain(frame: 0, total: 882), 0)
+        XCTAssertEqual(SmoothTransition.fadeGain(frame: 441, total: 882), 0.5, accuracy: 1e-6)
+        XCTAssertEqual(SmoothTransition.fadeGain(frame: 882, total: 882), 1)
+        XCTAssertEqual(SmoothTransition.fadeGain(frame: 5000, total: 882), 1)
+        XCTAssertEqual(SmoothTransition.fadeGain(frame: -5, total: 882), 0)
+        XCTAssertEqual(SmoothTransition.fadeGain(frame: 3, total: 0), 1)
+    }
+
+    func testFadeNeverOvershootsAndOnlyRises() {
+        var last: Float = -1
+        for frame in -10...1000 {
+            let g = SmoothTransition.fadeGain(frame: frame, total: 882)
+            XCTAssertGreaterThanOrEqual(g, 0)
+            XCTAssertLessThanOrEqual(g, 1)
+            XCTAssertGreaterThanOrEqual(g, last)
+            last = g
+        }
+    }
+
+    func testApplyFadeInAcrossTwoBuffers() {
+        // A steady signal of 1.0: the fade shows up as the gain itself, also when split in two buffers.
+        var first = [Float](repeating: 1, count: 500)
+        var second = [Float](repeating: 1, count: 500)
+        first.withUnsafeMutableBufferPointer { SmoothTransition.applyFadeIn(samples: $0.baseAddress!, count: 500, startFrame: 0, total: 882) }
+        second.withUnsafeMutableBufferPointer { SmoothTransition.applyFadeIn(samples: $0.baseAddress!, count: 500, startFrame: 500, total: 882) }
+        XCTAssertEqual(first[0], 0)
+        XCTAssertEqual(first[441], 0.5, accuracy: 1e-6)
+        XCTAssertEqual(second[382 - 0], 1, accuracy: 1e-6)   // frame 882
+        XCTAssertEqual(second[499], 1)
+        XCTAssertEqual(second[0], 500.0 / 882.0, accuracy: 1e-6)
+    }
+
+    func testStopTimeScaleIsExactForCommonRates() {
+        let scale = Int64(SmoothTransition.exactTimescale)
+        XCTAssertEqual(scale % 44100, 0)
+        XCTAssertEqual(scale % 48000, 0)
+        XCTAssertEqual(scale / 44100, 160)
+        XCTAssertEqual(scale / 48000, 147)
+        // Frame 441000 at 44.1 kHz (10 s) is an exact whole number of ticks.
+        let time = CMTime(value: 441000 * 160, timescale: SmoothTransition.exactTimescale)
+        XCTAssertEqual(time.seconds, 10, accuracy: 1e-12)
+    }
+
+    func testVoiceEntersGentlyAfterABlend() {
+        // The blend ends at frame 100000; the voice comes in over 4800 frames.
+        XCTAssertEqual(SmoothTransition.voiceEntryGain(songFrame: 100000, notBefore: 100000, total: 4800), 0)
+        XCTAssertEqual(SmoothTransition.voiceEntryGain(songFrame: 102400, notBefore: 100000, total: 4800), 0.5, accuracy: 1e-6)
+        XCTAssertEqual(SmoothTransition.voiceEntryGain(songFrame: 104800, notBefore: 100000, total: 4800), 1)
+        // An ordinary song (notBefore 0) is never touched.
+        XCTAssertEqual(SmoothTransition.voiceEntryGain(songFrame: 0, notBefore: 0, total: 4800), 1)
     }
 }
