@@ -196,6 +196,15 @@ final class MotionCoverSlot: ObservableObject {
             return
         }
         guard let album = album else { return }
+        // The user's own moving cover wins over Apple's (a video already on disk needs no Wi-Fi).
+        let own = await OwnMotionCoverStore.shared.videoFile(
+            artist: album.artist, album: album.name, tall: false,
+            mayDownload: OwnMotionCoverStore.mayDownload(network: network()))
+        if let own = own {
+            if onScreen, !Task.isCancelled { found(own) }
+            return
+        }
+        guard onScreen, !Task.isCancelled else { return }
         switch await center.service.status(albumKey: album.key, kind: .square) {
         case .file(let url):
             if onScreen, !Task.isCancelled { found(url) }

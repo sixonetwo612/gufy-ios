@@ -98,6 +98,12 @@ enum GufyError: Error, Equatable, LocalizedError {
     }
 }
 
+// The answer to "what own covers do you have": nothing new, or a new list.
+enum OwnMotionIndexAnswer: Equatable {
+    case notModified
+    case fresh(OwnMotionIndex, etag: String?, raw: Data)
+}
+
 // Where the long-lived refresh token is kept.
 protocol GufyTokenStore: AnyObject, Sendable {
     func load() -> String?
@@ -341,6 +347,96 @@ actor GufyServerClient {
         return value
     }
 
+    // MARK: the user's own moving covers
+
+    // GET /api/covers/motion. Send the ETag from last time: 304 -> .notModified. 200 -> the list
+    // (already cleaned of bad ids), the new ETag and the raw JSON (so the caller can keep it).
+    func motionIndex(etag: String?) async throws -> OwnMotionIndexAnswer {
+        var headers: [String: String] = [:]
+        if let etag = etag, !etag.isEmpty { headers["If-None-Match"] = etag }
+        let (status, data, newTag) = try await authorizedWithTag("/api/covers/motion", headers: headers)
+        if status == 304 { return .notModified }
+        guard status == 200 else { throw GufyError.from(status: status, body: data, signingIn: false) }
+        guard let index = try? JSONDecoder().decode(OwnMotionIndex.self, from: data) else {
+            throw GufyError.server(status)
+        }
+        return .fresh(index, etag: newTag, raw: data)
+    }
+
+    // GET /api/covers/motion/{id}/square.mp4 or tall.mp4: saved to `file` (a temporary name the
+    // caller chose; the caller moves it into place). 404 and others throw GufyError.server(code).
+    func downloadMotionVideo(id: String, tall: Bool, to file: URL) async throws {
+        guard OwnMotionIndex.isValidID(id) else { throw GufyError.server(404) }
+        let path = "/api/covers/motion/\(id)/\(tall ? "tall" : "square").mp4"
+        let used = try await validAccessToken()
+        var status = try await sendDownload(path, bearer: used, to: file)
+        if status == 401 {
+            let fresh = try await newerToken(than: used)
+            status = try await sendDownload(path, bearer: fresh, to: file)
+        }
+        guard status == 200 else {
+            try? FileManager.default.removeItem(at: file)
+            throw GufyError.from(status: status, body: Data(), signingIn: false)
+        }
+    }
+
+    // Like `authorized` for a GET, but also hands back the ETag header.
+    private func authorizedWithTag(_ path: String, headers: [String: String]) async throws -> (Int, Data, String?) {
+        let used = try await validAccessToken()
+        var result = try await sendWithTag(path, bearer: used, headers: headers)
+        if result.0 == 401 {
+            let fresh = try await newerToken(than: used)
+            result = try await sendWithTag(path, bearer: fresh, headers: headers)
+        }
+        return result
+    }
+
+    private func sendWithTag(_ path: String, bearer: String, headers: [String: String]) async throws -> (Int, Data, String?) {
+        let request = try await makeGet(path, bearer: bearer, headers: headers, accept: "application/json")
+        do {
+            let (data, response) = try await http.data(for: request)
+            guard let reply = response as? HTTPURLResponse else { throw GufyError.cannotReach }
+            return (reply.statusCode, data, reply.value(forHTTPHeaderField: "ETag"))
+        } catch let error as GufyError {
+            throw error
+        } catch {
+            await picker.invalidate()
+            throw GufyError.cannotReach
+        }
+    }
+
+    // Downloads straight to disk (a video can be large; it is never held in memory).
+    private func sendDownload(_ path: String, bearer: String, to file: URL) async throws -> Int {
+        var request = try await makeGet(path, bearer: bearer, headers: [:], accept: "video/mp4")
+        request.timeoutInterval = 120
+        do {
+            let (temp, response) = try await http.download(for: request)
+            guard let reply = response as? HTTPURLResponse else { throw GufyError.cannotReach }
+            if reply.statusCode == 200 {
+                try? FileManager.default.removeItem(at: file)
+                try FileManager.default.moveItem(at: temp, to: file)
+            }
+            return reply.statusCode
+        } catch let error as GufyError {
+            throw error
+        } catch {
+            await picker.invalidate()
+            throw GufyError.cannotReach
+        }
+    }
+
+    private func makeGet(_ path: String, bearer: String, headers: [String: String], accept: String) async throws -> URLRequest {
+        guard let choice = await picker.choose() else { throw GufyError.noAddress }
+        guard let url = URL(string: choice.base + path) else { throw GufyError.noAddress }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.timeoutInterval = 60
+        request.setValue(accept, forHTTPHeaderField: "Accept")
+        request.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization")
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+        return request
+    }
+
     // MARK: tokens
 
     private struct LogoutBody: Encodable {
@@ -372,12 +468,13 @@ actor GufyServerClient {
 
     // A call that needs the access token: refreshes first when it is old, and once more
     // (then tries the call again) when the server says 401.
-    private func authorized(_ path: String, body: Data?, method: String = "POST") async throws -> (Int, Data) {
+    private func authorized(_ path: String, body: Data?, method: String = "POST",
+                            headers: [String: String] = [:]) async throws -> (Int, Data) {
         let used = try await validAccessToken()
-        var result = try await send(path, body: body, bearer: used, method: method)
+        var result = try await send(path, body: body, bearer: used, method: method, headers: headers)
         if result.0 == 401 {
             let fresh = try await newerToken(than: used)
-            result = try await send(path, body: body, bearer: fresh, method: method)
+            result = try await send(path, body: body, bearer: fresh, method: method, headers: headers)
         }
         return result
     }
@@ -427,7 +524,8 @@ actor GufyServerClient {
 
     // Sends to the chosen address (POST with a JSON body, or GET). When the address does not answer (a connection error)
     // and there is another one, chooses again and tries once more.
-    private func send(_ path: String, body: Data?, bearer: String?, method: String = "POST") async throws -> (Int, Data) {
+    private func send(_ path: String, body: Data?, bearer: String?, method: String = "POST",
+                      headers: [String: String] = [:]) async throws -> (Int, Data) {
         var triedAgain = false
         while true {
             guard let choice = await picker.choose() else { throw GufyError.noAddress }
@@ -439,6 +537,7 @@ actor GufyServerClient {
             if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
             request.setValue("application/json", forHTTPHeaderField: "Accept")
             if let token = bearer { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
+            for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
             do {
                 let (data, response) = try await http.data(for: request)
                 guard let status = (response as? HTTPURLResponse)?.statusCode else { throw GufyError.cannotReach }

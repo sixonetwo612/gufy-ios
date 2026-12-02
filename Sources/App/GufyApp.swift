@@ -66,9 +66,15 @@ struct GufyApp: App {
         singer.player = playing
         _karaoke = StateObject(wrappedValue: singer)
         AppServices.karaoke = singer
-        signedIn.onSignedIn = { [weak mixer, weak singer] in
+        // The user's own moving covers: the store gets the server client (not in the demo).
+        if !demo {
+            OwnMotionCoverStore.shared.configure(client: signedIn.client, isSignedIn: { [weak signedIn] in signedIn?.username != nil })
+        }
+        signedIn.onSignedIn = { [weak mixer, weak singer, weak info] in
             mixer?.accountSignedIn()
             singer?.accountSignedIn()
+            info?.accountSignedIn()
+            OwnMotionCoverStore.shared.refreshIfDue()
         }
         WidgetBridgeSetup.install()
         Log.shared.write(SharedContainer.launchLogLine())
@@ -101,6 +107,7 @@ struct GufyApp: App {
                         listening.flushSync()
                         WidgetSync.shared.appBecameActive()
                         mixes.refreshIfDue()
+                        OwnMotionCoverStore.shared.refreshIfDue()
                         wake.syncWithSystem()
                         account.flush()
                     }

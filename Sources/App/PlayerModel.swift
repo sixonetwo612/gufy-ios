@@ -1134,7 +1134,7 @@ final class PlayerModel: ObservableObject {
             }
             let entries = await LockScreenMotion.prepare(
                 albumKey: track.albumKey, artist: track.artist.isEmpty ? track.trackArtist : track.artist,
-                album: track.album, still: image)
+                album: track.album, still: image, network: self.app.network.state)
             // Only if the same album is still playing.
             guard !entries.isEmpty, let current = self.currentTrack, self.coverKey(current) == wanted else { return }
             self.animatedArtwork = entries
