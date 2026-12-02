@@ -232,11 +232,13 @@ struct SettingsView: View {
                             .accessibilityIdentifier("automixGaplessToggle")
                         Toggle("Longer blends", isOn: $automix.longBlends)
                             .accessibilityIdentifier("automixLongToggle")
+                        Toggle("Use on mobile data", isOn: $automix.mobileData)
+                            .accessibilityIdentifier("automixMobileDataToggle")
                     }
                 } header: {
                     Text("Sound")
                 } footer: {
-                    Text("AutoMix blends the end of a song into the next one. The blends are made by your Gufy server, only on Wi-Fi, and you need to be signed in to it with the right to analyse songs.")
+                    Text("AutoMix blends the end of a song into the next one. The blends are made by your Gufy server, on Wi-Fi unless you allow mobile data (each blend is about 7-20 MB), and you need to be signed in to it with the right to analyse songs.")
                 }
 
                 Section {
