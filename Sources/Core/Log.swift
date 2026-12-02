@@ -48,7 +48,10 @@ final class Log {
 
     // If the file is too big, drop the oldest half (starting at a line break).
     private func trimIfNeeded() {
-        guard let data = try? Data(contentsOf: fileURL), data.count > maxBytes else { return }
+        // Looking at the file size is cheap; the file is only read when it really is too big.
+        let size = (try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? Int) ?? nil
+        guard let size = size, size > maxBytes,
+              let data = try? Data(contentsOf: fileURL), data.count > maxBytes else { return }
         var start = data.count / 2
         // Move forward to just after the next newline so no line is cut in half.
         while start < data.count && data[start] != 0x0A {

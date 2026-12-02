@@ -71,6 +71,7 @@ final class PlayerModel: ObservableObject {
     private var badKeys = Set<String>()       // songs whose queued item failed: not queued again
     private var smallOnly = Set<String>()     // songs whose original would not play: use the smaller version
     private var savedPosition = 0.0           // where the current song was when the player lost it
+    private var preloadTask: Task<Void, Never>?   // a preloaded song being given its audio mix before it is queued
     private var nextToken: Int?          // the number of the song queued after the current one
     private var nextQueueID: Int?        // which queue place that queued song is
     private var prefetchTask: Task<Void, Never>?
@@ -376,11 +377,17 @@ final class PlayerModel: ObservableObject {
     }
 
     // Gives the item a number and watches it for failure.
-    private func register(_ item: AVPlayerItem) -> (item: AVPlayerItem, token: Int) {
+    // `presetToken`: the item already has its number and its audio mix (a blend item is prepared
+    // completely before it is queued), so the equalizer is not asked again.
+    private func register(_ item: AVPlayerItem, presetToken: Int? = nil) -> (item: AVPlayerItem, token: Int) {
         // Every song item comes through here (file, download or preloaded): the equalizer
         // gives it its audio mix when it is on, and remembers it so it can be switched on later.
-        tokenCounter += 1
-        AppServices.equalizer?.attach(to: item, token: tokenCounter)
+        if let preset = presetToken {
+            tokenCounter = max(tokenCounter, preset)
+        } else {
+            tokenCounter += 1
+            AppServices.equalizer?.attach(to: item, token: tokenCounter)
+        }
         let key = ObjectIdentifier(item)
         tokens[key] = tokenCounter
         watchers[key] = item.publisher(for: \.status)
@@ -402,12 +409,34 @@ final class PlayerModel: ObservableObject {
         let upcoming = queue.itemAfterEnd()
         if !force, nextToken != nil, nextQueueID == upcoming?.id { return }
         clearQueuedBlend(reason: "queue")
+        preloadTask?.cancel()
+        preloadTask = nil
         for extra in player.items().dropFirst() { player.remove(extra) }
         nextToken = nil
         nextQueueID = nil
         tidyTokens()
         guard let upcoming = upcoming, !badKeys.contains(upcoming.track.key),
               let file = readyFile(for: upcoming.track) else { return }
+        preloadTask?.cancel()
+        preloadTask = nil
+        if let equalizer = AppServices.equalizer, equalizer.wantsTap {
+            // The audio mix goes on BEFORE the song enters the queue: giving a queued or playing item
+            // its mix afterwards rebuilds its audio chain (a dropout, or silence for the next song).
+            let item = AVPlayerItem(url: file)
+            tokenCounter += 1
+            let token = tokenCounter
+            nextToken = token
+            nextQueueID = upcoming.id
+            let wanted = upcoming.id
+            preloadTask = Task { [weak self] in
+                await equalizer.attachAndWait(to: item, token: token)
+                guard let self = self, !Task.isCancelled, self.nextToken == token, self.nextQueueID == wanted,
+                      self.player.currentItem != nil else { return }
+                let made = self.register(item, presetToken: token)
+                self.player.insert(made.item, after: self.player.items().last)
+            }
+            return
+        }
         let made = makeItem(url: file)
         player.insert(made.item, after: player.items().last)
         nextToken = made.token
@@ -435,6 +464,7 @@ final class PlayerModel: ObservableObject {
     private func currentItemChanged() {
         if waitingForRetry { return }
         let old = trackedItem
+        let handoffStart = Date()
         trackedItem = player.currentItem
         // The player moves on by itself both when a song ends AND when it fails. Tell them apart.
         guard let item = player.currentItem else {
@@ -475,6 +505,23 @@ final class PlayerModel: ObservableObject {
             listening?.trackStarted(now.track, playing: true, retry: false)
         }
         tellKaraoke()
+        if wasBlend {
+            // The handoff into a blend: keep the main thread light right now. The queue top-up,
+            // the lock screen update and the cover work follow a moment later.
+            let changedAt = Date()
+            Log.shared.write("automix item change ms=\(Int(Date().timeIntervalSince(handoffStart) * 1000))")
+            scheduleAutoMix()
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 800_000_000)
+                guard let self = self, self.player.currentItem === item else { return }
+                self.syncPreload(force: false)
+                self.startPrefetch()
+                self.publishNowPlaying()
+                self.loadArtwork()
+                Log.shared.write("automix follow-up ms=\(Int(Date().timeIntervalSince(changedAt) * 1000))")
+            }
+            return
+        }
         syncPreload(force: false)
         startPrefetch()
         publishNowPlaying()
@@ -905,49 +952,69 @@ final class PlayerModel: ObservableObject {
     }
 
     // Puts a finished blend into the player: the current song ends early, the queued item becomes the blend.
+    // The blend item is built completely (tracks loaded, playable, audio mix set) BEFORE it is queued,
+    // and the playing item's audio mix is never touched. Timing lines go to the log (no names).
     private func applyBlend(_ made: MadeBlend, incomingFile: URL, outID: Int, nextID: Int, run: Int) async {
+        let began = Date()
+        func ms() -> Int { Int(Date().timeIntervalSince(began) * 1000) }
         let splice = made.splice
-        guard let outItem = player.currentItem, queue.current?.id == outID,
-              queue.itemAfterEnd()?.id == nextID else {
-            Log.shared.write("automix dropped reason=changed")
+        func stale(_ item: AVPlayerItem?) -> String? {
+            return BlendApplyCheck.staleReason(
+                runMatches: run == blendRun, cancelled: Task.isCancelled,
+                currentIsOutgoing: item != nil && player.currentItem === item,
+                outgoingIdMatches: queue.current?.id == outID, nextIdMatches: queue.itemAfterEnd()?.id == nextID,
+                alreadyQueued: queuedBlend != nil,
+                secondsLeft: splice.outgoingEnd - elapsed())
+        }
+        guard let outItem = player.currentItem, stale(outItem) == nil else {
+            Log.shared.write("automix dropped reason=\(stale(player.currentItem) ?? "changed") (stale)")
             return
         }
-        guard splice.outgoingEnd - elapsed() > 1.5 else {
-            Log.shared.write("automix dropped reason=late")
+        Log.shared.write("automix arrival start")
+        guard FileManager.default.fileExists(atPath: made.file.path) else {
+            Log.shared.write("automix skipped reason=file missing")
             return
         }
+        BlendFileGuard.hold(made.file)
         let composition: AVMutableComposition
         do {
             composition = try await BlendComposition.make(blend: made.file, incoming: incomingFile, splice: splice)
+            // Make sure the player will not have to load or reject anything when it gets the item.
+            let playable = try await composition.load(.isPlayable)
+            guard playable else { throw BlendComposition.Failure() }
         } catch {
+            BlendFileGuard.hold(nil)
             Log.shared.write("automix skipped reason=unplayable")
             return
         }
-        // Things may have changed while the composition was built.
-        guard run == blendRun, !Task.isCancelled, player.currentItem === outItem,
-              queue.current?.id == outID, queue.itemAfterEnd()?.id == nextID else {
-            Log.shared.write("automix dropped reason=changed")
-            return
-        }
-        guard splice.outgoingEnd - elapsed() > 1.5 else {
-            Log.shared.write("automix dropped reason=late")
-            return
-        }
         let blendItem = AVPlayerItem(asset: composition)
+        // Give it its number and audio mix now, while it is not in the queue.
+        tokenCounter += 1
+        let token = tokenCounter
+        if let equalizer = AppServices.equalizer { await equalizer.attachAndWait(to: blendItem, token: token) }
+        // Things may have changed while the item was built.
+        if let reason = stale(outItem) {
+            BlendFileGuard.hold(nil)
+            Log.shared.write("automix dropped reason=\(reason) (stale)")
+            return
+        }
+        preloadTask?.cancel()
+        preloadTask = nil
         // The outgoing song stops at the blend's start (in its own item time).
         let stopAt = splice.outgoingEnd - offset(of: outItem)
-        outItem.forwardPlaybackEndTime = CMTime(seconds: stopAt, preferredTimescale: 600)
         for extra in player.items().dropFirst() { player.remove(extra) }
         nextToken = nil
         nextQueueID = nil
-        let registered = register(blendItem)
+        let registered = register(blendItem, presetToken: token)
         player.insert(blendItem, after: outItem)
+        // Set once, after the blend is queued, so the song never ends with nothing lined up.
+        outItem.forwardPlaybackEndTime = CMTime(seconds: stopAt, preferredTimescale: 600)
         nextToken = registered.token
         nextQueueID = nextID
         tidyTokens()
         queuedBlend = AppliedBlend(token: registered.token, outgoing: outItem, offset: splice.incomingOffset,
                                    incomingFrom: splice.incomingFrom, outgoingEnd: splice.outgoingEnd)
-        Log.shared.write("automix spliced")
+        Log.shared.write("automix spliced ms=\(ms())")
     }
 
     // MARK: audio session, calls, headphones

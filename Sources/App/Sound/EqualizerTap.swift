@@ -94,6 +94,7 @@ struct EQTapContext {
     var meter: BandMeter
     var meterLevels: UnsafeMutablePointer<Float>   // the 8 levels of the last finished window
     var meterRunning: Bool
+    var badBuffers: Int                            // buffers where the filters made broken numbers; 3 = give up (pass through)
 }
 
 private let eqMaxChannels = 8
@@ -154,7 +155,8 @@ private let eqTapInit: MTAudioProcessingTapInitCallback = { _, clientInfo, stora
                                     current: current, target: target, step: step, rampLeft: 0, state: state,
                                     token: token, voice: VoiceShared.shared.pointers, ramp: VoiceRamp(),
                                     expected: 0, hasExpected: false, channelPointers: channelPointers,
-                                    meter: BandMeter(sampleRate: 44100), meterLevels: meterLevels, meterRunning: false))
+                                    meter: BandMeter(sampleRate: 44100), meterLevels: meterLevels, meterRunning: false,
+                                    badBuffers: 0))
     storageOut.pointee = UnsafeMutableRawPointer(ctx)
 }
 
@@ -181,7 +183,12 @@ private let eqTapPrepare: MTAudioProcessingTapPrepareCallback = { tap, _, format
     let channels = Int(f.mChannelsPerFrame)
     ctx.pointee.sampleRate = f.mSampleRate
     ctx.pointee.channels = Int32(channels)
-    ctx.pointee.active = isFloat && separate && channels >= 1 && channels <= eqMaxChannels
+    // Anything unexpected: the tap stays inactive and the audio passes through untouched.
+    ctx.pointee.active = EQTapFormat.isSupported(isLinearPCM: f.mFormatID == kAudioFormatLinearPCM, isFloat: isFloat,
+                                                 bitsPerChannel: 32, nonInterleaved: separate,
+                                                 channels: channels, maxChannels: eqMaxChannels)
+        && f.mSampleRate >= 8000 && f.mSampleRate <= 384000
+    ctx.pointee.badBuffers = 0
     ctx.pointee.state.update(repeating: 0, count: eqMaxChannels * EQMath.maxSections * 2)
     ctx.pointee.seen = UInt64.max
     eqRefresh(ctx, wait: true)
@@ -288,7 +295,11 @@ private func meterStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList:
 private let eqTapProcess: MTAudioProcessingTapProcessCallback = { tap, frames, _, bufferList, framesOut, flagsOut in
     var range = CMTimeRange()
     let status = MTAudioProcessingTapGetSourceAudio(tap, frames, bufferList, flagsOut, &range, framesOut)
-    if status != noErr { return }
+    if status != noErr {
+        // No source audio came: report no frames rather than leave the buffer half filled.
+        framesOut.pointee = 0
+        return
+    }
     let ctx = MTAudioProcessingTapGetStorage(tap).assumingMemoryBound(to: EQTapContext.self)
     if !ctx.pointee.active { return }
     voiceStage(ctx, bufferList, frameCount: Int(framesOut.pointee), range: range)
@@ -305,10 +316,18 @@ private let eqTapProcess: MTAudioProcessingTapProcessCallback = { tap, frames, _
             let buffer = list[channel]
             if let data = buffer.mData {
                 let count = min(frameCount, Int(buffer.mDataByteSize) / MemoryLayout<Float>.size)
-                EQMath.processChannelRamped(samples: data.assumingMemoryBound(to: Float.self), count: count,
+                let floats = data.assumingMemoryBound(to: Float.self)
+                EQMath.processChannelRamped(samples: floats, count: count,
                                             current: ctx.pointee.current, step: ctx.pointee.step,
                                             rampLeft: ctx.pointee.rampLeft,
                                             state: ctx.pointee.state + channel * slots * 2, slots: slots)
+                // Fail open: a broken filter must never mute the song. Bad numbers become silence for
+                // that buffer, the filter memory is cleared, and after 3 bad buffers the EQ stops for this song.
+                if EQSafety.scrub(floats, count: count) > 0 {
+                    ctx.pointee.state.update(repeating: 0, count: eqMaxChannels * slots * 2)
+                    ctx.pointee.badBuffers += 1
+                    if ctx.pointee.badBuffers >= 3 { ctx.pointee.active = false }
+                }
             }
             channel += 1
         }

@@ -68,6 +68,8 @@ enum BlendFiles {
         let manager = FileManager.default
         let files = (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
         for file in files {
+            // A blend that is lined up or playing is never removed.
+            if BlendFileGuard.isHeld(file) { continue }
             let date = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
             if let date = date, Date().timeIntervalSince(date) > seconds {
                 try? manager.removeItem(at: file)

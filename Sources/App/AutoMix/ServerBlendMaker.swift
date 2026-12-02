@@ -72,6 +72,7 @@ final class ServerBlendMaker: BlendMaker, @unchecked Sendable {
                     ask.key = theirs
                     state = try await client.startRender(ask)
                 } else {
+                    Log.shared.write("automix render refused retried=\(retriedName)")
                     throw BlendError.renderFailed
                 }
             }
@@ -110,7 +111,7 @@ final class ServerBlendMaker: BlendMaker, @unchecked Sendable {
     // MARK: the finished blend
 
     private func fetch(key: String, rate: Int, out: BlendSong, incoming: BlendSong) async throws -> MadeBlend {
-        let entry = try AutoMixEntry.decode(gzipped: try await client.renderEntry(key: key))
+        let entryBytes = try await client.renderEntry(key: key)
         var audio: Data
         do {
             audio = try await client.renderAudio(key: key)
@@ -119,15 +120,26 @@ final class ServerBlendMaker: BlendMaker, @unchecked Sendable {
             _ = try await client.waitRender(key: key, timeout: 20)
             audio = try await client.renderAudio(key: key)
         }
-        let frames = audio.count / 8
-        guard let splice = BlendSplice.make(entry: entry, renderFrames: frames, rate: rate,
-                                            outgoingDuration: out.duration > 0 ? out.duration : nil,
-                                            incomingDuration: incoming.duration > 0 ? incoming.duration : nil) else {
-            throw BlendError.unplayable
+        // Unpacking, cutting, building the WAV and writing the file run in the background at low
+        // priority, never on the main thread, so the song that is playing is not disturbed.
+        let started = Date()
+        let pcm = audio
+        let outDuration = out.duration
+        let inDuration = incoming.duration
+        let made: MadeBlend = try await OffMain.run {
+            let entry = try AutoMixEntry.decode(gzipped: entryBytes)
+            let frames = pcm.count / 8
+            guard let splice = BlendSplice.make(entry: entry, renderFrames: frames, rate: rate,
+                                                outgoingDuration: outDuration > 0 ? outDuration : nil,
+                                                incomingDuration: inDuration > 0 ? inDuration : nil) else {
+                throw BlendError.unplayable
+            }
+            let wav = BlendWAV.make(pcm: pcm, rate: rate, fromFrame: splice.fromFrame, toFrame: splice.toFrame)
+            let file = try BlendFiles.write(wav)
+            return MadeBlend(splice: splice, file: file)
         }
-        let wav = BlendWAV.make(pcm: audio, rate: rate, fromFrame: splice.fromFrame, toFrame: splice.toFrame)
-        let file = try BlendFiles.write(wav)
-        return MadeBlend(splice: splice, file: file)
+        Log.shared.write("automix post-process ms=\(Int(Date().timeIntervalSince(started) * 1000))")
+        return made
     }
 
     // MARK: learned names
