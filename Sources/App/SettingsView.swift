@@ -9,6 +9,7 @@ struct SettingsView: View {
     @EnvironmentObject private var wake: WakeAlarmModel
     @EnvironmentObject private var account: GufyAccountModel
     @EnvironmentObject private var equalizer: EqualizerModel
+    @EnvironmentObject private var automix: AutoMixModel
     @AppStorage(PlaybackQuality.storageKey) private var quality = PlaybackQuality.automatic.rawValue
     @AppStorage(LyricsSettings.onlineKey) private var lyricsOnline = true
     @AppStorage(SmartShuffleSetting.key) private var smartShuffle = true
@@ -174,8 +175,18 @@ struct SettingsView: View {
                         }
                     }
                     .accessibilityIdentifier("equalizerLink")
+                    Toggle("AutoMix", isOn: $automix.enabled)
+                        .accessibilityIdentifier("automixToggle")
+                    if automix.enabled {
+                        Toggle("Keep albums gapless", isOn: $automix.gapless)
+                            .accessibilityIdentifier("automixGaplessToggle")
+                        Toggle("Longer blends", isOn: $automix.longBlends)
+                            .accessibilityIdentifier("automixLongToggle")
+                    }
                 } header: {
                     Text("Sound")
+                } footer: {
+                    Text("AutoMix blends the end of a song into the next one. The blends are made by your Gufy server, only on Wi-Fi, and you need to be signed in to it with the right to analyse songs.")
                 }
 
                 Section {

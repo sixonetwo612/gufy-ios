@@ -11,6 +11,7 @@ struct GufyApp: App {
     @StateObject private var wake: WakeAlarmModel
     @StateObject private var account: GufyAccountModel
     @StateObject private var equalizer: EqualizerModel
+    @StateObject private var automix: AutoMixModel
     @Environment(\.scenePhase) private var scenePhase
 
     // The player needs the app model, so both are made together.
@@ -40,6 +41,19 @@ struct GufyApp: App {
         _equalizer = StateObject(wrappedValue: eq)
         AppServices.account = signedIn
         AppServices.equalizer = eq
+        // AutoMix: blends made by the Gufy server (the demo uses a fake maker with -FakeAutoMix).
+        let demo = ProcessInfo.processInfo.arguments.contains("-FakePlex")
+        let maker: BlendMaker
+        if demo {
+            maker = FakeBlendMaker()
+        } else {
+            maker = ServerBlendMaker(client: signedIn.client)
+        }
+        let mixer = AutoMixModel(maker: maker, isFake: demo)
+        mixer.isSignedIn = { [weak signedIn] in signedIn?.username != nil }
+        signedIn.onSignedIn = { [weak mixer] in mixer?.accountSignedIn() }
+        _automix = StateObject(wrappedValue: mixer)
+        playing.automix = mixer
         WidgetBridgeSetup.install()
         Log.shared.write(SharedContainer.launchLogLine())
     }
@@ -57,6 +71,7 @@ struct GufyApp: App {
                 .environmentObject(wake)
                 .environmentObject(account)
                 .environmentObject(equalizer)
+                .environmentObject(automix)
                 .environmentObject(AppServices.router)
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .background {

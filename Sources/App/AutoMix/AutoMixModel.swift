@@ -1,0 +1,81 @@
+import Foundation
+
+// AutoMix: the settings, and the link to the blend maker. PlayerModel does the playing.
+//
+// Settings (Settings > Sound): AutoMix (on), Keep albums gapless (off), Longer blends (off).
+// Blends are made only on Wi-Fi (a blend is 7 to 20 MB of audio) and only when signed in to the
+// Gufy server. A 403 from the server means this account may not analyse songs: AutoMix then
+// waits until the next sign-in. The demo (-FakePlex) has AutoMix off unless -FakeAutoMix is given.
+@MainActor
+final class AutoMixModel: ObservableObject {
+    @Published var enabled: Bool { didSet { if enabled != oldValue { save(enabled, Self.enabledKey) } } }
+    @Published var gapless: Bool { didSet { if gapless != oldValue { save(gapless, Self.gaplessKey) } } }
+    @Published var longBlends: Bool { didSet { if longBlends != oldValue { save(longBlends, Self.longKey) } } }
+
+    static let enabledKey = "automix.enabled"
+    static let gaplessKey = "automix.gapless"
+    static let longKey = "automix.long"
+
+    let isFake: Bool
+    // Set by GufyApp: true while signed in to the Gufy server.
+    var isSignedIn: () -> Bool = { true }
+
+    private let maker: BlendMaker
+    private let defaults: UserDefaults
+    private let persists: Bool
+    private var notAllowed = false
+
+    init(maker: BlendMaker,
+         isFake: Bool = ProcessInfo.processInfo.arguments.contains("-FakePlex"),
+         defaults: UserDefaults = .standard) {
+        self.maker = maker
+        self.isFake = isFake
+        self.defaults = defaults
+        // The demo saves nothing, so UI tests never leave settings behind for each other.
+        self.persists = !isFake
+        if isFake {
+            enabled = ProcessInfo.processInfo.arguments.contains("-FakeAutoMix")
+            gapless = false
+            longBlends = false
+        } else {
+            enabled = defaults.object(forKey: Self.enabledKey) as? Bool ?? true
+            gapless = defaults.object(forKey: Self.gaplessKey) as? Bool ?? false
+            longBlends = defaults.object(forKey: Self.longKey) as? Bool ?? false
+        }
+    }
+
+    // A blend is asked for once the song has this many seconds left. The demo asks at once.
+    var window: Double {
+        return isFake ? 1_000_000 : AutoMixRules.windowSeconds
+    }
+
+    // Why no blend can be made right now (nil when it can). Used for the log.
+    func blockReason(network: NetworkState) -> String? {
+        if isFake { return nil }
+        if !isSignedIn() { return "signed out" }
+        if notAllowed { return "not allowed" }
+        if !network.isOnline { return "offline" }
+        if !network.onWiFi || network.isExpensive || network.isConstrained { return "not on wifi" }
+        return nil
+    }
+
+    // Called after a successful sign-in: a new account may be allowed.
+    func accountSignedIn() {
+        notAllowed = false
+    }
+
+    // Makes one blend. A 403 is remembered (until the next sign-in) and thrown again.
+    func make(out: BlendSong, in incoming: BlendSong, position: Double) async throws -> MadeBlend {
+        do {
+            return try await maker.make(out: out, in: incoming, position: position, longBlends: longBlends)
+        } catch GufyError.notAllowed {
+            notAllowed = true
+            throw GufyError.notAllowed
+        }
+    }
+
+    private func save(_ value: Bool, _ key: String) {
+        guard persists else { return }
+        defaults.set(value, forKey: key)
+    }
+}
