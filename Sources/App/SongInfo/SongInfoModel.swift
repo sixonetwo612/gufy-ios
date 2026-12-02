@@ -67,8 +67,9 @@ final class SongInfoModel: ObservableObject {
         generation += 1
         let mine = generation
         running?.cancel()
-        let task = Task { [weak self] in
-            await self?.run(song, generation: mine)
+        let task = Task { [weak self] () -> Void in
+            guard let model = self else { return }
+            await model.run(song, generation: mine)
         }
         running = task
         await withTaskCancellationHandler {
