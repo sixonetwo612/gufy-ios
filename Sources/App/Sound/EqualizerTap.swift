@@ -265,7 +265,10 @@ private func voiceStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList:
 // atomic number, so nothing waits and nothing is torn.
 private func meterStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList: UnsafeMutablePointer<AudioBufferList>,
                         frameCount: Int) {
-    if !edgeMeterWanted.load(ordering: .relaxed) {
+    // The edge line and the full-screen Milk view can each want the meter (MilkAudio.swift has Milk's part).
+    let edgeWanted = edgeMeterWanted.load(ordering: .relaxed)
+    let milkWanted = milkMeterWanted.load(ordering: .relaxed)
+    if !edgeWanted && !milkWanted {
         if ctx.pointee.meterRunning {
             ctx.pointee.meter.reset()      // half-collected samples are stale by the time it is wanted again
             ctx.pointee.meterRunning = false
@@ -288,6 +291,14 @@ private func meterStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList:
                               frames: count, levels: ctx.pointee.meterLevels) {
         edgeLevelsWord.store(EdgeLevelsPacking.pack(ctx.pointee.meterLevels), ordering: .relaxed)
         edgeLevelsTick.wrappingAdd(1, ordering: .relaxed)
+        // Milk: the three energies of the same window (only while a Milk view is on screen).
+        if milkWanted { milkPublishEnergies(ctx.pointee.meter.energies) }
+    }
+    // Milk: the last 512 frames of each side (channel 1 is the right side; a mono song gives the same twice).
+    if milkWanted {
+        let leftSide = UnsafePointer(ctx.pointee.channelPointers[0])
+        let rightSide = UnsafePointer(ctx.pointee.channelPointers[channels > 1 ? 1 : 0])
+        milkPublishWave(left: leftSide, right: rightSide, frames: count)
     }
 }
 

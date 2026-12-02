@@ -1,0 +1,79 @@
+import XCTest
+
+// The full-screen Milk visualizer in the demo (-FakePlex): play a song, open Now Playing, open Milk,
+// look at the picture and the buttons, close it, then look at its settings.
+final class MilkUITests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = true
+    }
+
+    private func attachScreenshot(named name: String) {
+        let shot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
+        return app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    private func tapTab(_ app: XCUIApplication, _ name: String) {
+        let inBar = app.tabBars.buttons[name]
+        if inBar.waitForExistence(timeout: 5) {
+            inBar.tap()
+        } else {
+            app.buttons[name].firstMatch.tap()
+        }
+    }
+
+    func testMilkViewAndSettings() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FakePlex"]
+        app.launch()
+
+        // Play a song.
+        XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 30))
+        tapTab(app, "Albums")
+        let albumCell = element(app, "albumCell")
+        XCTAssertTrue(albumCell.waitForExistence(timeout: 30))
+        albumCell.tap()
+        let row = app.buttons.matching(identifier: "trackRow").firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 30))
+        row.tap()
+        XCTAssertTrue(element(app, "miniPlayer").waitForExistence(timeout: 30))
+
+        // Now Playing, then the full-screen visualizer.
+        app.buttons["miniPlayerOpen"].firstMatch.tap()
+        XCTAssertTrue(element(app, "nowPlayingTitle").waitForExistence(timeout: 30))
+        let milkButton = app.buttons["milkButton"].firstMatch
+        XCTAssertTrue(milkButton.waitForExistence(timeout: 10))
+        milkButton.tap()
+        XCTAssertTrue(element(app, "milkPicture").waitForExistence(timeout: 10))
+        sleep(3)
+        attachScreenshot(named: "30-milk")
+
+        // Tap: the buttons and the name show.
+        element(app, "milkPicture").tap()
+        XCTAssertTrue(app.buttons["milkClose"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["milkNext"].exists)
+        XCTAssertTrue(app.buttons["milkPrev"].exists)
+        sleep(1)
+        attachScreenshot(named: "30b-milk-overlay")
+        app.buttons["milkClose"].tap()
+
+        // Back out of Now Playing and look at Settings.
+        XCTAssertTrue(element(app, "nowPlayingTitle").waitForExistence(timeout: 10))
+        app.buttons["nowPlayingDone"].firstMatch.tap()
+        let settings = element(app, "settingsButton")
+        XCTAssertTrue(settings.waitForExistence(timeout: 20))
+        settings.tap()
+        let quality = element(app, "milkQualityPicker")
+        var swipes = 0
+        while !(quality.exists && quality.isHittable) && swipes < 12 { app.swipeUp(); swipes += 1 }
+        XCTAssertTrue(quality.waitForExistence(timeout: 10))
+        sleep(1)
+        attachScreenshot(named: "30c-milk-settings")
+    }
+}

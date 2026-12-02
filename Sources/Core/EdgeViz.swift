@@ -148,6 +148,9 @@ struct BandMeter {
     private let hann: UnsafeMutablePointer<Float>
     private let coefficients: UnsafeMutablePointer<Float>  // 2*cos(w) per band
     private var filled = 0
+    // Low (bands 0-1), mid (2-4) and treble (5-7): the bands' summed linear amplitudes of the last finished
+    // window, which the full-screen Milk picture reads (the desktop's `energies`).
+    private(set) var energies = SIMD3<Float>(repeating: 0)
 
     init(sampleRate: Float) {
         let n = Self.window
@@ -207,8 +210,9 @@ struct BandMeter {
         return done
     }
 
-    private func computeLevels(into levels: UnsafeMutablePointer<Float>) {
+    private mutating func computeLevels(into levels: UnsafeMutablePointer<Float>) {
         let count = Self.window
+        var sums = SIMD3<Float>(repeating: 0)
         for band in 0..<EdgeMath.bands {
             let coefficient = coefficients[band]
             var previous: Float = 0
@@ -223,7 +227,9 @@ struct BandMeter {
             let amplitude = 4 * max(power, 0).squareRoot() / Float(count)
             let decibels = 20 * log10(amplitude + 1e-6) + 2.5 * Float(band)
             levels[band] = min(max((decibels + 56) / 44, 0), 1)
+            sums[band < 2 ? 0 : (band < 5 ? 1 : 2)] += amplitude
         }
+        energies = sums
     }
 
     // For tests and tools: the levels of a stretch of mono audio (the first 1024 samples; fewer are padded with silence).
