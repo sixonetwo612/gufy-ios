@@ -52,6 +52,8 @@ final class PlayerModel: ObservableObject {
 
     private let app: AppModel
     private weak var listening: ListeningModel?    // counts plays for the history and Plex
+    // Downloads (Phase 10): set once by GufyApp. Nil in tests; then nothing here changes.
+    weak var downloads: DownloadsModel?
     private let player = AVQueuePlayer()
     private let cache = SongCache(folder: SongCache.defaultFolder())
     private let fakeFolder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
@@ -298,6 +300,8 @@ final class PlayerModel: ObservableObject {
     // Starts the queue's current song (from the beginning unless `startAt` says otherwise).
     // `reason` goes to the log: tap, next, previous, ended, failed, retry...
     private func loadCurrent(play shouldPlay: Bool, reason: String, startAt: Double = 0) {
+        // Offline mode (or no network): songs that are not on the phone are skipped at once.
+        if shouldPlay, !skipToLocalSong() { return }
         guard let current = queue.current else { return }
         listening?.trackStarted(current.track, playing: shouldPlay, retry: reason == "retry" || reason == "unblend")
         lastLoad = Date()
@@ -356,6 +360,46 @@ final class PlayerModel: ObservableObject {
             notBefore = active.incomingFrom - active.offset
         }
         karaoke.itemChanged(token: token, offset: offset, notBefore: notBefore)
+    }
+
+    // True when this song can play without the server (downloaded or already cached).
+    private func playsLocally(_ track: Track) -> Bool {
+        return readyFile(for: track) != nil
+    }
+
+    // While only local songs can play: moves the queue to the first song that is on the phone.
+    // Returns false when none can play (the queue then stays where it was, and playback stops).
+    private func skipToLocalSong() -> Bool {
+        guard let downloads = downloads, downloads.playsOnlyLocal, let first = queue.current else { return true }
+        if playsLocally(first.track) { return true }
+        let saved = queue
+        var tried = 0
+        // At most one pass over the queue, so repeat-all can never loop for ever.
+        while let now = queue.current, tried < queue.items.count {
+            if playsLocally(now.track) {
+                if tried > 0 { errorMessage = nil }
+                return true
+            }
+            Log.shared.write("song skipped reason=offline")
+            tried += 1
+            if !queue.next() { break }
+        }
+        queue = saved
+        loadGeneration += 1
+        waitingForRetry = false
+        resetBlend()
+        player.pause()
+        player.removeAllItems()
+        tokens.removeAll()
+        watchers.removeAll()
+        loaders.removeAll()
+        nextToken = nil
+        nextQueueID = nil
+        trackedItem = nil
+        isPlaying = false
+        errorMessage = "Nothing downloaded to play offline"
+        publishNowPlaying()
+        return false
     }
 
     // The player item for the song to play now: its file when it is on disk, else the
@@ -709,6 +753,8 @@ final class PlayerModel: ObservableObject {
     // The song's file when it is on disk. An original file is good whatever the quality
     // setting is now; the smaller version only counts when it is what we want.
     private func readyFile(for track: Track) -> URL? {
+        // A downloaded file always comes first (no prefetch is needed for it).
+        if let saved = downloads?.store.file(forTrack: track.key) { return saved }
         if app.isFake { return FakeTone.file(for: track, in: fakeFolder) }
         if !smallOnly.contains(track.key),
            let original = source(for: track, variant: .original),
@@ -729,7 +775,7 @@ final class PlayerModel: ObservableObject {
     private func startPrefetch() {
         prefetchTask?.cancel()
         prefetchTask = nil
-        guard !app.isFake, app.network.state.isOnline else { return }
+        guard !app.isFake, app.network.state.isOnline, downloads?.playsOnlyLocal != true else { return }
         let tracks = [currentTrack].compactMap { $0 } + queue.songsToFetch(count: 2)
         let wanted = Set(tracks.compactMap { source(for: $0, variant: variant(for: $0))?.cacheKey })
         cache.cancelDownloads(keeping: wanted)

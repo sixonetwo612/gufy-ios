@@ -2,11 +2,13 @@ import Foundation
 import SwiftUI
 
 // Runs downloads for the app (Phase 10). One background URLSession ("gufy.downloads"), so downloads go on while the
-// app is closed. Each task's taskDescription is the trackKey. Fetches one song at a time, in DownloadStore.missing()
-// order, using DownloadQuality.saved().variant and PlaybackSource.make. Reuses a SongCache file when one exists for
-// the same track and variant. In fake mode (-FakePlex) it "downloads" by copying FakeTone files, ignoring the network.
-// Also saves each group's cover (about 600 px, through the same Plex photo transcoder CoverView uses).
-// Logs only counts, bytes and error codes.
+// app is closed. Each task's taskDescription carries the song to put away (DownloadTaskInfo). Fetches one song at a
+// time, in DownloadStore.missing() order, using DownloadQuality.saved().variant and PlaybackSource.make. Reuses a
+// SongCache file when one exists for the same track and variant. In fake mode (-FakePlex) it "downloads" by writing
+// FakeTone files, ignoring the network. Also saves each group's cover (about 600 px, through the same Plex photo
+// transcoder CoverView uses).
+// Battery: no timers and no polling. It only moves on when a song ends, the network changes, a setting changes or
+// the app comes to the front. Logs only counts, bytes and error codes.
 @MainActor
 final class DownloadsModel: ObservableObject {
     nonisolated static let backgroundIdentifier = "gufy.downloads"
@@ -22,9 +24,38 @@ final class DownloadsModel: ObservableObject {
 
     let store: DownloadStore
 
+    private let app: AppModel
+    private let cache = SongCache(folder: SongCache.defaultFolder())
+    private let delegate: DownloadSessionDelegate
+    private var session: URLSession?
+    private var reattached = false             // the tasks left from an earlier run have been looked at
+    private var runningKey: String?            // the song a background task is fetching now
+    private var copyingKey: String?            // the song being copied from the play cache now
+    private var failed = Set<String>()         // songs that failed in this app run (not tried again until a change)
+    private var coverTried = Set<String>()     // covers asked for in this app run
+    private var fakeTask: Task<Void, Never>?
+
     init(app: AppModel, store: DownloadStore = .shared) {
+        self.app = app
         self.store = store
-        // TODO(dl-engine)
+        self.delegate = DownloadSessionDelegate(store: store)
+        delegate.setResultHandler { [weak self] info, stored, code in
+            Task { @MainActor in self?.taskEnded(info, stored: stored, code: code) }
+        }
+        recomputePause()
+        app.network.addListener { [weak self] in self?.networkChanged() }
+        if app.isFake {
+            reattached = true
+            kick()
+        } else {
+            let made = makeSession()
+            session = made
+            // Join tasks that kept running (or finished) while the app was closed, instead of starting twice.
+            Task { [weak self] in
+                let tasks = await made.allTasks
+                self?.adopt(tasks)
+            }
+        }
     }
 
     // Only downloaded or cached songs can play right now.
@@ -34,49 +65,295 @@ final class DownloadsModel: ObservableObject {
 
     // Nil when this album/playlist was never asked for.
     func state(kind: DownloadKind, key: String) -> DownloadProgress? {
-        return nil  // TODO(dl-engine)
+        guard let group = store.group(kind: kind, key: key) else { return nil }
+        return store.progress(of: group)
     }
 
     // A downloaded file exists for this track.
     func isDownloaded(trackKey: String) -> Bool {
-        return false  // TODO(dl-engine)
+        return store.file(forTrack: trackKey) != nil
     }
 
     // The track can play now: always when !playsOnlyLocal; otherwise only if downloaded or in SongCache.
     func canPlay(_ track: Track) -> Bool {
-        return true  // TODO(dl-engine)
+        if !playsOnlyLocal || app.isFake { return true }
+        if isDownloaded(trackKey: track.key) { return true }
+        guard let server = app.server else { return false }
+        let wanted = [PlaybackVariant.original, PlaybackQuality.saved().variant(on: app.network.state)]
+        for variant in wanted {
+            guard let source = PlaybackSource.make(server: server, track: track, variant: variant,
+                                                   clientID: app.plexClientID) else { continue }
+            if FileManager.default.fileExists(atPath: cache.fileURL(for: source).path) { return true }
+        }
+        return false
     }
 
     // True while a song is being fetched.
-    var isDownloading: Bool { false }  // TODO(dl-engine)
+    var isDownloading: Bool { runningKey != nil || copyingKey != nil || fakeTask != nil }
 
     func downloadAlbum(_ album: Album) {
-        // TODO(dl-engine)
+        let group = DownloadGroup(kind: .album, key: album.id, title: album.title, subtitle: album.artist,
+                                  thumb: album.thumb, trackKeys: album.tracks.map { $0.key }, addedAt: Date())
+        add(group)
     }
 
     func downloadPlaylist(_ playlist: Playlist) {
-        // TODO(dl-engine)
+        let thumb = playlist.tracks.first(where: { $0.thumb != nil })?.thumb
+        let group = DownloadGroup(kind: .playlist, key: playlist.key, title: playlist.title, subtitle: "",
+                                  thumb: thumb, trackKeys: playlist.tracks.map { $0.key }, addedAt: Date())
+        add(group)
     }
 
     // Stops and removes one album or playlist (and its files no other group needs).
     func remove(kind: DownloadKind, key: String) {
-        // TODO(dl-engine)
+        let deleted = store.remove(kind: kind, key: key)
+        Log.shared.write("downloads removed songs=\(deleted)")
+        afterRemoval()
     }
 
     func removeAll() {
-        // TODO(dl-engine)
+        store.removeAll()
+        Log.shared.write("downloads removed all")
+        afterRemoval()
     }
 
     var totalBytes: Int64 { store.totalBytes }
 
     // Call after Settings changes quality, mobile data or offline mode (re-reads UserDefaults, pauses or resumes).
     func settingsChanged() {
-        // TODO(dl-engine)
+        failed.removeAll()
+        recomputePause()
+        kick()
+    }
+
+    // The app came to the front: a good moment to continue (the library may have loaded since launch).
+    func appBecameActive() {
+        recomputePause()
+        kick()
     }
 
     // From GufyApp's .backgroundTask(.urlSession(DownloadsModel.backgroundIdentifier)): reconnects the session and
     // returns once the system has delivered the finished downloads.
     func handleBackgroundEvents() async {
-        // TODO(dl-engine)
+        if session == nil && !app.isFake { session = makeSession() }
+        await delegate.waitForEvents()
+    }
+
+    // MARK: adding and removing
+
+    private func add(_ group: DownloadGroup) {
+        store.add(group)
+        for key in group.trackKeys { failed.remove(key) }
+        revision += 1
+        Log.shared.write("downloads group added songs=\(group.trackKeys.count)")
+        recomputePause()
+        kick()
+    }
+
+    private func afterRemoval() {
+        revision += 1
+        let wanted = store.missing()
+        if let running = runningKey, DownloadQueue.isStale(running: running, missing: wanted) {
+            cancelTasks { _ in true }
+        }
+        if app.isFake, wanted.isEmpty { stopFake() }
+    }
+
+    // MARK: waiting and resuming
+
+    private func networkChanged() {
+        failed.removeAll()
+        recomputePause()
+        kick()
+    }
+
+    // Reads the settings and the network, updates the published values, and stops the running task when the rules
+    // say wait.
+    private func recomputePause() {
+        let defaults = UserDefaults.standard
+        let offlineNow = defaults.bool(forKey: DownloadSettings.offlineKey)
+        let mobile = defaults.bool(forKey: DownloadSettings.mobileDataKey)
+        // The fake demo ignores the network (but still obeys Offline mode).
+        let network = app.isFake
+            ? NetworkState(isOnline: true, isExpensive: false, isConstrained: false, onWiFi: true)
+            : app.network.state
+        let wait = DownloadPlan.pause(network: network, useMobileData: mobile, offlineMode: offlineNow)
+        if offline != offlineNow { offline = offlineNow }
+        if noNetwork != !network.isOnline { noNetwork = !network.isOnline }
+        if pause != wait { pause = wait }
+        if wait != nil {
+            cancelTasks { _ in true }
+            stopFake()
+        }
+    }
+
+    // MARK: fetching
+
+    // Starts the next song when nothing is running and nothing says wait.
+    private func kick() {
+        guard pause == nil else { return }
+        if app.isFake {
+            startFake()
+            return
+        }
+        guard reattached, runningKey == nil, copyingKey == nil, let server = app.server else { return }
+        fetchMissingCovers(server: server)
+        let variant = DownloadQuality.saved().variant
+        for key in DownloadQueue.candidates(missing: store.missing(), failed: failed) {
+            guard let track = app.index.tracks.first(where: { $0.key == key }) else { continue }  // no longer in the library
+            guard let source = PlaybackSource.make(server: server, track: track, variant: variant,
+                                                   clientID: app.plexClientID) else {
+                failed.insert(key)
+                continue
+            }
+            if let file = cache.existingFile(for: source) {
+                copyFromCache(key: key, file: file, variantTag: variant.tag, fileExtension: source.fileExtension)
+            } else {
+                startTask(key: key, source: source, variantTag: variant.tag)
+            }
+            return
+        }
+    }
+
+    private func startTask(key: String, source: PlaybackSource, variantTag: String) {
+        guard let session = session else { return }
+        let defaults = UserDefaults.standard
+        let mobile = defaults.bool(forKey: DownloadSettings.mobileDataKey)
+        var request = source.request
+        // The network rules go on each request: a background session cannot change them later.
+        request.allowsCellularAccess = mobile
+        request.allowsExpensiveNetworkAccess = mobile
+        request.allowsConstrainedNetworkAccess = false
+        let task = session.downloadTask(with: request)
+        task.taskDescription = DownloadTaskInfo(trackKey: key, variantTag: variantTag,
+                                                fileExtension: source.fileExtension).encoded()
+        runningKey = key
+        task.resume()
+        Log.shared.write("downloads song started variant=\(variantTag)")
+    }
+
+    // A song that is already whole in the play cache is copied instead of fetched again.
+    private func copyFromCache(key: String, file: URL, variantTag: String, fileExtension: String) {
+        copyingKey = key
+        let store = self.store
+        Task { [weak self] in
+            let ok = await Task.detached {
+                store.store(trackKey: key, variantTag: variantTag, fileExtension: fileExtension, from: file,
+                            keepSource: true)
+            }.value
+            guard let self = self else { return }
+            self.copyingKey = nil
+            if ok {
+                self.revision += 1
+                Log.shared.write("downloads song copied from cache")
+            } else {
+                self.failed.insert(key)
+            }
+            self.kick()
+        }
+    }
+
+    // A background task ended (finished, failed or cancelled).
+    private func taskEnded(_ info: DownloadTaskInfo?, stored: Bool, code: Int) {
+        if let info = info, info.trackKey == runningKey { runningKey = nil }
+        if stored {
+            revision += 1
+            Log.shared.write("downloads song stored")
+        } else if code != NSURLErrorCancelled {
+            if let info = info { failed.insert(info.trackKey) }
+            Log.shared.write("downloads song failed code=\(code)")
+        }
+        kick()
+    }
+
+    // Looks at the tasks left from an earlier run: keeps one that is still wanted, cancels the others.
+    private func adopt(_ tasks: [URLSessionTask]) {
+        let wanted = store.missing()
+        for task in tasks {
+            guard let info = DownloadTaskInfo.decode(task.taskDescription),
+                  runningKey == nil, task.state == .running || task.state == .suspended,
+                  !DownloadQueue.isStale(running: info.trackKey, missing: wanted), pause == nil else {
+                if task.state == .running || task.state == .suspended { task.cancel() }
+                continue
+            }
+            runningKey = info.trackKey
+            if task.state == .suspended { task.resume() }
+        }
+        reattached = true
+        kick()
+    }
+
+    // Cancels the background tasks whose song matches (the delegate then reports them as cancelled).
+    private func cancelTasks(where matches: @escaping @Sendable (DownloadTaskInfo) -> Bool) {
+        guard let session = session, runningKey != nil else { return }
+        Task {
+            for task in await session.allTasks {
+                if let info = DownloadTaskInfo.decode(task.taskDescription), matches(info) { task.cancel() }
+            }
+        }
+    }
+
+    private func makeSession() -> URLSession {
+        let configuration = URLSessionConfiguration.background(withIdentifier: DownloadsModel.backgroundIdentifier)
+        configuration.sessionSendsLaunchEvents = true
+        configuration.isDiscretionary = false
+        return URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
+    }
+
+    // MARK: covers
+
+    // Saves the cover of every group that has none yet (once per app run each).
+    private func fetchMissingCovers(server: PlexServer) {
+        for group in store.groups {
+            guard let thumb = group.thumb, !coverTried.contains(thumb),
+                  store.coverFile(thumb: thumb) == nil else { continue }
+            coverTried.insert(thumb)
+            guard let request = PlexClient.coverRequest(server: server, thumb: thumb, side: 600) else { continue }
+            Task { [weak self] in
+                guard let result = try? await URLSession.shared.data(for: request),
+                      let http = result.1 as? HTTPURLResponse, DownloadQueue.isSuccess(status: http.statusCode),
+                      !result.0.isEmpty, let self = self else { return }
+                self.store.storeCover(thumb: thumb, data: result.0)
+                self.revision += 1
+            }
+        }
+    }
+
+    // MARK: fake mode (UI tests)
+
+    private func startFake() {
+        guard fakeTask == nil else { return }
+        guard !store.missing().isEmpty else { return }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("FakeDownloadTones", isDirectory: true)
+        let store = self.store
+        fakeTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self = self else { return }
+                let keys = DownloadQueue.candidates(missing: store.missing(), failed: self.failed)
+                var found: Track?
+                for key in keys {
+                    found = self.app.index.tracks.first(where: { $0.key == key })
+                    if found != nil { break }
+                }
+                guard let track = found else { break }
+                let ok = await Task.detached { () -> Bool in
+                    guard let file = FakeTone.file(for: track, in: folder) else { return false }
+                    return store.store(trackKey: track.key, variantTag: PlaybackVariant.original.tag,
+                                       fileExtension: "wav", from: file, keepSource: false)
+                }.value
+                if Task.isCancelled { return }
+                if !ok { self.failed.insert(track.key) }
+                self.revision += 1
+                // A short pause so progress can be seen (fake mode only).
+                try? await Task.sleep(nanoseconds: 150_000_000)
+            }
+            guard let self = self, !Task.isCancelled else { return }
+            self.fakeTask = nil
+        }
+    }
+
+    private func stopFake() {
+        fakeTask?.cancel()
+        fakeTask = nil
     }
 }
