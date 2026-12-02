@@ -38,14 +38,73 @@ enum EdgeVizStyle: String, Codable, CaseIterable, Equatable {
     }
 }
 
-// What the user chose. Saved as JSON. Defaults: off, normal strength, take the cover's colour.
+// How the edge moves. Calm follows the mood, Smooth bounce jumps on a beat and settles with a little
+// spring, Punchy snaps to every hit.
+enum EdgeVizMotion: String, Codable, CaseIterable, Equatable {
+    case calm, smoothBounce, punchy
+
+    var displayName: String {
+        switch self {
+        case .calm: return "Calm"
+        case .smoothBounce: return "Smooth bounce"
+        case .punchy: return "Punchy"
+        }
+    }
+}
+
+// Where the edge's colour comes from.
+enum EdgeVizColour: String, Codable, CaseIterable, Equatable {
+    case cover, milk, twoTone
+
+    var displayName: String {
+        switch self {
+        case .cover: return "Cover colour"
+        case .milk: return "Milky white"
+        case .twoTone: return "Two-tone"
+        }
+    }
+}
+
+// What the user chose. Saved as JSON. Defaults: off, normal strength, smooth bounce, the cover's colour.
 struct EdgeVizSettings: Codable, Equatable {
     var style: EdgeVizStyle = .off
     var intensity: Double = 1.0
-    var tint: Bool = true
+    var motion: EdgeVizMotion = .smoothBounce
+    var colour: EdgeVizColour = .cover
 
     static let intensityRange: ClosedRange<Double> = 0...2
     static let intensityStep = 0.05
+
+    init(style: EdgeVizStyle = .off, intensity: Double = 1.0,
+         motion: EdgeVizMotion = .smoothBounce, colour: EdgeVizColour = .cover) {
+        self.style = style
+        self.intensity = intensity
+        self.motion = motion
+        self.colour = colour
+    }
+
+    // Older saves have no motion or colour, and a yes/no "tint" instead (no = milky white).
+    private enum CodingKeys: String, CodingKey { case style, intensity, motion, colour, tint }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        style = try c.decodeIfPresent(EdgeVizStyle.self, forKey: .style) ?? .off
+        intensity = try c.decodeIfPresent(Double.self, forKey: .intensity) ?? 1.0
+        motion = try c.decodeIfPresent(EdgeVizMotion.self, forKey: .motion) ?? .smoothBounce
+        if let saved = try c.decodeIfPresent(EdgeVizColour.self, forKey: .colour) {
+            colour = saved
+        } else {
+            colour = (try c.decodeIfPresent(Bool.self, forKey: .tint) ?? true) ? .cover : .milk
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(style, forKey: .style)
+        try c.encode(intensity, forKey: .intensity)
+        try c.encode(motion, forKey: .motion)
+        try c.encode(colour, forKey: .colour)
+    }
 
     // Keeps the strength inside 0...2 on steps of 0.05 (an old or hand-edited file cannot break the drawing).
     var cleaned: EdgeVizSettings {
@@ -105,31 +164,230 @@ enum EdgeMath {
 
 // The smoothed numbers the drawing keeps between frames.
 struct EdgeState: Equatable {
+    // How far each column has risen, as a fraction of the headroom, before the soft ceiling (may pass 1
+    // for a moment when the bounce overshoots). `columns` is what is drawn, after the ceiling: always 0...1.
+    var raw = [Float](repeating: 0, count: EdgeMath.columns)
+    var velocity = [Float](repeating: 0, count: EdgeMath.columns)
     var columns = [Float](repeating: 0, count: EdgeMath.columns)
     var breath: Float = 0     // smoothed loudness, 0...1
     var phase: Float = 0      // slow drift for Mist and Silk, always 0..<1
+    var average: Float = EdgeAutoLevel.reference    // slow average loudness, for the auto-level
 
-    // Moves one frame on. While playing the columns follow the band levels; while paused they follow 0.
-    mutating func step(bands: [Float], playing: Bool, dt: Float, intensity: Float) {
+    // Moves one frame on. While playing the columns follow the band levels with the chosen motion;
+    // while paused they ease down to flat.
+    mutating func step(bands: [Float], playing: Bool, dt: Float, intensity: Float,
+                       motion: EdgeVizMotion = .smoothBounce) {
         let spread = EdgeMath.spreadBands(bands, columns: EdgeMath.columns)
+        let loudness = EdgeMath.loudness(bands)
+        if playing { average = EdgeAutoLevel.step(average: average, loudness: loudness, dt: dt) }
+        let gain = EdgeAutoLevel.gain(average: average)
+        var mean: Float = 0
+        for v in spread { mean += EdgeMath.shape(v, intensity: intensity) }
+        mean /= Float(EdgeMath.columns)
         for i in 0..<EdgeMath.columns {
-            let target: Float = playing ? EdgeMath.shape(spread[i], intensity: intensity) : 0
-            columns[i] = EdgeMath.follow(columns[i], target, dt: dt, attack: 18, release: 6)
+            if playing {
+                let shaped = EdgeMath.shape(spread[i], intensity: intensity)
+                let target = EdgeMotionMath.shapeTarget(shaped, mean: mean, motion: motion) * gain
+                let next = EdgeMotionMath.step(position: raw[i], velocity: velocity[i], target: target, dt: dt, motion: motion)
+                raw[i] = next.position
+                velocity[i] = next.velocity
+            } else {
+                raw[i] = EdgeMath.follow(raw[i], 0, dt: dt, attack: EdgeMotionMath.settleRate, release: EdgeMotionMath.settleRate)
+                velocity[i] = 0
+            }
+            columns[i] = EdgeSoftCeiling.apply(raw[i] * EdgeLiquid.headroom, headroom: EdgeLiquid.headroom) / EdgeLiquid.headroom
         }
-        let breathTarget: Float = playing ? EdgeMath.loudness(bands) : 0
+        let breathTarget: Float = playing ? loudness : 0
         breath = EdgeMath.follow(breath, breathTarget, dt: dt, attack: 8, release: 3)
         let moved = phase + dt * (0.35 + 0.65 * breath)
         phase = moved - moved.rounded(.down)    // wrapped into 0..<1
     }
 
-    // True when everything is below 0.002, so the drawing can stop asking for frames.
+    // True when everything is flat and still, so the drawing can stop asking for frames.
     var atRest: Bool {
-        for c in columns where c >= EdgeMath.restLevel { return false }
+        for i in 0..<EdgeMath.columns where raw[i] >= EdgeMath.restLevel || abs(velocity[i]) >= 0.01 { return false }
         return breath < EdgeMath.restLevel
     }
 
     // The calm still picture for Reduce Motion: even columns, a gentle breath.
-    static let still = EdgeState(columns: [Float](repeating: 0.25, count: EdgeMath.columns), breath: 0.3, phase: 0)
+    static let still: EdgeState = {
+        var s = EdgeState()
+        s.raw = [Float](repeating: 0.25, count: EdgeMath.columns)
+        s.columns = s.raw
+        s.breath = 0.3
+        return s
+    }()
+}
+
+// MARK: the liquid bar: size, motion, auto-level, ceiling, colour
+
+enum EdgeLiquid {
+    // How far the peaks may rise above the bar's top edge (points).
+    static let headroom: Float = 36
+    // Spare room above that for the glow, and below the bar's top edge for the rounded corners (points).
+    static let glowMargin: Float = 8
+    static let cornerDepth: Float = 14
+
+    // How far below the bar's top edge the outline is at `x` across the bar (0 along the flat top,
+    // `radius` at the very end of a capsule). The drawing code uses the same formula.
+    static func baseline(x: Float, width: Float, radius: Float) -> Float {
+        let dx = min(max(x, 0), max(width, 0))
+        let edge = min(dx, width - dx)
+        if radius <= 0 || edge >= radius { return 0 }
+        let across = radius - edge
+        return radius - max(radius * radius - across * across, 0).squareRoot()
+    }
+}
+
+// The soft ceiling: up to 60% of the headroom the height passes through unchanged; above that it bends
+// over smoothly and never reaches more than the headroom, however big the input.
+enum EdgeSoftCeiling {
+    static let knee: Float = 0.6
+
+    static func apply(_ height: Float, headroom: Float) -> Float {
+        if height <= 0 || headroom <= 0 { return 0 }
+        let start = headroom * knee
+        if height <= start { return height }
+        let room = headroom - start
+        return min(start + room * (1 - exp(-(height - start) / room)), headroom)
+    }
+}
+
+// The auto-level: a slow average of how loud the song is, which turns the picture down for loud songs
+// and up for quiet ones (never below x0.55 or above x1.5).
+enum EdgeAutoLevel {
+    static let reference: Float = 0.4
+    static let rate: Float = 0.25          // about a four second memory
+
+    static func step(average: Float, loudness: Float, dt: Float) -> Float {
+        EdgeMath.follow(average, min(max(loudness, 0), 1), dt: dt, attack: rate, release: rate)
+    }
+
+    static func gain(average: Float) -> Float {
+        min(max(reference / max(average, 0.05), 0.55), 1.5)
+    }
+}
+
+// How one column moves. Smooth bounce and Calm are springs (worked out exactly for any step size);
+// Punchy simply chases the target quickly.
+enum EdgeMotionMath {
+    static let settleRate: Float = 5       // how fast the edge eases down when paused
+
+    // Spring settings: omega is how fast it swings (radians a second), zeta how strongly it is damped
+    // (1 or more = no overshoot). nil = not a spring.
+    static func spring(_ motion: EdgeVizMotion) -> (omega: Float, zeta: Float)? {
+        switch motion {
+        case .calm: return (6, 1)
+        case .smoothBounce: return (15, 0.55)
+        case .punchy: return nil
+        }
+    }
+
+    // Calm follows the mood more than the beat: each column leans 60% towards the average of all columns.
+    static func shapeTarget(_ column: Float, mean: Float, motion: EdgeVizMotion) -> Float {
+        motion == .calm ? 0.4 * column + 0.6 * mean : column
+    }
+
+    // One step of a column towards `target`. dt (seconds) is clamped to 0...0.1. Never goes below flat.
+    static func step(position: Float, velocity: Float, target: Float, dt: Float,
+                     motion: EdgeVizMotion) -> (position: Float, velocity: Float) {
+        let t = min(max(dt, 0), 0.1)
+        guard let s = spring(motion) else {
+            let p = EdgeMath.follow(position, target, dt: t, attack: 45, release: 12)
+            return (max(p, 0), 0)
+        }
+        let a = position - target
+        let w = s.omega, z = s.zeta
+        var p: Float, v: Float
+        if z >= 1 {
+            let b = velocity + w * a
+            let e = exp(-w * t)
+            p = target + (a + b * t) * e
+            v = (b - w * (a + b * t)) * e
+        } else {
+            let wd = w * (1 - z * z).squareRoot()
+            let c = (velocity + z * w * a) / wd
+            let e = exp(-z * w * t)
+            let cs = cos(wd * t), sn = sin(wd * t)
+            p = target + e * (a * cs + c * sn)
+            v = e * ((c * wd - z * w * a) * cs + (-a * wd - z * w * c) * sn)
+        }
+        if p < 0 { p = 0; v = max(v, 0) }
+        return (p, v)
+    }
+}
+
+// The edge's colours: one at the left end of the bar and one at the right, plus how strongly they tint
+// the milky white (0 = pure milky white).
+struct EdgePalette: Equatable {
+    var left: RGBColor
+    var right: RGBColor
+    var strength: Double
+
+    static let milk = EdgePalette(left: RGBColor(r: 1, g: 1, b: 1), right: RGBColor(r: 1, g: 1, b: 1), strength: 0)
+
+    // A neighbouring shade: the hue moves on by 0.07 of the colour wheel, same saturation and brightness.
+    static func neighbour(of c: RGBColor) -> RGBColor {
+        let hsv = CoverColorMath.toHSV(c)
+        var h = hsv.h + 0.07
+        if h >= 1 { h -= 1 }
+        return CoverColorMath.fromHSV(h: h, s: hsv.s, v: hsv.v)
+    }
+
+    // The colours for a colour setting and the song's cover colour (nil while unknown = milky white).
+    static func make(_ mode: EdgeVizColour, cover: RGBColor?) -> EdgePalette {
+        guard mode != .milk, let c = cover else { return .milk }
+        let lit = CoverColorMath.towardWhite(c, amount: 0.25)
+        if mode == .cover { return EdgePalette(left: lit, right: lit, strength: 1) }
+        return EdgePalette(left: lit, right: CoverColorMath.towardWhite(neighbour(of: c), amount: 0.25), strength: 1)
+    }
+
+    // A straight blend between two palettes, `t` 0 = self, 1 = other.
+    func mixed(with other: EdgePalette, _ t: Double) -> EdgePalette {
+        func lerp(_ a: Double, _ b: Double) -> Double { a + (b - a) * t }
+        func lerp(_ a: RGBColor, _ b: RGBColor) -> RGBColor { RGBColor(r: lerp(a.r, b.r), g: lerp(a.g, b.g), b: lerp(a.b, b.b)) }
+        return EdgePalette(left: lerp(left, other.left), right: lerp(right, other.right), strength: lerp(strength, other.strength))
+    }
+}
+
+// Fades from one palette to the next over 1.5 seconds (a new song, or a changed colour setting).
+struct EdgeColourFade: Equatable {
+    static let duration: Float = 1.5
+    private(set) var from: EdgePalette
+    private(set) var to: EdgePalette
+    private var elapsed: Float
+
+    init(_ palette: EdgePalette = .milk) { from = palette; to = palette; elapsed = Self.duration }
+
+    var isDone: Bool { elapsed >= Self.duration }
+    var current: EdgePalette { isDone ? to : from.mixed(with: to, Double(EdgeVizBlend.smoothstep(elapsed / Self.duration))) }
+
+    // Starts fading to `palette` from whatever is showing now. Asking for the palette already heading there does nothing.
+    mutating func setTarget(_ palette: EdgePalette) {
+        if palette == to { return }
+        from = current
+        to = palette
+        elapsed = 0
+    }
+
+    mutating func advance(by dt: Float) {
+        if isDone { return }
+        elapsed = min(elapsed + max(dt, 0), Self.duration)
+    }
+
+    mutating func finish() { from = to; elapsed = Self.duration }
+}
+
+// Made-up music levels for the demo (-FakePlex), so screenshots show the edge moving without real sound:
+// a beat twice a second with a slow wobble. Always 0...1.
+enum EdgeDemoLevels {
+    static func bands(at time: Double) -> [Float] {
+        let e = pow(max(0, sin(2 * Double.pi * 2 * time)), 3)
+        return (0..<EdgeMath.bands).map { i in
+            let v = 0.25 + 0.5 * e * (1 - Double(i) * 0.08) + 0.12 * sin(time * (1.3 + Double(i) * 0.7) + Double(i))
+            return Float(min(max(v, 0), 1))
+        }
+    }
 }
 
 // MARK: the 8-band meter (Goertzel)

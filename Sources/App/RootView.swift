@@ -225,6 +225,7 @@ struct MainTabView: View {
 
     var body: some View {
         content
+            .overlay { EdgeLiquidLayer(hidden: showNowPlaying) }     // the liquid edge above the mini player
             .tint(Velvet.Color.primary)
             // A page was asked for (a tapped Spotlight result): go there.
             .onAppear {

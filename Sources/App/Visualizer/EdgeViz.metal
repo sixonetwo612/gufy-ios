@@ -2,24 +2,36 @@
 #include <SwiftUI/SwiftUI_Metal.h>
 using namespace metal;
 
-// Milky edge visualizer: soft frosted-white light along the top edge of the mini player.
-// A direct port of the desktop player's edge_viz.wgsl (secret_player). Every pixel works out its own
-// small amount of light. Positions are in points; the output is premultiplied colour.
+// The liquid edge of the mini player: the top edge of the bar bends up with the music, with a thin
+// glowing rim and a soft milky fill under it, following the bar's rounded corners at both ends.
+// The six looks (from the desktop player's edge_viz.wgsl) ride that edge and add their own texture.
+// Every pixel works out its own small amount of light. Positions are in points; the output is
+// premultiplied colour.
 // Looks: 1 Milk line, 2 Mist, 3 Pearls, 4 Silk, 5 Breath, 6 Frost peaks.
 
 constant int EV_COLS = 24;
 constant float EV_TAU = 6.2831853;
-constant float EV_FADE_PX = 28.0;
 
 // What every look needs to know about this frame.
 struct EVParams {
     float intensity;
     float phase;
     float breath;
-    float rise;
+    float rise;       // the headroom above the bar (points)
+    float reach;      // how high a full column lifts the edge (points)
     float width;
+    float radius;     // the bar's corner radius
+    float depth;      // how far below the bar's top edge the layer reaches
     device const float *cols;
 };
+
+// How far below the bar's top edge the bar's outline is at lx (0 on the flat top, the radius at the very end).
+static float ev_baseline(float lx, float width, float radius) {
+    float edge = min(lx, width - lx);
+    if (radius <= 0.0 || edge >= radius) { return 0.0; }
+    float across = radius - edge;
+    return radius - sqrt(max(radius * radius - across * across, 0.0));
+}
 
 static float ev_col(device const float *cols, int i) {
     return clamp(cols[clamp(i, 0, EV_COLS - 1)], 0.0, 1.0);
@@ -65,10 +77,13 @@ static float ev_over(float a, float b) {
     return 1.0 - (1.0 - a) * (1.0 - b);
 }
 
-// Light amount (0..0.55) of one look at a position: lx across the widget and h above the bar's top
-// edge, both in points.
-static float ev_light(int style, float lx, float h, EVParams u) {
+// Light amount (0..0.6) of one look at a position: lx across the bar and hTop above the bar's top
+// edge, both in points. Everything is measured from the bar's outline, so at the rounded ends it
+// follows the corner down.
+static float ev_light(int style, float lx, float hTop, EVParams u) {
     if (style < 1 || style > 6) { return 0.0; }
+    float b = ev_baseline(lx, u.width, u.radius);
+    float h = hTop + b;
     float intensity = u.intensity;
     float phase = u.phase;
     float breath = u.breath;
@@ -76,12 +91,14 @@ static float ev_light(int style, float lx, float h, EVParams u) {
     float width = u.width;
     device const float *cols = u.cols;
 
-    // Everything fades away near both ends so nothing hangs past the bar's rounded corners.
-    float ends = smoothstep(0.0, EV_FADE_PX, lx) * smoothstep(0.0, EV_FADE_PX, width - lx);
+    // Fades only where the corner has dropped below the layer's reach.
+    float ends = 1.0 - smoothstep(u.depth - 5.0, u.depth, b);
 
+    // The edge itself: the column curve, eased down a little towards both ends so it meets the corners.
     float t = lx / width * float(EV_COLS);
-    float v = ev_curve(cols, t);
-    float reach = rise * 0.65;
+    float taper = 0.35 + 0.65 * smoothstep(0.0, max(u.radius, 1.0), min(lx, width - lx));
+    float v = ev_curve(cols, t) * taper;
+    float reach = u.reach;
     float top = v * reach;
     float below = (h < 0.0) ? 1.0 : 0.0;
     float above = 1.0 - below;
@@ -91,11 +108,17 @@ static float ev_light(int style, float lx, float h, EVParams u) {
     float dip = below * exp(h / 2.2) * (0.05 + 0.10 * v);
     float a = 0.0;
 
+    // The liquid bar every look shares: a thin glowing rim on the edge and a soft milky fill under it.
+    float inside = smoothstep(top + 0.7, top - 0.7, h) * smoothstep(-1.0, 0.6, h) * smoothstep(0.0, 2.0, top);
+    float fill = inside * (0.07 + 0.09 * clamp(1.0 - h / max(top, 1.0), 0.0, 1.0));
+    float rim = ev_gauss(h - top, 0.85) * (0.10 + 0.34 * v);
+    float halo = ev_gauss(h - top, 3.2) * 0.12 * v;
+    float liquid = ev_over(ev_over(fill, rim), halo);
+
     if (style == 1) {
-        // Milk line: a thin soft line on the curve with a gentle glow under it.
-        float line = ev_gauss(h - top, 0.8) * (0.30 + 0.25 * v);
-        float under = smoothstep(-0.5, 1.5, top - h) * exp(-(top - h) / 5.0) * 0.17 * v;
-        a = ev_over(ev_over(line, under), ev_over(rest, dip));
+        // Milk line: the liquid edge on its own, with a gentle glow under the line.
+        float under = smoothstep(-0.5, 1.5, top - h) * exp(-(top - h) / 5.0) * 0.10 * v;
+        a = ev_over(ev_over(liquid, under), ev_over(rest, dip));
     } else if (style == 2) {
         // Mist: a low frosted haze whose top follows the curve, drifting with the phase.
         float drift = phase * EV_TAU;
@@ -105,7 +128,7 @@ static float ev_light(int style, float lx, float h, EVParams u) {
         float ceiling = 3.0 + top * 0.95;
         float body = (1.0 - smoothstep(ceiling * 0.15, ceiling + 2.0, max(h, 0.0))) * above;
         float haze = body * (0.45 + 0.9 * n) * (0.14 + 0.30 * v);
-        a = ev_over(haze, ev_over(rest * 0.6, dip));
+        a = ev_over(ev_over(haze, liquid), ev_over(rest * 0.6, dip));
     } else if (style == 3) {
         // Pearls: one small soft dot per column, rising, brightening and growing with it.
         float spacing = width / float(EV_COLS);
@@ -122,10 +145,10 @@ static float ev_light(int style, float lx, float h, EVParams u) {
             float halo = ev_gauss(d, r * 1.7) * (0.10 + 0.20 * value);
             pearls = ev_over(pearls, ev_over(core, halo));
         }
-        a = ev_over(pearls, ev_over(rest, dip));
+        a = ev_over(ev_over(pearls, liquid * 0.8), ev_over(rest, dip));
     } else if (style == 4) {
         // Silk: three thin translucent ribbons, slow sine waves that cross each other softly.
-        float amp = (0.25 + 0.75 * v) * rise * 0.33;
+        float amp = (0.25 + 0.75 * v) * rise * 0.25;
         float base = 1.5 + top * 0.45;
         float y1 = base + amp * sin(lx * 0.034 + phase * EV_TAU);
         float y2 = base + amp * 0.8 * sin(lx * 0.052 - phase * EV_TAU * 2.0 + 2.1);
@@ -134,15 +157,15 @@ static float ev_light(int style, float lx, float h, EVParams u) {
         float r1 = ev_gauss(h - y1, 0.9) * 0.28 + ev_gauss(h - y1, 3.0) * 0.07 * level;
         float r2 = ev_gauss(h - y2, 0.8) * 0.24 + ev_gauss(h - y2, 2.6) * 0.06 * level;
         float r3 = ev_gauss(h - y3, 0.7) * 0.20 + ev_gauss(h - y3, 2.2) * 0.05 * level;
-        a = ev_over(ev_over(ev_over(r1, r2), r3), ev_over(rest * 0.7, dip * 0.6));
+        a = ev_over(ev_over(ev_over(ev_over(r1, r2), r3), liquid * 0.8), ev_over(rest * 0.7, dip * 0.6));
     } else if (style == 5) {
         // Breath: a full-width soft glow whose height and brightness follow the loudness.
         float sway = 1.0 + 0.08 * sin(lx * 0.02 + phase * EV_TAU);
-        float glow_h = (3.0 + breath * rise * 0.7) * sway;
+        float glow_h = (3.0 + breath * rise * 0.45) * sway;
         float body = ev_gauss(max(h, 0.0), glow_h * 0.55) * above;
         float glow = body * (0.08 + 0.34 * breath);
         float soak = below * exp(h / 2.6) * (0.06 + 0.12 * breath);
-        a = ev_over(glow, soak);
+        a = ev_over(ev_over(glow, soak), liquid * 0.9);
     } else {
         // Frost peaks: smooth rounded bumps, milky at the edge, fading upwards, with a brighter rim.
         float spacing = width / float(EV_COLS);
@@ -158,14 +181,14 @@ static float ev_light(int style, float lx, float h, EVParams u) {
         }
         float peak = sqrt(sqrt(sum));
         float shape_top = max(peak, 1.2);
-        float inside = 1.0 - smoothstep(shape_top - 0.8, shape_top + 0.8, h);
+        float within = 1.0 - smoothstep(shape_top - 0.8, shape_top + 0.8, h);
         float fade = pow(clamp(1.0 - h / shape_top, 0.0, 1.0), 1.1);
-        float fill = inside * above * fade * (0.12 + 0.30 * smoothstep(0.0, 4.0, peak));
-        float rim = ev_gauss(h - shape_top, 0.8) * (0.10 + 0.22 * smoothstep(0.0, 6.0, peak));
-        a = ev_over(ev_over(fill, rim), ev_over(rest, dip));
+        float frostFill = within * above * fade * (0.12 + 0.30 * smoothstep(0.0, 4.0, peak));
+        float frostRim = ev_gauss(h - shape_top, 0.8) * (0.10 + 0.22 * smoothstep(0.0, 6.0, peak));
+        a = ev_over(ev_over(ev_over(frostFill, frostRim), liquid * 0.7), ev_over(rest, dip));
     }
 
-    return clamp(a * ends * clamp(0.75 + 0.25 * intensity, 0.6, 1.1), 0.0, 0.55);
+    return clamp(a * ends * clamp(0.75 + 0.25 * intensity, 0.6, 1.1), 0.0, 0.6);
 }
 
 // Two looks cross-blended: `mixW` is how much of look B is in (0 = only A, 1 = only B).
@@ -177,49 +200,59 @@ static float ev_mixed(int a, int b, float mixW, float lx, float h, EVParams u) {
 }
 
 // The SwiftUI colour effect. The input colour is ignored; the view only gives the pixels to paint.
-//  size: the view's size in points (height = rise + dip). styleA/styleB: the looks being blended.
-//  tint: rgb and strength (a = 0 means no tint). cols: the 24 smoothed columns.
+//  size: the layer's size in points. barTop: y of the bar's top edge inside the layer. radius: the
+//  bar's corner radius. reach: how high a full column lifts the edge. maxLift: the highest column right
+//  now (points), so empty space above it costs nothing. lite: 1 in Low Power Mode (no soft shadow).
+//  colL/colR: edge colour at the left and right end (rgb, strength in a). cols: the 24 smoothed columns.
 [[ stitchable ]] half4 edgeViz(float2 position, half4 color, float2 size, float styleA, float styleB, float mixW,
-                               float intensity, float phase, float breath, float rise, float4 tint,
+                               float intensity, float phase, float breath, float barTop, float radius,
+                               float reach, float maxLift, float lite, float4 colL, float4 colR,
                                device const float *cols, int colCount) {
     EVParams u;
     u.intensity = intensity;
     u.phase = phase;
     u.breath = breath;
-    u.rise = rise;
+    u.rise = reach;
+    u.reach = reach;
     u.width = size.x;
+    u.radius = radius;
+    u.depth = size.y - barTop;
     u.cols = cols;
     int a = int(styleA + 0.5);
     int b = int(styleB + 0.5);
 
     // h is the height above the bar's top edge.
-    float h = rise - position.y;
+    float h = barTop - position.y;
     float lx = position.x;
     if (lx < 0.0 || lx > u.width || position.y < 0.0 || colCount < EV_COLS) {
         return half4(0.0h);
     }
+    // Nothing is drawn well above the highest column (the glow reaches about 12 points above it).
+    if (h > maxLift + 14.0) { return half4(0.0h); }
 
     float light = ev_mixed(a, b, mixW, lx, h, u);
 
-    // Soft underlay: a Gaussian-weighted blur of the light (centre plus rings at 2.5 and 5 points,
-    // six taps each), shifted 1.2 points down like light resting on glass.
-    float hs = h + 1.2;
-    float sum = ev_mixed(a, b, mixW, lx, hs, u);
-    float wsum = 1.0;
-    for (int k = 0; k < 6; k = k + 1) {
-        float ang = float(k) * 1.0471976 + 0.5;
-        float2 dir = float2(cos(ang), sin(ang));
-        sum = sum + 0.71 * ev_mixed(a, b, mixW, lx + dir.x * 2.5, hs + dir.y * 2.5, u);
-        sum = sum + 0.25 * ev_mixed(a, b, mixW, lx + dir.x * 5.0, hs + dir.y * 5.0, u);
-        wsum = wsum + 0.96;
+    // Soft shadow under the light, like light resting on glass: the light shifted down a little and
+    // blurred with a ring of six taps. Skipped in Low Power Mode.
+    float sa = 0.0;
+    if (lite < 0.5) {
+        float hs = h + 1.2;
+        float sum = ev_mixed(a, b, mixW, lx, hs, u);
+        for (int k = 0; k < 6; k = k + 1) {
+            float ang = float(k) * 1.0471976 + 0.5;
+            float2 dir = float2(cos(ang), sin(ang));
+            sum = sum + 0.8 * ev_mixed(a, b, mixW, lx + dir.x * 3.0, hs + dir.y * 3.0, u);
+        }
+        float blur = sum / 5.8;
+        // Weight by how much light there is, so a faint resting line makes almost no shadow.
+        float weight = smoothstep(0.015, 0.07, blur);
+        sa = min(2.6 * blur, 0.20) * weight;
     }
-    float blur = sum / wsum;
-    // Weight by how much light there is, so a faint resting line makes almost no shadow.
-    float weight = smoothstep(0.015, 0.07, blur);
-    float sa = min(2.6 * blur, 0.20) * weight;
 
-    float3 rgb = float3(0.96, 0.95, 0.98);
-    rgb = mix(rgb, tint.rgb, 0.25 * tint.a);
+    // The edge colour runs from the left colour to the right colour across the bar, then is mixed into milky white.
+    float3 milk = float3(0.96, 0.95, 0.98);
+    float3 across = mix(colL.rgb, colR.rgb, clamp(lx / u.width, 0.0, 1.0));
+    float3 rgb = mix(milk, across, 0.65 * colL.a);
     float3 shadow = float3(0.40, 0.46, 0.60);
     // Premultiplied: milk light over the shadow.
     float outA = light + sa * (1.0 - light);

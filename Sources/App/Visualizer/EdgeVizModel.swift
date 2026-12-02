@@ -25,12 +25,21 @@ final class EdgeVizModel: ObservableObject {
          isFake: Bool = ProcessInfo.processInfo.arguments.contains("-FakePlex")) {
         self.defaults = defaults
         persists = !isFake
-        if !isFake, let data = defaults.data(forKey: Self.saveKey),
+        if isFake, let look = Self.launchLook() {
+            // UI tests only: `-EdgeVizLook milkLine` starts the demo with that look already on.
+            settings = EdgeVizSettings(style: look)
+        } else if !isFake, let data = defaults.data(forKey: Self.saveKey),
            let saved = try? JSONDecoder().decode(EdgeVizSettings.self, from: data) {
             settings = saved.cleaned
         } else {
             settings = EdgeVizSettings()
         }
+    }
+
+    private static func launchLook() -> EdgeVizStyle? {
+        let args = ProcessInfo.processInfo.arguments
+        guard let at = args.firstIndex(of: "-EdgeVizLook"), at + 1 < args.count else { return nil }
+        return EdgeVizStyle(rawValue: args[at + 1])
     }
 
     private func save() {

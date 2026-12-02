@@ -258,13 +258,23 @@ struct SettingsView: View {
                                    step: EdgeVizSettings.intensityStep)
                                 .accessibilityIdentifier("edgeVizStrength")
                         }
-                        Toggle("Take the cover's colour", isOn: $edgeViz.settings.tint)
-                            .accessibilityIdentifier("edgeVizTint")
+                        Picker("Motion", selection: $edgeViz.settings.motion) {
+                            ForEach(EdgeVizMotion.allCases, id: \.self) { motion in
+                                Text(motion.displayName).tag(motion)
+                            }
+                        }
+                        .accessibilityIdentifier("edgeVizMotionPicker")
+                        Picker("Colour", selection: $edgeViz.settings.colour) {
+                            ForEach(EdgeVizColour.allCases, id: \.self) { colour in
+                                Text(colour.displayName).tag(colour)
+                            }
+                        }
+                        .accessibilityIdentifier("edgeVizColourPicker")
                     }
                 } header: {
                     Text("Mini player edge")
                 } footer: {
-                    Text("Moves with the music. Pauses in Low Power Mode and when the app is in the background.")
+                    Text("The top of the mini player bends up with the music, up to 36 points. Motion: Calm follows the mood, Smooth bounce settles with a little spring, Punchy snaps to every hit. It stops when the music stops, in the background, and is simpler in Low Power Mode.")
                 }
 
                 Section {
