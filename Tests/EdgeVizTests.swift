@@ -50,17 +50,43 @@ final class EdgeVizTests: XCTestCase {
         XCTAssertEqual(EdgeMath.shape(0.5, intensity: 0), 0.0, accuracy: tol)
     }
 
+    // Expected numbers worked out with a small Python port of the maths, not guessed.
     func testStep() {
         var s = EdgeState()
         let loud = [Float](repeating: 1, count: 8)
         s.step(bands: loud, playing: true, dt: 0.1, intensity: 1)
-        for i in 0..<EdgeMath.columns { XCTAssertEqual(s.columns[i], 0.8347011, accuracy: tol, "column \(i)") }
+        // The auto-level average moves 0.4 -> 0.4148 and turns the picture down to x0.96429; the bounce spring then rises.
+        XCTAssertEqual(s.average, 0.41481405, accuracy: tol)
+        for i in 0..<EdgeMath.columns {
+            XCTAssertEqual(s.raw[i], 0.56780227, accuracy: 1e-4, "raw \(i)")
+            XCTAssertEqual(s.columns[i], 0.56780227, accuracy: 1e-4, "column \(i)")
+        }
         XCTAssertEqual(s.breath, 0.5506710, accuracy: tol)
         XCTAssertEqual(s.phase, 0.07079362, accuracy: tol)
         XCTAssertFalse(s.atRest)
 
+        // Paused: it eases down by e^(-5 x 0.1) with no spring.
         s.step(bands: loud, playing: false, dt: 0.1, intensity: 1)
-        for i in 0..<EdgeMath.columns { XCTAssertEqual(s.columns[i], 0.4580928, accuracy: tol, "paused column \(i)") }
+        for i in 0..<EdgeMath.columns { XCTAssertEqual(s.raw[i], 0.34438949, accuracy: 1e-4, "paused column \(i)") }
+    }
+
+    func testEachMotionStepsDifferently() {
+        let loud = [Float](repeating: 1, count: 8)
+        var calm = EdgeState(), punchy = EdgeState()
+        calm.step(bands: loud, playing: true, dt: 0.1, intensity: 1, motion: .calm)
+        punchy.step(bands: loud, playing: true, dt: 0.1, intensity: 1, motion: .punchy)
+        XCTAssertEqual(calm.raw[0], 0.11754798, accuracy: 1e-4)
+        XCTAssertEqual(punchy.raw[0], 0.95357522, accuracy: 1e-4)
+    }
+
+    func testStopsAtFlat() {
+        var s = EdgeState()
+        let loud = [Float](repeating: 1, count: 8)
+        for _ in 0..<20 { s.step(bands: loud, playing: true, dt: 0.05, intensity: 1) }
+        XCTAssertFalse(s.atRest)
+        for _ in 0..<200 { s.step(bands: loud, playing: false, dt: 0.05, intensity: 1) }
+        XCTAssertTrue(s.atRest)
+        XCTAssertEqual(s.columns[3], 0, accuracy: 0.002)
     }
 
     func testAtRest() {
@@ -154,18 +180,19 @@ final class EdgeVizTests: XCTestCase {
         let s = EdgeVizSettings()
         XCTAssertEqual(s.style, .off)
         XCTAssertEqual(s.intensity, 1.0)
-        XCTAssertTrue(s.tint)
+        XCTAssertEqual(s.motion, .smoothBounce)
+        XCTAssertEqual(s.colour, .cover)
         XCTAssertEqual(EdgeVizStyle.allCases.map { $0.displayName },
                        ["Off", "Milk line", "Mist", "Pearls", "Silk", "Breath", "Frost peaks", "Shuffle"])
     }
 
     func testSettingsRoundTripAndClean() throws {
-        let s = EdgeVizSettings(style: .silk, intensity: 1.37, tint: false)
+        let s = EdgeVizSettings(style: .silk, intensity: 1.37, motion: .punchy, colour: .twoTone)
         let back = try JSONDecoder().decode(EdgeVizSettings.self, from: JSONEncoder().encode(s))
         XCTAssertEqual(back, s)
         XCTAssertEqual(back.cleaned.intensity, 1.35, accuracy: 1e-9)
-        XCTAssertEqual(EdgeVizSettings(style: .off, intensity: 7, tint: true).cleaned.intensity, 2)
-        XCTAssertEqual(EdgeVizSettings(style: .off, intensity: -1, tint: true).cleaned.intensity, 0)
+        XCTAssertEqual(EdgeVizSettings(style: .off, intensity: 7).cleaned.intensity, 2)
+        XCTAssertEqual(EdgeVizSettings(style: .off, intensity: -1).cleaned.intensity, 0)
     }
 
     // MARK: blend
@@ -273,5 +300,159 @@ final class EdgeVizTests: XCTestCase {
         d.setStyle(.mist)
         XCTAssertFalse(d.blend.isBlending)
         XCTAssertEqual(d.blend.to, .mist)
+    }
+
+    // MARK: liquid bar: ceiling, auto-level, motion, shape, colour
+
+    func testSoftCeilingNeverPassesTheHeadroom() {
+        let cases: [(Float, Float)] = [(0, 0), (18, 18), (36, 30.702536), (100, 35.937789), (1000, 36)]
+        for (input, expected) in cases {
+            let out = EdgeSoftCeiling.apply(input, headroom: 36)
+            XCTAssertEqual(out, expected, accuracy: 1e-3, "input \(input)")
+            XCTAssertLessThanOrEqual(out, 36)
+        }
+        XCTAssertEqual(EdgeSoftCeiling.apply(-5, headroom: 36), 0)
+        XCTAssertEqual(EdgeSoftCeiling.apply(10, headroom: 0), 0)
+    }
+
+    func testSoftCeilingOnlyBendsAboveTheKnee() {
+        // 60% of 36 = 21.6: below it nothing changes, at it the curve is continuous.
+        XCTAssertEqual(EdgeSoftCeiling.apply(21.6, headroom: 36), 21.6, accuracy: 1e-4)
+        XCTAssertLessThan(EdgeSoftCeiling.apply(30, headroom: 36), 30)
+        XCTAssertGreaterThan(EdgeSoftCeiling.apply(30, headroom: 36), 21.6)
+    }
+
+    func testAutoLevelGain() {
+        let cases: [(Float, Float)] = [(0.4, 1.0), (0.8, 0.55), (0.25, 1.5), (0.5, 0.8), (0, 1.5)]
+        for (average, gain) in cases {
+            XCTAssertEqual(EdgeAutoLevel.gain(average: average), gain, accuracy: 1e-5, "average \(average)")
+        }
+    }
+
+    func testAutoLevelAverageMovesSlowly() {
+        XCTAssertEqual(EdgeAutoLevel.step(average: 0.4, loudness: 1, dt: 0.1), 0.41481405, accuracy: tol)
+        XCTAssertEqual(EdgeAutoLevel.step(average: 0.4, loudness: 1, dt: 0), 0.4, accuracy: tol)
+    }
+
+    func testBounceOvershootsALittleThenSettles() {
+        let first = EdgeMotionMath.step(position: 0, velocity: 0, target: 1, dt: 0.1, motion: .smoothBounce)
+        XCTAssertEqual(first.position, 0.58883090, accuracy: tol)
+        XCTAssertEqual(first.velocity, 7.47618368, accuracy: 1e-3)
+        // A quarter of a second in it has swung just past the target (about 12.6% over) and nearly stopped.
+        let top = EdgeMotionMath.step(position: 0, velocity: 0, target: 1, dt: 0.25, motion: .smoothBounce)
+        XCTAssertEqual(top.position, 1.12631549, accuracy: 1e-4)
+        XCTAssertEqual(top.velocity, 0.02220641, accuracy: 1e-3)
+        // Coming down fast from above the target.
+        let down = EdgeMotionMath.step(position: 1, velocity: 2, target: 0.5, dt: 0.05, motion: .smoothBounce)
+        XCTAssertEqual(down.position, 0.95789585, accuracy: 1e-4)
+        XCTAssertEqual(down.velocity, -2.92343482, accuracy: 1e-3)
+    }
+
+    func testCalmNeverOvershoots() {
+        let a = EdgeMotionMath.step(position: 0, velocity: 0, target: 1, dt: 0.1, motion: .calm)
+        XCTAssertEqual(a.position, 0.12190138, accuracy: tol)
+        XCTAssertEqual(a.velocity, 1.97572189, accuracy: 1e-3)
+        let b = EdgeMotionMath.step(position: 0, velocity: 0, target: 1, dt: 0.5, motion: .calm)
+        XCTAssertEqual(b.position, 0.80085173, accuracy: tol)
+        XCTAssertLessThan(b.position, 1)
+        XCTAssertEqual(EdgeMotionMath.shapeTarget(1, mean: 0.5, motion: .calm), 0.7, accuracy: tol)
+        XCTAssertEqual(EdgeMotionMath.shapeTarget(1, mean: 0.5, motion: .smoothBounce), 1, accuracy: tol)
+    }
+
+    func testPunchySnapsToEveryHit() {
+        let up = EdgeMotionMath.step(position: 0, velocity: 0, target: 1, dt: 0.1, motion: .punchy)
+        XCTAssertEqual(up.position, 0.98889100, accuracy: tol)
+        XCTAssertEqual(up.velocity, 0)
+        let down = EdgeMotionMath.step(position: 1, velocity: 0, target: 0, dt: 0.05, motion: .punchy)
+        XCTAssertEqual(down.position, 0.54881164, accuracy: tol)
+    }
+
+    func testMotionNeverGoesBelowFlat() {
+        let s = EdgeMotionMath.step(position: 0.01, velocity: -5, target: 0, dt: 0.1, motion: .smoothBounce)
+        XCTAssertGreaterThanOrEqual(s.position, 0)
+    }
+
+    func testBigStepsStayStable() {
+        // A long pause between frames (dt is clamped to 0.1) never blows the spring up.
+        var p: Float = 0, v: Float = 0
+        for _ in 0..<50 {
+            let n = EdgeMotionMath.step(position: p, velocity: v, target: 1, dt: 5, motion: .smoothBounce)
+            p = n.position; v = n.velocity
+        }
+        XCTAssertLessThan(p, 1.2)
+        XCTAssertGreaterThan(p, 0.5)
+    }
+
+    func testBarOutlineFollowsTheCorner() {
+        XCTAssertEqual(EdgeLiquid.baseline(x: 0, width: 300, radius: 26), 26, accuracy: tol)
+        XCTAssertEqual(EdgeLiquid.baseline(x: 13, width: 300, radius: 26), 3.4833395, accuracy: tol)
+        XCTAssertEqual(EdgeLiquid.baseline(x: 26, width: 300, radius: 26), 0, accuracy: tol)
+        XCTAssertEqual(EdgeLiquid.baseline(x: 150, width: 300, radius: 26), 0, accuracy: tol)
+        XCTAssertEqual(EdgeLiquid.baseline(x: 287, width: 300, radius: 26), 3.4833395, accuracy: tol)
+        XCTAssertEqual(EdgeLiquid.baseline(x: 300, width: 300, radius: 26), 26, accuracy: tol)
+        XCTAssertEqual(EdgeLiquid.baseline(x: 0, width: 300, radius: 0), 0)
+    }
+
+    func testColourNamesAndOldSettingsMove() throws {
+        XCTAssertEqual(EdgeVizMotion.allCases.map { $0.displayName }, ["Calm", "Smooth bounce", "Punchy"])
+        XCTAssertEqual(EdgeVizColour.allCases.map { $0.displayName }, ["Cover colour", "Milky white", "Two-tone"])
+        let old = Data(#"{"style":"silk","intensity":1.5,"tint":false}"#.utf8)
+        let s = try JSONDecoder().decode(EdgeVizSettings.self, from: old)
+        XCTAssertEqual(s.style, .silk)
+        XCTAssertEqual(s.colour, .milk)
+        XCTAssertEqual(s.motion, .smoothBounce)
+        let oldTint = Data(#"{"style":"mist","intensity":1,"tint":true}"#.utf8)
+        XCTAssertEqual(try JSONDecoder().decode(EdgeVizSettings.self, from: oldTint).colour, .cover)
+    }
+
+    func testNeighbourShade() {
+        // Red moves 0.07 round the wheel: hue 0.07 at full saturation and brightness is (1, 0.42, 0).
+        let n = EdgePalette.neighbour(of: RGBColor(r: 1, g: 0, b: 0))
+        XCTAssertEqual(n.r, 1, accuracy: 1e-9)
+        XCTAssertEqual(n.g, 0.42, accuracy: 1e-9)
+        XCTAssertEqual(n.b, 0, accuracy: 1e-9)
+    }
+
+    func testPalettePerColourSetting() {
+        let cover = RGBColor(r: 1, g: 0, b: 0)
+        XCTAssertEqual(EdgePalette.make(.milk, cover: cover), .milk)
+        XCTAssertEqual(EdgePalette.make(.cover, cover: nil), .milk)
+        let c = EdgePalette.make(.cover, cover: cover)
+        XCTAssertEqual(c.left, c.right)
+        XCTAssertEqual(c.strength, 1)
+        XCTAssertEqual(c.left.g, 0.25, accuracy: 1e-9)      // 25% of the way to white
+        let two = EdgePalette.make(.twoTone, cover: cover)
+        XCTAssertEqual(two.left, c.left)
+        XCTAssertNotEqual(two.left, two.right)
+        XCTAssertEqual(two.right.g, 0.42 + 0.58 * 0.25, accuracy: 1e-9)
+    }
+
+    func testColourFadesBetweenSongs() {
+        var fade = EdgeColourFade(.milk)
+        XCTAssertTrue(fade.isDone)
+        let red = EdgePalette.make(.cover, cover: RGBColor(r: 1, g: 0, b: 0))
+        fade.setTarget(red)
+        XCTAssertFalse(fade.isDone)
+        XCTAssertEqual(fade.current, .milk)
+        fade.advance(by: 0.75)      // halfway: smoothstep(0.5) = 0.5
+        XCTAssertEqual(fade.current.strength, 0.5, accuracy: 1e-9)
+        XCTAssertEqual(fade.current.left.g, (1 + 0.25) / 2, accuracy: 1e-9)
+        fade.advance(by: 5)
+        XCTAssertTrue(fade.isDone)
+        XCTAssertEqual(fade.current, red)
+        fade.setTarget(red)         // same colour again: nothing starts
+        XCTAssertTrue(fade.isDone)
+    }
+
+    func testDemoLevels() {
+        let a = EdgeDemoLevels.bands(at: 0)
+        XCTAssertEqual(a[0], 0.25, accuracy: tol)
+        XCTAssertEqual(a[1], 0.35097652, accuracy: tol)
+        let b = EdgeDemoLevels.bands(at: 0.125)
+        XCTAssertEqual(b[0], 0.76941429, accuracy: tol)
+        XCTAssertEqual(b[7], 0.58962591, accuracy: tol)
+        for t in stride(from: 0.0, to: 5.0, by: 0.37) {
+            for v in EdgeDemoLevels.bands(at: t) { XCTAssertTrue(v >= 0 && v <= 1) }
+        }
     }
 }
