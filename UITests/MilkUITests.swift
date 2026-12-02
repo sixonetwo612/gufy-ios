@@ -53,6 +53,9 @@ final class MilkUITests: XCTestCase {
         XCTAssertTrue(element(app, "milkPicture").waitForExistence(timeout: 10))
         sleep(3)
         attachScreenshot(named: "30-milk")
+        // A later frame in portrait: shapes and rings should look round, not squashed.
+        sleep(4)
+        attachScreenshot(named: "milk-round")
 
         // Tap: the buttons and the name show.
         element(app, "milkPicture").tap()

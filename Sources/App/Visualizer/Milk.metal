@@ -36,7 +36,12 @@ struct MilkUniforms {
 };
 
 constant float MILK_TAU = 6.2831853;
-constant float MILK_SIM_ASPECT = 1.7777778;
+
+// The picture's real shape (width over height): 16:9 on a wide screen, about 0.46 on a tall phone.
+// It reaches the shader as aspect x over aspect y. Mirrored in Swift by MilkAspect (Core/MilkEngine.swift).
+static float milk_aspect(constant MilkUniforms &u) {
+    return u.size.z / u.size.w;
+}
 
 constexpr sampler milkWrap(coord::normalized, address::repeat, filter::linear);
 
@@ -64,7 +69,8 @@ static float2 milk_warped(MilkWarp w, float2 uv, constant MilkUniforms &u) {
     float ay = u.size.w;
     float2 p = float2(x * ax / ay, y);
     // From 0 in the middle to about 1 in the corners, the way MilkDrop reckons it.
-    float rad = length(p) / sqrt(MILK_SIM_ASPECT * MILK_SIM_ASPECT + 1.0);
+    float asp = milk_aspect(u);
+    float rad = length(p) / sqrt(asp * asp + 1.0);
     float ang = atan2(p.y, p.x);
     float zoom = max(w.z.x + w.zr.x * sin(rad * w.zr.y + w.zr.z) + w.za.x * sin(ang * w.za.y + w.za.z), 0.02);
     float rot = w.z.z + w.rr.x * sin(rad * w.rr.y + w.rr.z) + w.ra.x * sin(ang * w.ra.y + w.ra.z);
@@ -92,11 +98,11 @@ static float2 milk_warped(MilkWarp w, float2 uv, constant MilkUniforms &u) {
     vv = (vv - 0.5) / ay + 0.5;
     float2 result = float2(uu, vv);
     if (w.fold.x >= 2.0) {
-        float2 q = float2((result.x - 0.5) * MILK_SIM_ASPECT, result.y - 0.5);
+        float2 q = float2((result.x - 0.5) * asp, result.y - 0.5);
         float seg = MILK_TAU / w.fold.x;
         float an = abs(fract((atan2(q.y, q.x) + w.fold.y) / seg + 0.5) - 0.5) * seg;
         float r = length(q);
-        result = float2(0.5 + r * cos(an) / MILK_SIM_ASPECT, 0.5 + r * sin(an));
+        result = float2(0.5 + r * cos(an) / asp, 0.5 + r * sin(an));
     }
     if (w.fold.z > 0.5) {
         result.x = 0.5 - abs(result.x - 0.5);
@@ -113,7 +119,7 @@ static float2 milk_warped(MilkWarp w, float2 uv, constant MilkUniforms &u) {
 // How much a point belongs to a as the two presets give way to each other: a pattern from 0 to 1, swept
 // over. These are the shapes of MilkDrop3's double presets.
 static float milk_pattern(float2 uv, float amount, float kind, constant MilkUniforms &u) {
-    float2 q = float2((uv.x - 0.5) * MILK_SIM_ASPECT, uv.y - 0.5);
+    float2 q = float2((uv.x - 0.5) * milk_aspect(u), uv.y - 0.5);
     float f = 0.5;
     if (kind < 0.5) {
         return amount;
@@ -272,7 +278,7 @@ fragment float4 fs_comp(MilkFull v [[stage_in]],
     if (u.pal.z != 1.0) {
         col = mix(float3(dot(col, float3(0.299, 0.587, 0.114))), col, u.pal.z);
     }
-    float edge = length((v.uv - 0.5) * float2(MILK_SIM_ASPECT / 1.3, 1.0));
+    float edge = length((v.uv - 0.5) * float2(milk_aspect(u) / 1.3, 1.0));
     col *= 1.0 - u.pal.w * smoothstep(0.35, 0.8, edge);
     float bright2 = max(col.r, max(col.g, col.b));
     return float4(clamp(col, float3(0.0), float3(1.0)), clamp(0.15 + bright2 * 1.2, 0.0, 0.94));
