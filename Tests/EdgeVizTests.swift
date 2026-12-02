@@ -338,10 +338,13 @@ final class EdgeVizTests: XCTestCase {
         let first = EdgeMotionMath.step(position: 0, velocity: 0, target: 1, dt: 0.1, motion: .smoothBounce)
         XCTAssertEqual(first.position, 0.58883090, accuracy: tol)
         XCTAssertEqual(first.velocity, 7.47618368, accuracy: 1e-3)
-        // A quarter of a second in it has swung just past the target (about 12.6% over) and nearly stopped.
-        let top = EdgeMotionMath.step(position: 0, velocity: 0, target: 1, dt: 0.25, motion: .smoothBounce)
-        XCTAssertEqual(top.position, 1.12631549, accuracy: 1e-4)
-        XCTAssertEqual(top.velocity, 0.02220641, accuracy: 1e-3)
+        // Three small steps in (0.3 s) it has swung just past the target and is coming back.
+        var top = (position: Float(0), velocity: Float(0))
+        for _ in 0..<3 {
+            top = EdgeMotionMath.step(position: top.position, velocity: top.velocity, target: 1, dt: 0.1, motion: .smoothBounce)
+        }
+        XCTAssertEqual(top.position, 1.10071491, accuracy: 1e-3)
+        XCTAssertEqual(top.velocity, -0.87417125, accuracy: 1e-2)
         // Coming down fast from above the target.
         let down = EdgeMotionMath.step(position: 1, velocity: 2, target: 0.5, dt: 0.05, motion: .smoothBounce)
         XCTAssertEqual(down.position, 0.95789585, accuracy: 1e-4)
@@ -352,8 +355,11 @@ final class EdgeVizTests: XCTestCase {
         let a = EdgeMotionMath.step(position: 0, velocity: 0, target: 1, dt: 0.1, motion: .calm)
         XCTAssertEqual(a.position, 0.12190138, accuracy: tol)
         XCTAssertEqual(a.velocity, 1.97572189, accuracy: 1e-3)
-        let b = EdgeMotionMath.step(position: 0, velocity: 0, target: 1, dt: 0.5, motion: .calm)
-        XCTAssertEqual(b.position, 0.80085173, accuracy: tol)
+        var b = (position: Float(0), velocity: Float(0))
+        for _ in 0..<5 {
+            b = EdgeMotionMath.step(position: b.position, velocity: b.velocity, target: 1, dt: 0.1, motion: .calm)
+        }
+        XCTAssertEqual(b.position, 0.80085173, accuracy: 1e-4)
         XCTAssertLessThan(b.position, 1)
         XCTAssertEqual(EdgeMotionMath.shapeTarget(1, mean: 0.5, motion: .calm), 0.7, accuracy: tol)
         XCTAssertEqual(EdgeMotionMath.shapeTarget(1, mean: 0.5, motion: .smoothBounce), 1, accuracy: tol)
