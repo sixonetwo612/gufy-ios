@@ -160,7 +160,8 @@ Step 1 (engine, queue, cache, quality, mini player, Now Playing, queue view, fak
 - 8B (built, released 2026-12-02; not checked on a device): full-screen Milk on Now Playing. 70 presets ported from the desktop with 2.5 s soft cuts, Metal drawing, cover colours, Settings section "Full-screen visualizer" (Preset / Quality / Change every). Tests: 37 engine and palette tests (values from the desktop Rust code), MilkShow tests, MilkUITests (screenshots 30, 30b, 30c). Not checked on a phone: how each preset looks on a portrait screen, the shader and blend modes on a real GPU, 60/30 fps, battery and heat, AirPlay pretend motion, swipe feel.
 
 ## Phase 9: NFC
-- Tap a tag to play an album or playlist; write tags from the app. First check that AltStore's free signing allows the NFC entitlement.
+- Works now with no new code: the Shortcuts app's NFC automation (Automation → NFC → scan any tag → action "Play Album" / "Play Playlist" / "Play Mix" from Gufy) uses the App Intents from Phase 5b, so it needs no NFC entitlement.
+- Not built: reading or writing tags inside the app. That needs the NFC Tag Reading entitlement, and it is unclear if AltStore's free signing keeps it (Apple's capability table could not be read). Only worth trying if the Shortcuts way is not enough.
 
 ## Phase 10: downloads
 - BUILT (2026-12-02, branch p10, not released): albums and playlists download in the background (one background URLSession, one song at a time), the Downloads screen (Home card), the round download button, downloaded marks on song rows, Settings → Downloads (Quality, Use mobile data, Offline mode, size). See DESIGN.md "Downloads". Tests: DownloadPlanTests, DownloadStoreTests, DownloadQueueTests, DownloadsUITests (screenshots 31, 31b, 31c, 31d).
