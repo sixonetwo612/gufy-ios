@@ -523,7 +523,7 @@ final class MilkEngine: MilkEngineAPI {
     private struct Running {
         var body: MilkBody
         var look = MilkLook()
-        init(_ body: MilkBody) { self.body = body }
+        init(_ body: @escaping MilkBody) { self.body = body }
     }
 
     private static let softPatterns: [MilkPattern] = [.circle, .plasma, .side, .diagonal, .checker, .stripes]
