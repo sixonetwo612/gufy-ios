@@ -56,7 +56,8 @@ final class AutoMixUITests: XCTestCase {
         let title = element(app, "nowPlayingTitle")
         let before = title.label
 
-        // The pills (quality, shuffle, repeat, mix) are one element; its text holds "Mix" when a blend is ready.
+        // The pills (quality, shuffle, repeat, mix) are one element in the More sheet; its text holds "Mix" when a blend is ready.
+        app.buttons["moreButton"].firstMatch.tap()
         let pills = element(app, "statePills")
         XCTAssertTrue(pills.waitForExistence(timeout: 30))
         var sawMix = false
@@ -66,6 +67,9 @@ final class AutoMixUITests: XCTestCase {
         }
         XCTAssertTrue(sawMix, "The Mix pill never showed")
         attachScreenshot(named: "automix-pill")
+        // Close the More sheet by pulling it down, then wait for the song to change.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)))
 
         // Wait for the next song.
         var changed = false

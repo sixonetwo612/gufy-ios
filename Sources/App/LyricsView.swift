@@ -146,18 +146,12 @@ struct LyricsView: View {
                                     .accessibilityIdentifier("translateToggle")
                             }
                         }
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button(action: { dismiss() }) {
-                                Text("Done")
-                                    .font(Velvet.Font.bold(16, relativeTo: .body))
-                                    .foregroundStyle(Velvet.Color.text)
-                            }
-                            .accessibilityIdentifier("lyricsDone")
-                        }
                     }
             }
             .tint(Velvet.Color.accent(tint))
         }
+        // Pull down from the top to close (the list below scrolls, so only the top part counts).
+        .pullDownToClose(startZone: 170) { dismiss() }
         // Runs when the page opens and again when the song changes; never in the background.
         .task(id: track?.key) {
             current = nil
@@ -267,7 +261,7 @@ struct LyricsView: View {
 
 // Invisible helper. While the song plays it looks at the position twice a second or so and,
 // only when the line has moved on, updates `current`. It stops when paused or the screen is off.
-private struct LyricsTicker: View {
+struct LyricsTicker: View {
     @EnvironmentObject private var player: PlayerModel
     let times: [Double]
     let paused: Bool

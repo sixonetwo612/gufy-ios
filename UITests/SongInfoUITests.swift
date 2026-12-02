@@ -44,6 +44,7 @@ final class SongInfoUITests: XCTestCase {
         app.buttons["miniPlayerOpen"].firstMatch.tap()
         XCTAssertTrue(element(app, "nowPlayingTitle").waitForExistence(timeout: 30))
 
+        app.buttons["moreButton"].firstMatch.tap()
         let button = element(app, "songInfoButton")
         XCTAssertTrue(button.waitForExistence(timeout: 10))
         button.tap()
@@ -56,7 +57,9 @@ final class SongInfoUITests: XCTestCase {
         sleep(1)
         attachScreenshot(named: "song-info")
 
-        element(app, "songInfoDone").tap()
+        // Pull the sheet down to close it.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)))
         XCTAssertTrue(element(app, "nowPlayingTitle").waitForExistence(timeout: 10))
     }
 }
