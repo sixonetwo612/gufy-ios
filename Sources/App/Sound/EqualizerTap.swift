@@ -1,6 +1,7 @@
 import AVFoundation
 import MediaToolbox
 import os
+import Synchronization
 
 // The audio side of the equalizer and of Karaoke: one MTAudioProcessingTap per song that first takes
 // the voice out (VoiceStage, only for the item that has the voice) and then filters the audio (EQ).
@@ -89,6 +90,10 @@ struct EQTapContext {
     var expected: Int                        // where the next buffer should start (song frames)
     var hasExpected: Bool
     var channelPointers: UnsafeMutablePointer<UnsafeMutablePointer<Float>>   // maxChannels entries
+    // The edge visualizer's meter (EdgeViz.swift): measures the final audio, only while the edge is on screen.
+    var meter: BandMeter
+    var meterLevels: UnsafeMutablePointer<Float>   // the 8 levels of the last finished window
+    var meterRunning: Bool
 }
 
 private let eqMaxChannels = 8
@@ -141,12 +146,15 @@ private let eqTapInit: MTAudioProcessingTapInitCallback = { _, clientInfo, stora
     EQMath.writeFlat(target, slots: n)
     let state = UnsafeMutablePointer<Double>.allocate(capacity: eqMaxChannels * n * 2)
     state.initialize(repeating: 0, count: eqMaxChannels * n * 2)
+    let meterLevels = UnsafeMutablePointer<Float>.allocate(capacity: EdgeMath.bands)
+    meterLevels.initialize(repeating: 0, count: EdgeMath.bands)
     let ctx = UnsafeMutablePointer<EQTapContext>.allocate(capacity: 1)
     ctx.initialize(to: EQTapContext(shared: EQShared.shared.pointers, seen: UInt64.max, sampleRate: 44100,
                                     channels: 2, active: false,
                                     current: current, target: target, step: step, rampLeft: 0, state: state,
                                     token: token, voice: VoiceShared.shared.pointers, ramp: VoiceRamp(),
-                                    expected: 0, hasExpected: false, channelPointers: channelPointers))
+                                    expected: 0, hasExpected: false, channelPointers: channelPointers,
+                                    meter: BandMeter(sampleRate: 44100), meterLevels: meterLevels, meterRunning: false))
     storageOut.pointee = UnsafeMutableRawPointer(ctx)
 }
 
@@ -157,6 +165,8 @@ private let eqTapFinalize: MTAudioProcessingTapFinalizeCallback = { tap in
     ctx.pointee.step.deallocate()
     ctx.pointee.state.deallocate()
     ctx.pointee.channelPointers.deallocate()
+    ctx.pointee.meter.deallocate()
+    ctx.pointee.meterLevels.deallocate()
     ctx.deinitialize(count: 1)
     ctx.deallocate()
 }
@@ -182,6 +192,10 @@ private let eqTapPrepare: MTAudioProcessingTapPrepareCallback = { tap, _, format
     ctx.pointee.rampLeft = 0
     ctx.pointee.hasExpected = false
     ctx.pointee.ramp = VoiceRamp()
+    // A fresh meter for this song's sample rate (made here, never on the audio thread).
+    ctx.pointee.meter.deallocate()
+    ctx.pointee.meter = BandMeter(sampleRate: Float(f.mSampleRate))
+    ctx.pointee.meterRunning = false
     let rate = Int(f.mSampleRate)
     let active = ctx.pointee.active
     let token = ctx.pointee.token
@@ -239,6 +253,37 @@ private func voiceStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList:
                        notBefore: notBefore, lag: shared.pointee.lag, ramp: &ctx.pointee.ramp)
 }
 
+// The edge visualizer's part of the audio thread: measures the 8 bands of the final audio, but only while
+// something on screen wants them (one atomic read per buffer otherwise). The result goes out as one
+// atomic number, so nothing waits and nothing is torn.
+private func meterStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList: UnsafeMutablePointer<AudioBufferList>,
+                        frameCount: Int) {
+    if !edgeMeterWanted.load(ordering: .relaxed) {
+        if ctx.pointee.meterRunning {
+            ctx.pointee.meter.reset()      // half-collected samples are stale by the time it is wanted again
+            ctx.pointee.meterRunning = false
+        }
+        return
+    }
+    ctx.pointee.meterRunning = true
+    let list = UnsafeMutableAudioBufferListPointer(bufferList)
+    let channels = min(list.count, eqMaxChannels)
+    if channels < 1 { return }
+    var count = frameCount
+    var channel = 0
+    while channel < channels {
+        guard let data = list[channel].mData else { return }
+        count = min(count, Int(list[channel].mDataByteSize) / MemoryLayout<Float>.size)
+        ctx.pointee.channelPointers[channel] = data.assumingMemoryBound(to: Float.self)
+        channel += 1
+    }
+    if ctx.pointee.meter.feed(channels: UnsafePointer(ctx.pointee.channelPointers), channelCount: channels,
+                              frames: count, levels: ctx.pointee.meterLevels) {
+        edgeLevelsWord.store(EdgeLevelsPacking.pack(ctx.pointee.meterLevels), ordering: .relaxed)
+        edgeLevelsTick.wrappingAdd(1, ordering: .relaxed)
+    }
+}
+
 // The audio thread. Nothing in here may allocate, wait, log or touch a class.
 private let eqTapProcess: MTAudioProcessingTapProcessCallback = { tap, frames, _, bufferList, framesOut, flagsOut in
     var range = CMTimeRange()
@@ -253,24 +298,26 @@ private let eqTapProcess: MTAudioProcessingTapProcessCallback = { tap, frames, _
     // Flat settings: the audio passes untouched (and the filter memory is cleared for next time).
     if EQMath.isFlat(current: ctx.pointee.current, slots: slots, rampLeft: ctx.pointee.rampLeft) {
         ctx.pointee.state.update(repeating: 0, count: eqMaxChannels * slots * 2)
-        return
-    }
-    let list = UnsafeMutableAudioBufferListPointer(bufferList)
-    var channel = 0
-    while channel < list.count && channel < eqMaxChannels {
-        let buffer = list[channel]
-        if let data = buffer.mData {
-            let count = min(frameCount, Int(buffer.mDataByteSize) / MemoryLayout<Float>.size)
-            EQMath.processChannelRamped(samples: data.assumingMemoryBound(to: Float.self), count: count,
-                                        current: ctx.pointee.current, step: ctx.pointee.step,
-                                        rampLeft: ctx.pointee.rampLeft,
-                                        state: ctx.pointee.state + channel * slots * 2, slots: slots)
+    } else {
+        let list = UnsafeMutableAudioBufferListPointer(bufferList)
+        var channel = 0
+        while channel < list.count && channel < eqMaxChannels {
+            let buffer = list[channel]
+            if let data = buffer.mData {
+                let count = min(frameCount, Int(buffer.mDataByteSize) / MemoryLayout<Float>.size)
+                EQMath.processChannelRamped(samples: data.assumingMemoryBound(to: Float.self), count: count,
+                                            current: ctx.pointee.current, step: ctx.pointee.step,
+                                            rampLeft: ctx.pointee.rampLeft,
+                                            state: ctx.pointee.state + channel * slots * 2, slots: slots)
+            }
+            channel += 1
         }
-        channel += 1
+        ctx.pointee.rampLeft = EQMath.advanceRamp(current: ctx.pointee.current, step: ctx.pointee.step,
+                                                  target: ctx.pointee.target, slots: slots,
+                                                  rampLeft: ctx.pointee.rampLeft, frames: frameCount)
     }
-    ctx.pointee.rampLeft = EQMath.advanceRamp(current: ctx.pointee.current, step: ctx.pointee.step,
-                                              target: ctx.pointee.target, slots: slots,
-                                              rampLeft: ctx.pointee.rampLeft, frames: frameCount)
+    // The edge visualizer measures what is left: the final audio, also when the EQ was flat.
+    meterStage(ctx, bufferList, frameCount: frameCount)
 }
 
 enum EQTap {

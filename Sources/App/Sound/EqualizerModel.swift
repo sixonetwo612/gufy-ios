@@ -2,7 +2,7 @@ import AVFoundation
 
 // The equalizer: its saved settings and the link to the songs that are playing.
 // It also owns the one audio tap per song, which Karaoke shares (voice stage first, then the EQ).
-// The tap exists when the EQ is on OR Karaoke is wanted; with both off, songs get no audio mix at all,
+// The tap exists when the EQ is on OR Karaoke is wanted OR the edge visualizer is on; with both off, songs get no audio mix at all,
 // so it costs nothing.
 @MainActor
 final class EqualizerModel: ObservableObject {
@@ -22,8 +22,10 @@ final class EqualizerModel: ObservableObject {
     private let items = NSMapTable<AVPlayerItem, NSNumber>.weakToStrongObjects()
     // True while Karaoke is on (set by KaraokeModel): songs need the tap even with the EQ off.
     private(set) var karaokeWanted = false
+    // True while the mini player edge visualizer is switched on: songs need the tap to measure the sound.
+    private(set) var edgeVizWanted = false
     private var allItems: [AVPlayerItem] { items.keyEnumerator().allObjects.compactMap { $0 as? AVPlayerItem } }
-    private var needsTap: Bool { settings.enabled || karaokeWanted }
+    private var needsTap: Bool { settings.enabled || karaokeWanted || edgeVizWanted }
     private var loggedAttachProblem = false
 
     init(defaults: UserDefaults = .standard,
@@ -55,13 +57,24 @@ final class EqualizerModel: ObservableObject {
         karaokeWanted = on
         if on {
             for item in allItems { install(on: item) }
-        } else if !settings.enabled {
+        } else if !settings.enabled && !edgeVizWanted {
             // Let the voice fade out first (4800 frames is 0.1 s), then take the tap away.
             Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 400_000_000)
                 guard let self = self, !self.needsTap else { return }
                 for item in self.allItems { item.audioMix = nil }
             }
+        }
+    }
+
+    // EdgeVizModel: the edge visualizer was switched on or off in Settings.
+    func setEdgeVizWanted(_ on: Bool) {
+        guard on != edgeVizWanted else { return }
+        edgeVizWanted = on
+        if on {
+            for item in allItems { install(on: item) }
+        } else if !settings.enabled && !karaokeWanted {
+            for item in allItems { item.audioMix = nil }
         }
     }
 
@@ -76,7 +89,7 @@ final class EqualizerModel: ObservableObject {
             for item in allItems { install(on: item) }
         } else {
             Log.shared.write("eq off")
-            if !karaokeWanted { for item in allItems { item.audioMix = nil } }
+            if !karaokeWanted && !edgeVizWanted { for item in allItems { item.audioMix = nil } }
         }
     }
 

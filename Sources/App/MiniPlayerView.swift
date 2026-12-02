@@ -77,6 +77,8 @@ struct MiniPlayerView: View {
                         .overlay(Capsule().stroke(Velvet.Color.rule, lineWidth: 1))
                 }
             }
+            // The edge visualizer rides the top edge of the bar. It is an overlay, so it never changes the layout or taps.
+            .overlay(alignment: .top) { EdgeVisualizerOverlay(track: track) }
             .padding(.horizontal, inAccessory ? 0 : 12)
             .padding(.bottom, inAccessory ? 0 : 4)
             .sensoryFeedback(.impact(weight: .light), trigger: player.isPlaying)

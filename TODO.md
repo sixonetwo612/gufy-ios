@@ -154,7 +154,8 @@ Step 1 (engine, queue, cache, quality, mini player, Now Playing, queue view, fak
 - NEXT part B: the 4-part stem mixer from the server's GMB1 masks (needs an FFT on the phone while playing: weigh the battery cost first).
 
 ## Phase 8: visualizers
-- The server makes a tiny loudness-over-time file per song; the phone draws from it (no audio analysis on the phone). Runs only while visible, capped frame rate, off in Low Power Mode.
+- 8A (done, built by CI; not checked on a device): the mini player edge line. Six looks (Milk line, Mist, Pearls, Silk, Breath, Frost peaks) plus Shuffle, a Settings section "Mini player edge" (off by default), strength slider, cover-colour toggle. Code: Sources/Core/EdgeViz.swift, Sources/App/Visualizer/, Sources/App/Sound/EdgeAudio.swift, tap meter in EqualizerTap.swift. Not checked on a phone: how the line looks and feels, Low Power Mode on/off, AirPlay resting flat, clipping above the bar on iOS 26, battery and GPU cost, the 8-band meter on real music.
+- 8B (not started): full-screen Milk on Now Playing: 72 presets, 2.5 s soft blends between them. Reuse the 8A level meter and Shuffle blend rules.
 
 ## Phase 9: NFC
 - Tap a tag to play an album or playlist; write tags from the app. First check that AltStore's free signing allows the NFC entitlement.
