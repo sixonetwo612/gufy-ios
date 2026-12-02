@@ -12,5 +12,6 @@ enum AppServices {
     static var account: GufyAccountModel?
     static var equalizer: EqualizerModel?
     static var karaoke: KaraokeModel?
+    static var stem: StemMixerModel?
     static let router = AppRouter()
 }

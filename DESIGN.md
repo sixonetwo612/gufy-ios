@@ -141,6 +141,15 @@ Goal: the lock screen looks like Apple Music on iOS 26: tap the cover and it fil
 - Fake mode (`-FakePlex`): Song info shows a fixed made-up map; Karaoke says "On" but leaves the sound alone.
 - Part B (later): the 4-part stem mixer (voice, drums, bass, other) from the server's GMB1 masks. Needs an FFT on the phone while playing, so it costs battery; to be weighed first.
 
+## Stem mixer (7B)
+- Four sliders (Voice, Drums, Bass, Other) turn parts of the playing song up or down, plus three presets. Sheet opens from the "Mixer" button on Now Playing.
+- How: the Gufy server makes a per-bin mask file ahead of time (GMB1). The player tap runs a short-time transform on the song, scales each bin by the mask mix, and transforms back. Order in the tap: voice stage, mixer stage, EQ.
+- Hand-off: the model decodes the blocks around the playing spot off the main thread and publishes them as a window through a lock-protected shared pointer (the same style as the karaoke voice data); the tap only try-locks and bypasses if busy. Old blocks are freed only after the new window is in place, so the audio thread never reads freed memory.
+- Battery: no timers and no polling. The window moves on a one-shot boundary observer plus seek callbacks. Nothing is fetched while the sliders are flat. Downloads use Wi-Fi only unless "Use on mobile data" is on; Low Data Mode always blocks; cached masks work on any network. The next queued song's masks are fetched once.
+- Latency: the transform adds one frame of delay, 2048 frames (about 46 ms at 44.1 kHz; 4096 at 88.2/96 kHz, about 46 ms at 88.2).
+- Cache: Caches/masks/<hash>-<rate>.gmb, oldest-used removed above 300 MB.
+- Not done: masks with downloaded albums offline, blends (mixer is off while two songs blend), rates other than 44.1/48/88.2/96 kHz.
+
 ## Moving covers (phase 11)
 - **In the app** (`Sources/App/Motion`): the grid, album header, mini player and Now Playing play a looping, muted video when one exists. At most 6 play at once (`MotionCoverRules.maxPlaying`), the most recently shown first; all pause in the background and in Low Power Mode. Reduce Motion is ignored here on purpose (the user asked for moving covers everywhere); the Settings "Moving covers" switch turns them off.
 - **Where videos come from, in order:** the user's own animated `cover.webp` files (made into videos by the Gufy server, below), then Apple Music motion covers (`AppleMotion`). Videos are fetched on Wi-Fi only (not expensive, not Low Data) and cached.

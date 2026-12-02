@@ -153,7 +153,9 @@ Step 1 (engine, queue, cache, quality, mini player, Now Playing, queue view, fak
 ## Phase 7: stems, karaoke and song analysis
 - All made on the server; the phone fetches and plays the results.
 - DONE part A (2026-12-02): karaoke from the server's voice file (own zstd decoder, VoiceFile, line-up, voice stage in the audio tap before the EQ) and the Song info sheet (BPM, key, energy, sections, singing). Branch p7. Phone checks: sign in to Gufy; turn on "Karaoke voices for every song" on the server dashboard (starts Off); play an Original-file song on Wi-Fi, open Karaoke. Not checked on a phone: AutoMix blends with karaoke on, the next song's voice arriving late.
-- NEXT part B: the 4-part stem mixer from the server's GMB1 masks (needs an FFT on the phone while playing: weigh the battery cost first).
+- Part B (stem mixer, 4 sliders from the server's GMB1 masks): BUILT, not released. See DESIGN.md "Stem mixer (7B)".
+  - NOT DONE: masks offline with downloaded albums (masks are only cached after a stream on Wi-Fi or opted-in mobile data).
+  - NOT DONE: mixing during an AutoMix blend; masks for songs whose rate the server has no masks for.
 
 ## Phase 8: visualizers
 - 8A (done, built by CI; not checked on a device): the mini player edge line. Six looks (Milk line, Mist, Pearls, Silk, Breath, Frost peaks) plus Shuffle, a Settings section "Mini player edge" (off by default), strength slider, cover-colour toggle. Code: Sources/Core/EdgeViz.swift, Sources/App/Visualizer/, Sources/App/Sound/EdgeAudio.swift, tap meter in EqualizerTap.swift. Not checked on a phone: how the line looks and feels, Low Power Mode on/off, AirPlay resting flat, clipping above the bar on iOS 26, battery and GPU cost, the 8-band meter on real music.
