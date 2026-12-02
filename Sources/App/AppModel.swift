@@ -59,8 +59,13 @@ final class AppModel: ObservableObject {
     // made-up code and never touches the network (for screenshots).
     let isFakeSignIn: Bool
 
-    init() {
-        let arguments = ProcessInfo.processInfo.arguments
+    convenience init() {
+        self.init(arguments: ProcessInfo.processInfo.arguments)
+    }
+
+    // The real setup. Tests pass their own list (for example ["-FakePlex"]) so they do not
+    // depend on how the test app was launched.
+    init(arguments: [String]) {
         isFake = arguments.contains("-FakePlex")
         isFakeSignIn = arguments.contains("-FakeSignIn")
         if isFakeSignIn {
