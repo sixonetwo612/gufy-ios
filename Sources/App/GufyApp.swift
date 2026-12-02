@@ -29,8 +29,10 @@ struct GufyApp: App {
         _listening = StateObject(wrappedValue: heard)
         let playing = PlayerModel(app: app, listening: heard)
         _player = StateObject(wrappedValue: playing)
-        // Downloads (Phase 10). TODO(dl-engine): hand the model to the player.
-        _downloads = StateObject(wrappedValue: DownloadsModel(app: app))
+        // Downloads (Phase 10): the player plays downloaded files first and obeys Offline mode.
+        let saving = DownloadsModel(app: app)
+        playing.downloads = saving
+        _downloads = StateObject(wrappedValue: saving)
         let made = MixesModel(app: app, listening: heard)
         made.isPlayerBusy = { [weak playing] in playing?.isStartingSong ?? false }
         _mixes = StateObject(wrappedValue: made)
@@ -90,7 +92,9 @@ struct GufyApp: App {
     }
 
     var body: some Scene {
-        WindowGroup {
+        // Taken out here so the background task closure does not capture the whole app struct.
+        let saving: DownloadsModel = downloads
+        return WindowGroup {
             RootView()
                 .font(Velvet.Font.body)
                 .preferredColorScheme(.dark)
@@ -120,9 +124,14 @@ struct GufyApp: App {
                         mixes.refreshIfDue()
                         OwnMotionCoverStore.shared.refreshIfDue()
                         wake.syncWithSystem()
+                        downloads.appBecameActive()
                         account.flush()
                     }
                 }
+        }
+        // The system woke the app for finished background downloads.
+        .backgroundTask(.urlSession(DownloadsModel.backgroundIdentifier)) {
+            await saving.handleBackgroundEvents()
         }
     }
 

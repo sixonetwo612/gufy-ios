@@ -9,6 +9,15 @@ final class NetworkWatcher: @unchecked Sendable {
     private let lock = NSLock()
     private var latest = NetworkState()
     private var heardFirst = false
+    private var listeners: [@MainActor () -> Void] = []
+
+    // More listeners (the downloads). They run on the main thread whenever the network differs from what was
+    // known before, also for the first report after starting (which `onChange` of `start` skips).
+    func addListener(_ listener: @escaping @MainActor () -> Void) {
+        lock.lock()
+        listeners.append(listener)
+        lock.unlock()
+    }
 
     // The network as of the last event.
     var state: NetworkState {
@@ -32,7 +41,11 @@ final class NetworkWatcher: @unchecked Sendable {
             let first = !self.heardFirst
             self.latest = now
             self.heardFirst = true
+            let heard = self.listeners
             self.lock.unlock()
+            if changed {
+                for listener in heard { Task { @MainActor in listener() } }
+            }
             if changed && !first {
                 Task { @MainActor in onChange() }
             }
