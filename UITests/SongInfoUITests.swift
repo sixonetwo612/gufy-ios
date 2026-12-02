@@ -1,0 +1,62 @@
+import XCTest
+
+// Song info in the demo (-FakePlex): open Now Playing, tap the info button, see the made-up map.
+final class SongInfoUITests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = true
+    }
+
+    private func attachScreenshot(named name: String) {
+        let shot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
+        return app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    private func tapTab(_ app: XCUIApplication, _ name: String) {
+        let inBar = app.tabBars.buttons[name]
+        if inBar.waitForExistence(timeout: 5) {
+            inBar.tap()
+        } else {
+            app.buttons[name].firstMatch.tap()
+        }
+    }
+
+    func testSongInfoSheetShowsTheFakeMap() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FakePlex"]
+        app.launch()
+
+        XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 30))
+        tapTab(app, "Albums")
+        let albumCell = element(app, "albumCell")
+        XCTAssertTrue(albumCell.waitForExistence(timeout: 30))
+        albumCell.tap()
+        let row = app.buttons.matching(identifier: "trackRow").firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 30))
+        row.tap()
+        XCTAssertTrue(element(app, "miniPlayer").waitForExistence(timeout: 30))
+        app.buttons["miniPlayerOpen"].firstMatch.tap()
+        XCTAssertTrue(element(app, "nowPlayingTitle").waitForExistence(timeout: 30))
+
+        let button = element(app, "songInfoButton")
+        XCTAssertTrue(button.waitForExistence(timeout: 10))
+        button.tap()
+
+        let tempo = element(app, "songInfoTempo")
+        XCTAssertTrue(tempo.waitForExistence(timeout: 20))
+        XCTAssertTrue(tempo.label.contains("120 BPM"), "Tempo tile said: \(tempo.label)")
+        XCTAssertTrue(element(app, "songInfoKey").label.contains("A minor"))
+        XCTAssertTrue(element(app, "songInfoChart").exists)
+        sleep(1)
+        attachScreenshot(named: "song-info")
+
+        element(app, "songInfoDone").tap()
+        XCTAssertTrue(element(app, "nowPlayingTitle").waitForExistence(timeout: 10))
+    }
+}

@@ -55,32 +55,42 @@ struct SongMap: Decodable, Equatable {
 extension SongMap {
     // "122 BPM" (rounded to a whole number); nil without a tempo or with bpm <= 0.
     var bpmText: String? {
-        // TODO(builder-B)
-        return nil
+        guard let tempo = tempo, tempo.bpm.isFinite, tempo.bpm > 0 else { return nil }
+        return "\(Int(tempo.bpm.rounded())) BPM"
     }
 
     // True when the tempo holds steady (steady >= 0.8).
     var isSteady: Bool {
-        // TODO(builder-B)
-        return false
+        guard let tempo = tempo else { return false }
+        return tempo.steady >= 0.8
     }
 
     // "A minor · 8A"; just "8A" when the code is not on the wheel; nil without a key.
     var keyText: String? {
-        // TODO(builder-B)
-        return nil
+        guard let key = key else { return nil }
+        let code = key.camelot.trimmingCharacters(in: .whitespaces).uppercased()
+        if code.isEmpty { return nil }
+        if let name = Camelot.keyName(code) { return "\(name) · \(code)" }
+        return code
     }
 
     // The index of the section playing at `seconds` (the last start <= seconds); nil without
     // sections or before the first start. Example: sections [0, 16, 48]: 0 -> 0, 15.9 -> 0, 16 -> 1, 300 -> 2.
     func section(at seconds: Double) -> Int? {
-        // TODO(builder-B)
-        return nil
+        guard let starts = sections else { return nil }
+        var found: Int?
+        for (index, start) in starts.enumerated() where start <= seconds {
+            found = index
+        }
+        return found
     }
 
     // True when `seconds` falls inside a singing stretch (start <= seconds < end).
     func isSinging(at seconds: Double) -> Bool {
-        // TODO(builder-B)
+        guard let stretches = singing else { return false }
+        for stretch in stretches where stretch.count >= 2 {
+            if stretch[0] <= seconds && seconds < stretch[1] { return true }
+        }
         return false
     }
 }
@@ -99,8 +109,16 @@ enum VoiceFetch: Equatable {
 // 10A B minor, 10B D major, 11A F♯ minor, 11B A major, 12A D♭ minor, 12B E major.
 // Case-insensitive ("8a" works); anything else -> nil.
 enum Camelot {
+    private static let names: [String: String] = [
+        "1A": "A♭ minor", "1B": "B major", "2A": "E♭ minor", "2B": "F♯ major",
+        "3A": "B♭ minor", "3B": "D♭ major", "4A": "F minor", "4B": "A♭ major",
+        "5A": "C minor", "5B": "E♭ major", "6A": "G minor", "6B": "B♭ major",
+        "7A": "D minor", "7B": "F major", "8A": "A minor", "8B": "C major",
+        "9A": "E minor", "9B": "G major", "10A": "B minor", "10B": "D major",
+        "11A": "F♯ minor", "11B": "A major", "12A": "D♭ minor", "12B": "E major",
+    ]
+
     static func keyName(_ code: String) -> String? {
-        // TODO(builder-B)
-        return nil
+        return names[code.trimmingCharacters(in: .whitespaces).uppercased()]
     }
 }

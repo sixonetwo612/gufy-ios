@@ -289,8 +289,10 @@ actor GufyServerClient {
     // 404 (not worked out yet, or an unknown song) -> nil. Other failures as above
     // (403 -> GufyError.notAllowed; a body that is not a SongMap -> GufyError.server(200)).
     func songMap(hash: String) async throws -> SongMap? {
-        // TODO(builder-B)
-        return nil
+        let (status, data) = try await authorized("/api/analysis/\(hash)/map", body: nil, method: "GET")
+        if status == 404 { return nil }
+        try checkAutoMix(status, data)
+        return try decodeAutoMix(SongMap.self, from: data, status: status)
     }
 
     // GET /api/analysis/{hash}/vocals -> the song's voice file (see VoiceFile), about 20 MB.
@@ -298,8 +300,15 @@ actor GufyServerClient {
     // its voice; ask again later); 404 -> .unknown (the server has never seen the song: call
     // requestAnalysis(hash:rate:) first). 403 -> GufyError.notAllowed; others GufyError.from(...).
     func voice(hash: String) async throws -> VoiceFetch {
-        // TODO(builder-B)
-        return .unknown
+        let (status, data) = try await authorized("/api/analysis/\(hash)/vocals", body: nil, method: "GET")
+        switch status {
+        case 200: return .ready(data)
+        case 409: return .notYet
+        case 404: return .unknown
+        default:
+            try checkAutoMix(status, data)
+            return .unknown
+        }
     }
 
     private struct LookupSong: Encodable {
