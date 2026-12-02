@@ -33,33 +33,196 @@ struct VoiceFile {
     let blockFrames: Int
     let blockCount: Int
 
+    // The whole file (the blocks stay packed) and where each block sits in it.
+    private let data: Data
+    private let blockOffsets: [Int]
+    private let blockLengths: [Int]
+
+    private static let headerSize = 36
+    private static let entrySize = 12
+    // No block may unpack to more than this many bytes (guards against a header that lies).
+    private static let maxBlockBytes = 1 << 28
+
     // Reads the header and index. Throws `.notAVoiceFile` for a wrong magic, channels 0 or above 8,
     // blockFrames 0, rate 0, an index that runs past the data, a block that runs past the data,
     // or blockCount != ceil(frames / blockFrames). Keeps `data` (the blocks stay packed).
     init(data: Data) throws {
-        // TODO(builder-A)
-        throw VoiceFileError.notAVoiceFile
+        // Work on a copy that starts at index 0, so the offsets below are plain numbers.
+        let whole = data.startIndex == 0 ? data : Data(data)
+        if whole.count < VoiceFile.headerSize { throw VoiceFileError.notAVoiceFile }
+        let magic: [UInt8] = [0x47, 0x55, 0x46, 0x59, 0x56, 0x4F, 0x58, 0x31]   // "GUFYVOX1"
+        for i in 0..<8 where whole[i] != magic[i] { throw VoiceFileError.notAVoiceFile }
+
+        // Reads a 32-bit little-endian number at a position.
+        func word(_ at: Int) -> UInt64 {
+            let b0 = UInt64(whole[at])
+            let b1 = UInt64(whole[at + 1]) << 8
+            let b2 = UInt64(whole[at + 2]) << 16
+            let b3 = UInt64(whole[at + 3]) << 24
+            return b0 | b1 | b2 | b3
+        }
+        let versionValue = word(8)
+        let rateValue = word(12)
+        let channelValue = word(16)
+        let framesValue = word(20) | (word(24) << 32)
+        let blockFramesValue = word(28)
+        let blockCountValue = word(32)
+
+        if rateValue == 0 || channelValue == 0 || channelValue > 8 || blockFramesValue == 0 {
+            throw VoiceFileError.notAVoiceFile
+        }
+        // A voice longer than this cannot be real; it also keeps the sums below from overflowing.
+        if framesValue > (UInt64(1) << 48) { throw VoiceFileError.notAVoiceFile }
+        let expectedBlocks = (framesValue + blockFramesValue - 1) / blockFramesValue
+        if blockCountValue != expectedBlocks { throw VoiceFileError.notAVoiceFile }
+
+        let count = Int(blockCountValue)
+        let indexEnd = UInt64(VoiceFile.headerSize) + UInt64(count) * UInt64(VoiceFile.entrySize)
+        if indexEnd > UInt64(whole.count) { throw VoiceFileError.notAVoiceFile }
+
+        var offsets = [Int](repeating: 0, count: count)
+        var lengths = [Int](repeating: 0, count: count)
+        for i in 0..<count {
+            let at = VoiceFile.headerSize + i * VoiceFile.entrySize
+            let offset = word(at) | (word(at + 4) << 32)
+            let length = word(at + 8)
+            if offset > UInt64(whole.count) || length > UInt64(whole.count) - offset {
+                throw VoiceFileError.notAVoiceFile
+            }
+            offsets[i] = Int(offset)
+            lengths[i] = Int(length)
+        }
+
+        self.version = Int(versionValue)
+        self.rate = Int(rateValue)
+        self.channels = Int(channelValue)
+        self.frames = Int(framesValue)
+        self.blockFrames = Int(blockFramesValue)
+        self.blockCount = count
+        self.data = whole
+        self.blockOffsets = offsets
+        self.blockLengths = lengths
+    }
+
+    // How many frames block `index` holds (the last one may be short).
+    private func framesIn(_ index: Int) -> Int {
+        let start = index * blockFrames
+        return min(blockFrames, frames - start)
+    }
+
+    // Unpacks block `index` into `out` (room for channels * framesIn(index) values), interleaved.
+    private func decodeBlock(_ index: Int, into out: UnsafeMutablePointer<Int16>) throws {
+        if index < 0 || index >= blockCount { throw VoiceFileError.damaged }
+        let n = framesIn(index)
+        let channelCount = channels
+        let expected = 2 * channelCount * n
+        if expected > VoiceFile.maxBlockBytes { throw VoiceFileError.damaged }
+        let offset = blockOffsets[index]
+        let length = blockLengths[index]
+        let packed = [UInt8](data[offset..<(offset + length)])
+        let planes: [UInt8]
+        do {
+            planes = try Zstd.decompress(packed, maxOutput: expected)
+        } catch {
+            throw VoiceFileError.damaged
+        }
+        if planes.count != expected { throw VoiceFileError.damaged }
+        planes.withUnsafeBufferPointer { raw in
+            guard let base = raw.baseAddress else { return }
+            let low = base                          // all the low bytes come first
+            let high = base + channelCount * n      // then all the high bytes
+            for c in 0..<channelCount {
+                // Two running sums with 16-bit wrap undo the second differences.
+                var step: Int16 = 0
+                var sample: Int16 = 0
+                let lowRow = low + c * n
+                let highRow = high + c * n
+                var k = 0
+                while k < n {
+                    let second = Int16(bitPattern: UInt16(lowRow[k]) | (UInt16(highRow[k]) << 8))
+                    step = k < 2 ? second : second &+ step
+                    sample = k == 0 ? step : step &+ sample
+                    out[k * channelCount + c] = sample
+                    k += 1
+                }
+            }
+        }
     }
 
     // Block `index`'s samples, interleaved (frame 0 channel 0, frame 0 channel 1, frame 1 ...).
     // Count = channels * frames in that block. Throws `.damaged` for a bad block, and
     // `.damaged` for an index out of range.
     func block(_ index: Int) throws -> [Int16] {
-        // TODO(builder-A)
-        throw VoiceFileError.damaged
+        if index < 0 || index >= blockCount { throw VoiceFileError.damaged }
+        let total = channels * framesIn(index)
+        if total * 2 > VoiceFile.maxBlockBytes { throw VoiceFileError.damaged }
+        var failure: Error? = nil
+        let result = [Int16](unsafeUninitializedCapacity: total) { buffer, initialized in
+            initialized = 0
+            guard let base = buffer.baseAddress else { return }
+            do {
+                try self.decodeBlock(index, into: base)
+                initialized = total
+            } catch {
+                failure = error
+            }
+        }
+        if let failure = failure { throw failure }
+        return result
     }
 
     // The whole voice, interleaved, into `out` (room for channels * frames values).
+    // The blocks are independent, so they are unpacked side by side on all cores.
     func decodeAll(into out: UnsafeMutablePointer<Int16>) throws {
-        // TODO(builder-A)
-        throw VoiceFileError.damaged
+        if blockCount == 0 { return }
+        let lock = NSLock()
+        var failure: Error? = nil
+        let perBlock = blockFrames * channels
+        DispatchQueue.concurrentPerform(iterations: blockCount) { index in
+            lock.lock()
+            let stop = failure != nil
+            lock.unlock()
+            if stop { return }
+            do {
+                try self.decodeBlock(index, into: out + index * perBlock)
+            } catch {
+                lock.lock()
+                if failure == nil { failure = error }
+                lock.unlock()
+            }
+        }
+        if let failure = failure { throw failure }
     }
 
     // `count` frames from frame `from` as one channel (the channels' average, as floats, / 32767).
     // Frames before 0 or past the end are 0. Used to line the voice up with the song.
     func mono(from: Int, count: Int) throws -> [Float] {
-        // TODO(builder-A)
-        return [Float](repeating: 0, count: max(count, 0))
+        if count <= 0 { return [] }
+        var result = [Float](repeating: 0, count: count)
+        // The part of the request that lies inside the voice: frames lo ..< hi.
+        let lo = max(from, 0)
+        let hi = from > Int.max - count ? frames : min(from + count, frames)
+        if lo >= hi { return result }
+
+        let channelCount = channels
+        let scale = Float(channelCount) * 32767
+        var index = lo / blockFrames
+        while index * blockFrames < hi {
+            let samples = try block(index)
+            let blockStart = index * blockFrames
+            let blockEnd = blockStart + samples.count / channelCount
+            var frame = max(lo, blockStart)
+            let last = min(hi, blockEnd)
+            while frame < last {
+                let at = (frame - blockStart) * channelCount
+                var sum = 0
+                for c in 0..<channelCount { sum += Int(samples[at + c]) }
+                result[frame - from] = Float(sum) / scale
+                frame += 1
+            }
+            index += 1
+        }
+        return result
     }
 }
 
@@ -87,13 +250,44 @@ enum VoiceLineUp {
     //   song == 0.5 * voice[48 ..< 48 + n] + music where music is unrelated and quiet -> 0
     // Returns nil when voice.count != song.count + 2 * maxLag or song is empty.
     static func lag(song: [Float], voice: [Float], maxLag: Int = VoiceLineUp.maxLag) -> Int? {
-        // TODO(builder-A)
+        let n = song.count
+        if n == 0 || maxLag < 0 || voice.count != n + 2 * maxLag { return nil }
+        var bestSlot = -1
+        var bestRemoved = 0.0
+        var bestPower = 0.0
+        song.withUnsafeBufferPointer { s in
+            voice.withUnsafeBufferPointer { v in
+                for slot in 0...(2 * maxLag) {
+                    var together = 0.0
+                    var power = 0.0
+                    for i in 0..<n {
+                        let a = Double(s[i])
+                        let b = Double(v[i + slot])
+                        together += a * b
+                        power += b * b
+                    }
+                    let removed = 2.0 * together - power
+                    // Strictly larger only, so the first slot wins a tie.
+                    if bestSlot < 0 || removed > bestRemoved {
+                        bestSlot = slot
+                        bestRemoved = removed
+                        bestPower = power
+                    }
+                }
+            }
+        }
+        if bestSlot >= 0 && bestPower > 0 && bestRemoved >= 0.6 * bestPower {
+            return bestSlot - maxLag
+        }
         return nil
     }
 
     // True when the RMS of `voice` is at least `singingRMS`. Empty -> false.
     static func isSinging(_ voice: [Float]) -> Bool {
-        // TODO(builder-A)
-        return false
+        if voice.isEmpty { return false }
+        var sum = 0.0
+        for value in voice { sum += Double(value) * Double(value) }
+        let rms = (sum / Double(voice.count)).squareRoot()
+        return rms >= Double(singingRMS)
     }
 }
