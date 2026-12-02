@@ -35,7 +35,7 @@ A native iPhone app for the Gufy music player, built for free with no Mac.
 - **No Rust in the app.** The desktop code relies on iced, rodio and Windows APIs. Porting the small amount of logic to Swift is simpler than cross-compiling.
 - **Playback engine:** AVQueuePlayer. The next song is fetched into a cache ahead of time. Switch to AVAudioEngine only if a gapless album shows audible gaps.
 - **Downloads:** background URLSession, which keeps going when the app is closed. Covers are downloaded with AVAssetDownloadURLSession.
-- **Animated covers:** only covers that are on screen play, at most about 6 at once. All of them pause in the background and in Low Power Mode. The lock screen stays a still picture, because iOS doesn't let apps animate it.
+- **Animated covers:** only covers that are on screen play, at most 6 at once. All of them pause in the background and in Low Power Mode. The lock screen moves too on iOS 26 (see "Moving covers" and "Lock screen artwork").
 - **The local worker can't check Swift work.** It can only be compiled on GitHub's Macs, so code goes to `builder` or the Zima box, and the check is the CI run.
 
 ## Performance and battery (a standing rule)
@@ -139,3 +139,10 @@ Goal: the lock screen looks like Apple Music on iOS 26: tap the cover and it fil
 - Song info sheet (Now Playing, "info.circle"): BPM, key ("A minor · 8A"), energy bars with section marks, singing bands and the playhead (tap to seek), intro end and outro start. The map is small and fetched on any network. Only Original-file songs (the server knows songs by their file's hash).
 - Fake mode (`-FakePlex`): Song info shows a fixed made-up map; Karaoke says "On" but leaves the sound alone.
 - Part B (later): the 4-part stem mixer (voice, drums, bass, other) from the server's GMB1 masks. Needs an FFT on the phone while playing, so it costs battery; to be weighed first.
+
+## Moving covers (phase 11)
+- **In the app** (`Sources/App/Motion`): the grid, album header, mini player and Now Playing play a looping, muted video when one exists. At most 6 play at once (`MotionCoverRules.maxPlaying`), the most recently shown first; all pause in the background and in Low Power Mode. Reduce Motion is ignored here on purpose (the user asked for moving covers everywhere); the Settings "Moving covers" switch turns them off.
+- **Where videos come from, in order:** the user's own animated `cover.webp` files (made into videos by the Gufy server, below), then Apple Music motion covers (`AppleMotion`). Videos are fetched on Wi-Fi only (not expensive, not Low Data) and cached.
+- **Lock screen (iOS 26), full screen 3:4:** Apple's tall video, then the user's own tall video, then a video the phone makes itself by slowly panning across the still cover (`TallCoverMaker`, made once per album, cached), so every album fills the screen. Square: own, then Apple. Settings "Fill the lock screen" (`lock.fillScreen`, default on) turns the tall shape off. It only moves with Auto-Play Animated Images on (Settings › Accessibility › Motion) and Low Power Mode / Low Data Mode off; iOS decides, not the app.
+- **Own covers via the Gufy server:** the server finds animated `cover.webp` / `folder.webp` / `front.webp` files in the music library, matches them to albums by the audio in that folder, and turns each into `square.mp4` (up to 720 px) and `tall.mp4` (3:4, up to 1080x1440) at low priority every 6 hours. The phone reads `GET /api/covers/motion` (a small list: id, artist, album, which shapes) when signed in to Gufy, at launch and on coming back, at most every 6 hours, and downloads a video only when its cover is about to show. Matched on album artist + album (case, accents and spacing ignored), else album alone when only one cover has that name.
+

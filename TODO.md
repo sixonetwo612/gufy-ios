@@ -150,6 +150,8 @@ Step 1 (engine, queue, cache, quality, mini player, Now Playing, queue view, fak
 
 ## Phase 7: stems, karaoke and song analysis
 - All made on the server; the phone fetches and plays the results.
+- DONE part A (2026-12-02): karaoke from the server's voice file (own zstd decoder, VoiceFile, line-up, voice stage in the audio tap before the EQ) and the Song info sheet (BPM, key, energy, sections, singing). Branch p7. Phone checks: sign in to Gufy; turn on "Karaoke voices for every song" on the server dashboard (starts Off); play an Original-file song on Wi-Fi, open Karaoke. Not checked on a phone: AutoMix blends with karaoke on, the next song's voice arriving late.
+- NEXT part B: the 4-part stem mixer from the server's GMB1 masks (needs an FFT on the phone while playing: weigh the battery cost first).
 
 ## Phase 8: visualizers
 - The server makes a tiny loudness-over-time file per song; the phone draws from it (no audio analysis on the phone). Runs only while visible, capped frame rate, off in Low Power Mode.
@@ -161,6 +163,8 @@ Step 1 (engine, queue, cache, quality, mini player, Now Playing, queue view, fak
 - Download albums and playlists in the background. A Downloads screen with sizes and delete. Offline mode.
 
 ## Phase 11: animated covers everywhere
+- DONE (2026-12-02, branch p7): moving covers in the grid, album header, mini player and Now Playing; full-screen tall lock cover for every album (Apple's, the user's own, or a phone-made pan); the user's own animated cover.webp files via the Gufy server (server branch motion-covers). See DESIGN.md "Moving covers". Phone checks: sign in to Gufy, play DANGEROUS SUMMER and an unreleased album with a cover.webp, lock the phone.
+- Still to do: save covers offline for downloaded albums (with phase 10).
 - Port `secret_player/src/apple_motion.rs`, with a per-album cache (including "none found").
 - A looping, muted `MotionCover` view in the grid, album, artist, Home, mini player and Now Playing.
 - Only on-screen covers play, at most about 6. Pause in the background and in Low Power Mode. Save covers offline for downloaded albums.
