@@ -25,6 +25,7 @@ struct AlbumTile: View {
 
 // One song in a list: number (on album pages) or a small cover, title, artist, length.
 struct TrackRow: View {
+    @EnvironmentObject private var downloads: DownloadsModel
     let track: Track
     var showNumber = false
     var position: Int?        // when set, this list position (1, 2, 3...) replaces the album track number
@@ -65,7 +66,17 @@ struct TrackRow: View {
                 .font(Velvet.Font.medium(12, relativeTo: .caption))
                 .monospacedDigit()
                 .foregroundColor(Velvet.Color.muted)
+            // A small mark when this song is saved on the phone.
+            if downloads.isDownloaded(trackKey: track.key) {
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(Velvet.Font.medium(12, relativeTo: .caption))
+                    .foregroundColor(Velvet.Color.muted)
+                    .accessibilityLabel("Downloaded")
+                    .accessibilityIdentifier("downloadedMark")
+            }
         }
+        // With no network (or Offline mode) songs that cannot play are dimmed but stay visible.
+        .opacity(downloads.playsOnlyLocal && !downloads.canPlay(track) ? 0.4 : 1)
     }
 }
 
@@ -137,6 +148,34 @@ struct StatusLine: View {
 
 // MARK: Home
 
+// The "Downloads" row on the home page: opens the list of albums and playlists kept on the phone.
+private struct DownloadsEntry: View {
+    var body: some View {
+        NavigationLink {
+            DownloadsView()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "arrow.down.circle")
+                    .font(.title3)
+                    .foregroundColor(Velvet.Color.muted)
+                Text("Downloads")
+                    .font(Velvet.Font.semibold(15, relativeTo: .subheadline))
+                    .foregroundColor(Velvet.Color.text)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(Velvet.Font.medium(12, relativeTo: .caption))
+                    .foregroundColor(Velvet.Color.faint)
+            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 52)
+            .velvetCard()
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("downloadsEntry")
+    }
+}
+
 struct HomeView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var listening: ListeningModel
@@ -175,6 +214,9 @@ struct HomeView: View {
                         .padding(.horizontal, 20)
 
                     ContinueHero()
+                        .padding(.horizontal, 16)
+
+                    DownloadsEntry()
                         .padding(.horizontal, 16)
 
                     MadeForYouShelf()
@@ -462,6 +504,7 @@ struct AlbumsView: View {
 // One album: a hero card in the cover's colour, then the songs as card rows.
 struct AlbumView: View {
     @EnvironmentObject private var player: PlayerModel
+    @EnvironmentObject private var downloads: DownloadsModel
     let album: Album
 
     private var details: String {
@@ -518,6 +561,7 @@ struct AlbumView: View {
                         }
                         .buttonStyle(VelvetPillStyle(filled: false))
                         .accessibilityIdentifier("albumShuffle")
+                        DownloadButton(kind: .album, key: album.id, start: { downloads.downloadAlbum(album) })
                     }
                     .padding(.top, 10)
                 }
@@ -777,6 +821,7 @@ struct PlaylistsView: View {
 }
 
 struct PlaylistView: View {
+    @EnvironmentObject private var downloads: DownloadsModel
     let playlist: Playlist
 
     var body: some View {
@@ -786,6 +831,11 @@ struct PlaylistView: View {
         .listStyle(.plain)
         .velvetPlayerWash(isList: true)
         .navigationTitle(playlist.title)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                DownloadButton(kind: .playlist, key: playlist.key, start: { downloads.downloadPlaylist(playlist) })
+            }
+        }
     }
 }
 
