@@ -45,7 +45,7 @@ final class MilkAspectTests: XCTestCase {
             XCTAssertEqual(MilkAspect.warpRadius(x: 0, y: 0, aspect: aspect), 0, accuracy: tol)
         }
         // At 16:9 it is the same number the shader used before: 1 / sqrt(16/9 squared + 1) per unit up.
-        XCTAssertEqual(MilkAspect.warpRadius(x: 0, y: 1, aspect: 16.0 / 9.0), 0.49614, accuracy: 1e-4)
+        XCTAssertEqual(MilkAspect.warpRadius(x: 0, y: 1, aspect: 16.0 / 9.0), 0.49026, accuracy: 1e-4)
     }
 
     func testPictureSizeFollowsTheShape() {
