@@ -101,12 +101,10 @@ final class MotionPlayerUIView: UIView {
             wantsToPlay: started,
             onScreen: window != nil,
             appActive: UIApplication.shared.applicationState == .active,
-            paused: queue.timeControlStatus == .paused,
-            hasItem: queue.currentItem != nil)
+            paused: queue.timeControlStatus == .paused)
         switch MotionResume.action(state) {
         case .none: break
         case .play: queue.play()
-        case .rebuild: rebuild()
         }
     }
 

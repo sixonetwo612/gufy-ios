@@ -208,9 +208,9 @@ final class MotionCoverRulesTests: XCTestCase {
     // MARK: restarting a stopped cover
 
     private func resumeState(wants: Bool = true, onScreen: Bool = true, active: Bool = true,
-                             paused: Bool = true, item: Bool = true) -> MotionResume.State {
+                             paused: Bool = true) -> MotionResume.State {
         return MotionResume.State(wantsToPlay: wants, onScreen: onScreen, appActive: active,
-                                  paused: paused, hasItem: item)
+                                  paused: paused)
     }
 
     func testPausedVisibleCoverPlaysAgain() {
@@ -225,10 +225,6 @@ final class MotionCoverRulesTests: XCTestCase {
         XCTAssertEqual(MotionResume.action(resumeState(onScreen: false)), .none)
         XCTAssertEqual(MotionResume.action(resumeState(active: false)), .none)
         XCTAssertEqual(MotionResume.action(resumeState(wants: false)), .none)
-    }
-
-    func testCoverWithNoVideoLeftIsRebuilt() {
-        XCTAssertEqual(MotionResume.action(resumeState(paused: false, item: false)), .rebuild)
     }
 
     func testRebuildsAreLimited() {

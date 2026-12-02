@@ -86,9 +86,8 @@ enum MotionResume {
         var onScreen: Bool
         var appActive: Bool
         var paused: Bool         // the player says "paused" (not just waiting for data)
-        var hasItem: Bool        // the player still has a video queued
     }
-    enum Action: Equatable { case none, play, rebuild }
+    enum Action: Equatable { case none, play }
 
     // How many times a broken player is rebuilt before the still is kept.
     static let maxRebuilds = 3
@@ -97,7 +96,6 @@ enum MotionResume {
 
     static func action(_ s: State) -> Action {
         guard s.wantsToPlay, s.onScreen, s.appActive else { return .none }
-        if !s.hasItem { return .rebuild }
         return s.paused ? .play : .none
     }
 }
