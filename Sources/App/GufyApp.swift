@@ -11,6 +11,7 @@ struct GufyApp: App {
     @StateObject private var wake: WakeAlarmModel
     @StateObject private var account: GufyAccountModel
     @StateObject private var equalizer: EqualizerModel
+    @StateObject private var edgeViz: EdgeVizModel
     @StateObject private var automix: AutoMixModel
     @StateObject private var songInfo: SongInfoModel
     @StateObject private var karaoke: KaraokeModel
@@ -43,6 +44,11 @@ struct GufyApp: App {
         _equalizer = StateObject(wrappedValue: eq)
         AppServices.account = signedIn
         AppServices.equalizer = eq
+        // The mini player edge line: while it is on, songs get the audio tap that measures the sound.
+        let edge = EdgeVizModel()
+        edge.onWantedChanged = { [weak eq] on in eq?.setEdgeVizWanted(on) }
+        eq.setEdgeVizWanted(edge.settings.style != .off)
+        _edgeViz = StateObject(wrappedValue: edge)
         // AutoMix: blends made by the Gufy server (the demo uses a fake maker with -FakeAutoMix).
         let demo = ProcessInfo.processInfo.arguments.contains("-FakePlex")
         // One book of song hashes for everything that names songs to the server.
@@ -93,6 +99,7 @@ struct GufyApp: App {
                 .environmentObject(wake)
                 .environmentObject(account)
                 .environmentObject(equalizer)
+                .environmentObject(edgeViz)
                 .environmentObject(automix)
                 .environmentObject(songInfo)
                 .environmentObject(karaoke)

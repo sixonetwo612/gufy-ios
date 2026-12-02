@@ -10,6 +10,7 @@ struct SettingsView: View {
     @EnvironmentObject private var account: GufyAccountModel
     @EnvironmentObject private var equalizer: EqualizerModel
     @EnvironmentObject private var automix: AutoMixModel
+    @EnvironmentObject private var edgeViz: EdgeVizModel
     @AppStorage(PlaybackQuality.storageKey) private var quality = PlaybackQuality.automatic.rawValue
     @AppStorage(LyricsSettings.onlineKey) private var lyricsOnline = true
     @AppStorage(SmartShuffleSetting.key) private var smartShuffle = true
@@ -203,6 +204,30 @@ struct SettingsView: View {
                     Text("Sound")
                 } footer: {
                     Text("AutoMix blends the end of a song into the next one. The blends are made by your Gufy server, only on Wi-Fi, and you need to be signed in to it with the right to analyse songs.")
+                }
+
+                Section {
+                    Picker("Look", selection: $edgeViz.settings.style) {
+                        ForEach(EdgeVizStyle.allCases, id: \.self) { style in
+                            Text(style.displayName).tag(style)
+                        }
+                    }
+                    .accessibilityIdentifier("edgeVizPicker")
+                    if edgeViz.settings.style != .off {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Strength")
+                            Slider(value: $edgeViz.settings.intensity,
+                                   in: EdgeVizSettings.intensityRange,
+                                   step: EdgeVizSettings.intensityStep)
+                                .accessibilityIdentifier("edgeVizStrength")
+                        }
+                        Toggle("Take the cover's colour", isOn: $edgeViz.settings.tint)
+                            .accessibilityIdentifier("edgeVizTint")
+                    }
+                } header: {
+                    Text("Mini player edge")
+                } footer: {
+                    Text("Moves with the music. Pauses in Low Power Mode and when the app is in the background.")
                 }
 
                 Section {
