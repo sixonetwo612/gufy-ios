@@ -8,6 +8,7 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
 ## For Zima
 Phone checks for Phase 6 part B (AutoMix; needs a Gufy account with the analyse right, on Wi-Fi):
 - Settings > Sound: AutoMix is on by default; "Keep albums gapless" and "Longer blends" show under it.
+- AutoMix on mobile data (2026-12-02): "Use on mobile data" (off by default) under AutoMix. With it on, away from home over the VPN (Home address = the VPN address), the server log shows /api/analysis and /api/automix/render requests and the song change is a blend. Low Data Mode still blocks it.
 - Play a playlist of songs from different albums with Original quality on Wi-Fi. About 2.5 min before a song ends the log shows `automix ask`, then `automix spliced`; the "Mix" pill shows in Now Playing; the change of song is a blend, and the log says `automix played`.
 - The time shown after a blend starts near the right spot of the new song (not 0:00 jumping) and seeking in it works; seeking back to the very start reloads the plain song.
 - Skip, seek near the end, or edit the queue while the pill shows: the pill goes away and the next song starts normally (log `automix dropped reason=...`).
