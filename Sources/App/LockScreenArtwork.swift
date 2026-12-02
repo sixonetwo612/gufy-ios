@@ -133,8 +133,13 @@ enum LockScreenMotion {
         let side = Int(UIScreen.main.nativeBounds.width)
         var result: [String: Any] = [:]
         for shape in shapes {
-            guard let file = await AppleMotionService.shared.videoFile(
-                albumKey: albumKey, artist: artist, album: album, kind: shape.kind, side: side) else { continue }
+            var found = await AppleMotionService.shared.videoFile(
+                albumKey: albumKey, artist: artist, album: album, kind: shape.kind, side: side)
+            // Apple has no tall video for this album: make one from the still cover (cached on disk).
+            if found == nil && shape.kind == .tall {
+                found = await TallCoverMaker.shared.file(albumKey: albumKey, still: still, width: side)
+            }
+            guard let file = found else { continue }
             guard let video = await inspect(file) else {
                 Log.shared.write("lock art kind=\(shape.kind.rawValue) skipped reason=unreadable")
                 continue
