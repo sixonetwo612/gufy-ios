@@ -109,29 +109,29 @@ enum FlatBlendFile {
         converter.primeMethod = .none
         let ratio = rate / inFormat.sampleRate
         let outBuffer = try buffer(outFormat, capacity: AVAudioFrameCount(Double(chunk) * ratio) + 512)
-        let left = Counter(remaining)
+        let songLeft = Counter(remaining)
         var ended = false
         while !ended {
             var failure: NSError?
             let status = converter.convert(to: outBuffer, error: &failure) { _, inStatus in
-                if left.value <= 0 {
+                if songLeft.value <= 0 {
                     inStatus.pointee = .endOfStream
                     return nil
                 }
                 inBuffer.frameLength = 0
                 do {
-                    try song.read(into: inBuffer, frameCount: AVAudioFrameCount(min(Int64(chunk), left.value)))
+                    try song.read(into: inBuffer, frameCount: AVAudioFrameCount(min(Int64(chunk), songLeft.value)))
                 } catch {
-                    left.value = 0
+                    songLeft.value = 0
                     inStatus.pointee = .endOfStream
                     return nil
                 }
                 if inBuffer.frameLength == 0 {
-                    left.value = 0
+                    songLeft.value = 0
                     inStatus.pointee = .endOfStream
                     return nil
                 }
-                left.value -= Int64(inBuffer.frameLength)
+                songLeft.value -= Int64(inBuffer.frameLength)
                 inStatus.pointee = .haveData
                 return inBuffer
             }
