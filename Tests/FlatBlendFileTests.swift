@@ -59,8 +59,8 @@ final class FlatBlendFileTests: XCTestCase {
         XCTAssertEqual(result.blendFrames, 4 * rate, file: file, line: line)
         XCTAssertTrue(abs(samples.count - 10 * rate) <= 200, "length \(samples.count)", file: file, line: line)
 
-        // The blend part matches the expected tone exactly. The song part may sit a few frames off when it was
-        // resampled (the converter's own delay, 1 ms or less, inaudible), so its best fit within +-3 ms is used.
+        // The blend part matches the expected tone exactly. The song part may sit a frame or two off when it was
+        // resampled. The search stays under half a tone period (109 frames), or a shift could not be told apart.
         func expected(_ n: Int, shift: Int) -> Float { tone(splice.incomingOffset + Double(n + shift) / Double(rate)) }
         var worstBlend: Float = 0
         for n in 0..<(4 * rate - 100) { worstBlend = max(worstBlend, abs(samples[n] - expected(n, shift: 0))) }
@@ -69,7 +69,7 @@ final class FlatBlendFileTests: XCTestCase {
         let to = min(samples.count, 10 * rate) - 2400   // leave the last 50 ms (the resampler's tail)
         var bestShift = 0
         var bestError = Float.greatestFiniteMagnitude
-        for shift in -144...144 {
+        for shift in -50...50 {
             var worst: Float = 0
             for n in stride(from: from, to: to, by: 7) { worst = max(worst, abs(samples[n] - expected(n, shift: shift))) }
             if worst < bestError { bestError = worst; bestShift = shift }
@@ -80,7 +80,7 @@ final class FlatBlendFileTests: XCTestCase {
         var worstJoin: Float = 0
         for n in (4 * rate)..<from { worstJoin = max(worstJoin, abs(samples[n] - expected(n, shift: bestShift))) }
         XCTAssertLessThan(worstJoin, 0.03, "the start of the song part is not at full strength", file: file, line: line)
-        XCTAssertLessThanOrEqual(abs(bestShift), 48, "the song part is shifted", file: file, line: line)
+        XCTAssertLessThanOrEqual(abs(bestShift), 2, "the song part is shifted", file: file, line: line)
         var worstStep: Float = 0
         for n in 1..<to { worstStep = max(worstStep, abs(samples[n] - samples[n - 1])) }
         // A 440 Hz tone at 0.5 moves at most about 0.03 a frame at 48 kHz; a click would be far bigger.

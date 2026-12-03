@@ -454,6 +454,8 @@ final class PlayerModel: ObservableObject {
         resetBlend()
         // When the player is already empty (the queue ran out), just insert: nothing to clear.
         if !player.items().isEmpty { player.removeAllItems() }
+        // A player that came from a blend starts without waiting; a song that is not loaded yet would then stay silent.
+        player.automaticallyWaitsToMinimizeStalling = true
         tokens.removeAll()
         watchers.removeAll()
         loaders.removeAll()
@@ -682,7 +684,11 @@ final class PlayerModel: ObservableObject {
     // Puts the new "next song" item in the queue, THEN removes whatever else was queued after the
     // playing song. (Never the other way round: that would leave a moment with nothing lined up.)
     private func installQueued(_ item: AVPlayerItem, loader: SongStreamLoader?, presetToken: Int?, id: Int) {
-        if let loader = loader { loaders[ObjectIdentifier(item)] = loader }
+        if let loader = loader {
+            loaders[ObjectIdentifier(item)] = loader
+            // Played while it downloads: the player must be allowed to wait for it.
+            if !player.automaticallyWaitsToMinimizeStalling { player.automaticallyWaitsToMinimizeStalling = true }
+        }
         let made = register(item, presetToken: presetToken)
         let oldExtras = Array(player.items().dropFirst())
         player.insert(made.item, after: player.items().last)
@@ -1519,6 +1525,7 @@ final class PlayerModel: ObservableObject {
         let spare: AVQueuePlayer
         let item: AVPlayerItem
         var plannedHost: Double?          // set once the spare has been told when to start
+        var needsPreroll = false          // its start was called off: get its first audio ready again
         var task: Task<Void, Never>?      // the wait for the splice
     }
     private var armed: Armed?
@@ -1550,6 +1557,18 @@ final class PlayerModel: ObservableObject {
         }
         if !finished { Log.shared.write("automix spare preroll did not finish") }
         return item.status == .readyToPlay
+    }
+
+    // After a start was called off: back to the blend's first sample, with its audio ready.
+    private func prerollAgain(_ spare: AVQueuePlayer) async {
+        if abs(spare.currentTime().seconds) > 0.001 {
+            _ = await spare.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
+        }
+        _ = await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
+            let once = OnceFlag()
+            spare.preroll(atRate: 1.0) { ok in if once.take() { cont.resume(returning: ok) } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { if once.take() { cont.resume(returning: false) } }
+        }
     }
 
     private func discardSpare(_ spare: AVQueuePlayer) {
@@ -1586,6 +1605,7 @@ final class PlayerModel: ObservableObject {
         if state.plannedHost != nil {
             state.spare.pause()
             state.plannedHost = nil
+            state.needsPreroll = true
         }
         player.volume = 1
         armed = state
@@ -1601,6 +1621,11 @@ final class PlayerModel: ObservableObject {
             guard alive() else { return }
         }
         for attempt in 1...3 {
+            if let state = armed, state.needsPreroll {
+                await prerollAgain(state.spare)
+                guard alive() else { return }
+                armed?.needsPreroll = false
+            }
             guard let queued = queuedBlend, let state = armed, let out = player.currentItem,
                   out === queued.outgoing, isPlaying else { return }
             // 0. The old song must really be moving at normal speed (right after a resume or a seek the audio
@@ -1645,7 +1670,7 @@ final class PlayerModel: ObservableObject {
             let plannedInMs = (planned - now) * 1000
             Log.shared.write("automix handover planned inMs=\(Int(plannedInMs))")
             // 3. Wait until just before the splice.
-            try? await Task.sleep(for: .seconds(BlendHandover.fadeWait(plannedHost: planned, now: hostNow())))
+            try? await Task.sleep(for: .seconds(BlendHandover.fadeWait(plannedHost: planned, now: hostNow())), tolerance: .zero)
             guard alive() else { return }
             // 4. Still where the plan expects it, and the blend still fine?
             let onPlan = player.currentItem === out && isPlaying && state.item.status == .readyToPlay
@@ -1659,13 +1684,7 @@ final class PlayerModel: ObservableObject {
                     dropQueuedBlend(reason: "off plan")
                     return
                 }
-                let spare = state.spare
-                _ = await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
-                    let once = OnceFlag()
-                    spare.preroll(atRate: 1.0) { ok in if once.take() { cont.resume(returning: ok) } }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if once.take() { cont.resume(returning: false) } }
-                }
-                guard alive() else { return }
+                armed?.needsPreroll = true
                 continue
             }
             // 5. Fade the old song out while the spare starts. The volume follows the clock, so a late step
@@ -1700,6 +1719,10 @@ final class PlayerModel: ObservableObject {
         removeMark(&stemMark)
         removeMark(&blendBoundary)
         playerBag.removeAll()
+        // A next song still being got ready for the old player must not land in the new one.
+        preloadTask?.cancel()
+        preloadTask = nil
+        pendingPreload = nil
         player = spare
         armed = nil
         watchPlayer(skipFirst: true)

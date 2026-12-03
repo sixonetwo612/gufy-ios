@@ -13,13 +13,14 @@ enum FlatBlendFile {
         let blendFrames: Int     // frames of the blend part (zero padded to the blend's length)
     }
 
-    // A counter the converter's callback can change.
+    // What the converter's callback can change: the frames left, and why reading stopped early.
     private final class Counter {
         var value: Int64
+        var failure: Error?
         init(_ v: Int64) { value = v }
     }
 
-    enum Failure: Error { case blendTooShort, songTooShort, noConverter, noBuffer }
+    enum Failure: Error { case blendTooShort, songTooShort, songCutShort, noConverter, noBuffer }
 
     static let chunk: AVAudioFrameCount = 16384
 
@@ -93,9 +94,7 @@ enum FlatBlendFile {
         if inFormat.sampleRate == rate && inFormat.channelCount == 2 {
             // Same rate: copy straight across.
             while remaining > 0 {
-                inBuffer.frameLength = 0
-                try song.read(into: inBuffer, frameCount: AVAudioFrameCount(min(Int64(chunk), remaining)))
-                if inBuffer.frameLength == 0 { break }
+                guard try readSong(song, into: inBuffer, left: remaining) else { break }
                 try file.write(from: inBuffer)
                 written += Int(inBuffer.frameLength)
                 remaining -= Int64(inBuffer.frameLength)
@@ -106,7 +105,9 @@ enum FlatBlendFile {
         // Another rate (or mono): convert in chunks. The input callback never reads at or past the
         // end of the file (that is what failed with OSStatus -39 in the first try).
         guard let converter = AVAudioConverter(from: inFormat, to: outFormat) else { throw Failure.noConverter }
-        converter.primeMethod = .none
+        // .normal = no delay: the first frame out belongs to the first frame in. (.none shifts everything by the
+        // resampler's own delay, which is heard as a click at the join.)
+        converter.primeMethod = .normal
         let ratio = rate / inFormat.sampleRate
         // Start a little before the join and throw the first converted frames away: the resampler needs a run-up,
         // and without one the song would fade in over its first few milliseconds.
@@ -123,15 +124,9 @@ enum FlatBlendFile {
                     inStatus.pointee = .endOfStream
                     return nil
                 }
-                inBuffer.frameLength = 0
-                do {
-                    try song.read(into: inBuffer, frameCount: AVAudioFrameCount(min(Int64(chunk), songLeft.value)))
-                } catch {
-                    songLeft.value = 0
-                    inStatus.pointee = .endOfStream
-                    return nil
-                }
-                if inBuffer.frameLength == 0 {
+                var got = false
+                do { got = try readSong(song, into: inBuffer, left: songLeft.value) } catch { songLeft.failure = error }
+                if !got {
                     songLeft.value = 0
                     inStatus.pointee = .endOfStream
                     return nil
@@ -140,6 +135,7 @@ enum FlatBlendFile {
                 inStatus.pointee = .haveData
                 return inBuffer
             }
+            if let stopped = songLeft.failure { throw stopped }
             if status == .error { throw failure ?? Failure.noConverter }
             if toSkip > 0, outBuffer.frameLength > 0 {
                 let drop = min(toSkip, Int(outBuffer.frameLength))
@@ -159,6 +155,21 @@ enum FlatBlendFile {
             if status == .endOfStream { ended = true }
         }
         return Result(url: out, frames: written, blendFrames: blendFrames)
+    }
+
+    // Reads the next piece of the song. False at its end. A file's stated length can be a little too long, so
+    // failing in the last second counts as the end; failing earlier throws (the song must not be cut short).
+    private static func readSong(_ song: AVAudioFile, into buffer: AVAudioPCMBuffer, left: Int64) throws -> Bool {
+        buffer.frameLength = 0
+        let nearEnd = Double(left) <= song.processingFormat.sampleRate
+        do {
+            try song.read(into: buffer, frameCount: AVAudioFrameCount(min(Int64(chunk), left)))
+        } catch {
+            if nearEnd { return false }
+            throw error
+        }
+        if buffer.frameLength == 0 && !nearEnd { throw Failure.songCutShort }
+        return buffer.frameLength > 0
     }
 
     private static func buffer(_ format: AVAudioFormat, capacity: AVAudioFrameCount = FlatBlendFile.chunk) throws -> AVAudioPCMBuffer {

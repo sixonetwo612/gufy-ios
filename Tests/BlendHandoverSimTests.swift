@@ -7,7 +7,8 @@ import XCTest
 final class BlendHandoverSimTests: XCTestCase {
     private var model: PlayerModel!
     private var tracks: [Track] = []
-    private var stalls: [Double] = []
+    private var stalls: [Double] = []       // seconds the song fell behind the clock
+    private var blocked = 0.0               // longest the main thread was busy (a slow test machine does this)
     private var sampler: Task<Void, Never>?
 
     override func setUp() async throws {
@@ -34,23 +35,42 @@ final class BlendHandoverSimTests: XCTestCase {
                 print("APPLOG " + line)
             }
         }
-        print("STALLS worstMs=\(Int((stalls.max() ?? 0) * 1000))")
+        print("STALLS worstMs=\(Int((stalls.max() ?? 0) * 1000)) mainBusyMs=\(Int(blocked * 1000))")
     }
 
-    // Every 20 ms: how long has the song position not moved while "playing"? (a freeze shows up here)
+    // Every 20 ms: how far has the song fallen behind the clock since it started? A freeze makes it fall behind for
+    // good; a busy main thread only makes this look late, and the song has then moved on just as far.
     private func startSampler() {
         sampler = Task { [weak self] in
-            var last = -1.0
-            var since = Date()
+            var song: String?
+            var lastPosition = 0.0
+            var lastTime = ProcessInfo.processInfo.systemUptime
+            var behind = 0.0
+            var least = 0.0
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 20_000_000)
                 guard let self = self else { return }
-                let now = self.model.elapsed()
-                if !self.model.isPlaying || abs(now - last) > 0.0005 {
-                    if self.model.isPlaying, last > 1, now >= last { self.stalls.append(Date().timeIntervalSince(since)) }
-                    last = now
-                    since = Date()
+                let position = self.model.elapsed()
+                let time = ProcessInfo.processInfo.systemUptime
+                let passed = time - lastTime
+                let moved = position - lastPosition
+                self.blocked = max(self.blocked, passed - 0.02)
+                let key = self.model.currentTrack?.key
+                let jumped = moved < -0.05 || moved > passed + 0.3      // a seek
+                if key != song || !self.model.isPlaying || jumped || position < 1 {
+                    song = key
+                    behind = 0
+                    least = 0
+                } else {
+                    behind += passed - moved
+                    least = min(least, behind)
+                    if behind - least > 0.1, (self.stalls.max() ?? 0) < behind - least {
+                        print("STALL at=\(String(format: "%.2f", position)) behindMs=\(Int((behind - least) * 1000)) song=\(key ?? "-")")
+                    }
+                    self.stalls.append(behind - least)
                 }
+                lastPosition = position
+                lastTime = time
             }
         }
     }
