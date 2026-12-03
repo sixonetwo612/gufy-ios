@@ -1,0 +1,692 @@
+import XCTest
+import UIKit
+import AVFoundation
+import MediaToolbox
+@testable import GufyPlayer
+
+// MEASUREMENT ONLY. This file finds out where AutoMix music pauses come from. It asserts almost nothing
+// (only that playback ran), so the numbers always come out. Every result line starts with "AMPAUSE".
+//
+// All sound is a made-up 440 Hz tone (no real songs). The tone is continuous in "play time" G across
+// every join (song, blend, rest of song), so a clean join has no jump in the samples; a dropped or
+// repeated chunk shows up as a jump, and a hole as a run of silence.
+//
+// What is measured, per scenario and per window (a stretch of play time around the moment of interest):
+//   pause   : the biggest rise of (host clock minus play position), in ms. A real pause makes it jump up.
+//   stall   : the biggest single-sample-pair lag, ms (noisy: includes sampler jitter).
+//   ahead   : the biggest single-sample-pair lead, ms (play position jumping forward).
+//   stat    : number of timeControlStatus changes. stalls: AVPlayerItemPlaybackStalled count.
+//   prep/unp: tap prepare / unprepare calls.  gap: biggest extra time between tap callbacks, ms.
+//   step    : biggest sample-to-sample step (x1000, a 440 Hz tone at 0.5 gives about 31). jumps: steps over 80.
+//   sil     : longest run of near-silent samples, ms.  cbs: tap callbacks seen.
+
+// MARK: - the clock
+
+private func nowSec() -> Double { Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) / 1e9 }
+
+// MARK: - the measuring tap
+
+// What each tap carries: the shared probe, which item it is, and the format it was prepared with.
+private final class TapBox {
+    let probe: TapProbe
+    let tag: Int32
+    var rate: Float = 44100
+    var channels = 2
+    var interleaved = false
+    var isFloat = true
+    init(probe: TapProbe, tag: Int32) { self.probe = probe; self.tag = tag }
+}
+
+// Collects what the audio thread sees. Written for measuring, not for being strict about threads.
+private final class TapProbe {
+    struct Rec {
+        var t: Double = 0        // host time of the callback
+        var ta: Double = 0       // audio time delivered so far (play time G, once the tone has started)
+        var frames: Int32 = 0
+        var tag: Int32 = 0
+        var rate: Float = 0
+        var maxStep: Float = 0
+        var jumps: Int32 = 0
+        var silent: Int32 = 0    // longest silent run touching this callback (frames)
+    }
+    struct Ev { var t: Double; var kind: String; var rate: Double; var tag: Int32 }
+
+    let cap = 30000
+    let recs: UnsafeMutablePointer<Rec>
+    var count = 0
+    var recording = false
+    private var last: Float = 0
+    private var started = false
+    private var silentRun: Int32 = 0
+    private var cumulative: Double = 0
+    var nonFloat = 0
+    private let lock = NSLock()
+    private var events: [Ev] = []
+
+    init() {
+        recs = UnsafeMutablePointer<Rec>.allocate(capacity: cap)
+        recs.initialize(repeating: Rec(), count: cap)
+    }
+    deinit { recs.deallocate() }
+
+    func log(_ kind: String, rate: Double, tag: Int32) {
+        lock.lock(); events.append(Ev(t: nowSec(), kind: kind, rate: rate, tag: tag)); lock.unlock()
+    }
+    func allEvents() -> [Ev] { lock.lock(); defer { lock.unlock() }; return events }
+    func allRecs() -> [Rec] { Array(UnsafeBufferPointer(start: recs, count: min(count, cap))) }
+
+    // Called on the audio thread with the buffer of one callback.
+    func consume(_ list: UnsafeMutablePointer<AudioBufferList>, frames: Int, box: TapBox) {
+        let t = nowSec()
+        guard recording, frames > 0, count < cap else { return }
+        let abl = UnsafeMutableAudioBufferListPointer(list)
+        guard abl.count > 0, let data = abl[0].mData, box.isFloat else { nonFloat += 1; return }
+        let p = data.assumingMemoryBound(to: Float.self)
+        let stride = box.interleaved ? max(1, box.channels) : 1
+        let rate = Double(box.rate)
+        var rec = Rec()
+        rec.t = t; rec.frames = Int32(frames); rec.tag = box.tag; rec.rate = box.rate; rec.ta = cumulative
+        var i = 0
+        while i < frames {
+            let x = p[i * stride]
+            i += 1
+            if !started {
+                if abs(x) > 0.1 { started = true; last = x } else { continue }
+            } else {
+                let step = abs(x - last)
+                if step > rec.maxStep { rec.maxStep = step }
+                if step > 0.08 { rec.jumps += 1 }
+                last = x
+            }
+            if abs(x) < 0.002 {
+                silentRun += 1
+                if silentRun > rec.silent { rec.silent = silentRun }
+            } else {
+                silentRun = 0
+            }
+            cumulative += 1.0 / rate
+        }
+        if !started { rec.ta = -1 }
+        recs[count] = rec
+        count += 1
+    }
+}
+
+private let probeInit: MTAudioProcessingTapInitCallback = { _, clientInfo, storageOut in
+    storageOut.pointee = clientInfo
+}
+private let probeFinalize: MTAudioProcessingTapFinalizeCallback = { tap in
+    Unmanaged<TapBox>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).release()
+}
+private let probePrepare: MTAudioProcessingTapPrepareCallback = { tap, _, format in
+    let box = Unmanaged<TapBox>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue()
+    let f = format.pointee
+    box.rate = Float(f.mSampleRate)
+    box.channels = Int(f.mChannelsPerFrame)
+    box.interleaved = (f.mFormatFlags & kAudioFormatFlagIsNonInterleaved) == 0
+    box.isFloat = f.mFormatID == kAudioFormatLinearPCM && (f.mFormatFlags & kAudioFormatFlagIsFloat) != 0 && f.mBitsPerChannel == 32
+    box.probe.log("P", rate: f.mSampleRate, tag: box.tag)
+}
+private let probeUnprepare: MTAudioProcessingTapUnprepareCallback = { tap in
+    let box = Unmanaged<TapBox>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue()
+    box.probe.log("U", rate: Double(box.rate), tag: box.tag)
+}
+private let probeProcess: MTAudioProcessingTapProcessCallback = { tap, frames, _, list, framesOut, flagsOut in
+    let status = MTAudioProcessingTapGetSourceAudio(tap, frames, list, flagsOut, nil, framesOut)
+    if status != noErr { framesOut.pointee = 0; return }
+    let box = Unmanaged<TapBox>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue()
+    box.probe.consume(list, frames: Int(framesOut.pointee), box: box)
+}
+
+private func probeMix(track: AVAssetTrack, probe: TapProbe, tag: Int) -> AVAudioMix? {
+    let box = TapBox(probe: probe, tag: Int32(tag))
+    var callbacks = MTAudioProcessingTapCallbacks(
+        version: kMTAudioProcessingTapCallbacksVersion_0,
+        clientInfo: Unmanaged.passRetained(box).toOpaque(),
+        init: probeInit, finalize: probeFinalize, prepare: probePrepare,
+        unprepare: probeUnprepare, process: probeProcess)
+    var tapRef: MTAudioProcessingTap?
+    guard MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks,
+                                     kMTAudioProcessingTapCreationFlag_PreEffects, &tapRef) == noErr,
+          let tap = tapRef else { return nil }
+    let parameters = AVMutableAudioMixInputParameters(track: track)
+    parameters.audioTapProcessor = tap
+    let mix = AVMutableAudioMix()
+    mix.inputParameters = [parameters]
+    return mix
+}
+
+// MARK: - the play-position sampler
+
+private struct PosSample { var t: Double; var id: UInt; var ct: Double; var rate: Float }
+
+// Reads the player every 5 ms from a background queue.
+private final class Sampler: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "ampause.sampler", qos: .userInteractive)
+    private var timer: DispatchSourceTimer?
+    private var samples: [PosSample] = []
+    private let lock = NSLock()
+    private var latestCT = 0.0
+    private let player: AVQueuePlayer
+
+    init(player: AVQueuePlayer) { self.player = player }
+
+    func start() {
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now(), repeating: .milliseconds(5), leeway: .microseconds(200))
+        timer.setEventHandler { [weak self] in self?.tick() }
+        self.timer = timer
+        timer.resume()
+    }
+    private func tick() {
+        let t = nowSec()
+        guard let item = player.currentItem else { return }
+        let ct = player.currentTime()
+        guard player.currentItem === item, ct.isValid, !ct.isIndefinite else { return }
+        let sample = PosSample(t: t, id: UInt(bitPattern: ObjectIdentifier(item).hashValue), ct: ct.seconds, rate: player.rate)
+        lock.lock(); samples.append(sample); latestCT = ct.seconds; lock.unlock()
+    }
+    func stop() -> [PosSample] {
+        timer?.cancel(); timer = nil
+        queue.sync {}
+        lock.lock(); defer { lock.unlock() }
+        return samples
+    }
+    var latest: Double { lock.lock(); defer { lock.unlock() }; return latestCT }
+}
+
+// Status changes and stalls, with host times.
+private final class EventLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private(set) var status: [(t: Double, text: String)] = []
+    private(set) var stalls: [Double] = []
+    func addStatus(_ text: String) { lock.lock(); status.append((nowSec(), text)); lock.unlock() }
+    func addStall() { lock.lock(); stalls.append(nowSec()); lock.unlock() }
+    func copy() -> (status: [(t: Double, text: String)], stalls: [Double]) {
+        lock.lock(); defer { lock.unlock() }; return (status, stalls)
+    }
+}
+
+// MARK: - tone files
+
+private enum Tone {
+    // Which format the "song" files really used (said once in the log).
+    nonisolated(unsafe) static var songFormat = "unknown"
+
+    static func sample(_ time: Double) -> Float { Float(0.5 * sin(2 * Double.pi * 440 * time)) }
+
+    // A stereo song file: 44.1 kHz, 24-bit FLAC if this machine can write it, else ALAC, else WAV.
+    static func writeSong(to folder: URL, name: String, seconds: Double, offset: Double) throws -> URL {
+        let rate = 44100.0
+        let attempts: [(ext: String, label: String, settings: [String: Any])] = [
+            ("flac", "FLAC 44.1k 24-bit", [AVFormatIDKey: kAudioFormatFLAC, AVSampleRateKey: rate,
+                                           AVNumberOfChannelsKey: 2, AVEncoderBitDepthHintKey: 24]),
+            ("m4a", "ALAC 44.1k 24-bit", [AVFormatIDKey: kAudioFormatAppleLossless, AVSampleRateKey: rate,
+                                          AVNumberOfChannelsKey: 2, AVEncoderBitDepthHintKey: 24]),
+            ("wav", "WAV 44.1k 24-bit int", [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate,
+                                             AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 24,
+                                             AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false])
+        ]
+        var lastError: Error?
+        for attempt in attempts {
+            let url = folder.appendingPathComponent("\(name).\(attempt.ext)")
+            do {
+                try write(url: url, settings: attempt.settings, rate: rate, seconds: seconds, offset: offset)
+                // Make sure it can be read back as a playable audio file.
+                let check = try AVAudioFile(forReading: url)
+                guard check.length > 0 else { continue }
+                songFormat = attempt.label
+                return url
+            } catch {
+                lastError = error
+                try? FileManager.default.removeItem(at: url)
+            }
+        }
+        throw lastError ?? CocoaError(.fileWriteUnknown)
+    }
+
+    private static func write(url: URL, settings: [String: Any], rate: Double, seconds: Double, offset: Double) throws {
+        let file = try AVAudioFile(forWriting: url, settings: settings,
+                                   commonFormat: .pcmFormatFloat32, interleaved: false)
+        let chunk = 4410
+        let total = Int(seconds * rate)
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(chunk)) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        var n = 0
+        while n < total {
+            let count = min(chunk, total - n)
+            buffer.frameLength = AVAudioFrameCount(count)
+            for i in 0..<count {
+                let v = sample(offset + Double(n + i) / rate)
+                buffer.floatChannelData![0][i] = v
+                buffer.floatChannelData![1][i] = v
+            }
+            try file.write(from: buffer)
+            n += count
+        }
+    }
+
+    // A blend file like the app's: stereo 32-bit float WAV, made with the app's own BlendWAV.
+    static func writeBlend(to folder: URL, name: String, rate: Int, seconds: Double, offset: Double) throws -> URL {
+        let frames = Int(seconds * Double(rate))
+        var floats = [Float]()
+        floats.reserveCapacity(frames * 2)
+        for n in 0..<frames {
+            let v = sample(offset + Double(n) / Double(rate))
+            floats.append(v); floats.append(v)
+        }
+        let pcm = floats.withUnsafeBufferPointer { Data(buffer: $0) }
+        let wav = BlendWAV.make(pcm: pcm, rate: rate, fromFrame: 0, toFrame: frames)
+        let url = folder.appendingPathComponent("\(name).wav")
+        try wav.write(to: url)
+        return url
+    }
+}
+
+// MARK: - one run
+
+private struct Kit {
+    var songA: URL            // the playing song
+    var songB: URL            // the incoming song (also the "preloaded" plain next song)
+    var blend: URL
+    var splice: BlendSplice
+    var blendSeconds: Double
+    var stopAt: Double        // where the playing song stops (its own time)
+    var lenA: Double
+}
+
+private struct Window { var name: String; var lo: Double; var hi: Double; var wholeRun = false }
+
+// Everything measured in one run (one repeat of one scenario).
+private struct RunData {
+    var samples: [PosSample]
+    var offsets: [UInt: Double]
+    var recs: [TapProbe.Rec]
+    var tapEvents: [TapProbe.Ev]
+    var status: [(t: Double, text: String)]
+    var stalls: [Double]
+    var t0: Double
+    var actionT: Double?
+    var nonFloat: Int
+}
+
+@MainActor
+private final class Run {
+    let player = AVQueuePlayer()
+    let probe = TapProbe()
+    let log = EventLog()
+    let useRealTap: Bool
+    lazy var sampler = Sampler(player: player)
+    var offsets: [UInt: Double] = [:]
+    var keep: [AVPlayerItem] = []
+    var actionT: Double?
+    var t0 = 0.0
+    private var observers: [NSObjectProtocol] = []
+    private var statusObserver: NSKeyValueObservation?
+    private var tagCounter = 0
+
+    init(realTap: Bool) { useRealTap = realTap }
+
+    // Like the app: audio session first, then an item whose audio mix (tap) is attached BEFORE it is queued.
+    func prepared(_ asset: AVAsset, offset: Double, continues: Bool = false) async -> AVPlayerItem {
+        let item = AVPlayerItem(asset: asset)
+        tagCounter += 1
+        let tag = tagCounter
+        if let track = try? await asset.loadTracks(withMediaType: .audio).first {
+            item.audioMix = useRealTap ? EQTap.makeMix(for: track, token: tag, continuesPreviousAudio: continues)
+                                       : probeMix(track: track, probe: probe, tag: tag)
+        }
+        register(item, offset: offset)
+        return item
+    }
+    func register(_ item: AVPlayerItem, offset: Double) {
+        offsets[UInt(bitPattern: ObjectIdentifier(item).hashValue)] = offset
+        keep.append(item)
+    }
+
+    func begin(items: [AVPlayerItem]) {
+        try? AVAudioSession.sharedInstance().setCategory(.playback)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        for item in items { player.insert(item, after: nil) }
+        let log = self.log
+        statusObserver = player.observe(\.timeControlStatus, options: [.new]) { p, _ in
+            let s: String
+            switch p.timeControlStatus {
+            case .paused: s = "paused"
+            case .playing: s = "playing"
+            default: s = "waiting"
+            }
+            log.addStatus(s)
+        }
+        observers.append(NotificationCenter.default.addObserver(forName: .AVPlayerItemPlaybackStalled, object: nil, queue: nil) { _ in
+            log.addStall()
+        })
+        probe.recording = true
+        sampler.start()
+        t0 = nowSec()
+        player.play()
+    }
+
+    // Waits until the play position of the current item reaches `seconds` (item time). False on time-out.
+    func waitItemTime(_ seconds: Double, item: AVPlayerItem? = nil, timeout: Double = 20) async -> Bool {
+        let deadline = nowSec() + timeout
+        while nowSec() < deadline {
+            if player.currentItem != nil, (item == nil || player.currentItem === item), player.currentTime().seconds >= seconds { return true }
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        return false
+    }
+
+    func finish() -> RunData {
+        player.pause()
+        probe.recording = false
+        let samples = sampler.stop()
+        for o in observers { NotificationCenter.default.removeObserver(o) }
+        statusObserver = nil
+        let copy = log.copy()
+        let data = RunData(samples: samples, offsets: offsets, recs: probe.allRecs(), tapEvents: probe.allEvents(),
+                           status: copy.status, stalls: copy.stalls, t0: t0, actionT: actionT, nonFloat: probe.nonFloat)
+        player.removeAllItems()
+        return data
+    }
+}
+
+// MARK: - the numbers
+
+private func median(_ v: [Double]) -> Double {
+    let s = v.filter { !$0.isNaN }.sorted()
+    return s.isEmpty ? .nan : s[s.count / 2]
+}
+
+private func analyze(_ d: RunData, windows: [Window]) -> [String: [String: Double]] {
+    // (host time, play time G) points.
+    let pts: [(t: Double, g: Double)] = d.samples.compactMap { s in d.offsets[s.id].map { (s.t, $0 + s.ct) } }
+    func hostAt(_ g: Double) -> Double? { pts.first(where: { $0.g >= g })?.t }
+    var out: [String: [String: Double]] = [:]
+    for w in windows {
+        var m: [String: Double] = [:]
+        let tLo = w.wholeRun ? d.t0 : hostAt(w.lo)
+        let tHi = w.wholeRun ? Double.infinity : hostAt(w.hi)
+        guard let lo = tLo, let hi = tHi else { out[w.name] = ["valid": 0]; continue }
+        m["valid"] = 1
+        // Sampler: pairs inside the window.
+        let inside = pts.filter { $0.t >= lo && $0.t <= hi }
+        var stall = 0.0, ahead = 0.0
+        if inside.count > 1 {
+            for i in 1..<inside.count {
+                let dh = inside[i].t - inside[i - 1].t
+                let dg = inside[i].g - inside[i - 1].g
+                stall = max(stall, dh - dg)
+                ahead = max(ahead, dg - dh)
+            }
+        }
+        // Lag = host - play position. A pause lifts it for good. Median of 5 to ignore one-off jitter.
+        let lag = inside.map { $0.t - $0.g }
+        var smooth: [Double] = []
+        if lag.count >= 5 {
+            for i in 2..<(lag.count - 2) { smooth.append(median(Array(lag[(i - 2)...(i + 2)]))) }
+        }
+        var pause = 0.0
+        if var floorV = smooth.first {
+            for v in smooth { floorV = min(floorV, v); pause = max(pause, v - floorV) }
+        }
+        m["pause"] = pause * 1000
+        m["stall"] = stall * 1000
+        m["ahead"] = ahead * 1000
+        m["stat"] = Double(d.status.filter { $0.t >= lo && $0.t <= hi }.count)
+        m["stalls"] = Double(d.stalls.filter { $0 >= lo && $0 <= hi }.count)
+        let ev = d.tapEvents.filter { $0.t >= lo && $0.t <= hi }
+        m["prep"] = Double(ev.filter { $0.kind == "P" }.count)
+        m["unp"] = Double(ev.filter { $0.kind == "U" }.count)
+        // Tap: callbacks whose delivered audio time is inside the window (play time G).
+        let picked = d.recs.enumerated().filter { w.wholeRun ? $0.element.ta >= 0 : ($0.element.ta >= w.lo && $0.element.ta <= w.hi) }
+        var gap = 0.0, step: Float = 0, jumps = 0, sil = 0.0
+        for n in picked.indices {
+            let r = picked[n].element
+            step = max(step, r.maxStep)
+            jumps += Int(r.jumps)
+            if r.rate > 0 { sil = max(sil, Double(r.silent) / Double(r.rate)) }
+            if n > 0, picked[n - 1].offset + 1 == picked[n].offset, picked[n - 1].element.rate > 0 {
+                let prev = picked[n - 1].element
+                let excess = (r.t - prev.t) - Double(prev.frames) / Double(prev.rate)
+                gap = max(gap, excess)
+            }
+        }
+        m["cbs"] = Double(picked.count)
+        m["gap"] = gap * 1000
+        m["step"] = Double(step) * 1000
+        m["jumps"] = Double(jumps)
+        m["sil"] = sil * 1000
+        out[w.name] = m
+    }
+    return out
+}
+
+// MARK: - the tests
+
+@MainActor
+final class AutoMixPauseProbeTests: XCTestCase {
+    private let repeats = 6
+    private let outPath = "/tmp/ampauses.txt"
+    private var folder: URL!
+    private var kits: [Int: Kit] = [:]
+    // Results per scenario: repeats of (window -> metrics).
+    private var results: [String: [[String: [String: Double]]]] = [:]
+    private var order: [String] = []
+    private var ranOK = true
+
+    override func setUp() async throws {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("ampause-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? FileManager.default.removeItem(atPath: outPath)
+    }
+    override func tearDown() async throws {
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    // MARK: output
+
+    private func say(_ line: String) {
+        let text = "AMPAUSE " + line
+        print(text)
+        if let handle = FileHandle(forWritingAtPath: outPath) {
+            handle.seekToEndOfFile(); handle.write(Data((text + "\n").utf8)); try? handle.close()
+        } else {
+            try? Data((text + "\n").utf8).write(to: URL(fileURLWithPath: outPath))
+        }
+    }
+
+    private func fmt(_ v: Double) -> String { v.isNaN ? "-" : String(format: "%.1f", v) }
+
+    private func record(_ name: String, _ run: Int, _ r: [String: [String: Double]]) {
+        if results[name] == nil { results[name] = []; order.append(name) }
+        results[name]!.append(r)
+        for (win, m) in r.sorted(by: { $0.key < $1.key }) {
+            let keys = ["pause", "stall", "ahead", "stat", "stalls", "prep", "unp", "cbs", "gap", "step", "jumps", "sil"]
+            let body = m["valid"] == 1 ? keys.map { "\($0)=\(fmt(m[$0] ?? .nan))" }.joined(separator: " ") : "window not reached"
+            say("RAW \(name) rep=\(run) win=\(win) \(body)")
+        }
+    }
+
+    private func summarize(_ name: String) {
+        guard let reps = results[name], !reps.isEmpty else { return }
+        let wins = Set(reps.flatMap { $0.keys }).sorted()
+        for win in wins {
+            let rows = reps.compactMap { $0[win] }.filter { $0["valid"] == 1 }
+            let keys = ["pause", "stall", "ahead", "stat", "stalls", "prep", "unp", "gap", "step", "jumps", "sil"]
+            var parts: [String] = []
+            for k in keys {
+                let v = rows.compactMap { $0[k] }.sorted()
+                if v.isEmpty { parts.append("\(k)=-"); continue }
+                parts.append("\(k)=\(fmt(v[0]))/\(fmt(v[v.count / 2]))/\(fmt(v[v.count - 1]))")
+            }
+            say("SUM \(name) win=\(win) n=\(rows.count)/\(reps.count) (min/med/max) " + parts.joined(separator: " "))
+        }
+    }
+
+    // MARK: files
+
+    private func kit(blendRate: Int) throws -> Kit {
+        if let k = kits[blendRate] { return k }
+        let stopAt = 6.0, blendSeconds = 4.0, incomingFrom = 5.0, lenA = 14.0
+        let offsetB = stopAt + blendSeconds - incomingFrom
+        let a = try Tone.writeSong(to: folder, name: "a\(blendRate)", seconds: lenA, offset: 0)
+        let b = try Tone.writeSong(to: folder, name: "b\(blendRate)", seconds: 20, offset: offsetB)
+        let blend = try Tone.writeBlend(to: folder, name: "blend\(blendRate)", rate: blendRate, seconds: blendSeconds, offset: stopAt)
+        let splice = BlendSplice(outgoingEnd: stopAt, fromFrame: 0, toFrame: Int(blendSeconds * Double(blendRate)),
+                                 incomingFrom: incomingFrom, rate: blendRate)
+        let k = Kit(songA: a, songB: b, blend: blend, splice: splice, blendSeconds: blendSeconds, stopAt: stopAt, lenA: lenA)
+        kits[blendRate] = k
+        return k
+    }
+
+    // MARK: scenarios
+
+    // A: one song, nothing changed. B0: build the blend item and its tap while the song plays, but never queue it.
+    // B1: only insert the blend item and remove the preloaded one. B2: only set forwardPlaybackEndTime.
+    // B3: the full applyBlend order. All of B start with [song, preloaded plain song] in the player.
+    private func runB(_ mode: String, kit k: Kit, real: Bool) async -> [String: [String: Double]] {
+        let run = Run(realTap: real)
+        let songA = await run.prepared(AVURLAsset(url: k.songA), offset: 0)
+        var items = [songA]
+        var preloaded: AVPlayerItem?
+        if mode != "A" {
+            preloaded = await run.prepared(AVURLAsset(url: k.songB), offset: k.stopAt + k.blendSeconds - k.splice.incomingFrom + 0)
+            items.append(preloaded!)
+        }
+        // B1 and B2 build their item before playing so only the queue edit is measured.
+        var preBuilt: AVPlayerItem?
+        if mode == "B1" {
+            let composition = try? await BlendComposition.make(blend: k.blend, incoming: k.songB, splice: k.splice)
+            if let composition = composition {
+                preBuilt = await run.prepared(composition, offset: k.stopAt, continues: true)
+            }
+        }
+        run.begin(items: items)
+        var windows = [Window(name: "all", lo: 1.0, hi: 99, wholeRun: false), Window(name: "run", lo: 0, hi: 0, wholeRun: true)]
+        var endAt = 7.0
+        var blendRef: AVPlayerItem?
+        if mode != "A" {
+            _ = await run.waitItemTime(2.0, item: songA)
+            run.actionT = nowSec()
+            switch mode {
+            case "B0", "B3":
+                // Build the way applyBlend does it, while the song plays.
+                let composition = try? await BlendComposition.make(blend: k.blend, incoming: k.songB, splice: k.splice)
+                let playable = try? await composition?.load(.isPlayable)
+                if let composition = composition, playable == true {
+                    let blendItem = await run.prepared(composition, offset: k.stopAt, continues: true)
+                    blendRef = blendItem
+                    if mode == "B3" {
+                        let stopAtItem = k.splice.outgoingEnd - 0
+                        let plainExtras = Array(run.player.items().dropFirst())
+                        run.player.insert(blendItem, after: songA)
+                        for extra in plainExtras { run.player.remove(extra) }
+                        songA.forwardPlaybackEndTime = CMTime(seconds: stopAtItem, preferredTimescale: SmoothTransition.exactTimescale)
+                    }
+                }
+            case "B1":
+                if let blendItem = preBuilt {
+                    let plainExtras = Array(run.player.items().dropFirst())
+                    run.player.insert(blendItem, after: songA)
+                    for extra in plainExtras { run.player.remove(extra) }
+                }
+            case "B2":
+                songA.forwardPlaybackEndTime = CMTime(seconds: k.stopAt, preferredTimescale: SmoothTransition.exactTimescale)
+            default: break
+            }
+            if mode == "B3" { endAt = k.blendSeconds + 2.5 }
+        }
+        _ = await run.waitItemTime(endAt, item: mode == "B3" ? blendRef : songA, timeout: 30)
+        let data = run.finish()
+        if mode != "A" {
+            let gAct = data.actionT.flatMap { t in
+                data.samples.last(where: { $0.t <= t }).flatMap { s in data.offsets[s.id].map { $0 + s.ct } }
+            } ?? 2.0
+            windows.append(Window(name: "apply", lo: gAct - 0.3, hi: gAct + 1.5))
+            if mode == "B3" {
+                windows.append(Window(name: "switch", lo: k.stopAt - 0.75, hi: k.stopAt + 0.75))
+                windows.append(Window(name: "join", lo: k.stopAt + k.blendSeconds - 0.75, hi: k.stopAt + k.blendSeconds + 0.75))
+            }
+        }
+        // For B3 the "all" window must cover the whole run, for the others it is the song only.
+        for i in windows.indices where windows[i].name == "all" { windows[i].hi = 99 }
+        return analyze(data, windows: windows)
+    }
+
+    // C: song to blend item (no edits while playing). D: the join inside the blend item. E: two plain songs.
+    private func runC(_ k: Kit, real: Bool = false) async -> [String: [String: Double]] {
+        let run = Run(realTap: real)
+        let songA = await run.prepared(AVURLAsset(url: k.songA), offset: 0)
+        guard let composition = try? await BlendComposition.make(blend: k.blend, incoming: k.songB, splice: k.splice) else { return ["all": ["valid": 0]] }
+        let blendItem = await run.prepared(composition, offset: k.stopAt, continues: true)
+        songA.forwardPlaybackEndTime = CMTime(seconds: k.stopAt, preferredTimescale: SmoothTransition.exactTimescale)
+        run.begin(items: [songA, blendItem])
+        _ = await run.waitItemTime(2.4, item: blendItem, timeout: 30)
+        let data = run.finish()
+        return analyze(data, windows: [Window(name: "all", lo: 1.0, hi: 99),
+                                       Window(name: "switch", lo: k.stopAt - 0.75, hi: k.stopAt + 0.75)])
+    }
+
+    private func runD(_ k: Kit) async -> [String: [String: Double]] {
+        let run = Run(realTap: false)
+        guard let composition = try? await BlendComposition.make(blend: k.blend, incoming: k.songB, splice: k.splice) else { return ["all": ["valid": 0]] }
+        let item = await run.prepared(composition, offset: 0, continues: true)
+        run.begin(items: [item])
+        _ = await run.waitItemTime(k.blendSeconds + 3.0, item: item, timeout: 30)
+        let data = run.finish()
+        return analyze(data, windows: [Window(name: "all", lo: 1.0, hi: 99),
+                                       Window(name: "join", lo: k.blendSeconds - 0.75, hi: k.blendSeconds + 0.75)])
+    }
+
+    private func runE() async -> [String: [String: Double]] {
+        let run = Run(realTap: false)
+        do {
+            let a = try Tone.writeSong(to: folder, name: "e-a", seconds: 6, offset: 0)
+            let b = try Tone.writeSong(to: folder, name: "e-b", seconds: 10, offset: 6)
+            let itemA = await run.prepared(AVURLAsset(url: a), offset: 0)
+            let itemB = await run.prepared(AVURLAsset(url: b), offset: 6)
+            run.begin(items: [itemA, itemB])
+            _ = await run.waitItemTime(2.4, item: itemB, timeout: 30)
+            let data = run.finish()
+            return analyze(data, windows: [Window(name: "all", lo: 1.0, hi: 99),
+                                           Window(name: "switch", lo: 5.25, hi: 6.75)])
+        } catch {
+            return ["all": ["valid": 0]]
+        }
+    }
+
+    // MARK: the one test
+
+    func testAutoMixPauseProbe() async throws {
+        let k48 = try kit(blendRate: 48000)
+        let k44 = try kit(blendRate: 44100)
+        say("INFO song format = \(Tone.songFormat); blends = float WAV via BlendWAV at 48000 and 44100; repeats = \(repeats)")
+        say("INFO device = \(UIDevice.current.systemName) \(UIDevice.current.systemVersion) model=\(UIDevice.current.model)")
+
+        for rep in 1...repeats {
+            // Order is mixed per repeat so slow drift on the machine does not line up with one scenario.
+            record("A-control", rep, await runB("A", kit: k48, real: false))
+            record("A-control-realtap", rep, await runB("A", kit: k48, real: true))
+            record("B0-build-only", rep, await runB("B0", kit: k48, real: false))
+            record("B1-insert-remove", rep, await runB("B1", kit: k48, real: false))
+            record("B2-endtime-only", rep, await runB("B2", kit: k48, real: false))
+            record("B3-full-applyBlend-48k", rep, await runB("B3", kit: k48, real: false))
+            record("B3-full-applyBlend-44k", rep, await runB("B3", kit: k44, real: false))
+            record("B3-full-applyBlend-48k-realtap", rep, await runB("B3", kit: k48, real: true))
+            record("C-song-to-blend-48k", rep, await runC(k48))
+            record("C-song-to-blend-44k", rep, await runC(k44))
+            record("D-join-48k", rep, await runD(k48))
+            record("D-join-44k", rep, await runD(k44))
+            record("E-plain-gapless", rep, await runE())
+        }
+        say("INFO ---- summaries ----")
+        for name in order { summarize(name) }
+
+        // The only assertion: playback ran (the run clock moved at all in the control).
+        let controlRan = (results["A-control"] ?? []).contains { $0["all"]?["valid"] == 1 }
+        if !controlRan { say("INFO NO USABLE AUDIO CLOCK: the control never reached play time 1 s; numbers are meaningless") }
+        XCTAssertTrue(controlRan, "playback never ran in the control scenario")
+    }
+}
