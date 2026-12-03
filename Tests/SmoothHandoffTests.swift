@@ -45,8 +45,8 @@ final class SmoothHandoffTests: XCTestCase {
         XCTAssertEqual(reason(out: false), "changed")
         XCTAssertEqual(reason(next: false), "changed")
         XCTAssertEqual(reason(queued: true), "duplicate")
-        XCTAssertEqual(reason(left: 1.5), "late")
-        XCTAssertEqual(reason(left: 1.51), nil)
+        XCTAssertEqual(reason(left: 3.99), "late")
+        XCTAssertNil(reason(left: 4.0))
     }
 
     func testHeldBlendFileIsNotDeleted() throws {

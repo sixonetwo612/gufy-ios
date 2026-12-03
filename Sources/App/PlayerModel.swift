@@ -82,6 +82,11 @@ final class PlayerModel: ObservableObject {
     private var preloadTask: Task<Void, Never>?   // a preloaded song being given its audio mix before it is queued
     private var nextToken: Int?          // the number of the song queued after the current one
     private var nextQueueID: Int?        // which queue place that queued song is
+    private var pendingPreload: (token: Int, id: Int, since: Date)?   // a replacement item still getting its audio mix
+    private var streamBoundary: Any?     // the "30 seconds left" mark that queues a streaming next song
+    private var lastBlendDrop: Date?     // when a lined-up blend was last dropped (for the gap log)
+    private var itemStartedAt = Date()   // when the playing item started
+    private var waitingSince: Date?      // when the player began waiting to play
     private var prefetchTask: Task<Void, Never>?
     private var failuresInARow = 0
     private var resumeAfterInterruption = false
@@ -143,11 +148,27 @@ final class PlayerModel: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { _ in Log.shared.write("song played to its end") }
             .store(in: &bag)
+        // Gap logging: a stall, a wait to play, or a failed song each leave one short line (reasons and ms only).
+        NotificationCenter.default.publisher(for: .AVPlayerItemPlaybackStalled)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] note in
+                guard let self = self, let item = note.object as? AVPlayerItem else { return }
+                let which = item === self.player.currentItem ? "current" : "other"
+                let ms = Int(Date().timeIntervalSince(self.itemStartedAt) * 1000)
+                Log.shared.write("stall item=\(which) playedMs=\(ms) queued=\(max(0, self.player.items().count - 1)) blendAhead=\(self.queuedBlend != nil) activeBlend=\(self.activeBlend != nil)")
+            }
+            .store(in: &bag)
+        player.publisher(for: \.timeControlStatus)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] status in self?.timeControlChanged(status) }
+            .store(in: &bag)
         NotificationCenter.default.publisher(for: .AVPlayerItemFailedToPlayToEndTime)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] note in
-                guard let self = self, let item = note.object as? AVPlayerItem,
-                      item === self.player.currentItem else { return }
+                guard let self = self, let item = note.object as? AVPlayerItem else { return }
+                let error = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? NSError
+                Log.shared.write("failed to play to end current=\(item === self.player.currentItem) \(PlayerModel.describe(error))")
+                guard item === self.player.currentItem else { return }
                 let error = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? NSError
                 self.handleCurrentFailure(of: item, error: error)
             }
@@ -170,6 +191,24 @@ final class PlayerModel: ObservableObject {
                 self.stopEverything(clearFiles: phase == .signedOut)
             }
             .store(in: &bag)
+    }
+
+    // Logs a wait to play (with the reason the player gives) and how long it lasted.
+    private func timeControlChanged(_ status: AVPlayer.TimeControlStatus) {
+        switch status {
+        case .waitingToPlayAtSpecifiedRate:
+            guard isPlaying, waitingSince == nil else { return }
+            waitingSince = Date()
+            let reason = player.reasonForWaitingToPlay?.rawValue ?? "none"
+            Log.shared.write("waiting to play reason=\(reason) queued=\(max(0, player.items().count - 1)) playedMs=\(Int(Date().timeIntervalSince(itemStartedAt) * 1000))")
+        case .playing:
+            if let since = waitingSince {
+                Log.shared.write("waiting ended ms=\(Int(Date().timeIntervalSince(since) * 1000))")
+            }
+            waitingSince = nil
+        default:
+            waitingSince = nil
+        }
     }
 
     // MARK: what the screens call
@@ -387,15 +426,16 @@ final class PlayerModel: ObservableObject {
         guard let current = queue.current else { return }
         listening?.trackStarted(current.track, playing: shouldPlay, retry: reason == "retry" || reason == "unblend")
         lastLoad = Date()
+        itemStartedAt = Date()
         loadGeneration += 1
         waitingForRetry = false
         resetBlend()
-        player.removeAllItems()
+        // When the player is already empty (the queue ran out), just insert: nothing to clear.
+        if !player.items().isEmpty { player.removeAllItems() }
         tokens.removeAll()
         watchers.removeAll()
         loaders.removeAll()
-        nextToken = nil
-        nextQueueID = nil
+        forgetQueued()
         errorMessage = nil
         savedPosition = startAt
 
@@ -501,8 +541,7 @@ final class PlayerModel: ObservableObject {
         tokens.removeAll()
         watchers.removeAll()
         loaders.removeAll()
-        nextToken = nil
-        nextQueueID = nil
+        forgetQueued()
         trackedItem = nil
         isPlaying = false
         errorMessage = "Nothing downloaded to play offline"
@@ -554,46 +593,139 @@ final class PlayerModel: ObservableObject {
         return register(AVPlayerItem(url: url))
     }
 
-    // Keeps "the song after this one" in the AVQueuePlayer right. It is only added when its
-    // file is on disk, so the change between songs never waits for the network.
-    private func syncPreload(force: Bool) {
+    // Keeps "the song after this one" in the AVQueuePlayer right. The replacement item is built (and
+    // given its audio mix) FIRST; only then is the old queued item removed, so the queue is never
+    // empty in between. When the next file is not on disk, it is queued as a streaming item in the
+    // last 30 seconds (`streamNow` is set by the mark that fires then), so the song never ends with
+    // nothing lined up.
+    private func syncPreload(force: Bool, streamNow: Bool = false) {
         guard player.currentItem != nil else { return }
         let upcoming = upcomingForPlayer()
-        if !force, nextToken != nil, nextQueueID == upcoming?.id { return }
+        if !force {
+            if let pending = pendingPreload, pending.id == upcoming?.id { return }
+            if nextToken != nil, nextQueueID == upcoming?.id { return }
+        }
         clearQueuedBlend(reason: "queue")
         preloadTask?.cancel()
         preloadTask = nil
+        pendingPreload = nil
+        removeStreamMark()
+        // The old queued item stays until the new one is in. If it is for another song, it must not
+        // count as "the next song" meanwhile.
+        if upcoming == nil || nextQueueID != upcoming?.id {
+            nextToken = nil
+            nextQueueID = nil
+        }
+        guard let upcoming = upcoming, !badKeys.contains(upcoming.track.key) else {
+            removeQueuedExtras()
+            return
+        }
+        let item: AVPlayerItem
+        var loader: SongStreamLoader?
+        if let file = readyFile(for: upcoming.track) {
+            item = AVPlayerItem(url: file)
+        } else {
+            let left = secondsLeftInCurrent()
+            guard streamNow || AutoMixGap.shouldStreamNext(secondsLeft: left, fileReady: false,
+                                                           alreadyQueued: false, hasNext: true),
+                  let streamed = makeStreamItem(for: upcoming.track) else {
+                // Not time yet (or no address): nothing is queued until the mark fires.
+                removeQueuedExtras()
+                armStreamMark()
+                return
+            }
+            item = streamed.item
+            loader = streamed.loader
+            let leftMs = left.isFinite ? "\(Int(left * 1000))" : "unknown"
+            Log.shared.write("next queued as stream leftMs=\(leftMs)")
+        }
+        if let equalizer = AppServices.equalizer, equalizer.wantsTap {
+            // The audio mix goes on BEFORE the song enters the queue: giving a queued or playing item
+            // its mix afterwards rebuilds its audio chain (a dropout, or silence for the next song).
+            tokenCounter += 1
+            let token = tokenCounter
+            let wanted = upcoming.id
+            pendingPreload = (token, wanted, Date())
+            preloadTask = Task { [weak self] in
+                // The next song follows straight on from this one (gapless albums), so no fade-in from silence.
+                await equalizer.attachAndWait(to: item, token: token, continuesPrevious: true)
+                guard let self = self, !Task.isCancelled, self.pendingPreload?.token == token,
+                      self.player.currentItem != nil else { return }
+                self.installQueued(item, loader: loader, presetToken: token, id: wanted)
+            }
+            return
+        }
+        installQueued(item, loader: loader, presetToken: nil, id: upcoming.id)
+    }
+
+    // Puts the new "next song" item in the queue, THEN removes whatever else was queued after the
+    // playing song. (Never the other way round: that would leave a moment with nothing lined up.)
+    private func installQueued(_ item: AVPlayerItem, loader: SongStreamLoader?, presetToken: Int?, id: Int) {
+        if let loader = loader { loaders[ObjectIdentifier(item)] = loader }
+        let made = register(item, presetToken: presetToken)
+        let oldExtras = Array(player.items().dropFirst())
+        player.insert(made.item, after: player.items().last)
+        for extra in oldExtras { player.remove(extra) }
+        nextToken = made.token
+        nextQueueID = id
+        pendingPreload = nil
+        tidyTokens()
+    }
+
+    // Removes everything queued after the playing song (used only when there is no replacement).
+    private func removeQueuedExtras() {
         for extra in player.items().dropFirst() { player.remove(extra) }
         nextToken = nil
         nextQueueID = nil
         tidyTokens()
-        guard let upcoming = upcoming, !badKeys.contains(upcoming.track.key),
-              let file = readyFile(for: upcoming.track) else { return }
+    }
+
+    // Forgets the lined-up song (the player was emptied or restarted).
+    private func forgetQueued() {
+        nextToken = nil
+        nextQueueID = nil
+        pendingPreload = nil
         preloadTask?.cancel()
         preloadTask = nil
-        if let equalizer = AppServices.equalizer, equalizer.wantsTap {
-            // The audio mix goes on BEFORE the song enters the queue: giving a queued or playing item
-            // its mix afterwards rebuilds its audio chain (a dropout, or silence for the next song).
-            let item = AVPlayerItem(url: file)
-            tokenCounter += 1
-            let token = tokenCounter
-            nextToken = token
-            nextQueueID = upcoming.id
-            let wanted = upcoming.id
-            preloadTask = Task { [weak self] in
-                // The next song follows straight on from this one (gapless albums), so no fade-in from silence.
-                await equalizer.attachAndWait(to: item, token: token, continuesPrevious: true)
-                guard let self = self, !Task.isCancelled, self.nextToken == token, self.nextQueueID == wanted,
-                      self.player.currentItem != nil else { return }
-                let made = self.register(item, presetToken: token)
-                self.player.insert(made.item, after: self.player.items().last)
-            }
-            return
+    }
+
+    // A player item that plays the song while it downloads (same way the playing song does).
+    private func makeStreamItem(for track: Track) -> (item: AVPlayerItem, loader: SongStreamLoader)? {
+        guard let source = source(for: track, variant: variant(for: track)),
+              let download = cache.startDownload(source) else { return nil }
+        let loader = SongStreamLoader(download: download)
+        return (AVPlayerItem(asset: loader.makeAsset()), loader)
+    }
+
+    // Seconds the playing song has left (infinite when its length is not known).
+    private func secondsLeftInCurrent() -> Double {
+        let total = Double(queue.current?.track.durationMs ?? 0) / 1000.0
+        return total > 0 ? max(0, total - elapsed()) : .infinity
+    }
+
+    private func removeStreamMark() {
+        if let mark = streamBoundary {
+            player.removeTimeObserver(mark)
+            streamBoundary = nil
         }
-        let made = makeItem(url: file)
-        player.insert(made.item, after: player.items().last)
-        nextToken = made.token
-        nextQueueID = upcoming.id
+    }
+
+    // One mark (no timer): when the song has 30 seconds left and the next file is still not on
+    // disk, the next song is queued as a streaming item.
+    private func armStreamMark() {
+        removeStreamMark()
+        guard let item = player.currentItem else { return }
+        var duration = item.duration.seconds
+        if !duration.isFinite || duration <= 0 { duration = Double(queue.current?.track.durationMs ?? 0) / 1000.0 }
+        let at = duration - AutoMixGap.streamLeadSeconds
+        guard at > item.currentTime().seconds + 0.5 else { return }
+        let mark = NSValue(time: CMTime(seconds: at, preferredTimescale: 600))
+        streamBoundary = player.addBoundaryTimeObserver(forTimes: [mark], queue: .main) { [weak self] in
+            Task { @MainActor in
+                self?.removeStreamMark()
+                self?.syncPreload(force: false, streamNow: true)
+            }
+        }
     }
 
     private func tidyTokens() {
@@ -618,6 +750,7 @@ final class PlayerModel: ObservableObject {
         if waitingForRetry { return }
         let old = trackedItem
         let handoffStart = Date()
+        itemStartedAt = handoffStart
         trackedItem = player.currentItem
         // The player moves on by itself both when a song ends AND when it fails. Tell them apart.
         guard let item = player.currentItem else {
@@ -639,8 +772,7 @@ final class PlayerModel: ObservableObject {
         // The queued song started because the last one really ended: the queue moves on too.
         listening?.trackFinished(ended: true)
         queue.advanceAfterEnd()
-        nextToken = nil
-        nextQueueID = nil
+        forgetQueued()
         cancelBlendWork()
         if wasBlend, let queued = queuedBlend {
             activeBlend = (queued.token, queued.offset, queued.incomingFrom)
@@ -686,6 +818,16 @@ final class PlayerModel: ObservableObject {
     // on disk in time (then it is played while it downloads).
     private func queueRanOut() {
         guard isPlaying, hasSong else { return }
+        // Say why nothing was lined up (reasons and ms only, no names).
+        let wanted = upcomingForPlayer()
+        let cause = AutoMixGap.ranOutCause(
+            hasUpcoming: wanted != nil,
+            badItem: wanted.map { badKeys.contains($0.track.key) } ?? false,
+            fileReady: wanted.map { readyFile(for: $0.track) != nil } ?? false,
+            attachPending: pendingPreload != nil,
+            blendDropped: lastBlendDrop.map { Date().timeIntervalSince($0) < 120 } ?? false)
+        let pendingMs = pendingPreload.map { Int(Date().timeIntervalSince($0.since) * 1000) } ?? 0
+        Log.shared.write("queue ran out cause=\(cause) itemMs=\(Int(Date().timeIntervalSince(itemStartedAt) * 1000)) pendingMs=\(pendingMs)")
         listening?.trackFinished(ended: true)
         if let upcoming = queue.itemAfterEnd() {
             // "Stop after": the next song is made ready but stays paused.
@@ -801,8 +943,7 @@ final class PlayerModel: ObservableObject {
             Log.shared.write("automix dropped reason=failed")
             clearQueuedBlend(reason: nil)
             player.remove(item)
-            nextToken = nil
-            nextQueueID = nil
+            forgetQueued()
             tidyTokens()
             syncPreload(force: true)
             return
@@ -810,8 +951,7 @@ final class PlayerModel: ObservableObject {
         Log.shared.write("queued song failed \(PlayerModel.describe(item.error))")
         if let key = queue.itemAfterEnd()?.track.key { badKeys.insert(key) }
         player.remove(item)
-        nextToken = nil
-        nextQueueID = nil
+        forgetQueued()
         tidyTokens()
     }
 
@@ -838,8 +978,7 @@ final class PlayerModel: ObservableObject {
         tokens.removeAll()
         watchers.removeAll()
         loaders.removeAll()
-        nextToken = nil
-        nextQueueID = nil
+        forgetQueued()
         trackedItem = nil
         savedPosition = resumeAt
 
@@ -1021,6 +1160,7 @@ final class PlayerModel: ObservableObject {
         prefetchTask?.cancel()
         prefetchTask = nil
         resetBlend()
+        removeStreamMark()
         blendTried.removeAll()
         player.pause()
         player.removeAllItems()
@@ -1034,8 +1174,7 @@ final class PlayerModel: ObservableObject {
         smallOnly.removeAll()
         badKeys.removeAll()
         savedPosition = 0
-        nextToken = nil
-        nextQueueID = nil
+        forgetQueued()
         queue = PlayQueue()
         isPlaying = false
         errorMessage = nil
@@ -1097,6 +1236,7 @@ final class PlayerModel: ObservableObject {
         guard let queued = queuedBlend else { return }
         queued.outgoing.forwardPlaybackEndTime = .invalid
         queuedBlend = nil
+        lastBlendDrop = Date()
         if let reason = reason { Log.shared.write("automix dropped reason=\(reason)") }
     }
 
@@ -1156,14 +1296,16 @@ final class PlayerModel: ObservableObject {
         let pair = "\(current.id):\(upcoming.id)"
         guard !blendTried.contains(pair) else { return }
         let total = Double(current.track.durationMs ?? 0) / 1000.0
-        if windowReached || AutoMixRules.inWindow(position: elapsed(), duration: total, window: automix.window) {
+        // Ask a little BEFORE the window opens, so the blend is queued well before the splice.
+        if windowReached || AutoMixGap.shouldAsk(position: elapsed(), duration: total, window: automix.window) {
             beginBlend(out: current, incoming: upcoming, pair: pair)
             return
         }
         // Not yet: wake up when the song has `window` seconds left (in the item's own time).
         let itemDuration = item.duration.seconds
         guard itemDuration.isFinite, itemDuration > 0 else { return }
-        let at = max(0.1, itemDuration - automix.window - shownOffset)
+        let lead = AutoMixGap.askLead(duration: itemDuration, window: automix.window)
+        let at = max(0.1, itemDuration - automix.window - lead - shownOffset)
         let mark = NSValue(time: CMTime(seconds: at, preferredTimescale: 600))
         blendBoundary = player.addBoundaryTimeObserver(forTimes: [mark], queue: .main) { [weak self] in
             Task { @MainActor in self?.scheduleAutoMix(windowReached: true) }
@@ -1180,8 +1322,10 @@ final class PlayerModel: ObservableObject {
         blendTried.insert(pair)
         blendRun += 1
         let run = blendRun
-        let position = elapsed()
-        Log.shared.write("automix ask")
+        // Asking early must not move the blend earlier: the server sees the playhead no earlier than the window start.
+        let total = Double(out.track.durationMs ?? 0) / 1000.0
+        let position = AutoMixGap.serverPosition(position: elapsed(), duration: total, window: automix.window)
+        Log.shared.write("automix ask leftMs=\(Int(max(0, total - elapsed()) * 1000))")
         blendTask = Task { [weak self] in
             do {
                 let made = try await automix.make(out: outSong, in: inSong, position: position)
@@ -1252,11 +1396,12 @@ final class PlayerModel: ObservableObject {
         preloadTask = nil
         // The outgoing song stops at the blend's start (in its own item time).
         let stopAt = splice.outgoingEnd - offset(of: outItem)
-        for extra in player.items().dropFirst() { player.remove(extra) }
-        nextToken = nil
-        nextQueueID = nil
+        let plainExtras = Array(player.items().dropFirst())
+        forgetQueued()
         let registered = register(blendItem, presetToken: token)
+        // The blend goes in right after the playing song first; only then does the plain next song leave.
         player.insert(blendItem, after: outItem)
+        for extra in plainExtras { player.remove(extra) }
         // Set once, after the blend is queued, so the song never ends with nothing lined up.
         // Exact to the sample at 44.1 and 48 kHz (a 1/600 s scale could land up to 40 samples off the blend's first sample, which clicks).
         outItem.forwardPlaybackEndTime = CMTime(seconds: stopAt, preferredTimescale: SmoothTransition.exactTimescale)
