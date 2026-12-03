@@ -73,7 +73,8 @@ final class BlendHandoverSimTests: XCTestCase {
 
     func testPauseSeekAndSkipJustBeforeASplice() async throws {
         model.play(tracks: tracks, from: 0)
-        XCTAssertTrue(await wait(30) { self.model.blendIsLinedUp })
+        let ok1 = await wait(30) { self.model.blendIsLinedUp }
+        XCTAssertTrue(ok1)
         let first = model.currentTrack?.key
         // Pause inside the arming window, stay paused, resume: the hand-over still happens, once.
         model.seek(to: stopAt - 1.2)
@@ -82,11 +83,13 @@ final class BlendHandoverSimTests: XCTestCase {
         try await Task.sleep(nanoseconds: 1_500_000_000)
         XCTAssertEqual(model.handoverReports.count, 0)
         model.play()
-        XCTAssertTrue(await wait(10) { self.model.handoverReports.count == 1 })
+        let ok2 = await wait(10) { self.model.handoverReports.count == 1 }
+        XCTAssertTrue(ok2)
         XCTAssertNotEqual(model.currentTrack?.key, first)
         XCTAssertTrue(model.isPlaying)
         // Seek past the splice of the next blend: it is dropped, the song just plays on, no hand-over.
-        XCTAssertTrue(await wait(30) { self.model.blendIsLinedUp })
+        let ok3 = await wait(30) { self.model.blendIsLinedUp }
+        XCTAssertTrue(ok3)
         let second = model.currentTrack?.key
         model.seek(to: stopAt + 1)
         try await Task.sleep(nanoseconds: 1_500_000_000)
@@ -95,7 +98,8 @@ final class BlendHandoverSimTests: XCTestCase {
         XCTAssertTrue(model.isPlaying)
         // Skip right before a splice (if another blend is lined up): the next song plays, nothing doubles.
         model.seek(to: 1)
-        XCTAssertTrue(await wait(30) { self.model.blendIsLinedUp })
+        let ok4 = await wait(30) { self.model.blendIsLinedUp }
+        XCTAssertTrue(ok4)
         model.seek(to: stopAt - 0.6)
         model.next()
         try await Task.sleep(nanoseconds: 2_000_000_000)
