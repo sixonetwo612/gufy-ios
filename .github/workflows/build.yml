@@ -9,6 +9,10 @@ on:
         description: "Compile only (app and tests), no test run, no IPA"
         type: boolean
         default: false
+      only:
+        description: "Only run these unit test classes (comma separated, e.g. BlendHandoverSimTests); empty runs all"
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -104,7 +108,9 @@ jobs:
              fi
            done) &
           WATCHER=$!
-          xcodebuild test \
+          FILTER=""
+          for t in $(echo "${{ inputs.only }}" | tr ',' ' '); do FILTER="$FILTER -only-testing:GufyPlayerTests/$t"; done
+          xcodebuild test $FILTER \
             -project GufyPlayer.xcodeproj \
             -scheme GufyPlayer \
             -destination "platform=iOS Simulator,id=$SIM_UDID" \
