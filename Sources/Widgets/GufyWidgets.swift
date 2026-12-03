@@ -12,24 +12,16 @@ struct GufyWidgetsBundle: WidgetBundle {
     var body: some Widget {
         GufyNowPlayingWidget()
         GufyLiveActivityWidget()
-        // The controls sit in their own block: one builder block only takes so many widgets.
-        GufyControlsBundle()
-        // The wake-up alarm's lock screen look needs iOS 26.
-        if #available(iOS 26, *) {
-            GufyWakeAlarmActivity()
-        }
-    }
-}
-
-struct GufyControlsBundle: WidgetBundle {
-    @WidgetBundleBuilder
-    var body: some Widget {
         GufyPlayPauseControl()
         GufyPlayMixControl()
         GufyNextControl()
         GufyPreviousControl()
         GufyLikeControl()
         GufyShuffleControl()
+        // The wake-up alarm's lock screen look needs iOS 26.
+        if #available(iOS 26, *) {
+            GufyWakeAlarmActivity()
+        }
     }
 }
 
