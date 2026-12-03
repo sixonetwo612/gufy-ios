@@ -1,12 +1,13 @@
 import SwiftUI
 
-// The heart. Filled in the accent colour when the song is liked. On iOS 26 the outline
-// draws itself in; on iOS 18 it just changes. A light tap on the phone either way.
+// The heart. Filled in the accent colour when the song is liked. The outline
+// turns into the filled heart. A light tap on the phone either way.
 struct LikeButton: View {
     @EnvironmentObject private var listening: ListeningModel
     let track: Track
     var accent: Color = Velvet.Color.primary
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var tick = 0
 
     var body: some View {
@@ -26,14 +27,11 @@ struct LikeButton: View {
         .accessibilityValue(liked ? "liked" : "not liked")
     }
 
-    @ViewBuilder
+    // Always visible. (The iOS 26 "draw on" effect hid the outline of a song that is not liked.)
     private func heart(liked: Bool) -> some View {
-        if #available(iOS 26, *) {
-            Image(systemName: liked ? "heart.fill" : "heart")
-                .symbolEffect(.drawOn, isActive: !liked)
-        } else {
-            Image(systemName: liked ? "heart.fill" : "heart")
-        }
+        Image(systemName: liked ? "heart.fill" : "heart")
+            .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+            .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: liked)
     }
 }
 

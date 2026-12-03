@@ -248,6 +248,8 @@ struct MainTabView: View {
                             .zIndex(1)
                     }
                 }
+                // Out here, so the flight's rounded clip covers the whole screen, not just the safe area.
+                .ignoresSafeArea()
                 .animation(.spring(response: 0.45, dampingFraction: 0.88), value: showNowPlaying)
             }
     }

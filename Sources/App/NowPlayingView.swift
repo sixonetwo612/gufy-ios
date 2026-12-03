@@ -372,7 +372,7 @@ private struct NowPlayingMoreSheet: View {
             ScrollView {
                 VStack(spacing: 18) {
                     StatePills()
-                        .padding(.top, 8)
+                        .padding(.top, 24)
                     HStack(spacing: 0) {
                         if let track = track {
                             LikeButton(track: track, accent: accent)
