@@ -284,6 +284,27 @@ final class GufyPlayerUITests: XCTestCase {
         waitForExpectations(timeout: 10)
     }
 
+    // The hidden Close button (what VoiceOver users get) also closes Now Playing, and so does the demo alias.
+    func testNowPlayingHiddenCloseButtons() {
+        for id in ["nowPlayingClose", "nowPlayingDone"] {
+            let app = launchFake()
+            XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 60))
+            tapTab(app, "Albums")
+            let albumCell = element(app, "albumCell")
+            XCTAssertTrue(albumCell.waitForExistence(timeout: 30))
+            albumCell.tap()
+            let row = app.buttons.matching(identifier: "trackRow").firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 30))
+            row.tap()
+            XCTAssertTrue(element(app, "miniPlayer").waitForExistence(timeout: 30))
+            app.buttons["miniPlayerOpen"].firstMatch.tap()
+            XCTAssertTrue(element(app, "nowPlayingTitle").waitForExistence(timeout: 30))
+            app.buttons[id].firstMatch.tap()
+            XCTAssertTrue(app.buttons["miniPlayerOpen"].firstMatch.waitForExistence(timeout: 30), id)
+            app.terminate()
+        }
+    }
+
     // The Black background setting (set here with a launch argument, as Settings would store it).
     func testNowPlayingWithBlackBackground() {
         let app = XCUIApplication()
