@@ -248,6 +248,15 @@ actor GufyServerClient {
         return try decodeAutoMix([AnalysisKnown].self, from: data, status: status)
     }
 
+    // POST /api/analysis/features {"files":[path, ...]} (1 to 500 Plex file paths) -> the songs the
+    // server knows, each with its hash. Unknown songs are left out. Queues nothing on the server.
+    func featureHashes(files: [String]) async throws -> [FeatureHash] {
+        let body = try JSONEncoder().encode(FeaturesBody(files: files))
+        let (status, data) = try await authorized("/api/analysis/features", body: body)
+        try checkAutoMix(status, data)
+        return try decodeAutoMix(FeaturesAnswer.self, from: data, status: status).songs
+    }
+
     // POST /api/analysis/request {"hash":h,"rate":rate,"priority":p} -> AnalysisKnown.
     // `priority` is "now" (AutoMix, karaoke: someone is waiting) or "soon".
     func requestAnalysis(hash: String, rate: Int, priority: String = "now") async throws -> AnalysisKnown {
@@ -344,6 +353,10 @@ actor GufyServerClient {
 
     private struct LookupBody: Encodable {
         let songs: [LookupSong]
+    }
+
+    private struct FeaturesBody: Encodable {
+        let files: [String]
     }
 
     private struct RequestBody: Encodable {

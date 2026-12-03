@@ -28,7 +28,7 @@ final class ServerBlendMaker: BlendMaker, @unchecked Sendable {
     func warm(_ songs: [BlendSong]) async {
         var hashesToAsk: [String] = []
         for song in songs {
-            guard let hash = await hashes.hash(identity: song.identity, file: song.file, isOriginal: song.isOriginal) else { continue }
+            guard let hash = await songHash(of: song) else { continue }
             lock.lock()
             let isNew = warmed.insert(hash)
             lock.unlock()
@@ -46,9 +46,8 @@ final class ServerBlendMaker: BlendMaker, @unchecked Sendable {
 
     func make(out: BlendSong, in incoming: BlendSong, position: Double, longBlends: Bool) async throws -> MadeBlend {
         // 1. The songs' names. Only a cached Original can be hashed (or one hashed earlier).
-        guard let outHash = await hashes.hash(identity: out.identity, file: out.file, isOriginal: out.isOriginal),
-              let inHash = await hashes.hash(identity: incoming.identity, file: incoming.file,
-                                             isOriginal: incoming.isOriginal) else {
+        guard let outHash = await songHash(of: out),
+              let inHash = await songHash(of: incoming) else {
             throw BlendError.noOriginal
         }
         try Task.checkCancellation()
@@ -100,6 +99,31 @@ final class ServerBlendMaker: BlendMaker, @unchecked Sendable {
                 }
             }
         }
+    }
+
+    // MARK: the songs' names
+
+    // The song's hash: remembered, else from its cached Original, else asked of the server by
+    // the song's Plex file path. Nil when none of these works.
+    private func songHash(of song: BlendSong) async -> String? {
+        var lookup: ServerHashLookup? = nil
+        if let find = song.filePath {
+            let client = self.client
+            lookup = ServerHashLookup(path: find, ask: { path in
+                do {
+                    let found = try await client.featureHashes(files: [path])
+                    if let match = found.first(where: { $0.file == path }) ?? found.first, !match.hash.isEmpty {
+                        return .found(match.hash)
+                    }
+                    return .unknown
+                } catch GufyError.notAllowed {
+                    return .unknown
+                } catch {
+                    return .failed
+                }
+            })
+        }
+        return await hashes.hash(identity: song.identity, file: song.file, isOriginal: song.isOriginal, server: lookup)
     }
 
     // MARK: analysis

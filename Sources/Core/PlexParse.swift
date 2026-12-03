@@ -204,7 +204,20 @@ enum PlexParse {
             addedAt: int(item["addedAt"]) ?? 0,
             genre: genres(item),
             viewCount: int(item["viewCount"]),
-            userRating: double(item["userRating"])
+            userRating: double(item["userRating"]),
+            file: filePath(part)
         )
+    }
+
+    // The file path Plex gives a Part ("file"), or nil when it is missing or blank.
+    static func filePath(_ part: JSON) -> String? {
+        guard let path = part["file"] as? String, !path.isEmpty else { return nil }
+        return path
+    }
+
+    // The file path of a song from its own metadata page, or nil.
+    static func filePath(fromMetadata json: Any) -> String? {
+        let item = (metadata(json).first as? JSON) ?? [:]
+        return filePath(first(first(item["Media"])["Part"]))
     }
 }
