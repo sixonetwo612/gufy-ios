@@ -48,14 +48,17 @@ private final class TapProbe {
         var maxStep: Float = 0
         var jumps: Int32 = 0
         var silent: Int32 = 0    // longest silent run touching this callback (frames)
+        var psi: Float = 0       // phase of the 440 Hz tone against the tap's own running audio time, degrees (phaseOn only)
+        var amp: Float = 0       // tone strength in this callback (0.5 = full), phaseOn only
     }
-    struct Ev { var t: Double; var kind: String; var rate: Double; var tag: Int32 }
+    struct Ev { var t: Double; var kind: String; var rate: Double; var tag: Int32; var ta: Double }
 
     let cap = 30000
     let recs: UnsafeMutablePointer<Rec>
     var count = 0
     var recording = false
     // Optional gain ramp done inside the tap: from play time `fadeAt` the sound fades to zero over `fadeLen` seconds.
+    var phaseOn = false
     var fadeAt: Double = -1
     var fadeLen: Double = 0.03
     private var last: Float = 0
@@ -73,7 +76,7 @@ private final class TapProbe {
     deinit { recs.deallocate() }
 
     func log(_ kind: String, rate: Double, tag: Int32) {
-        lock.lock(); events.append(Ev(t: nowSec(), kind: kind, rate: rate, tag: tag)); lock.unlock()
+        lock.lock(); events.append(Ev(t: nowSec(), kind: kind, rate: rate, tag: tag, ta: cumulative)); lock.unlock()
     }
     func allEvents() -> [Ev] { lock.lock(); defer { lock.unlock() }; return events }
     func allRecs() -> [Rec] { Array(UnsafeBufferPointer(start: recs, count: min(count, cap))) }
@@ -102,6 +105,19 @@ private final class TapProbe {
         }
         var rec = Rec()
         rec.t = t; rec.frames = Int32(frames); rec.tag = box.tag; rec.rate = box.rate; rec.ta = cumulative
+        if phaseOn, started, frames >= 64 {
+            // If the audio is delivered without any hole or repeat, psi stays near 0. A silent chunk that is
+            // INSERTED (everything after it comes later) shifts psi; one that REPLACES audio leaves psi at 0.
+            var sa = 0.0, sb = 0.0
+            let ta0 = cumulative
+            for n in 0..<frames {
+                let ph = 2 * Double.pi * 440 * (ta0 + Double(n) / rate)
+                let x = Double(p[n * stride])
+                sa += x * sin(ph); sb += x * cos(ph)
+            }
+            rec.psi = Float(atan2(sb, sa) * 180 / Double.pi)
+            rec.amp = Float(hypot(sa, sb) / Double(frames) * 2)
+        }
         var i = 0
         while i < frames {
             let x = p[i * stride]
@@ -555,7 +571,7 @@ final class AutoMixPauseProbeTests: XCTestCase {
         let wins = Set(reps.flatMap { $0.keys }).sorted()
         for win in wins {
             let rows = reps.compactMap { $0[win] }.filter { $0["valid"] == 1 }
-            let keys = Set(rows.flatMap { $0.keys }).filter { $0 != "valid" && $0 != "cbs" }.sorted()
+            let keys = Set(rows.flatMap { $0.keys }).filter { $0 != "valid" }.sorted()
             var parts: [String] = []
             for k in keys {
                 let v = rows.compactMap { $0[k] }.filter { !$0.isNaN }.sorted()
@@ -1002,5 +1018,161 @@ extension AutoMixPauseProbeTests {
         let ran = (results["F-2ndplayer-tapfade-48k"] ?? []).contains { $0["A-pre"]?["valid"] == 1 }
         if !ran { say("INFO second player run never reached its first window") }
         XCTAssertTrue(ran, "second-player scenario did not run")
+    }
+}
+
+
+// MARK: - join probe: D again with a full dump, and G (one flat file)
+
+nonisolated(unsafe) private var lastAnom = ""
+
+// What the tap saw around the join: every event with its audio time and host time, and every callback with its
+// audio time (ta), host time, size, biggest step, jumps, silent frames, tone phase (psi) and strength (amp).
+private func anomalyDump(_ d: RunData, lo: Double, hi: Double, joinHost: Double?) -> String {
+    func rel(_ t: Double) -> Int { Int((t - d.t0) * 1000) }
+    var s = "join@host=" + (joinHost.map { "\(rel($0))ms" } ?? "-")
+    s += " | events(kind rate tag @audio-time @host-ms): "
+    s += d.tapEvents.map { "\($0.kind)\(Int($0.rate))t\($0.tag)@ta\(String(format: "%.3f", $0.ta))@\(rel($0.t))" }.joined(separator: " ")
+    s += " | callbacks total=\(d.recs.count); in-window or flagged (ta/host-ms/frames/step/jumps/silentFrames/psi/amp): "
+    var parts: [String] = []
+    for r in d.recs {
+        let flagged = r.jumps > 0 || Double(r.silent) / Double(max(r.rate, 1)) > 0.05
+        if (r.ta >= lo && r.ta <= hi) || flagged {
+            parts.append((flagged ? "!" : "") + String(format: "%.3f/%d/%d/%d/%d/%d/%d/%.2f", r.ta, rel(r.t), r.frames,
+                                Int(r.maxStep * 1000), r.jumps, r.silent, Int(r.psi), r.amp))
+        }
+    }
+    return s + parts.joined(separator: " ")
+}
+
+// Writes the blend plus the rest of the incoming song (from `incomingFrom`) into one float WAV at one sample rate.
+private enum FlatFile {
+    static func make(blend: URL, incoming: URL, incomingFrom: Double, blendSeconds: Double, rate: Int, to out: URL) throws {
+        let outFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Double(rate), channels: 2, interleaved: false)!
+        let settings: [String: Any] = [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: Double(rate),
+                                       AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 32,
+                                       AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false]
+        let file = try AVAudioFile(forWriting: out, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+        // 1. the blend
+        let blendFile = try AVAudioFile(forReading: blend)
+        var left = min(blendFile.length, AVAudioFramePosition(blendSeconds * Double(rate)))
+        let chunk: AVAudioFrameCount = 16384
+        if let buf = AVAudioPCMBuffer(pcmFormat: blendFile.processingFormat, frameCapacity: chunk) {
+            while left > 0 {
+                try blendFile.read(into: buf, frameCount: AVAudioFrameCount(min(AVAudioFramePosition(chunk), left)))
+                if buf.frameLength == 0 { break }
+                try file.write(from: buf)
+                left -= AVAudioFramePosition(buf.frameLength)
+            }
+        }
+        // 2. the rest of the incoming song, resampled to the blend rate when it differs
+        let song = try AVAudioFile(forReading: incoming)
+        song.framePosition = AVAudioFramePosition(incomingFrom * song.processingFormat.sampleRate)
+        let inFormat = song.processingFormat
+        guard let inBuf = AVAudioPCMBuffer(pcmFormat: inFormat, frameCapacity: 8192) else { throw CocoaError(.fileWriteUnknown) }
+        if inFormat.sampleRate == Double(rate) && inFormat.channelCount == 2 {
+            while true {
+                try song.read(into: inBuf, frameCount: 8192)
+                if inBuf.frameLength == 0 { break }
+                try file.write(from: inBuf)
+            }
+            return
+        }
+        guard let converter = AVAudioConverter(from: inFormat, to: outFormat),
+              let outBuf = AVAudioPCMBuffer(pcmFormat: outFormat,
+                                            frameCapacity: AVAudioFrameCount(8192 * Double(rate) / inFormat.sampleRate + 256)) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        var finished = false
+        while !finished {
+            var err: NSError?
+            let status = converter.convert(to: outBuf, error: &err) { _, inStatus in
+                inBuf.frameLength = 0
+                do { try song.read(into: inBuf, frameCount: 8192) } catch { inStatus.pointee = .endOfStream; return nil }
+                if inBuf.frameLength == 0 { inStatus.pointee = .endOfStream; return nil }
+                inStatus.pointee = .haveData
+                return inBuf
+            }
+            if outBuf.frameLength > 0 { try file.write(from: outBuf) }
+            if let e = err { throw e }
+            if status == .endOfStream || status == .error { finished = true }
+        }
+    }
+}
+
+extension AutoMixPauseProbeTests {
+    private func joinWindows(_ k: Kit) -> [Window] {
+        [Window(name: "all", lo: 1.0, hi: 99), Window(name: "join", lo: k.blendSeconds - 0.75, hi: k.blendSeconds + 0.75)]
+    }
+
+    private func finishJoin(_ run: Run, _ k: Kit) -> [String: [String: Double]] {
+        let data = run.finish()
+        let pts = data.samples
+        let joinHost = pts.first(where: { $0.ct >= k.blendSeconds && $0.rate > 0 })?.t
+        lastAnom = anomalyDump(data, lo: k.blendSeconds - 0.6, hi: k.blendSeconds + 0.6, joinHost: joinHost)
+        return analyze(data, windows: joinWindows(k))
+    }
+
+    // D again: the two-segment composition, with the full dump.
+    fileprivate func runD2(_ k: Kit) async -> [String: [String: Double]] {
+        let run = Run(realTap: false)
+        run.probe.phaseOn = true
+        guard let composition = try? await BlendComposition.make(blend: k.blend, incoming: k.songB, splice: k.splice) else { return ["all": ["valid": 0]] }
+        let item = await run.prepared(composition, offset: 0, continues: true)
+        run.begin(items: [item])
+        _ = await run.waitItemTime(k.blendSeconds + 3.0, item: item, timeout: 30)
+        return finishJoin(run, k)
+    }
+
+    // G: the same content as one flat file at one sample rate, played as one plain item.
+    fileprivate func runG(_ k: Kit) async -> [String: [String: Double]] {
+        let url = folder.appendingPathComponent("flat-\(k.splice.rate)-\(UUID().uuidString).wav")
+        let w0 = nowSec()
+        do {
+            try FlatFile.make(blend: k.blend, incoming: k.songB, incomingFrom: k.splice.incomingFrom,
+                              blendSeconds: k.blendSeconds, rate: k.splice.rate, to: url)
+        } catch {
+            say("INFO flat file failed: \(error)")
+            return ["all": ["valid": 0]]
+        }
+        say("FLATWRITE 20s song, rate \(k.splice.rate): \(Int((nowSec() - w0) * 1000)) ms")
+        let run = Run(realTap: false)
+        run.probe.phaseOn = true
+        let item = await run.prepared(AVURLAsset(url: url), offset: 0, continues: true)
+        run.begin(items: [item])
+        _ = await run.waitItemTime(k.blendSeconds + 3.0, item: item, timeout: 30)
+        return finishJoin(run, k)
+    }
+
+    func testJoinProbe() async throws {
+        let k48 = try kit(blendRate: 48000)
+        let k44 = try kit(blendRate: 44100)
+        say("INFO join probe. song format = \(Tone.songFormat); repeats = \(repeats)")
+        // How long does writing the flat file take for a 4-minute song? (CI Mac, not an iPhone.)
+        if let long = try? Tone.writeSong(to: folder, name: "long", seconds: 240, offset: 5) {
+            for rate in [48000, 44100] {
+                for n in 1...3 {
+                    let out = folder.appendingPathComponent("flat-long-\(rate)-\(n).wav")
+                    let w0 = nowSec()
+                    do {
+                        try FlatFile.make(blend: (rate == 48000 ? k48 : k44).blend, incoming: long, incomingFrom: 5,
+                                          blendSeconds: 4, rate: rate, to: out)
+                        say("FLATWRITE 240s song, rate \(rate), try \(n): \(Int((nowSec() - w0) * 1000)) ms")
+                    } catch { say("INFO flat 240s failed: \(error)") }
+                    try? FileManager.default.removeItem(at: out)
+                }
+            }
+            try? FileManager.default.removeItem(at: long)
+        }
+        for rep in 1...repeats {
+            record("D2-join-composition-48k", rep, await runD2(k48)); say("ANOM D2-48k rep=\(rep) \(lastAnom)")
+            record("D2-join-composition-44k", rep, await runD2(k44)); say("ANOM D2-44k rep=\(rep) \(lastAnom)")
+            record("G-flat-file-48k", rep, await runG(k48)); say("ANOM G-48k rep=\(rep) \(lastAnom)")
+            record("G-flat-file-44k", rep, await runG(k44)); say("ANOM G-44k rep=\(rep) \(lastAnom)")
+        }
+        say("INFO ---- summaries ----")
+        for name in order { summarize(name) }
+        let ran = (results["D2-join-composition-48k"] ?? []).contains { $0["all"]?["valid"] == 1 }
+        XCTAssertTrue(ran, "join probe did not run")
     }
 }
