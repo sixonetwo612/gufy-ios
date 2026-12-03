@@ -28,6 +28,7 @@ struct EdgeVizSettingsSection: View {
                 }
             }
             .accessibilityIdentifier("edgeVizPicker")
+            .id("edge.look")
             if edgeViz.settings.style != .off {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Strength")
@@ -35,6 +36,7 @@ struct EdgeVizSettingsSection: View {
                            in: EdgeVizSettings.intensityRange,
                            step: EdgeVizSettings.intensityStep)
                         .accessibilityIdentifier("edgeVizStrength")
+                        .id("edge.strength")
                 }
                 Picker("Motion", selection: $edgeViz.settings.motion) {
                     ForEach(EdgeVizMotion.allCases, id: \.self) { motion in
@@ -42,15 +44,18 @@ struct EdgeVizSettingsSection: View {
                     }
                 }
                 .accessibilityIdentifier("edgeVizMotionPicker")
+                .id("edge.motion")
                 Picker("Colour", selection: $edgeViz.settings.colour) {
                     ForEach(EdgeVizColour.allCases, id: \.self) { colour in
                         Text(colour.displayName).tag(colour)
                     }
                 }
                 .accessibilityIdentifier("edgeVizColourPicker")
+                .id("edge.colour")
                 if edgeViz.settings.colour == .neon {
                     ColorPicker("Neon colour", selection: neonColour, supportsOpacity: false)
                         .accessibilityIdentifier("edgeVizNeonPicker")
+                        .id("edge.neon")
                 }
                 Picker("Height", selection: $edgeViz.settings.height) {
                     ForEach(EdgeHeight.allCases, id: \.self) { height in
@@ -58,20 +63,26 @@ struct EdgeVizSettingsSection: View {
                     }
                 }
                 .accessibilityIdentifier("edgeVizHeightPicker")
+                .id("edge.height")
                 Picker("Bar look", selection: $edgeViz.settings.barLook) {
                     ForEach(EdgeBarLook.allCases, id: \.self) { look in
                         Text(look.displayName).tag(look)
                     }
                 }
                 .accessibilityIdentifier("edgeVizBarLookPicker")
+                .id("edge.barLook")
                 Toggle("Bounce on every beat", isOn: $edgeViz.settings.beatSync)
                     .accessibilityIdentifier("edgeVizBeatToggle")
+                    .id("edge.beat")
                 Toggle("Glow on every kick", isOn: $edgeViz.settings.kickGlow)
                     .accessibilityIdentifier("edgeVizKickToggle")
+                    .id("edge.kick")
                 Toggle("Sparks on big moments", isOn: $edgeViz.settings.sparks)
                     .accessibilityIdentifier("edgeVizSparksToggle")
+                    .id("edge.sparks")
                 Toggle("Singing line", isOn: $edgeViz.settings.voiceLine)
                     .accessibilityIdentifier("edgeVizVoiceToggle")
+                    .id("edge.voice")
             }
         } header: {
             Text("Mini player edge")
