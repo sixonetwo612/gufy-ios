@@ -310,6 +310,13 @@ final class GufyPlayerUITests: XCTestCase {
             }
             app.buttons[id].firstMatch.tap()
             XCTAssertTrue(app.buttons["miniPlayerOpen"].firstMatch.waitForExistence(timeout: 30), id)
+            let gone = NSPredicate(format: "exists == false")
+            expectation(for: gone, evaluatedWith: element(app, "nowPlayingTitle"))
+            waitForExpectations(timeout: 10)
+            tapTab(app, "Home")
+            let ok = element(app, "settingsButton").waitForExistence(timeout: 10)
+            if !ok { print("DEBUGTREE " + app.debugDescription) }
+            XCTAssertTrue(ok, "settings button after \(id)")
             app.terminate()
         }
     }
