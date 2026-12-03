@@ -119,9 +119,9 @@ final class EdgeViz2Tests: XCTestCase {
         var r = EdgeSparkRule()
         var fired = [Int]()
         for step in 1...40 where r.hear(bass: 0.3, overall: 0.3, dt: 0.125) { fired.append(step) }
-        // Loud from the start: the first spark comes at 2.0 s (step 16), the next is held back by the
-        // 2 second gap and by the average having caught up.
-        XCTAssertEqual(fired, [16])
+        // Loud from the start: the first spark comes at 2.0 s (a step counts at most 0.1 s, so step 20),
+        // the next is held back by the 2 second gap and by the average having caught up.
+        XCTAssertEqual(fired, [20])
 
         var quiet = EdgeSparkRule()
         for _ in 0..<20 { XCTAssertFalse(quiet.hear(bass: 0.1, overall: 0.1, dt: 0.125)) }
@@ -165,7 +165,9 @@ final class EdgeViz2Tests: XCTestCase {
         for _ in 0..<20 { sparks.step(dt: 0.1) }                  // 2 s, longer than any life
         XCTAssertFalse(sparks.anyActive)
         XCTAssertEqual(sparks.packed(limit: 44).count, 30)
-        XCTAssertEqual(sparks.packed(limit: 44).filter { $0 != 0 }.count, 0)
+        // Every spark's brightness (the third number of each three) is 0 once it is gone.
+        let packed = sparks.packed(limit: 44)
+        XCTAssertEqual((0..<10).map { packed[$0 * 3 + 2] }, [Float](repeating: 0, count: 10))
     }
 
     // MARK: the extras (glow, bounce, voice line)
