@@ -32,7 +32,10 @@ struct TrackRow: View {
     var plays = 0             // shown as "N plays" when above 0
 
     private var subtitle: String {
-        let base = showNumber ? track.trackArtist : "\(track.shownArtist) · \(track.album)"
+        // Album page (numbered by album order): only "feat. <guest>", not the album artist.
+        let albumPage = showNumber && position == nil
+        let base = albumPage ? GuestLine.text(songArtist: track.trackArtist, albumArtist: track.artist, title: track.title)
+            : showNumber ? track.trackArtist : "\(track.shownArtist) · \(track.album)"
         guard plays > 0 else { return base }
         return (base.isEmpty ? "" : base + " · ") + "\(plays) \(plays == 1 ? "play" : "plays")"
     }
