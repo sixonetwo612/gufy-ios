@@ -65,16 +65,16 @@ final class QuickWinsUITests: XCTestCase {
         let app = launch()
         XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 60))
         tapTab(app, "Albums")
-        let grid = element(app, "albumGrid")
-        XCTAssertTrue(grid.waitForExistence(timeout: 30))
-        let before = grid.value as? String ?? ""
+        let cell = element(app, "albumCell")
+        XCTAssertTrue(cell.waitForExistence(timeout: 30))
+        let before = cell.frame.width
         attachScreenshot(named: "quickwin-grid-before")
 
         app.scrollViews.firstMatch.pinch(withScale: 0.5, velocity: -1)
         sleep(1)
-        let after = element(app, "albumGrid").value as? String ?? ""
+        let after = element(app, "albumCell").frame.width
         attachScreenshot(named: "quickwin-grid-after")
-        XCTAssertNotEqual(before, after, "pinching in should change the number of columns")
+        XCTAssertNotEqual(before, after, "pinching in should make the covers narrower (more columns)")
     }
 
     // After a search, the empty search field lists it under recent searches.
@@ -86,6 +86,7 @@ final class QuickWinsUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 30))
         field.tap()
         field.typeText("mono\n")
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
         XCTAssertTrue(element(app, "recentSearch").waitForExistence(timeout: 10), "the search should be listed")
         XCTAssertTrue(element(app, "recentClear").exists)

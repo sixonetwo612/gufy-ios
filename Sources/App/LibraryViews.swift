@@ -595,9 +595,6 @@ struct AlbumsView: View {
                     }
                 }
                 .padding()
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("albumGrid")
-                .accessibilityValue("\(columnCount)")
             }
             .velvetPlayerWash()
             // Pinch out: fewer across (bigger covers). Pinch in: more across.
