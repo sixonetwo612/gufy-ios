@@ -109,9 +109,11 @@ final class PlayerModel: ObservableObject {
         let offset: Double             // add to the item's time to get the incoming song's own time
         let incomingFrom: Double       // the earliest second of the incoming song the item holds
         let outgoingEnd: Double        // seconds into the outgoing song where it stops
+        let files: [URL]               // the files this blend plays from (kept until it is over)
     }
-    private var queuedBlend: AppliedBlend? { didSet { blendAhead = queuedBlend != nil } }
-    private var activeBlend: (token: Int, offset: Double, incomingFrom: Double)?
+    private var queuedBlend: AppliedBlend? { didSet { blendAhead = queuedBlend != nil; refreshBlendGuard() } }
+    private var activeBlend: (token: Int, offset: Double, incomingFrom: Double, files: [URL])? { didSet { refreshBlendGuard() } }
+    private var blendInFlight: [URL] = []           // files of a blend that is still being built
     private var blendTask: Task<Void, Never>?       // the blend being made
     private var blendRun = 0                        // bumped to make older blend work give up
     private var blendBoundary: Any?                 // the "150 seconds left" mark on the song
@@ -774,7 +776,7 @@ final class PlayerModel: ObservableObject {
         forgetQueued()
         cancelBlendWork()
         if wasBlend, let queued = queuedBlend {
-            activeBlend = (queued.token, queued.offset, queued.incomingFrom)
+            activeBlend = (queued.token, queued.offset, queued.incomingFrom, queued.files)
             queuedBlend = nil
             Log.shared.write("automix played")
         } else {
@@ -1239,6 +1241,14 @@ final class PlayerModel: ObservableObject {
         if let reason = reason { Log.shared.write("automix dropped reason=\(reason)") }
     }
 
+    // Tells the old-file clean-up which blend files are still needed (playing, lined up or being built).
+    private func refreshBlendGuard() {
+        var urls = Set(blendInFlight)
+        if let queued = queuedBlend { urls.formUnion(queued.files) }
+        if let active = activeBlend { urls.formUnion(active.files) }
+        BlendFileGuard.set(urls)
+    }
+
     // Drops the lined-up blend and puts the plain next song back.
     private func dropQueuedBlend(reason: String) {
         clearQueuedBlend(reason: reason)
@@ -1372,26 +1382,56 @@ final class PlayerModel: ObservableObject {
             Log.shared.write("automix skipped reason=file missing")
             return
         }
-        BlendFileGuard.hold(made.file)
-        let composition: AVMutableComposition
+        blendInFlight = [made.file]
+        refreshBlendGuard()
+        // Preferred: one flat file (blend, then the rest of the song) written off the main thread, played as a
+        // plain item. If that fails (disk full, unreadable file) the two-part composition is used instead.
+        var flatURL: URL?
+        let asset: AVAsset
+        let wrote = Date()
         do {
-            composition = try await BlendComposition.make(blend: made.file, incoming: incomingFile, splice: splice)
-            // Make sure the player will not have to load or reject anything when it gets the item.
-            let playable = try await composition.load(.isPlayable)
-            guard playable else { throw BlendComposition.Failure() }
+            let folder = BlendFiles.folder
+            let blendFile = made.file
+            let result = try await OffMain.run {
+                BlendFiles.removeOld(olderThan: 30 * 60)
+                return try FlatBlendFile.make(blend: blendFile, incoming: incomingFile, splice: splice, folder: folder)
+            }
+            flatURL = result.url
+            blendInFlight = [made.file, result.url]
+            refreshBlendGuard()
+            Log.shared.write("automix flat file ms=\(Int(Date().timeIntervalSince(wrote) * 1000)) frames=\(result.frames)")
+            let flat = AVURLAsset(url: result.url)
+            guard try await flat.load(.isPlayable) else { throw BlendComposition.Failure() }
+            asset = flat
         } catch {
-            BlendFileGuard.hold(nil)
-            Log.shared.write("automix skipped reason=unplayable")
-            return
+            Log.shared.write("automix flat file failed (\(type(of: error))), using composition")
+            if let url = flatURL { try? FileManager.default.removeItem(at: url) }
+            flatURL = nil
+            blendInFlight = [made.file]
+            refreshBlendGuard()
+            do {
+                let composition = try await BlendComposition.make(blend: made.file, incoming: incomingFile, splice: splice)
+                // Make sure the player will not have to load or reject anything when it gets the item.
+                let playable = try await composition.load(.isPlayable)
+                guard playable else { throw BlendComposition.Failure() }
+                asset = composition
+            } catch {
+                blendInFlight = []
+                refreshBlendGuard()
+                Log.shared.write("automix skipped reason=unplayable")
+                return
+            }
         }
-        let blendItem = AVPlayerItem(asset: composition)
+        let blendFiles = [made.file] + (flatURL.map { [$0] } ?? [])
+        let blendItem = AVPlayerItem(asset: asset)
         // Give it its number and audio mix now, while it is not in the queue.
         tokenCounter += 1
         let token = tokenCounter
         if let equalizer = AppServices.equalizer { await equalizer.attachAndWait(to: blendItem, token: token, continuesPrevious: true) }
         // Things may have changed while the item was built.
         if let reason = stale(outItem) {
-            BlendFileGuard.hold(nil)
+            blendInFlight = []
+            refreshBlendGuard()
             Log.shared.write("automix dropped reason=\(reason) (stale)")
             return
         }
@@ -1412,7 +1452,9 @@ final class PlayerModel: ObservableObject {
         nextQueueID = nextID
         tidyTokens()
         queuedBlend = AppliedBlend(token: registered.token, outgoing: outItem, offset: splice.incomingOffset,
-                                   incomingFrom: splice.incomingFrom, outgoingEnd: splice.outgoingEnd)
+                                   incomingFrom: splice.incomingFrom, outgoingEnd: splice.outgoingEnd, files: blendFiles)
+        blendInFlight = []
+        refreshBlendGuard()
         Log.shared.write("automix spliced ms=\(ms())")
     }
 

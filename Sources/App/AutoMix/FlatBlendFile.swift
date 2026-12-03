@@ -1,0 +1,169 @@
+import Foundation
+import AVFoundation
+
+// Writes the blend plus the rest of the incoming song into ONE plain WAV file (32-bit float stereo)
+// at the blend's sample rate. Played as an ordinary item it has no seam to stitch and no second
+// track to decode, which is what made the composition pause the sound.
+// Item time is the same as the composition's: 0 is the blend's first sample, `blendSeconds` is
+// where the incoming song continues from `incomingFrom`.
+enum FlatBlendFile {
+    struct Result {
+        let url: URL
+        let frames: Int          // frames written in all
+        let blendFrames: Int     // frames of the blend part (zero padded to the blend's length)
+    }
+
+    // A counter the converter's callback can change.
+    private final class Counter {
+        var value: Int64
+        init(_ v: Int64) { value = v }
+    }
+
+    enum Failure: Error { case blendTooShort, songTooShort, noConverter, noBuffer }
+
+    static let chunk: AVAudioFrameCount = 16384
+
+    // Blocking work: call it off the main thread (OffMain.run). Writes to a temporary name and renames
+    // when finished, so a half-written file is never played. Throws on any problem (disk full,
+    // unreadable file); the caller then falls back to the composition.
+    static func make(blend: URL, incoming: URL, splice: BlendSplice, folder: URL) throws -> Result {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let id = UUID().uuidString
+        let temp = folder.appendingPathComponent(id + ".partial.wav")
+        let final = folder.appendingPathComponent("flat-" + id + ".wav")
+        do {
+            let result = try write(blend: blend, incoming: incoming, splice: splice, to: temp)
+            try FileManager.default.moveItem(at: temp, to: final)
+            return Result(url: final, frames: result.frames, blendFrames: result.blendFrames)
+        } catch {
+            try? FileManager.default.removeItem(at: temp)
+            throw error
+        }
+    }
+
+    // The same, to an exact address (the tests use this).
+    static func write(blend: URL, incoming: URL, splice: BlendSplice, to out: URL) throws -> Result {
+        let blendFile = try AVAudioFile(forReading: blend)
+        let rate = blendFile.processingFormat.sampleRate
+        let outFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 2, interleaved: false)!
+        // How much of the blend plays, in frames: what the file holds, at most what the numbers say.
+        let wanted = Int((splice.blendSeconds * rate).rounded())
+        let blendFrames = wanted
+        guard blendFile.length > Int64(rate / 2), wanted > Int(rate / 2) else { throw Failure.blendTooShort }
+
+        let settings: [String: Any] = [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate,
+                                       AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 32,
+                                       AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false]
+        let file = try AVAudioFile(forWriting: out, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+        var written = 0
+
+        // 1. The blend, then silence if the file is shorter than the numbers say (keeps the song's place exact).
+        let blendBuffer = try buffer(blendFile.processingFormat)
+        var left = blendFrames
+        while left > 0 {
+            let want = AVAudioFrameCount(min(Int(chunk), left))
+            blendBuffer.frameLength = 0
+            if blendFile.framePosition < blendFile.length {
+                try blendFile.read(into: blendBuffer, frameCount: want)
+            }
+            if blendBuffer.frameLength == 0 {
+                // Nothing more to read: pad with zeros.
+                let pad = try buffer(outFormat)
+                pad.frameLength = want
+                zero(pad)
+                try file.write(from: pad)
+                written += Int(want)
+                left -= Int(want)
+            } else {
+                try file.write(from: try stereo(blendBuffer, as: outFormat))
+                written += Int(blendBuffer.frameLength)
+                left -= Int(blendBuffer.frameLength)
+            }
+        }
+
+        // 2. The rest of the incoming song from `incomingFrom`, at the blend's rate.
+        let song = try AVAudioFile(forReading: incoming)
+        let inFormat = song.processingFormat
+        let startFrame = AVAudioFramePosition((splice.incomingFrom * inFormat.sampleRate).rounded())
+        guard startFrame >= 0, song.length - startFrame > Int64(inFormat.sampleRate) else { throw Failure.songTooShort }
+        song.framePosition = startFrame
+        var remaining = song.length - startFrame
+        let inBuffer = try buffer(inFormat)
+
+        if inFormat.sampleRate == rate && inFormat.channelCount == 2 {
+            // Same rate: copy straight across.
+            while remaining > 0 {
+                inBuffer.frameLength = 0
+                try song.read(into: inBuffer, frameCount: AVAudioFrameCount(min(Int64(chunk), remaining)))
+                if inBuffer.frameLength == 0 { break }
+                try file.write(from: inBuffer)
+                written += Int(inBuffer.frameLength)
+                remaining -= Int64(inBuffer.frameLength)
+            }
+            return Result(url: out, frames: written, blendFrames: blendFrames)
+        }
+
+        // Another rate (or mono): convert in chunks. The input callback never reads at or past the
+        // end of the file (that is what failed with OSStatus -39 in the first try).
+        guard let converter = AVAudioConverter(from: inFormat, to: outFormat) else { throw Failure.noConverter }
+        converter.primeMethod = .none
+        let ratio = rate / inFormat.sampleRate
+        let outBuffer = try buffer(outFormat, capacity: AVAudioFrameCount(Double(chunk) * ratio) + 512)
+        let left = Counter(remaining)
+        var ended = false
+        while !ended {
+            var failure: NSError?
+            let status = converter.convert(to: outBuffer, error: &failure) { _, inStatus in
+                if left.value <= 0 {
+                    inStatus.pointee = .endOfStream
+                    return nil
+                }
+                inBuffer.frameLength = 0
+                do {
+                    try song.read(into: inBuffer, frameCount: AVAudioFrameCount(min(Int64(chunk), left.value)))
+                } catch {
+                    left.value = 0
+                    inStatus.pointee = .endOfStream
+                    return nil
+                }
+                if inBuffer.frameLength == 0 {
+                    left.value = 0
+                    inStatus.pointee = .endOfStream
+                    return nil
+                }
+                left.value -= Int64(inBuffer.frameLength)
+                inStatus.pointee = .haveData
+                return inBuffer
+            }
+            if status == .error { throw failure ?? Failure.noConverter }
+            if outBuffer.frameLength > 0 {
+                try file.write(from: outBuffer)
+                written += Int(outBuffer.frameLength)
+            }
+            if status == .endOfStream { ended = true }
+        }
+        return Result(url: out, frames: written, blendFrames: blendFrames)
+    }
+
+    private static func buffer(_ format: AVAudioFormat, capacity: AVAudioFrameCount = FlatBlendFile.chunk) throws -> AVAudioPCMBuffer {
+        guard let b = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else { throw Failure.noBuffer }
+        return b
+    }
+
+    private static func zero(_ b: AVAudioPCMBuffer) {
+        guard let data = b.floatChannelData else { return }
+        for c in 0..<Int(b.format.channelCount) {
+            for i in 0..<Int(b.frameLength) { data[c][i] = 0 }
+        }
+    }
+
+    // The blend file is stereo float already; a mono one is copied to both sides.
+    private static func stereo(_ b: AVAudioPCMBuffer, as format: AVAudioFormat) throws -> AVAudioPCMBuffer {
+        if b.format.channelCount == 2 { return b }
+        let out = try buffer(format, capacity: b.frameLength)
+        out.frameLength = b.frameLength
+        guard let src = b.floatChannelData, let dst = out.floatChannelData else { throw Failure.noBuffer }
+        for i in 0..<Int(b.frameLength) { dst[0][i] = src[0][i]; dst[1][i] = src[0][i] }
+        return out
+    }
+}

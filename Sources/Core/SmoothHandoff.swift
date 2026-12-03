@@ -44,6 +44,13 @@ enum BlendFileGuard {
         held = url.map { [$0] } ?? []
     }
 
+    // Holds exactly these files (a playing blend and a lined-up one can both be in use).
+    static func set(_ urls: Set<URL>) {
+        lock.lock()
+        defer { lock.unlock() }
+        held = urls
+    }
+
     static func isHeld(_ url: URL) -> Bool {
         lock.lock()
         defer { lock.unlock() }
