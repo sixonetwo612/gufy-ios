@@ -1,0 +1,62 @@
+import SwiftUI
+
+// What is pinned to the top of Home, kept on the phone. Shared so every screen sees the same list.
+@MainActor
+final class PinnedModel: ObservableObject {
+    static let shared = PinnedModel()
+
+    @Published private(set) var list: PinnedHome
+
+    init() {
+        list = PinnedHome.decode(UserDefaults.standard.data(forKey: QuickWinKeys.pinnedHome))
+    }
+
+    func isPinned(_ kind: PinnedItem.Kind, _ itemID: String) -> Bool {
+        list.contains(kind, itemID)
+    }
+
+    func pin(_ kind: PinnedItem.Kind, _ itemID: String) {
+        list.pin(kind, itemID)
+        save()
+    }
+
+    // Unpinning offers an Undo.
+    func unpin(_ kind: PinnedItem.Kind, _ itemID: String) {
+        list.unpin(kind, itemID)
+        save()
+        UndoCenter.shared.offer("Unpinned from Home") { [weak self] in
+            self?.pin(kind, itemID)
+        }
+    }
+
+    private func save() {
+        UserDefaults.standard.set(list.encoded(), forKey: QuickWinKeys.pinnedHome)
+    }
+}
+
+// The long-press item "Pin to Home" / "Unpin".
+private struct PinMenu: ViewModifier {
+    @ObservedObject private var pins = PinnedModel.shared
+    let kind: PinnedItem.Kind
+    let itemID: String
+
+    func body(content: Content) -> some View {
+        content.contextMenu {
+            if pins.isPinned(kind, itemID) {
+                Button(action: { pins.unpin(kind, itemID) }) {
+                    Label("Unpin", systemImage: "pin.slash")
+                }
+            } else {
+                Button(action: { pins.pin(kind, itemID) }) {
+                    Label("Pin to Home", systemImage: "pin")
+                }
+            }
+        }
+    }
+}
+
+extension View {
+    func pinMenu(_ kind: PinnedItem.Kind, id: String) -> some View {
+        modifier(PinMenu(kind: kind, itemID: id))
+    }
+}
