@@ -214,6 +214,11 @@ tiles, albums not finished, on this day, mix point on the progress bar, karaoke 
 songs offline, listening clock, control haptics, VoiceOver check, Apple Watch app.
 Not wanted: Gufy's island on by default, live now-playing web page. CarPlay not picked.
 
+## Now Playing redesign
+- DONE (2026-12-02, branch np-pull, not checked on a phone): art-first Now Playing that closes by pulling it down (no Done buttons anywhere; Queue, Lyrics, Song info, Settings and Stats pull down too). Full-width cover melting into a slow-drifting blur (or Black, Settings > Covers), song shape progress bar, back/play/next, icon row (Lyrics, Queue, Visualizer, More), optional lyric line under the title (Settings > Lyrics). See DESIGN.md "Now Playing".
+- TODO (needs the server): the song-shape bar only has loudness numbers after the Song info sheet has loaded the song's map (no new network calls on purpose). To draw it for every song, the server would need to send the per-song energy list (the `energy` array of the song map, one 0..1 number per bar) with the library listing or the AutoMix analysis state, so the phone knows it without opening Song info.
+- Milk test tidy-up: MilkUITests still taps `nowPlayingDone`; the demo library keeps a hidden alias with that id. Change the test to `nowPlayingClose` (or a pull-down) and delete the alias in NowPlayingView.closeButtons.
+
 ## Later
 - Apple Watch app: AltStore cannot install watch apps (its signing ignores the Watch folder), so it needs the paid account and TestFlight. Until then the watch's built-in Now Playing already controls Gufy. If built: streams on its own over Bluetooth headphones, or works as a remote.
 - iOS 27's new NowPlaying framework (`MediaSession`) may replace MPNowPlayingInfoCenter: check when it settles.

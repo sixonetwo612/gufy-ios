@@ -71,6 +71,15 @@ Goal: the lock screen looks like Apple Music on iOS 26: tap the cover and it fil
 - Scrobbles and ratings go to Plex at real events only; failures wait in `sync-queue.json` and are sent when the network returns or the app opens. A 4xx answer drops the item; 5xx, 401/403/408/429 or no connection keeps it.
 - Stats are computed off the main thread and cached; they are recomputed only when the history changed or the day changed.
 
+## Now Playing (art first)
+- A full-screen page over the app (not a system cover), opened from the mini player: it flies up from the mini player's corner (scales and fades in) and closes by pulling it down (past 25% of the height, or a quick flick; else it springs back). No Done button, handle or hint. A drag that starts on the song bar never closes it. VoiceOver: the escape gesture and a hidden "Close" button (`nowPlayingClose`).
+- Layout: the cover fills the full width from the top edge and melts into the background over its bottom 30% (moving covers still play). Centred bold title, artist and a small-caps album. Then the progress bar, back / play / next, and one row of small icons: Lyrics, Queue, Visualizer, More. More is a sheet with like, shuffle, repeat, radio, song info, karaoke, the stem mixer and the status pills (quality, shuffle, repeat, Mix).
+- Paused, the cover springs to 94%; playing, back to 100%.
+- Background (Settings > Covers > Now Playing background): "Cover blur" (default; a heavy blur of the cover, drifting very slowly with one SwiftUI animation, only while the page is shown, a song plays and Low Power Mode is off) or "Black" (pure black, for OLED).
+- Song-shape bar: thin bars of the song's loudness (the song map's `energy`, as in Song info), played part filled, drag to seek. Without numbers for the song it is a thin line. It only uses a map already loaded by the Song info sheet for this song; it never makes its own server calls.
+- "Lyric line under the song" (Settings > Lyrics, off by default): the current line of timed lyrics in small text, driven by the lyrics page's own position checker (paused when the music is). Nothing shows without timed lyrics.
+- Pull-down to close is one shared modifier (`PullDownToClose`); the lyrics cover uses it too (only a drag from the top part counts, since the list scrolls). Sheets close with the system swipe.
+
 ## Lyrics (phase 5 part B)
 - Looked up only when the lyrics page is opened for a song: disk cache, then Plex (a lyrics Stream, `streamType=4`, timed `lrc` first, then `txt`), then lrclib.net if "Find lyrics online" is on. Timed lyrics from any source beat plain text.
 - lrclib.net is sent only the artist, title, album and length (and the User-Agent `Gufy/1.0`); never the Plex address, token or any account detail. A 404 means no lyrics. A network failure is not remembered, so the next open tries again.

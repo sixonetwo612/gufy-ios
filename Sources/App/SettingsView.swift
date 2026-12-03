@@ -20,6 +20,8 @@ struct SettingsView: View {
     @AppStorage(SmartShuffleSetting.key) private var smartShuffle = true
     @AppStorage(MotionCoverCenter.settingKey) private var movingCovers = true
     @AppStorage("lock.fillScreen") private var fillLockScreen = true
+    @AppStorage(NowPlayingBackground.key) private var npBackground = NowPlayingBackground.blur.rawValue
+    @AppStorage(NowPlayingLyricLine.key) private var npLyricLine = false
     @AppStorage(MilkShow.presetKey) private var milkPreset = MilkShow.shuffleValue
     @AppStorage(MilkShow.qualityKey) private var milkQuality = MilkQuality.medium.rawValue
     @AppStorage(MilkShow.changeEveryKey) private var milkChangeEvery = MilkShow.defaultChangeEvery
@@ -118,10 +120,15 @@ struct SettingsView: View {
                     Toggle("Fill the lock screen", isOn: $fillLockScreen)
                         .accessibilityIdentifier("fillLockScreenToggle")
                         .onChange(of: fillLockScreen) { _, _ in downloads.settingsChanged() }
+                    Picker("Now Playing background", selection: $npBackground) {
+                        Text("Cover blur").tag(NowPlayingBackground.blur.rawValue)
+                        Text("Black").tag(NowPlayingBackground.black.rawValue)
+                    }
+                    .accessibilityIdentifier("nowPlayingBackgroundPicker")
                 } header: {
                     Text("Covers")
                 } footer: {
-                    Text("Album covers that Apple Music animates move in the app, even with Reduce Motion on. New ones download only on Wi-Fi. Paused in Low Power Mode.\n\nMoving lock screen covers need iOS 26, Auto-Play Animated Images on (Settings › Accessibility › Motion), and Low Power Mode and Low Data Mode off.")
+                    Text("Album covers that Apple Music animates move in the app, even with Reduce Motion on. New ones download only on Wi-Fi. Paused in Low Power Mode.\n\nMoving lock screen covers need iOS 26, Auto-Play Animated Images on (Settings › Accessibility › Motion), and Low Power Mode and Low Data Mode off.\n\nThe Now Playing background is a soft blur of the cover that drifts slowly while music plays (still when paused or in Low Power Mode). Black is pure black, best for OLED screens.")
                 }
 
                 Section {
@@ -166,10 +173,12 @@ struct SettingsView: View {
                 Section {
                     Toggle("Find lyrics online", isOn: $lyricsOnline)
                         .accessibilityIdentifier("lyricsOnlineToggle")
+                    Toggle("Lyric line under the song", isOn: $npLyricLine)
+                        .accessibilityIdentifier("lyricLineToggle")
                 } header: {
                     Text("Lyrics")
                 } footer: {
-                    Text("Lyrics saved on your Plex server are always used. When this is on, a song with none there is looked up on lrclib.net, which is sent only its artist, title, album and length.")
+                    Text("Lyrics saved on your Plex server are always used. When this is on, a song with none there is looked up on lrclib.net, which is sent only its artist, title, album and length. The lyric line shows the current line of timed lyrics in small text under the song title on Now Playing.")
                 }
 
                 Section {
@@ -292,11 +301,6 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
         }
     }
 }

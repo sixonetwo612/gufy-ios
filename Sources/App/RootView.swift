@@ -236,13 +236,19 @@ struct MainTabView: View {
             // The library or mixes may still be loading when the app is opened by a tap.
             .onChange(of: model.index.albums.count) { _, _ in openPending() }
             .onChange(of: mixes.mixes.count) { _, _ in openPending() }
-            // Now Playing grows out of the mini player's cover.
-            .fullScreenCover(isPresented: $showNowPlaying) {
-                NowPlayingView()
-                    .environmentObject(player)
-                    .environmentObject(listening)
-                    .environmentObject(mixes)
-                    .navigationTransition(.zoom(sourceID: "nowPlayingZoom", in: zoom))
+            // Now Playing: a full-screen page over everything. It flies up out of the mini player
+            // (the small cover grows into the big one as the page fades in) and closes by pulling
+            // it down, which reverses the flight. Not a system cover, so the finger can drag it.
+            .overlay {
+                ZStack {
+                    if showNowPlaying {
+                        NowPlayingView(close: { showNowPlaying = false })
+                            .transition(.modifier(active: NowPlayingFlight(progress: 0),
+                                                  identity: NowPlayingFlight(progress: 1)))
+                            .zIndex(1)
+                    }
+                }
+                .animation(.spring(response: 0.45, dampingFraction: 0.88), value: showNowPlaying)
             }
     }
 
@@ -390,5 +396,19 @@ enum LaunchPage {
         case "mix": router.pending = .mix(rest)
         default: break
         }
+    }
+}
+
+
+// The flight of Now Playing: at progress 0 the page is tiny, down at the mini player's cover
+// (bottom left), and transparent; at 1 it fills the screen.
+struct NowPlayingFlight: ViewModifier {
+    let progress: Double
+
+    func body(content: Content) -> some View {
+        content
+            .clipShape(RoundedRectangle(cornerRadius: 44 * (1 - min(progress, 1)), style: .continuous))
+            .scaleEffect(0.1 + 0.9 * progress, anchor: UnitPoint(x: 0.12, y: 0.94))
+            .opacity(min(progress * 1.6, 1))
     }
 }

@@ -22,6 +22,8 @@ final class SongInfoModel: ObservableObject {
     }
 
     @Published private(set) var status: Status = .idle
+    // The song (BlendSong.identity) the last load was for, so a screen can tell whether `status` is about the song now playing.
+    private(set) var loadedIdentity: String?
 
     // Set by GufyApp: true while signed in to the Gufy server.
     var isSignedIn: () -> Bool = { true }
@@ -89,6 +91,7 @@ final class SongInfoModel: ObservableObject {
     func load(_ song: BlendSong?) async {
         generation += 1
         let mine = generation
+        loadedIdentity = song?.identity
         running?.cancel()
         let task = Task { [weak self] () -> Void in
             guard let model = self else { return }
