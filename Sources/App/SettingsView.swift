@@ -369,7 +369,6 @@ struct SettingsView: View {
                     Text("Sign in to your own Gufy server to keep your listening history there and, later, for AutoMix.")
                 }
             }
-            }
             .navigationTitle("Settings")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -388,6 +387,7 @@ struct SettingsView: View {
                         scroll(to: target, with: proxy)
                     }
                 }
+            }
             }
         }
     }
