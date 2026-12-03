@@ -43,6 +43,7 @@ struct GufyApp: App {
         AppServices.app = app
         AppServices.player = playing
         AppServices.mixes = made
+        AppServices.listening = heard
         AppServices.wake = alarms
         let signedIn = GufyAccountModel()
         _account = StateObject(wrappedValue: signedIn)
