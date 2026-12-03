@@ -1,0 +1,56 @@
+import XCTest
+@testable import GufyPlayer
+
+// The timing rules of the hand-over to a second player (plain numbers, no audio).
+final class BlendHandoverTests: XCTestCase {
+    func testPlanFarAwayWaitsThenArms() {
+        XCTAssertEqual(BlendHandover.plan(stopAt: 100, position: 90), .armIn(8.5))
+    }
+
+    func testPlanWithinLeadArmsNow() {
+        XCTAssertEqual(BlendHandover.plan(stopAt: 100, position: 99), .armNow)
+    }
+
+    func testPlanTooCloseIsTooLate() {
+        XCTAssertEqual(BlendHandover.plan(stopAt: 100, position: 99.8), .tooLate)
+        XCTAssertEqual(BlendHandover.plan(stopAt: 100, position: 101), .tooLate)
+    }
+
+    func testStopSafety() {
+        XCTAssertTrue(BlendHandover.isStopSafe(stopAt: 200, itemDuration: 240))
+        XCTAssertFalse(BlendHandover.isStopSafe(stopAt: 239.8, itemDuration: 240))
+        XCTAssertFalse(BlendHandover.isStopSafe(stopAt: 0, itemDuration: 240))
+        XCTAssertTrue(BlendHandover.isStopSafe(stopAt: 50, itemDuration: .nan))
+    }
+
+    func testFadeVolumesStepDownToSilence() {
+        let volumes = BlendHandover.fadeVolumes()
+        XCTAssertEqual(volumes.count, 6)
+        XCTAssertEqual(volumes.last, 0)
+        XCTAssertEqual(volumes.first!, 5.0 / 6.0, accuracy: 0.0001)
+    }
+
+    func testFadeWait() {
+        XCTAssertEqual(BlendHandover.fadeWait(plannedHost: 10, now: 8), 1.99, accuracy: 0.0001)
+        XCTAssertEqual(BlendHandover.fadeWait(plannedHost: 10, now: 11), 0)
+    }
+
+    func testPlannedHostUsesConvertedWhenClose() {
+        XCTAssertEqual(BlendHandover.plannedHost(converted: 10.05, now: 8, stopAt: 100, position: 98), 10.05, accuracy: 0.0001)
+    }
+
+    func testPlannedHostFallsBackWhenConvertedIsFarOff() {
+        XCTAssertEqual(BlendHandover.plannedHost(converted: 50, now: 8, stopAt: 100, position: 98), 10, accuracy: 0.0001)
+        XCTAssertEqual(BlendHandover.plannedHost(converted: nil, now: 8, stopAt: 100, position: 98), 10, accuracy: 0.0001)
+    }
+
+    func testStartError() {
+        // Planned at 10.0, now 10.5, the spare has played 0.45 s: it started 50 ms late.
+        XCTAssertEqual(BlendHandover.startErrorMs(hostNow: 10.5, plannedHost: 10.0, spareSeconds: 0.45), 50, accuracy: 0.001)
+    }
+
+    func testOnPlan() {
+        XCTAssertTrue(BlendHandover.onPlan(stopAt: 100, position: 99.95))
+        XCTAssertFalse(BlendHandover.onPlan(stopAt: 100, position: 99.5))
+    }
+}
