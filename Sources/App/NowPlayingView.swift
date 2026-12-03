@@ -227,12 +227,12 @@ struct NowPlayingView: View {
                 .accessibilityIdentifier("nowPlayingClose")
             // The demo library only: the older id the Milk screen test still taps. Remove with that test's update.
             if model.isFake {
-                Button(action: close) { Color.clear.frame(width: 44, height: 44).contentShape(Rectangle()) }
+                Button(action: close) { Color.clear.frame(width: 120, height: 60).contentShape(Rectangle()) }
                     .accessibilityLabel("Close")
                     .accessibilityIdentifier("nowPlayingDone")
             }
         }
-        .frame(width: 44, height: 44)
+        .frame(width: 120, height: 60)
         .opacity(0.01)
         // Kept clear of the status bar, where a tap would not reach it.
         .padding(.top, 120)

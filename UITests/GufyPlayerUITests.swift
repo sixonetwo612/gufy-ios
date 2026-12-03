@@ -299,6 +299,15 @@ final class GufyPlayerUITests: XCTestCase {
             XCTAssertTrue(element(app, "miniPlayer").waitForExistence(timeout: 30))
             app.buttons["miniPlayerOpen"].firstMatch.tap()
             XCTAssertTrue(element(app, "nowPlayingTitle").waitForExistence(timeout: 30))
+            if id == "nowPlayingDone" {
+                // Same as the visualizer test: go through the visualizer first.
+                app.buttons["milkButton"].firstMatch.tap()
+                XCTAssertTrue(element(app, "milkPicture").waitForExistence(timeout: 10))
+                element(app, "milkPicture").tap()
+                XCTAssertTrue(app.buttons["milkClose"].waitForExistence(timeout: 10))
+                app.buttons["milkClose"].tap()
+                XCTAssertTrue(element(app, "nowPlayingTitle").waitForExistence(timeout: 10))
+            }
             app.buttons[id].firstMatch.tap()
             XCTAssertTrue(app.buttons["miniPlayerOpen"].firstMatch.waitForExistence(timeout: 30), id)
             app.terminate()
