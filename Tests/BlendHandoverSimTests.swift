@@ -143,4 +143,25 @@ final class BlendHandoverSimTests: XCTestCase {
         XCTAssertGreaterThan(model.elapsed(), 0.5)
         XCTAssertEqual(model.handoverReports.count, 1)
     }
+
+    // A blend given up close to the song's end must not disturb the song: its plain next song is already queued.
+    func testDroppingABlendNearTheEndDoesNotFreezeTheSong() async throws {
+        model.play(tracks: tracks, from: 0)
+        let lined = await wait(20) { self.model.blendIsLinedUp }
+        XCTAssertTrue(lined)
+        let first = model.currentTrack?.key
+        let near = await wait(40) { self.model.elapsed() >= self.stopAt - 0.8 }
+        XCTAssertTrue(near)
+        model.automix?.enabled = false
+        let dropped = await wait(1) { !self.model.blendIsLinedUp }
+        XCTAssertTrue(dropped)
+        let moved = await wait(15) { self.model.currentTrack?.key != first }
+        XCTAssertTrue(moved, "the plain next song did not start")
+        try await Task.sleep(nanoseconds: 1_500_000_000)
+        XCTAssertTrue(model.isPlaying)
+        XCTAssertGreaterThan(model.elapsed(), 0.5)
+        XCTAssertEqual(model.handoverReports.count, 0)
+        let worst = stalls.max() ?? 0
+        XCTAssertLessThan(worst, 0.25, "the song stood still for \(worst) s")
+    }
 }
