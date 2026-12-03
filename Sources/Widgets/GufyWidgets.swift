@@ -12,12 +12,24 @@ struct GufyWidgetsBundle: WidgetBundle {
     var body: some Widget {
         GufyNowPlayingWidget()
         GufyLiveActivityWidget()
-        GufyPlayPauseControl()
-        GufyPlayMixControl()
+        // The controls sit in their own block: one builder block only takes so many widgets.
+        GufyControlsBundle()
         // The wake-up alarm's lock screen look needs iOS 26.
         if #available(iOS 26, *) {
             GufyWakeAlarmActivity()
         }
+    }
+}
+
+struct GufyControlsBundle: WidgetBundle {
+    @WidgetBundleBuilder
+    var body: some Widget {
+        GufyPlayPauseControl()
+        GufyPlayMixControl()
+        GufyNextControl()
+        GufyPreviousControl()
+        GufyLikeControl()
+        GufyShuffleControl()
     }
 }
 
@@ -54,6 +66,8 @@ struct NowPlayingProvider: TimelineProvider {
 
 struct NowPlayingEntryView: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.showsWidgetContainerBackground) private var showsBackground
+    @Environment(\.widgetRenderingMode) private var renderingMode
     let entry: NowPlayingEntry
 
     var body: some View {
@@ -65,7 +79,12 @@ struct NowPlayingEntryView: View {
         case .systemMedium:
             NowPlayingMediumView(snapshot: entry.snapshot, folder: entry.folder)
         default:
-            NowPlayingSmallView(snapshot: entry.snapshot, folder: entry.folder)
+            // No background and not the tinted look = StandBy (also its red night mode).
+            if !showsBackground && renderingMode != .accented {
+                NowPlayingStandByView(snapshot: entry.snapshot, folder: entry.folder)
+            } else {
+                NowPlayingSmallView(snapshot: entry.snapshot, folder: entry.folder)
+            }
         }
     }
 }
@@ -110,6 +129,7 @@ struct GufyLiveActivityWidget: Widget {
             let folder = WidgetStore.shared?.folder
             let song = WidgetSong(id: "", title: context.state.title, artist: context.state.artist, album: "",
                                   coverFile: context.state.coverFile, tint: context.state.tint)
+            let accent = WidgetStyle.accent(context.state.tint)
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     WidgetCover(song: song, folder: folder, corner: 8).frame(width: 52)
@@ -133,6 +153,7 @@ struct GufyLiveActivityWidget: Widget {
             } minimal: {
                 Image(systemName: "waveform").foregroundColor(WidgetStyle.accent(context.state.tint))
             }
+            .keylineTint(accent)
         }
     }
 }
@@ -168,5 +189,62 @@ struct GufyPlayMixControl: ControlWidget {
         }
         .displayName("Play my mix")
         .description("Starts your first Made for you mix.")
+    }
+}
+
+struct GufyNextControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: WidgetKinds.nextControl) {
+            ControlWidgetButton(action: WidgetNextIntent()) {
+                Label("Next song", systemImage: "forward.fill")
+            }
+        }
+        .displayName("Next song")
+        .description("Skips to the next song.")
+    }
+}
+
+struct GufyPreviousControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: WidgetKinds.previousControl) {
+            ControlWidgetButton(action: WidgetPreviousIntent()) {
+                Label("Previous song", systemImage: "backward.fill")
+            }
+        }
+        .displayName("Previous song")
+        .description("Goes back to the previous song.")
+    }
+}
+
+// Reads the heart of the current song from the snapshot.
+struct LikedProvider: ControlValueProvider {
+    var previewValue: Bool { false }
+
+    func currentValue() async throws -> Bool {
+        return WidgetStore.shared?.read()?.isLiked ?? false
+    }
+}
+
+struct GufyLikeControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: WidgetKinds.likeControl, provider: LikedProvider()) { liked in
+            ControlWidgetToggle("Like this song", isOn: liked, action: SetLikedIntent()) { isOn in
+                Label(isOn ? "Liked" : "Like", systemImage: isOn ? "heart.fill" : "heart")
+            }
+        }
+        .displayName("Like this song")
+        .description("Likes or unlikes the song playing now.")
+    }
+}
+
+struct GufyShuffleControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: WidgetKinds.shuffleControl) {
+            ControlWidgetButton(action: WidgetShuffleIntent()) {
+                Label("Shuffle my music", systemImage: "shuffle")
+            }
+        }
+        .displayName("Shuffle my music")
+        .description("Plays your whole library in a random order.")
     }
 }

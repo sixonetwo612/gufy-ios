@@ -204,6 +204,7 @@ final class ListeningModel: ObservableObject {
         let wasLiked = isLiked(track)
         likes[track.key] = !wasLiked
         likeMessage = nil
+        WidgetSync.shared.likeChanged(key: track.key, liked: !wasLiked)
         guard !app.isFake, let server = app.server else { return }
         let rating = wasLiked ? -1 : 10
         let queue = queue
@@ -213,6 +214,7 @@ final class ListeningModel: ObservableObject {
             guard let self = self else { return }
             if outcome == .rejected {
                 self.likes[track.key] = wasLiked
+                WidgetSync.shared.likeChanged(key: track.key, liked: wasLiked)
                 self.likeMessage = "Could not save that rating."
                 Log.shared.write("rating rejected by the server, reverted")
             }

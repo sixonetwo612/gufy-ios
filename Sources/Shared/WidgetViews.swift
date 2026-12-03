@@ -154,6 +154,34 @@ struct NowPlayingSmallView: View {
     }
 }
 
+// StandBy (the phone on its side while charging): big cover, title, artist and play,
+// readable from across a room. No background of its own: StandBy draws black (or red at night).
+struct NowPlayingStandByView: View {
+    let snapshot: WidgetSnapshot
+    let folder: URL?
+
+    var body: some View {
+        if let song = snapshot.current {
+            HStack(alignment: .center, spacing: 14) {
+                WidgetCover(song: song, folder: folder, corner: 12).frame(width: 84)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(song.title)
+                        .font(WidgetStyle.serif(22)).foregroundColor(WidgetStyle.text)
+                        .lineLimit(3).minimumScaleFactor(0.7)
+                    Text(song.artist)
+                        .font(WidgetStyle.medium(15)).foregroundColor(WidgetStyle.muted).lineLimit(1)
+                    Spacer(minLength: 4)
+                    WidgetPlayButton(isPlaying: snapshot.isPlaying, size: 46, tint: song.tint)
+                        .widgetAccentable()
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            }
+        } else {
+            NothingYet()
+        }
+    }
+}
+
 // Home screen, medium: the song on the left, the last few on the right.
 struct NowPlayingMediumView: View {
     let snapshot: WidgetSnapshot
@@ -254,7 +282,20 @@ struct ActivityProgress: View {
     }
 }
 
-// Previous, play/pause, next.
+// The heart: iOS flips it the moment it is tapped, like the play button.
+struct LikeToggleStyle: ToggleStyle {
+    var tint: WidgetTint?
+
+    func makeBody(configuration: Configuration) -> some View {
+        Image(systemName: configuration.isOn ? "heart.fill" : "heart")
+            .font(.system(size: 20))
+            .foregroundColor(configuration.isOn ? WidgetStyle.accent(tint) : WidgetStyle.muted)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+    }
+}
+
+// Previous, play/pause, next stay in the middle; the heart sits at the right edge.
 struct ActivityButtons: View {
     let state: GufyActivityAttributes.ContentState
 
@@ -268,6 +309,12 @@ struct ActivityButtons: View {
             Button(intent: WidgetNextIntent()) {
                 Image(systemName: "forward.fill").font(.system(size: 20))
             }
+        }
+        .frame(maxWidth: .infinity)
+        .overlay(alignment: .trailing) {
+            Toggle(isOn: state.liked ?? false, intent: SetLikedIntent()) { EmptyView() }
+                .toggleStyle(LikeToggleStyle(tint: state.tint))
+                .accessibilityLabel((state.liked ?? false) ? "Unlike" : "Like")
         }
         .buttonStyle(.plain)
         .foregroundColor(WidgetStyle.text)

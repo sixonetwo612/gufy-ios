@@ -26,6 +26,12 @@ struct WidgetPreviewView: View {
             VStack(alignment: .leading, spacing: 18) {
                 Text("Small").font(.caption).foregroundColor(.secondary)
                 box(width: 158, height: 158) { NowPlayingSmallView(snapshot: snapshot, folder: nil) }
+                Text("StandBy").font(.caption).foregroundColor(.secondary)
+                NowPlayingStandByView(snapshot: snapshot, folder: nil)
+                    .padding(16)
+                    .frame(width: 158, height: 158)
+                    .background(Color.black)
+                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                 Text("Medium").font(.caption).foregroundColor(.secondary)
                 box(width: 338, height: 158) { NowPlayingMediumView(snapshot: snapshot, folder: nil) }
                 Text("Lock screen").font(.caption).foregroundColor(.secondary)

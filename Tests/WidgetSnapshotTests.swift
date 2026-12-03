@@ -18,6 +18,26 @@ final class WidgetSnapshotTests: XCTestCase {
         XCTAssertEqual(decoded, original)
     }
 
+    func testOldFileWithoutIsLikedStillDecodes() throws {
+        var old = WidgetSnapshot.sample
+        old.isLiked = true
+        let data = try old.encoded()
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object.removeValue(forKey: "isLiked")
+        let stripped = try JSONSerialization.data(withJSONObject: object)
+        let decoded = WidgetSnapshot.decode(stripped)
+        XCTAssertNotNil(decoded)
+        XCTAssertNil(decoded?.isLiked)
+    }
+
+    func testIsLikedRoundTripsAndStartingSongClearsIt() throws {
+        var snap = WidgetSnapshot.sample
+        snap.isLiked = true
+        XCTAssertEqual(WidgetSnapshot.decode(try snap.encoded())?.isLiked, true)
+        let next = snap.startingSong(song("9"), isPlaying: true)
+        XCTAssertNil(next.isLiked)
+    }
+
     func testDecodeGarbageGivesNil() {
         XCTAssertNil(WidgetSnapshot.decode(Data("nope".utf8)))
     }
