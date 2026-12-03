@@ -570,6 +570,8 @@ struct AlbumsView: View {
     @Binding var path: [PageRoute]
     // How many albums sit side by side: 2, 3 or 4. Pinch to change; saved.
     @AppStorage(QuickWinKeys.gridColumns) private var savedColumns = 2
+    // True while a pinch is going on (and a moment after), so lifting the fingers never opens an album.
+    @State private var pinching = false
 
     private var columnCount: Int { min(max(savedColumns, 2), 4) }
 
@@ -584,9 +586,9 @@ struct AlbumsView: View {
                 StatusLine()
                 LazyVGrid(columns: columns, spacing: 20) {
                     ForEach(model.index.albums) { album in
-                        NavigationLink {
-                            AlbumView(album: album)
-                        } label: {
+                        Button(action: {
+                            if !pinching { path.append(.album(album.id)) }
+                        }) {
                             AlbumTile(album: album, titleSize: titleSize, artistSize: artistSize)
                         }
                         .buttonStyle(.plain)
@@ -599,7 +601,14 @@ struct AlbumsView: View {
             .velvetPlayerWash()
             // Pinch out: fewer across (bigger covers). Pinch in: more across.
             .simultaneousGesture(
-                MagnifyGesture().onEnded { value in
+                MagnifyGesture().onChanged { _ in
+                    pinching = true
+                }.onEnded { value in
+                    // Keep the flag on a moment: the finger lift must not count as a tap.
+                    Task {
+                        try? await Task.sleep(for: .seconds(0.4))
+                        pinching = false
+                    }
                     let change = value.magnification > 1.15 ? -1 : (value.magnification < 0.87 ? 1 : 0)
                     guard change != 0 else { return }
                     withAnimation(.easeInOut(duration: 0.25)) {
