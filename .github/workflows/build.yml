@@ -115,6 +115,24 @@ jobs:
             -retry-tests-on-failure -test-iterations 2 \
             CODE_SIGNING_ALLOWED=NO > build/test.log 2>&1
           STATUS=$?
+          # Xcode's own retry skips tests that hit the time limit (a stalled simulator), so run just those once more.
+          RETRY=$(python3 Config/ci/timed_out_tests.py build/test.log)
+          if [ $STATUS -ne 0 ] && [ -n "$RETRY" ]; then
+            echo "Retrying timed-out tests:"; echo "$RETRY"
+            xcrun simctl shutdown "$SIM_UDID" || true
+            xcodebuild test-without-building \
+              -project GufyPlayer.xcodeproj \
+              -scheme GufyPlayer \
+              -destination "platform=iOS Simulator,id=$SIM_UDID" \
+              -resultBundlePath build/Retry.xcresult \
+              -test-timeouts-enabled YES \
+              -default-test-execution-time-allowance 180 \
+              -maximum-test-execution-time-allowance 240 \
+              $RETRY \
+              CODE_SIGNING_ALLOWED=NO > build/retry.log 2>&1
+            STATUS=$?
+            cat build/retry.log >> build/test.log
+          fi
           kill $WATCHER 2>/dev/null || true
           set -e
           tail -n 60 build/test.log

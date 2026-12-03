@@ -4,6 +4,7 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
 
 ## CI notes
 - UI tests are retried once on failure (`-retry-tests-on-failure -test-iterations 2` in build.yml, 2026-12-01): the CI simulator stalls now and then (late keyboard, slow first query). A test that fails twice in a row is a real fault. If one test keeps needing the retry, fix that test.
+- A test that hits the 3-minute limit is skipped by Xcode's own retry, so `Config/ci/timed_out_tests.py` reruns just those once (2026-12-02). It does nothing if any other test failed.
 
 ## For Zima
 Phone checks for Phase 6 part B (AutoMix; needs a Gufy account with the analyse right, on Wi-Fi):
