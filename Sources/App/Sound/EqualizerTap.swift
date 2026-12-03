@@ -268,6 +268,7 @@ private let eqTapUnprepare: MTAudioProcessingTapUnprepareCallback = { tap in
     ctx.pointee.stem?.deallocate()
     ctx.pointee.stem = nil
     ctx.pointee.stemEngaged = false
+    Log.shared.write("eq tap unprepare")
 }
 
 // Karaoke's part of the audio thread: takes the voice out of (or keeps only the voice in) this buffer.

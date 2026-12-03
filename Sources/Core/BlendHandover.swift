@@ -1,0 +1,71 @@
+import Foundation
+
+// The plain numbers behind an AutoMix hand-over to a second player (no AVFoundation here, so the
+// rules can be tested without audio). Times are in seconds.
+//
+// The idea: the blend sits ready on a spare player. About `armLead` seconds before the splice the
+// spare is told to start at an exact host time; at that moment the old song fades out in ~30 ms
+// and its player pauses. Nothing about the playing song is changed, so nothing can freeze it.
+enum BlendHandover {
+    // The spare is told its start time this long before the splice.
+    static let armLead = 1.5
+    // Closer than this to the splice there is no time left to arm safely: the blend is dropped.
+    static let minArm = 0.35
+    // The old song's fade-out: volume steps, the pause between them, and how long before the splice it starts.
+    static let fadeSteps = 6
+    static let fadeStepSeconds = 0.005
+    static let fadeLead = 0.01
+    // The splice must be at least this far before the song's own end (else the old player would move on by itself).
+    static let endMargin = 0.5
+    // The old song may be this far off the planned spot at the splice before the hand-over is abandoned.
+    static let drift = 0.1
+
+    enum Plan: Equatable {
+        case tooLate            // not enough time to arm: drop the blend
+        case armNow             // arm straight away
+        case armIn(Double)      // wait this many seconds, then arm
+    }
+
+    // `stopAt` and `position` are in the outgoing item's own time.
+    static func plan(stopAt: Double, position: Double) -> Plan {
+        let left = stopAt - position
+        if !left.isFinite || left < minArm { return .tooLate }
+        if left <= armLead { return .armNow }
+        return .armIn(left - armLead)
+    }
+
+    // True when the splice is far enough from the end of the outgoing item.
+    static func isStopSafe(stopAt: Double, itemDuration: Double) -> Bool {
+        guard stopAt.isFinite, stopAt > 0 else { return false }
+        guard itemDuration.isFinite, itemDuration > 0 else { return true }   // length unknown: trust the numbers
+        return stopAt <= itemDuration - endMargin
+    }
+
+    // The volumes of the fade-out steps, from just below full down to silence.
+    static func fadeVolumes() -> [Float] {
+        return (1...fadeSteps).map { Float(1.0 - Double($0) / Double(fadeSteps)) }
+    }
+
+    // How long to wait (seconds) from `now` until the fade should begin for a start planned at `plannedHost`.
+    static func fadeWait(plannedHost: Double, now: Double) -> Double {
+        return max(0, plannedHost - fadeLead - now)
+    }
+
+    // The planned host time for the splice, from the item's clock when it looks right (within half a second of
+    // "now plus what is left"), else from "now plus what is left".
+    static func plannedHost(converted: Double?, now: Double, stopAt: Double, position: Double) -> Double {
+        let fallback = now + (stopAt - position)
+        if let c = converted, c.isFinite, abs(c - fallback) < 0.5 { return c }
+        return fallback
+    }
+
+    // How late the spare really started, in ms (negative = early): the time since the plan, minus how far it has played.
+    static func startErrorMs(hostNow: Double, plannedHost: Double, spareSeconds: Double) -> Double {
+        return ((hostNow - plannedHost) - spareSeconds) * 1000
+    }
+
+    // True when the old player is still where the plan expects it at the moment of the fade.
+    static func onPlan(stopAt: Double, position: Double) -> Bool {
+        return abs(position - (stopAt - fadeLead)) <= drift
+    }
+}
