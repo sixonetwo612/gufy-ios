@@ -51,11 +51,11 @@ enum BlendHandover {
         return max(0, plannedHost - fadeLead - now)
     }
 
-    // The planned host time for the splice, from the item's clock when it looks right (within half a second of
+    // The planned host time for the splice, from the item's clock when it looks right (within 50 ms of
     // "now plus what is left"), else from "now plus what is left".
     static func plannedHost(converted: Double?, now: Double, stopAt: Double, position: Double) -> Double {
         let fallback = now + (stopAt - position)
-        if let c = converted, c.isFinite, abs(c - fallback) < 0.5 { return c }
+        if let c = converted, c.isFinite, abs(c - fallback) < 0.05 { return c }
         return fallback
     }
 
@@ -67,5 +67,11 @@ enum BlendHandover {
     // True when the old player is still where the plan expects it at the moment of the fade.
     static func onPlan(stopAt: Double, position: Double) -> Bool {
         return abs(position - (stopAt - fadeLead)) <= drift
+    }
+
+    // True when a song moved about as far as the clock did (a stalled or just-resumed song does not).
+    static func keepsTime(moved: Double, passed: Double) -> Bool {
+        guard moved.isFinite, passed > 0 else { return false }
+        return abs(moved - passed) <= 0.03
     }
 }

@@ -36,7 +36,7 @@ final class BlendHandoverTests: XCTestCase {
     }
 
     func testPlannedHostUsesConvertedWhenClose() {
-        XCTAssertEqual(BlendHandover.plannedHost(converted: 10.05, now: 8, stopAt: 100, position: 98), 10.05, accuracy: 0.0001)
+        XCTAssertEqual(BlendHandover.plannedHost(converted: 10.03, now: 8, stopAt: 100, position: 98), 10.03, accuracy: 0.0001)
     }
 
     func testPlannedHostFallsBackWhenConvertedIsFarOff() {
@@ -52,5 +52,11 @@ final class BlendHandoverTests: XCTestCase {
     func testOnPlan() {
         XCTAssertTrue(BlendHandover.onPlan(stopAt: 100, position: 99.95))
         XCTAssertFalse(BlendHandover.onPlan(stopAt: 100, position: 99.5))
+    }
+
+    func testKeepsTime() {
+        XCTAssertTrue(BlendHandover.keepsTime(moved: 0.1, passed: 0.11))
+        XCTAssertFalse(BlendHandover.keepsTime(moved: 0.0, passed: 0.1))
+        XCTAssertFalse(BlendHandover.keepsTime(moved: 0.3, passed: 0.1))
     }
 }

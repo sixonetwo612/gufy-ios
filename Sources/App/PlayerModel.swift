@@ -1603,15 +1603,27 @@ final class PlayerModel: ObservableObject {
         for attempt in 1...3 {
             guard let queued = queuedBlend, let state = armed, let out = player.currentItem,
                   out === queued.outgoing, isPlaying else { return }
-            // 0. The old song must really be moving (right after a resume or a seek it may not be yet).
-            var waited = 0
-            while player.rate == 0 || player.timeControlStatus != .playing {
-                try? await Task.sleep(for: .milliseconds(25))
-                waited += 1
-                guard alive(), waited < 40 else {
+            // 0. The old song must really be moving at normal speed (right after a resume or a seek the audio
+            // takes a moment to start and its position can jump): watch it for 100 ms and see it keep time.
+            var settled = false
+            var tries = 0
+            while !settled {
+                tries += 1
+                guard alive(), tries < 40 else {
                     if alive() { Log.shared.write("automix handover cancelled reason=not moving"); dropQueuedBlend(reason: "not moving") }
                     return
                 }
+                if player.rate == 0 || player.timeControlStatus != .playing {
+                    try? await Task.sleep(for: .milliseconds(50))
+                    continue
+                }
+                let pos0 = out.currentTime().seconds
+                let host0 = hostNow()
+                try? await Task.sleep(for: .milliseconds(100))
+                guard alive() else { return }
+                let moved = out.currentTime().seconds - pos0
+                let passed = hostNow() - host0
+                settled = BlendHandover.keepsTime(moved: moved, passed: passed)
             }
             // 1. Where does the splice fall on the host clock?
             let position = out.currentTime().seconds
