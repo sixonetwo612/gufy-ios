@@ -30,8 +30,18 @@ final class BlendHandoverTests: XCTestCase {
         XCTAssertEqual(volumes.first!, 5.0 / 6.0, accuracy: 0.0001)
     }
 
+    // Both players play the same music at the splice: the volumes must always add up to 1.
+    func testCrossfadeKeepsTheLoudness() {
+        for fraction in [-0.5, 0, 0.1, 0.5, 0.9, 1, 1.7] {
+            let v = BlendHandover.crossfade(fraction)
+            XCTAssertEqual(v.old + v.new, 1, accuracy: 0.0001)
+        }
+        XCTAssertEqual(BlendHandover.crossfade(0).old, 1)
+        XCTAssertEqual(BlendHandover.crossfade(1).new, 1)
+    }
+
     func testFadeWait() {
-        XCTAssertEqual(BlendHandover.fadeWait(plannedHost: 10, now: 8), 1.99, accuracy: 0.0001)
+        XCTAssertEqual(BlendHandover.fadeWait(plannedHost: 10, now: 8), 2, accuracy: 0.0001)
         XCTAssertEqual(BlendHandover.fadeWait(plannedHost: 10, now: 11), 0)
     }
 

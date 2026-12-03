@@ -1523,7 +1523,7 @@ final class PlayerModel: ObservableObject {
     // The blend never goes into the playing player: changing the playing item froze the sound for half a
     // second, every time. Instead it waits ready on a spare player. About 1.5 s before the splice the spare is
     // told to start at an exact host time (taken from the playing item's own clock). At that moment the old song
-    // fades out over ~30 ms with its player's volume (it acts when the sound is made, needs no undoing if the
+    // crossfades into the spare over ~30 ms with the players' volumes (it acts when the sound is made, needs no undoing if the
     // blend is dropped, and does not depend on how far ahead the audio tap runs), the old player pauses, and the
     // spare becomes `player`. Anything that disturbs this (pause, seek, skip, a new queue) cancels it first.
 
@@ -1671,6 +1671,8 @@ final class PlayerModel: ObservableObject {
             }
             let planned = BlendHandover.plannedHost(converted: converted, now: now, stopAt: queued.stopAt, position: position)
             // 2. Tell the spare when to start.
+            // It starts silent: the crossfade below brings it up as the old song goes down.
+            state.spare.volume = 0
             state.spare.setRate(1.0, time: .zero, atHostTime: CMTime(seconds: planned, preferredTimescale: 1_000_000_000))
             armed?.plannedHost = planned
             let plannedInMs = (planned - now) * 1000
@@ -1693,7 +1695,7 @@ final class PlayerModel: ObservableObject {
                 armed?.needsPreroll = true
                 continue
             }
-            // 5. Fade the old song out while the spare starts. The volume follows the clock, so a late step
+            // 5. Crossfade from the old song to the spare. The volumes follow the clock, so a late step
             // just jumps further and the fade still ends about 30 ms after it began.
             Log.shared.write("automix handover started")
             let fadeBegan = hostNow()
@@ -1701,10 +1703,13 @@ final class PlayerModel: ObservableObject {
             while true {
                 let fraction = (hostNow() - fadeBegan) / fadeLength
                 if fraction >= 1 { break }
-                player.volume = Float(1 - fraction)
+                let volumes = BlendHandover.crossfade(fraction)
+                player.volume = volumes.old
+                state.spare.volume = volumes.new
                 try? await Task.sleep(for: .seconds(BlendHandover.fadeStepSeconds))
                 guard alive() else { return }
             }
+            state.spare.volume = 1
             player.volume = 0
             guard let current = armed else { return }
             completeHandover(queued, current, plannedInMs: plannedInMs, fadeMs: (hostNow() - fadeBegan) * 1000)
@@ -1716,6 +1721,7 @@ final class PlayerModel: ObservableObject {
     private func completeHandover(_ queued: AppliedBlend, _ state: Armed, plannedInMs: Double, fadeMs: Double) {
         let old = player
         let spare = state.spare
+        spare.volume = 1
         old.pause()
         let planned = state.plannedHost ?? hostNow()
         let startError = BlendHandover.startErrorMs(hostNow: hostNow(), plannedHost: planned,

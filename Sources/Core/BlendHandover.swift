@@ -11,10 +11,11 @@ enum BlendHandover {
     static let armLead = 1.5
     // Closer than this to the splice there is no time left to arm safely: the blend is dropped.
     static let minArm = 0.35
-    // The old song's fade-out: volume steps, the pause between them, and how long before the splice it starts.
+    // The crossfade at the splice: volume steps, the pause between them, and how long before the splice it starts.
+    // Both players play the same music there, so it starts with the spare (0): any earlier and the sound dips.
     static let fadeSteps = 6
     static let fadeStepSeconds = 0.005
-    static let fadeLead = 0.01
+    static let fadeLead = 0.0
     // The splice must be at least this far before the song's own end (else the old player would move on by itself).
     static let endMargin = 0.5
     // The old song may be this far off the planned spot at the splice before the hand-over is abandoned.
@@ -44,6 +45,13 @@ enum BlendHandover {
     // The volumes of the fade-out steps, from just below full down to silence.
     static func fadeVolumes() -> [Float] {
         return (1...fadeSteps).map { Float(1.0 - Double($0) / Double(fadeSteps)) }
+    }
+
+    // The two players' volumes during the crossfade (0 = it begins, 1 = it is over). They always add up to 1, so
+    // the same music on both players keeps its loudness.
+    static func crossfade(_ fraction: Double) -> (old: Float, new: Float) {
+        let new = Float(min(max(fraction, 0), 1))
+        return (1 - new, new)
     }
 
     // How long to wait (seconds) from `now` until the fade should begin for a start planned at `plannedHost`.
