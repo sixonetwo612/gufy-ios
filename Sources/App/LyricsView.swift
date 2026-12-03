@@ -128,6 +128,7 @@ struct LyricsView: View {
     @StateObject private var lyrics = LyricsModel()
     @State private var current: Int?
     @State private var translate = false
+    @State private var showShare = false
 
     var body: some View {
         let track = player.currentTrack
@@ -138,6 +139,17 @@ struct LyricsView: View {
                     .navigationTitle(track?.title ?? "Lyrics")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
+                        // Opens the picker for sharing lines as a picture (only when there are lyrics).
+                        ToolbarItem(placement: .topBarTrailing) {
+                            if case .ready = lyrics.state {
+                                Button { showShare = true } label: {
+                                    Image(systemName: "square.and.arrow.up")
+                                        .foregroundStyle(Velvet.Color.text)
+                                }
+                                .accessibilityLabel("Share lyrics")
+                                .accessibilityIdentifier("lyricShareButton")
+                            }
+                        }
                         ToolbarItem(placement: .topBarLeading) {
                             if case .ready = lyrics.state {
                                 Toggle("Translate", isOn: $translate)
@@ -165,6 +177,12 @@ struct LyricsView: View {
                 Task { await lyrics.startTranslation() }
             } else {
                 lyrics.clearTranslation()
+            }
+        }
+        .sheet(isPresented: $showShare) {
+            if let track = track, case .ready(let lines, let synced) = lyrics.state {
+                LyricShareSheet(track: track, lines: lines, current: synced ? current : nil)
+                    .environmentObject(model)
             }
         }
         .translationTask(lyrics.downloadConfig) { session in
