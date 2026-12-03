@@ -72,8 +72,9 @@ final class QuickWinsUITests: XCTestCase {
 
         app.scrollViews.firstMatch.pinch(withScale: 0.5, velocity: -1)
         sleep(1)
-        let after = element(app, "albumCell").frame.width
         attachScreenshot(named: "quickwin-grid-after")
+        XCTAssertTrue(element(app, "albumCell").waitForExistence(timeout: 10), "the grid should still be showing")
+        let after = element(app, "albumCell").frame.width
         XCTAssertNotEqual(before, after, "pinching in should make the covers narrower (more columns)")
     }
 
