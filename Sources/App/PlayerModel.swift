@@ -169,7 +169,6 @@ final class PlayerModel: ObservableObject {
                 let error = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? NSError
                 Log.shared.write("failed to play to end current=\(item === self.player.currentItem) \(PlayerModel.describe(error))")
                 guard item === self.player.currentItem else { return }
-                let error = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? NSError
                 self.handleCurrentFailure(of: item, error: error)
             }
             .store(in: &bag)
