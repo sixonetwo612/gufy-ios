@@ -1592,53 +1592,87 @@ final class PlayerModel: ObservableObject {
     }
 
     // The whole wait, start, fade and swap. Every step checks that nothing cancelled it meanwhile.
+    // If the old song is not where the plan expects it (it stalled, or has only just resumed), the spare is told
+    // not to start and the plan is made again from where the song really is (a few tries, while there is time).
     private func runHandover(token: Int, wait: Double) async {
         func alive() -> Bool { !Task.isCancelled && queuedBlend?.token == token && armed != nil }
         if wait > 0 {
             try? await Task.sleep(for: .seconds(wait))
             guard alive() else { return }
         }
-        guard let queued = queuedBlend, let state = armed, let out = player.currentItem,
-              out === queued.outgoing, isPlaying else { return }
-        // 1. Where does the splice fall on the host clock?
-        let position = out.currentTime().seconds
-        let now = hostNow()
-        if BlendHandover.plan(stopAt: queued.stopAt, position: position) == .tooLate {
-            dropQueuedBlend(reason: "late")
-            return
-        }
-        var converted: Double?
-        if let timebase = out.timebase {
-            let t = CMSyncConvertTime(CMTime(seconds: queued.stopAt, preferredTimescale: 48000),
-                                      from: timebase, to: CMClockGetHostTimeClock())
-            if t.isValid, !t.isIndefinite { converted = t.seconds }
-        }
-        let planned = BlendHandover.plannedHost(converted: converted, now: now, stopAt: queued.stopAt, position: position)
-        // 2. Tell the spare when to start.
-        state.spare.setRate(1.0, time: .zero, atHostTime: CMTime(seconds: planned, preferredTimescale: 1_000_000_000))
-        armed?.plannedHost = planned
-        let plannedInMs = (planned - now) * 1000
-        Log.shared.write("automix handover planned inMs=\(Int(plannedInMs))")
-        // 3. Wait until just before the splice.
-        try? await Task.sleep(for: .seconds(BlendHandover.fadeWait(plannedHost: planned, now: hostNow())))
-        guard alive() else { return }
-        // 4. Still where the plan expects it, and the blend still fine?
-        guard player.currentItem === out, isPlaying, state.item.status == .readyToPlay,
-              BlendHandover.onPlan(stopAt: queued.stopAt, position: out.currentTime().seconds) else {
-            Log.shared.write("automix handover cancelled reason=off plan")
-            dropQueuedBlend(reason: "off plan")
-            return
-        }
-        // 5. Fade the old song out while the spare starts.
-        Log.shared.write("automix handover started")
-        let fadeBegan = hostNow()
-        for volume in BlendHandover.fadeVolumes() {
-            player.volume = volume
-            try? await Task.sleep(for: .seconds(BlendHandover.fadeStepSeconds))
+        for attempt in 1...3 {
+            guard let queued = queuedBlend, let state = armed, let out = player.currentItem,
+                  out === queued.outgoing, isPlaying else { return }
+            // 0. The old song must really be moving (right after a resume or a seek it may not be yet).
+            var waited = 0
+            while player.rate == 0 || player.timeControlStatus != .playing {
+                try? await Task.sleep(for: .milliseconds(25))
+                waited += 1
+                guard alive(), waited < 40 else {
+                    if alive() { Log.shared.write("automix handover cancelled reason=not moving"); dropQueuedBlend(reason: "not moving") }
+                    return
+                }
+            }
+            // 1. Where does the splice fall on the host clock?
+            let position = out.currentTime().seconds
+            let now = hostNow()
+            if BlendHandover.plan(stopAt: queued.stopAt, position: position) == .tooLate {
+                dropQueuedBlend(reason: "late")
+                return
+            }
+            var converted: Double?
+            if let timebase = out.timebase {
+                let t = CMSyncConvertTime(CMTime(seconds: queued.stopAt, preferredTimescale: 48000),
+                                          from: timebase, to: CMClockGetHostTimeClock())
+                if t.isValid, !t.isIndefinite { converted = t.seconds }
+            }
+            let planned = BlendHandover.plannedHost(converted: converted, now: now, stopAt: queued.stopAt, position: position)
+            // 2. Tell the spare when to start.
+            state.spare.setRate(1.0, time: .zero, atHostTime: CMTime(seconds: planned, preferredTimescale: 1_000_000_000))
+            armed?.plannedHost = planned
+            let plannedInMs = (planned - now) * 1000
+            Log.shared.write("automix handover planned inMs=\(Int(plannedInMs))")
+            // 3. Wait until just before the splice.
+            try? await Task.sleep(for: .seconds(BlendHandover.fadeWait(plannedHost: planned, now: hostNow())))
             guard alive() else { return }
+            // 4. Still where the plan expects it, and the blend still fine?
+            let onPlan = player.currentItem === out && isPlaying && state.item.status == .readyToPlay
+                && BlendHandover.onPlan(stopAt: queued.stopAt, position: out.currentTime().seconds)
+            if !onPlan {
+                // Call the start off and plan again from where the old song really is.
+                state.spare.pause()
+                armed?.plannedHost = nil
+                Log.shared.write("automix handover replanned attempt=\(attempt)")
+                if attempt == 3 || state.item.status != .readyToPlay {
+                    dropQueuedBlend(reason: "off plan")
+                    return
+                }
+                let spare = state.spare
+                _ = await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
+                    let once = OnceFlag()
+                    spare.preroll(atRate: 1.0) { ok in if once.take() { cont.resume(returning: ok) } }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if once.take() { cont.resume(returning: false) } }
+                }
+                guard alive() else { return }
+                continue
+            }
+            // 5. Fade the old song out while the spare starts. The volume follows the clock, so a late step
+            // just jumps further and the fade still ends about 30 ms after it began.
+            Log.shared.write("automix handover started")
+            let fadeBegan = hostNow()
+            let fadeLength = BlendHandover.fadeStepSeconds * Double(BlendHandover.fadeSteps)
+            while true {
+                let fraction = (hostNow() - fadeBegan) / fadeLength
+                if fraction >= 1 { break }
+                player.volume = Float(1 - fraction)
+                try? await Task.sleep(for: .seconds(BlendHandover.fadeStepSeconds))
+                guard alive() else { return }
+            }
+            player.volume = 0
+            guard let current = armed else { return }
+            completeHandover(queued, current, plannedInMs: plannedInMs, fadeMs: (hostNow() - fadeBegan) * 1000)
+            return
         }
-        guard let current = armed else { return }
-        completeHandover(queued, current, plannedInMs: plannedInMs, fadeMs: (hostNow() - fadeBegan) * 1000)
     }
 
     // The swap. One synchronous step on the main thread, so nothing else can run in the middle.

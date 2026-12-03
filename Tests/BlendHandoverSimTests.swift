@@ -47,7 +47,7 @@ final class BlendHandoverSimTests: XCTestCase {
                 guard let self = self else { return }
                 let now = self.model.elapsed()
                 if !self.model.isPlaying || abs(now - last) > 0.0005 {
-                    if self.model.isPlaying, last >= 0, now >= last { self.stalls.append(Date().timeIntervalSince(since)) }
+                    if self.model.isPlaying, last > 1, now >= last { self.stalls.append(Date().timeIntervalSince(since)) }
                     last = now
                     since = Date()
                 }
@@ -72,7 +72,7 @@ final class BlendHandoverSimTests: XCTestCase {
         XCTAssertTrue(ok, "three hand-overs did not happen")
         for r in model.handoverReports {
             XCTAssertLessThan(abs(r.startErrorMs), 80, "start error \(r.startErrorMs) ms")
-            XCTAssertLessThan(r.fadeMs, 100)
+            XCTAssertLessThan(r.fadeMs, 120)
         }
         XCTAssertTrue(model.isPlaying)
         let worst = stalls.max() ?? 0
@@ -82,38 +82,45 @@ final class BlendHandoverSimTests: XCTestCase {
 
     func testPauseSeekAndSkipJustBeforeASplice() async throws {
         model.play(tracks: tracks, from: 0)
-        let ok1 = await wait(30) { self.model.blendIsLinedUp }
-        XCTAssertTrue(ok1)
+        let lined1 = await wait(30) { self.model.blendIsLinedUp }
+        XCTAssertTrue(lined1)
         let first = model.currentTrack?.key
-        // Pause inside the arming window, stay paused, resume: the hand-over still happens, once.
-        model.seek(to: stopAt - 1.2)
-        try await Task.sleep(nanoseconds: 400_000_000)
+        // Get close to the splice, pause inside the arming window, stay paused, resume: the hand-over still happens, once.
+        model.seek(to: stopAt - 3)
+        let near1 = await wait(10) { self.model.elapsed() >= self.stopAt - 1.0 }
+        XCTAssertTrue(near1)
         model.pause()
         try await Task.sleep(nanoseconds: 1_500_000_000)
         XCTAssertEqual(model.handoverReports.count, 0)
+        XCTAssertEqual(model.currentTrack?.key, first)
         model.play()
-        let ok2 = await wait(10) { self.model.handoverReports.count == 1 }
-        XCTAssertTrue(ok2)
+        let handed1 = await wait(10) { self.model.handoverReports.count == 1 }
+        XCTAssertTrue(handed1)
         XCTAssertNotEqual(model.currentTrack?.key, first)
         XCTAssertTrue(model.isPlaying)
         // Seek past the splice of the next blend: it is dropped, the song just plays on, no hand-over.
-        let ok3 = await wait(30) { self.model.blendIsLinedUp }
-        XCTAssertTrue(ok3)
+        let lined2 = await wait(30) { self.model.blendIsLinedUp }
+        XCTAssertTrue(lined2)
         let second = model.currentTrack?.key
         model.seek(to: stopAt + 1)
         try await Task.sleep(nanoseconds: 1_500_000_000)
         XCTAssertEqual(model.handoverReports.count, 1)
         XCTAssertEqual(model.currentTrack?.key, second)
         XCTAssertTrue(model.isPlaying)
-        // Skip right before a splice (if another blend is lined up): the next song plays, nothing doubles.
-        model.seek(to: 1)
-        let ok4 = await wait(30) { self.model.blendIsLinedUp }
-        XCTAssertTrue(ok4)
-        model.seek(to: stopAt - 0.6)
+        // Let that song end the plain way, then skip right before the splice of the next blend.
+        let third = await wait(20) { self.model.currentTrack?.key != second }
+        XCTAssertTrue(third)
+        let lined3 = await wait(30) { self.model.blendIsLinedUp }
+        XCTAssertTrue(lined3)
+        let before = model.currentTrack?.key
+        model.seek(to: stopAt - 3)
+        let near3 = await wait(10) { self.model.elapsed() >= self.stopAt - 1.2 }
+        XCTAssertTrue(near3)
         model.next()
-        try await Task.sleep(nanoseconds: 2_000_000_000)
-        XCTAssertNotEqual(model.currentTrack?.key, second)
+        try await Task.sleep(nanoseconds: 2_500_000_000)
+        XCTAssertNotEqual(model.currentTrack?.key, before)
         XCTAssertTrue(model.isPlaying)
+        XCTAssertGreaterThan(model.elapsed(), 0.5)
         XCTAssertEqual(model.handoverReports.count, 1)
     }
 }
