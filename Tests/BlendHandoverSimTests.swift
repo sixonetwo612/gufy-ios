@@ -86,8 +86,8 @@ final class BlendHandoverSimTests: XCTestCase {
         XCTAssertTrue(lined1)
         let first = model.currentTrack?.key
         // Get close to the splice, pause inside the arming window, stay paused, resume: the hand-over still happens, once.
-        model.seek(to: stopAt - 3)
-        let near1 = await wait(10) { self.model.elapsed() >= self.stopAt - 1.0 }
+        model.seek(to: stopAt - 2.5)
+        let near1 = await wait(10) { self.model.elapsed() >= self.stopAt - 1.3 }
         XCTAssertTrue(near1)
         model.pause()
         try await Task.sleep(nanoseconds: 1_500_000_000)
