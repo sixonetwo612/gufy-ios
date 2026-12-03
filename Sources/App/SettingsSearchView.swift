@@ -85,7 +85,7 @@ struct SettingsSearchView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 11)
         .velvetCard()
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 12)    // lines up with the result cards
         .padding(.vertical, 8)
     }
 }

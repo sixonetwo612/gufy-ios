@@ -78,6 +78,7 @@ Goal: the lock screen looks like Apple Music on iOS 26: tap the cover and it fil
 - Background (Settings > Covers > Now Playing background): "Cover blur" (default; a heavy blur of the cover, drifting very slowly with one SwiftUI animation, only while the page is shown, a song plays and Low Power Mode is off) or "Black" (pure black, for OLED).
 - Song-shape bar: thin bars of the song's loudness (the song map's `energy`, as in Song info), played part filled, drag to seek. Without numbers for the song it is a thin line. It only uses a map already loaded by the Song info sheet for this song; it never makes its own server calls.
 - "Lyric line under the song" (Settings > Lyrics, off by default): the current line of timed lyrics in small text, driven by the lyrics page's own position checker (paused when the music is). Nothing shows without timed lyrics.
+- Mini player: swipe left for next, right for previous (`MiniSwipe` is the tested rule). Tap still opens Now Playing. No slide with Reduce Motion.
 - Pull-down to close is one shared modifier (`PullDownToClose`); the lyrics cover uses it too (only a drag from the top part counts, since the list scrolls). Sheets close with the system swipe.
 
 ## Lyrics (phase 5 part B)
@@ -107,6 +108,9 @@ Goal: the lock screen looks like Apple Music on iOS 26: tap the cover and it fil
 - Covers are downsampled once per song from the app's own cover cache (or one request); old cover files are deleted.
 - Buttons in widgets, the Live Activity and controls are `AudioPlaybackIntent`s in `Sources/Shared`. They run inside the app process; `PlaybackBridge.handler` (set in `GufyApp.init`) does the work. In the extension the handler is nil.
 - Live Activity: OFF by default (Settings > Widgets > "Gufy player on lock screen and Dynamic Island", `WidgetSync.liveActivityEnabled`; iOS cannot split lock screen and Dynamic Island), because it sits under the iPhone's own player. Off ends any running or leftover one. Updates are coalesced (`LatestValueCoalescer`: only the newest wish is applied), a song change pushes the new title at once and again when the cover file is ready, and play/pause is a `Toggle(isOn:intent: SetPlayingIntent())` so iOS flips the icon instantly. When on: started when playback starts (needs the app in the foreground, so a failed start from the background is retried when the app opens), updated only on song change, play/pause, seek or like; progress is `ProgressView(timerInterval:)`. Second setting "Close it when paused" (`liveActivityClosesOnPause`, default on): pausing ends the activity with `.after(+60 s)` (iOS removes it, no timer of ours) and resuming starts a fresh one; a failed start from the background logs `live activity start failed` and is retried when the app opens. Ended 15 minutes after pausing, on sign-out, and restarted on a song change before iOS's 8 hour limit.
+- Heart in the Live Activity and the big Dynamic Island: `SetLikedIntent`, the same like as in the app; `WidgetSync.likeChanged` updates the picture, also when Plex refuses. The island's edge glow (`keylineTint`) is the cover colour.
+- StandBy: when iOS removes the widget's background (and the home screen is not tinted) the small widget becomes `NowPlayingStandByView`: cover and play button on top, title at full width below.
+- Control Center also has Next song, Previous song, Like this song and Shuffle my music (the same shuffle as shake to shuffle).
 - The widget views live in `Sources/Shared/WidgetViews.swift` so Settings > Widget preview can draw them in the fake library for screenshots.
 
 ## Wake-up alarm (phase 5b part C)
@@ -122,6 +126,9 @@ Goal: the lock screen looks like Apple Music on iOS 26: tap the cover and it fil
 - Tokens: the access token (about 15 minutes) lives only in memory; the refresh token lives only in the Keychain. Refresh tokens are single-use, so each new one is saved at once and only one refresh runs at a time. A refused refresh signs the user out with a message.
 - Listens: each play that counts (the same rule as the Plex scrobble) is queued on disk while signed in (at most 2000, older than 30 days dropped) and sent in batches when the app becomes active or goes to the background, or after signing in. Each listen has a fixed id so a retry never counts twice.
 - Logs never hold an address, token, username, song, artist or album.
+
+## Search in Settings (phase 12)
+- A magnifying glass in the Settings bar opens a search page (`SettingsSearchView`); tapping a result goes back and scrolls to that setting. A new setting needs an entry in `Sources/Core/SettingsIndex.swift` to be found.
 
 ## Equalizer (phase 6 part A)
 - Same as the desktop player: 10 peaking bands (31 Hz to 16 kHz, Q 1.4, ±12 dB), preamp (-12 to +12 dB), presets Flat, Bass boost, Treble boost, Vocal, V shape; RBJ cookbook filters.

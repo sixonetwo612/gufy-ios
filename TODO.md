@@ -203,7 +203,7 @@ Edge visualizer (picked on the edge page, db doc picks/edge): liquid bar, 36 pt 
 plus colour options, smooth bounce plus motion options, ceiling and auto-level, settles flat when paused, all six looks, uses
 the whole top edge including part of the rounded corners.
 Wanted, in build batches (S small, M medium, L large):
-- [ ] Batch 1, quick wins: island heart button (S), island edge in the cover colour (S), StandBy view (S), more Control Center
+- [x] Batch 1, quick wins (all built on `next`, not released; phone checks are under "For Zima"): island heart button (S), island edge in the cover colour (S), StandBy view (S), more Control Center
       buttons (S), sleep timer (S), soft pause and play (S), stop after this song or album (S), play when headphones connect (S),
       swipe any song to queue it (S), undo (S), pinch to change grid size (S), pin favourites to the top of Home (S), recent
       searches (S), swipe the mini player to skip (S), shake to shuffle (S), low-power look (S), search in Settings (S)
