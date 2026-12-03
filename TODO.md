@@ -18,6 +18,14 @@ Phone checks for the last quick wins (branch next; needs Settings > Widgets > "G
 - Mini player: swipe left for next, right for previous; a tap still opens Now Playing; also in the small form when scrolling.
 - Settings: magnifying glass, type "lyrics", tap a result: Settings jumps to it, also for the last rows.
 
+Phone checks for the cover gestures (branch next):
+- Now Playing: double-tap the cover (heart pops, song is liked, a second double-tap keeps it liked). Hold it: the menu opens, and dragging down while holding does not close the page. A normal pull-down on the cover still closes it.
+- Pinch the cover: it opens full size; zoom in and it gets sharper; a tap or a pull-down closes it.
+- "Feel the beat" in the hold menu: taps match the kick drum; off when the page closes, in the background, in Low Power Mode and over AirPlay. Watch the battery.
+- More > About this album: the record label shows (Plex field `studio` is a guess, never checked against a real reply).
+- Share a song and some lyrics to Messages: the picture looks right in Story and Square.
+- With Voice Control on: say "tap Close" on Now Playing (the hidden Close button takes touches only with VoiceOver or Switch Control on).
+
 Phone checks for Phase 6 part B (AutoMix; needs a Gufy account with the analyse right, on Wi-Fi):
 - Settings > Sound: AutoMix is on by default; "Keep albums gapless" and "Longer blends" show under it.
 - AutoMix on mobile data (2026-12-02): "Use on mobile data" (off by default) under AutoMix. With it on, away from home over the VPN (Home address = the VPN address), the server log shows /api/analysis and /api/automix/render requests and the song change is a blend. Low Data Mode still blocks it.

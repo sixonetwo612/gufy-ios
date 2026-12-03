@@ -107,9 +107,11 @@ struct CoverTouchLayer: View {
     }
 
     // The menu's preview: a still cover, never the moving one.
+    // iOS shows the preview outside this page, so it has to be given AppModel itself (it crashed without).
     private var stillCover: some View {
         CoverView(thumb: track.thumb, title: track.album, pixels: 600, corner: 0)
             .frame(width: 300, height: 300)
+            .environmentObject(model)
     }
 
     private func goToAlbum() {

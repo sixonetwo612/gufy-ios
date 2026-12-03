@@ -63,7 +63,7 @@ Goal: the lock screen looks like Apple Music on iOS 26: tap the cover and it fil
 ## Velvet theme (phase 4 part A)
 - Code: `Sources/App/Velvet/` (`Velvet.Color`, `Velvet.Font`, `Velvet.Shape`, `velvetCard()`, `velvetRow()`, `VelvetBackground`). Dark only. Fonts Manrope + Newsreader (OFL, licences next to the files), registered with `UIAppFonts`; every custom font uses `relativeTo:` so Dynamic Type works.
 - Cover colour: mean of an 8x8 downsample, saturation x1.5 (`CoverColorMath`, unit-tested). Worked out once per cover off the main thread, cached in memory and in `Caches/cover-colours.json` keyed by thumb path. Used for the background wash (35% at the top, gone by a third of the way down), the glowing cover shadow (15% toward white, opacity 0.39, y 12, blur 13) and the accent. Fake-library covers use their placeholder colour.
-- iOS 26 chrome is behind `#available`: mini player as `tabViewBottomAccessory`, `tabBarMinimizeBehavior(.onScrollDown)`, `glassEffect` on Now Playing's transport buttons, zoom transition from the mini player's cover. Before iOS 26 the mini player floats above the tab bar on a material. Nothing animates while idle; symbol changes and haptics happen only on taps.
+- iOS 26 chrome is behind `#available`: mini player as `tabViewBottomAccessory`, `tabBarMinimizeBehavior(.onScrollDown)`, `glassEffect` on Now Playing's transport buttons, zoom transition from the mini player's cover. Before iOS 26 the mini player floats above the tab bar on a material. Nothing animates while idle; symbol changes and haptics happen only on taps (one exception, off by default: "Feel the beat", see Cover gestures).
 
 ## Listening history (phase 5 part A)
 - Plays are counted from events only (play, pause, song end), never a timer. A play counts at 30 s or half the song, whichever is shorter, or when the song ends.
@@ -129,6 +129,14 @@ Goal: the lock screen looks like Apple Music on iOS 26: tap the cover and it fil
 
 ## Search in Settings (phase 12)
 - A magnifying glass in the Settings bar opens a search page (`SettingsSearchView`); tapping a result goes back and scrolls to that setting. A new setting needs an entry in `Sources/Core/SettingsIndex.swift` to be found.
+
+## Cover gestures (phase 12)
+- `CoverTouchLayer` is an invisible layer over the Now Playing cover: double-tap likes (never unlikes), hold opens a menu, pinch opens `CoverViewer` (cover only, zoom up to 4x; a 3000 px picture on the first zoom, not in Low Data Mode, never saved).
+- `PullDownToClose` is told when a pinch is on (`blocked`, checked on every move) and resets itself when iOS cancels the drag, as it does when the menu opens.
+- The invisible Close button lies over the cover, so it takes touches only with VoiceOver or Switch Control on (and in the demo, for the tests).
+- Feel the beat (`BeatTaps`): off each time the page opens. Its 30 Hz check exists only while it is on, music plays, the app is in front, not in Low Power Mode and not on AirPlay. At most one tap per 0.25 s.
+- About this album (`AlbumFacts`): bottom of the More sheet. The label is fetched from Plex when the card shows and kept in memory.
+- Share cards (`ShareCardImage`): drawn at a fixed size whatever the phone's text size, saved as a JPEG in the temporary folder, shared with the system sheet. Lyrics: up to five lines (`LyricPick`), always in song order.
 
 ## Equalizer (phase 6 part A)
 - Same as the desktop player: 10 peaking bands (31 Hz to 16 kHz, Q 1.4, ±12 dB), preamp (-12 to +12 dB), presets Flat, Bass boost, Treble boost, Vocal, V shape; RBJ cookbook filters.
