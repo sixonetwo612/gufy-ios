@@ -29,6 +29,7 @@ final class SettingsSearchUITests: XCTestCase {
 
         let result = element(app, "settingsSearchResult-sound.equalizer")
         XCTAssertTrue(result.waitForExistence(timeout: 10))
+        attach("settings-search")
         result.tap()
 
         let link = app.buttons["equalizerLink"]
@@ -36,5 +37,13 @@ final class SettingsSearchUITests: XCTestCase {
         let hittable = NSPredicate(format: "isHittable == true")
         expectation(for: hittable, evaluatedWith: link)
         waitForExpectations(timeout: 15)
+        attach("settings-search-jumped")
+    }
+
+    private func attach(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
     }
 }

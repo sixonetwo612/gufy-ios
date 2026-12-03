@@ -162,20 +162,22 @@ struct NowPlayingStandByView: View {
 
     var body: some View {
         if let song = snapshot.current {
-            HStack(alignment: .center, spacing: 14) {
-                WidgetCover(song: song, folder: folder, corner: 12).frame(width: 84)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(song.title)
-                        .font(WidgetStyle.serif(22)).foregroundColor(WidgetStyle.text)
-                        .lineLimit(3).minimumScaleFactor(0.7)
-                    Text(song.artist)
-                        .font(WidgetStyle.medium(15)).foregroundColor(WidgetStyle.muted).lineLimit(1)
-                    Spacer(minLength: 4)
+            // StandBy's space is square: cover and play on top, the title gets the full width.
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .center, spacing: 0) {
+                    WidgetCover(song: song, folder: folder, corner: 12).frame(width: 72)
+                    Spacer(minLength: 6)
                     WidgetPlayButton(isPlaying: snapshot.isPlaying, size: 46, tint: song.tint)
                         .widgetAccentable()
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                Spacer(minLength: 4)
+                Text(song.title)
+                    .font(WidgetStyle.serif(22)).foregroundColor(WidgetStyle.text)
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                Text(song.artist)
+                    .font(WidgetStyle.medium(14)).foregroundColor(WidgetStyle.muted).lineLimit(1)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         } else {
             NothingYet()
         }

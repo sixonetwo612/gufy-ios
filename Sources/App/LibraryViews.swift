@@ -568,11 +568,19 @@ private struct ContinueHero: View {
 
 // MARK: Albums
 
+// When the last pinch moved. A plain class, so a pinch does not redraw the grid on every frame.
+@MainActor
+private final class PinchClock {
+    var last = Date.distantPast
+    var isRecent: Bool { Date.now.timeIntervalSince(last) < 0.6 }
+}
+
 struct AlbumsView: View {
     @EnvironmentObject private var model: AppModel
     @Binding var path: [PageRoute]
     // How many albums sit side by side: 2, 3 or 4. Pinch to change; saved.
     @AppStorage(QuickWinKeys.gridColumns) private var savedColumns = 2
+    @State private var pinch = PinchClock()
 
     private var columnCount: Int { min(max(savedColumns, 2), 4) }
 
@@ -587,8 +595,9 @@ struct AlbumsView: View {
                 StatusLine()
                 LazyVGrid(columns: columns, spacing: 20) {
                     ForEach(model.index.albums) { album in
-                        NavigationLink {
-                            AlbumView(album: album)
+                        // A button, not a link: letting go of a pinch must not open the album under a finger.
+                        Button {
+                            if !pinch.isRecent { path.append(.album(album.id)) }
                         } label: {
                             AlbumTile(album: album, titleSize: titleSize, artistSize: artistSize)
                         }
@@ -602,7 +611,8 @@ struct AlbumsView: View {
             .velvetPlayerWash()
             // Pinch out: fewer across (bigger covers). Pinch in: more across.
             .simultaneousGesture(
-                MagnifyGesture().onEnded { value in
+                MagnifyGesture().onChanged { _ in pinch.last = .now }.onEnded { value in
+                    pinch.last = .now
                     let change = value.magnification > 1.15 ? -1 : (value.magnification < 0.87 ? 1 : 0)
                     guard change != 0 else { return }
                     withAnimation(.easeInOut(duration: 0.25)) {
