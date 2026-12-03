@@ -1292,10 +1292,11 @@ final class PlayerModel: ObservableObject {
         BlendFileGuard.set(urls)
     }
 
-    // Drops the lined-up blend and puts the plain next song back.
+    // Drops the lined-up blend. The plain next song is normally still queued behind the playing one and stays as it
+    // is: replacing it in the last seconds of a song can freeze the song that is playing.
     private func dropQueuedBlend(reason: String) {
         clearQueuedBlend(reason: reason)
-        syncPreload(force: true)
+        syncPreload(force: false)
     }
 
     private func resetBlend() {
