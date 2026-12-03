@@ -6,7 +6,18 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
 - UI tests are retried once on failure (`-retry-tests-on-failure -test-iterations 2` in build.yml, 2026-12-01): the CI simulator stalls now and then (late keyboard, slow first query). A test that fails twice in a row is a real fault. If one test keeps needing the retry, fix that test.
 - A test that hits the 3-minute limit is skipped by Xcode's own retry, so `Config/ci/timed_out_tests.py` reruns just those once (2026-12-02). It does nothing if any other test failed.
 
+- The stack-sample watcher was removed from the test step (2026-12-02): in all five timed-out runs it was mid-sample or stuck when the app stopped answering, so it is the suspect (not proven). If time-outs go on without it, look elsewhere.
+- Job limit is 75 minutes: a full run plus one rerun went over 45.
+
 ## For Zima
+Phone checks for the last quick wins (branch next; needs Settings > Widgets > "Gufy player on lock screen and Dynamic Island" for the first two):
+- Big Dynamic Island and lock screen player: the heart likes and unlikes the playing song, and never shows the last song's heart.
+- The thin glow around the island matches the cover.
+- StandBy (charging, phone on its side): big cover, title, play button. Also red night mode and a tinted home screen.
+- Control Center: Next song, Previous song, Like this song, Shuffle my music (also with the app closed).
+- Mini player: swipe left for next, right for previous; a tap still opens Now Playing; also in the small form when scrolling.
+- Settings: magnifying glass, type "lyrics", tap a result: Settings jumps to it, also for the last rows.
+
 Phone checks for Phase 6 part B (AutoMix; needs a Gufy account with the analyse right, on Wi-Fi):
 - Settings > Sound: AutoMix is on by default; "Keep albums gapless" and "Longer blends" show under it.
 - AutoMix on mobile data (2026-12-02): "Use on mobile data" (off by default) under AutoMix. With it on, away from home over the VPN (Home address = the VPN address), the server log shows /api/analysis and /api/automix/render requests and the song change is a blend. Low Data Mode still blocks it.
