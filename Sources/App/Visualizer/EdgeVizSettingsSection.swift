@@ -76,7 +76,7 @@ struct EdgeVizSettingsSection: View {
         } header: {
             Text("Mini player edge")
         } footer: {
-            Text("A glowing line along the top of the mini player that moves with the music. Bass is in the middle and the high sounds reach toward the rounded corners. Motion changes how it moves. Bounce on every beat and Glow on every kick follow the drums. Sparks fly up on big moments. The singing line is a thinner line that follows the voice (it needs your Gufy server's song info to know when someone sings; without it, it stays faint). It stops when the music stops, in the background, and is off in Low Power Mode.")
+            Text("A glowing line along the top of the mini player. Bass sits in the middle and the high sounds reach toward the rounded corners. The singing line needs your Gufy server's song info. It stops when the music stops and is off in Low Power Mode.")
         }
     }
 }
