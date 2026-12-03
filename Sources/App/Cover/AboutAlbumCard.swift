@@ -62,7 +62,7 @@ struct AboutAlbumCard: View {
         guard !key.isEmpty, let server = model.server else { label = nil; return }
         if let known = AlbumLabelCache.labels[key] { label = known; return }
         label = nil
-        let found = try? await PlexClient.forLookups().albumLabel(server: server, albumKey: key)
+        let found = try? await PlexClient(clientID: model.plexClientID).albumLabel(server: server, albumKey: key)
         if Task.isCancelled { return }
         if let found = found { AlbumLabelCache.labels[key] = found }
         label = found ?? nil

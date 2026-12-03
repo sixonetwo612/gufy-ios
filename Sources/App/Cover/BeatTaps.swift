@@ -11,8 +11,9 @@ struct BeatTaps: ViewModifier {
     @EnvironmentObject private var player: PlayerModel
     @Environment(\.scenePhase) private var scenePhase
     @State private var runner = BeatRunner()
-    @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-    @State private var airPlay = BeatTaps.onAirPlay()
+    // Read when "Feel the beat" is turned on and when they change, not on every redraw.
+    @State private var lowPower = false
+    @State private var airPlay = false
 
     private var active: Bool {
         BeatTapRule.shouldRun(on: on, playing: player.isPlaying, inFront: scenePhase == .active,
@@ -21,16 +22,23 @@ struct BeatTaps: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .onChange(of: on) { _, now in
+                guard now else { return }
+                lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+                airPlay = BeatTaps.onAirPlay()
+            }
             .onChange(of: active, initial: true) { _, now in
                 if now { runner.start() } else { runner.stop() }
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background { on = false }
             }
-            .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+            .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)
+                .receive(on: RunLoop.main)) { _ in
                 lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
             }
-            .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { _ in
+            .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)
+                .receive(on: RunLoop.main)) { _ in
                 airPlay = BeatTaps.onAirPlay()
             }
             .onDisappear { runner.stop() }
@@ -48,7 +56,7 @@ final class BeatRunner {
     private let viewerID = UUID()
     private var task: Task<Void, Never>?
     private var detector = EdgeKickDetector()
-    private var generator = UIImpactFeedbackGenerator(style: .medium)
+    private lazy var generator = UIImpactFeedbackGenerator(style: .medium)
     private var lastTick: UInt32?
     private var lastSeenAt: Double?
     private var lastTapAt: Double?

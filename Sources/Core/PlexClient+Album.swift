@@ -11,11 +11,6 @@ extension PlexParse {
 }
 
 extension PlexClient {
-    // A client for one-off lookups, using the install's saved id (the same one the app signed in with).
-    static func forLookups() -> PlexClient {
-        PlexClient(clientID: UserDefaults.standard.string(forKey: "plexClientID") ?? "gufy-ios-lookup")
-    }
-
     // The record label of an album, read from the album's metadata page.
     func albumLabel(server: PlexServer, albumKey: String) async throws -> String? {
         let address = server.uri + "/library/metadata/\(PlexClient.encode(albumKey))"

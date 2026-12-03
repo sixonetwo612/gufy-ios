@@ -306,6 +306,7 @@ private struct NowPlayingSheets: ViewModifier {
                 .environmentObject(mixes)
                 .environmentObject(karaoke)
                 .environmentObject(stemMixer)
+                .environmentObject(model)
                 .presentationDetents([.medium, .large])
             }
             .sheet(isPresented: $showSongInfo) {
