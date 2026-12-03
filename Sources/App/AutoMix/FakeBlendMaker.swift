@@ -4,6 +4,9 @@ import Foundation
 // It makes a 4 second soft tone at once and cuts the outgoing song 4 seconds before its end,
 // so the UI test can see the whole path (pill, splice, change of song) on the simulator.
 struct FakeBlendMaker: BlendMaker {
+    // Nothing to warm: there is no server.
+    func warm(_ songs: [BlendSong]) async {}
+
     func make(out: BlendSong, in incoming: BlendSong, position: Double, longBlends: Bool) async throws -> MadeBlend {
         let rate = 44100
         let seconds = 4.0

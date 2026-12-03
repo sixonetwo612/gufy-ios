@@ -24,6 +24,9 @@ struct MadeBlend {
 protocol BlendMaker {
     // `position` is the playhead in the outgoing song now, in seconds.
     func make(out: BlendSong, in incoming: BlendSong, position: Double, longBlends: Bool) async throws -> MadeBlend
+    // Asks the server to start analysing these songs now. Never throws and never waits for the
+    // analysis to finish, so a blend asked for later finds the songs already done.
+    func warm(_ songs: [BlendSong]) async
 }
 
 // Why a blend could not be made. The names go to the log (never a hash, song or address).

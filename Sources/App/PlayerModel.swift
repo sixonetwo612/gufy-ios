@@ -1292,6 +1292,10 @@ final class PlayerModel: ObservableObject {
             }
             return
         }
+        // Start the server analysing both songs now, long before the blend is asked for.
+        // Repeats are cheap: the maker sends each song once.
+        automix.warm([blendSong(for: current.track), blendSong(for: upcoming.track)].compactMap { $0 },
+                     network: app.network.state)
         let pair = "\(current.id):\(upcoming.id)"
         guard !blendTried.contains(pair) else { return }
         let total = Double(current.track.durationMs ?? 0) / 1000.0

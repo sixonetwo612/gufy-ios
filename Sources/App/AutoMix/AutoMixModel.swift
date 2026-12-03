@@ -65,6 +65,14 @@ final class AutoMixModel: ObservableObject {
         return nil
     }
 
+    // Asks the server to start analysing songs early. Does nothing when AutoMix is off, the demo
+    // is running, or a blend could not be made right now anyway.
+    func warm(_ songs: [BlendSong], network: NetworkState) {
+        guard enabled, !isFake, !songs.isEmpty, blockReason(network: network) == nil else { return }
+        let maker = self.maker
+        Task.detached(priority: .utility) { await maker.warm(songs) }
+    }
+
     // Called after a successful sign-in: a new account may be allowed.
     func accountSignedIn() {
         notAllowed = false
