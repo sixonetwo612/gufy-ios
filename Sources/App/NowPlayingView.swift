@@ -223,7 +223,8 @@ struct NowPlayingView: View {
     // For VoiceOver (and the tests): a "Close" button that cannot be seen. Everyone else pulls the page down.
     private var closeButtons: some View {
         ZStack {
-            Button("Close", action: close)
+            Button(action: close) { Color.clear.frame(width: 120, height: 60).contentShape(Rectangle()) }
+                .accessibilityLabel("Close")
                 .accessibilityIdentifier("nowPlayingClose")
             // The demo library only: the older id the Milk screen test still taps. Remove with that test's update.
             if model.isFake {
@@ -232,8 +233,8 @@ struct NowPlayingView: View {
                     .accessibilityIdentifier("nowPlayingDone")
             }
         }
+        // Clear content, not an almost-zero opacity: a nearly invisible view would ignore taps.
         .frame(width: 120, height: 60)
-        .opacity(0.01)
         // Kept clear of the status bar, where a tap would not reach it.
         .padding(.top, 120)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
