@@ -404,6 +404,8 @@ enum WidgetBridgeSetup {
                 let tracks = mixes.tracks(of: first)
                 guard !tracks.isEmpty else { throw GufyIntentError.emptyMix }
                 player.play(tracks: tracks, from: 0, shuffle: false)
+            case .like, .unlike, .shuffleLibrary:
+                break   // TODO(island worker)
             }
             Log.shared.write("widget button ok")
         }

@@ -8,6 +8,7 @@ enum AppServices {
     static var app: AppModel?
     static var player: PlayerModel?
     static var mixes: MixesModel?
+    static var listening: ListeningModel?
     static var wake: WakeAlarmModel?
     static var account: GufyAccountModel?
     static var equalizer: EqualizerModel?

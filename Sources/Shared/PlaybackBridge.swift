@@ -8,6 +8,8 @@ import Foundation
 
 enum PlaybackCommand {
     case play, pause, toggle, next, previous, playTopMix
+    case like, unlike          // the heart of the song playing now
+    case shuffleLibrary
 }
 
 @MainActor
@@ -80,6 +82,35 @@ struct SetPlayingIntent: SetValueIntent, AudioPlaybackIntent {
 
     @MainActor func perform() async throws -> some IntentResult {
         try await PlaybackBridge.run(value ? .play : .pause)
+        return .result()
+    }
+}
+
+// On when the playing song is liked. The heart on the Live Activity and in Control Center.
+struct SetLikedIntent: SetValueIntent, AudioPlaybackIntent {
+    static let title: LocalizedStringResource = "Like this song"
+    static let description = IntentDescription("Likes or unlikes the song playing now.")
+
+    @Parameter(title: "Liked") var value: Bool
+
+    init() {}
+
+    @MainActor func perform() async throws -> some IntentResult {
+        try await PlaybackBridge.run(value ? .like : .unlike)
+        return .result()
+    }
+}
+
+// Shuffles the whole library (Control Center). Hidden from Shortcuts, which has the app's own ShuffleLibraryIntent.
+struct WidgetShuffleIntent: AudioPlaybackIntent {
+    static let isDiscoverable = false
+    static let title: LocalizedStringResource = "Shuffle my library"
+    static let description = IntentDescription("Plays your whole library in a random order.")
+
+    init() {}
+
+    @MainActor func perform() async throws -> some IntentResult {
+        try await PlaybackBridge.run(.shuffleLibrary)
         return .result()
     }
 }

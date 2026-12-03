@@ -14,6 +14,7 @@ struct GufyActivityAttributes: ActivityAttributes {
         var elapsed: Double          // seconds into the song when this was written
         var duration: Double         // length of the song in seconds (0 = unknown)
         var start: Date              // when the song began, assuming it plays on: now - elapsed
+        var liked: Bool?             // the heart; nil = not known (or an activity from an older version)
     }
 }
 
