@@ -25,12 +25,17 @@ struct CoverTouchLayer: View {
     @State private var messageTask: Task<Void, Never>?
 
     // Pages the menu may go to; entries with no match in the library are hidden.
-    private var albumID: String? { CoverRoutes.albumID(for: track, albums: model.index.albums) }
-    private var artistName: String? { CoverRoutes.artistName(for: track, artists: model.index.artists) }
+    // Looked up once per song (it searches the whole library), not on every redraw.
+    @State private var albumID: String?
+    @State private var artistName: String?
 
     var body: some View {
         Color.clear
             .contentShape(Rectangle())
+            .onChange(of: "\(track.id)|\(model.index.tracks.count)", initial: true) {
+                albumID = CoverRoutes.albumID(for: track, albums: model.index.albums)
+                artistName = CoverRoutes.artistName(for: track, artists: model.index.artists)
+            }
             .onTapGesture(count: 2) { doubleTap() }
             .simultaneousGesture(pinch)
             .onChange(of: pinching) { _, now in
@@ -44,17 +49,19 @@ struct CoverTouchLayer: View {
             .onChange(of: listening.likeMessage) { _, text in showMessage(text) }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Cover of \(track.album), \(track.artist)")
-            .accessibilityHint("Double tap to see it full size")
+            .accessibilityHint("Shows the cover full size")
             .accessibilityAddTraits(.isButton)
             .accessibilityIdentifier("nowPlayingCover")
             .accessibilityAction { open(.fullSize) }
-            .accessibilityAction(named: "Like") { like() }
-            .accessibilityAction(named: "Go to album") { goToAlbum() }
-            .accessibilityAction(named: "Go to artist") { goToArtist() }
-            .accessibilityAction(named: "Song info") { open(.songInfo) }
-            .accessibilityAction(named: "Share") { open(.share) }
-            .accessibilityAction(named: "Full size") { open(.fullSize) }
-            .accessibilityAction(named: feelBeat ? "Turn off Feel the beat" : "Turn on Feel the beat") { feelBeat.toggle() }
+            .accessibilityActions {
+                Button("Like") { like() }
+                if albumID != nil { Button("Go to album") { goToAlbum() } }
+                if artistName != nil { Button("Go to artist") { goToArtist() } }
+                Button("Song info") { open(.songInfo) }
+                Button("Share") { open(.share) }
+                Button("Full size") { open(.fullSize) }
+                Button(feelBeat ? "Turn off Feel the beat" : "Turn on Feel the beat") { feelBeat.toggle() }
+            }
     }
 
     // MARK: pinch
