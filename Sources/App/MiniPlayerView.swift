@@ -70,12 +70,7 @@ struct MiniPlayerView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, inAccessory ? 0 : 6)
             .background {
-                if !inAccessory {
-                    Capsule()
-                        .fill(.ultraThinMaterial)
-                        .overlay(Capsule().fill(Velvet.Color.bar.opacity(0.62)))
-                        .overlay(Capsule().stroke(Velvet.Color.rule, lineWidth: 1))
-                }
+                if !inAccessory { MiniBarBackground() }
             }
             // The edge visualizer is its own layer over the tab view (RootView); the bar only tells it where it is.
             .reportsEdgeBarFrame()

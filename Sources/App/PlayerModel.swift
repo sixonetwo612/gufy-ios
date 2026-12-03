@@ -109,9 +109,15 @@ final class PlayerModel: ObservableObject {
         let offset: Double             // add to the item's time to get the incoming song's own time
         let incomingFrom: Double       // the earliest second of the incoming song the item holds
         let outgoingEnd: Double        // seconds into the outgoing song where it stops
+        let blendSeconds: Double       // how long the blend lasts (the edge visualizer sweeps its colour over it)
     }
     private var queuedBlend: AppliedBlend? { didSet { blendAhead = queuedBlend != nil } }
-    private var activeBlend: (token: Int, offset: Double, incomingFrom: Double)?
+    private var activeBlend: (token: Int, offset: Double, incomingFrom: Double)? {
+        didSet { if activeBlend == nil, blendWindow != nil { blendWindow = nil } }
+    }
+    // For the mini player edge: set once when a blend starts playing, cleared when the blend is gone.
+    // The edge works out how far along it is from the clock, so nothing here ticks.
+    @Published private(set) var blendWindow: EdgeBlendWindow?
     private var blendTask: Task<Void, Never>?       // the blend being made
     private var blendRun = 0                        // bumped to make older blend work give up
     private var blendBoundary: Any?                 // the "150 seconds left" mark on the song
@@ -776,6 +782,9 @@ final class PlayerModel: ObservableObject {
         if wasBlend, let queued = queuedBlend {
             activeBlend = (queued.token, queued.offset, queued.incomingFrom)
             queuedBlend = nil
+            if let now = queue.current {
+                blendWindow = EdgeBlendWindow(start: Date(), duration: queued.blendSeconds, incomingKey: now.track.key)
+            }
             Log.shared.write("automix played")
         } else {
             activeBlend = nil
@@ -1412,7 +1421,8 @@ final class PlayerModel: ObservableObject {
         nextQueueID = nextID
         tidyTokens()
         queuedBlend = AppliedBlend(token: registered.token, outgoing: outItem, offset: splice.incomingOffset,
-                                   incomingFrom: splice.incomingFrom, outgoingEnd: splice.outgoingEnd)
+                                   incomingFrom: splice.incomingFrom, outgoingEnd: splice.outgoingEnd,
+                                   blendSeconds: splice.blendSeconds)
         Log.shared.write("automix spliced ms=\(ms())")
     }
 

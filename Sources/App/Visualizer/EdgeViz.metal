@@ -8,6 +8,8 @@ using namespace metal;
 // Every pixel works out its own small amount of light. Positions are in points; the output is
 // premultiplied colour.
 // Looks: 1 Milk line, 2 Mist, 3 Pearls, 4 Silk, 5 Breath, 6 Frost peaks.
+// On top of every look: a glow on each kick, a thinner "singing" line, ten sparks, and colours that can
+// be plain, rainbow or heat, wiped from one song's colour to the next.
 
 constant int EV_COLS = 24;
 constant float EV_TAU = 6.2831853;
@@ -199,15 +201,76 @@ static float ev_mixed(int a, int b, float mixW, float lx, float h, EVParams u) {
     return mix(ev_light(a, lx, h, u), ev_light(b, lx, h, u), mixW);
 }
 
+// Hue 0...1 to a fully bright colour.
+static float3 ev_hue(float h) {
+    return clamp(abs(fract(h + float3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
+}
+
+// The edge colour at one spot, already mixed into milky white. mode 0: plain, left to right. 1: rainbow,
+// the hue runs along the bar and drifts. 2: heat, red low, yellow-white high.
+static float3 ev_tint(float mode, float4 colL, float3 colR, float lx, float h, float width, float phase, float reach) {
+    float3 milk = float3(0.96, 0.95, 0.98);
+    float x = clamp(lx / width, 0.0, 1.0);
+    if (mode > 1.5) {
+        float t = clamp(h / max(reach, 1.0), 0.0, 1.0);
+        float3 c = mix(float3(0.95, 0.15, 0.05), float3(1.0, 0.55, 0.10), smoothstep(0.0, 0.4, t));
+        c = mix(c, float3(1.0, 0.88, 0.35), smoothstep(0.4, 0.75, t));
+        c = mix(c, float3(1.0, 1.0, 0.85), smoothstep(0.75, 1.0, t));
+        return mix(milk, c, 0.85);
+    }
+    if (mode > 0.5) {
+        return mix(milk, ev_hue(fract(x * 0.8 + phase)), 0.8);
+    }
+    float3 across = mix(colL.rgb, colR, x);
+    return mix(milk, across, 0.65 * colL.a);
+}
+
+// The extra light on top of any look: the kick glow, the singing line and the sparks.
+// lx across the bar, hh the height above the bar's outline there. ex: see EdgeVizFrame in Swift.
+static float ev_extra(float lx, float hh, EVParams u, device const float *ex, float v, float top) {
+    float a = 0.0;
+    // Kick glow: a soft wide glow around the line.
+    float glow = ex[0];
+    if (glow > 0.003) {
+        float g = ev_gauss(hh - top, 5.0) * 0.26 * (0.35 + 0.65 * v) + ev_gauss(hh - top, 11.0) * 0.07 * v;
+        a = ev_over(a, g * glow);
+    }
+    // Singing line: thinner than the main line, following the middle sounds.
+    float gate = ex[1];
+    if (gate > 0.01) {
+        float t = lx / u.width * float(EV_COLS);
+        float taper = 0.35 + 0.65 * smoothstep(0.0, max(u.radius, 1.0), min(lx, u.width - lx));
+        float vv = ev_curve(ex + 4, t) * taper;
+        float vtop = vv * u.reach * 0.8;
+        float line = ev_gauss(hh - vtop, 0.6) * 0.26 + ev_gauss(hh - vtop, 2.2) * 0.08 * vv;
+        a = ev_over(a, line * gate * smoothstep(0.03, 0.15, vv));
+    }
+    // Sparks: ten small dots floating up from the line.
+    for (int i = 0; i < 10; i = i + 1) {
+        float alpha = ex[28 + i * 3 + 2];
+        if (alpha > 0.01) {
+            float2 at = float2(ex[28 + i * 3] * u.width, ex[28 + i * 3 + 1]);
+            float d = length(float2(lx, hh) - at);
+            float spot = (1.0 - smoothstep(0.6, 2.0, d)) * 0.55 + ev_gauss(d, 3.2) * 0.18;
+            a = ev_over(a, spot * alpha);
+        }
+    }
+    return a;
+}
+
 // The SwiftUI colour effect. The input colour is ignored; the view only gives the pixels to paint.
 //  size: the layer's size in points. barTop: y of the bar's top edge inside the layer. radius: the
-//  bar's corner radius. reach: how high a full column lifts the edge. maxLift: the highest column right
+//  bar's corner radius. reach: how high a full column lifts the edge. maxLift: the highest thing drawn
 //  now (points), so empty space above it costs nothing. lite: 1 in Low Power Mode (no soft shadow).
-//  colL/colR: edge colour at the left and right end (rgb, strength in a). cols: the 24 smoothed columns.
+//  colL/colR: edge colour at the left and right end (rgb; colL.a is the strength, colR.a the colour mode).
+//  oldL/oldR: the colour being wiped away. wipe: x = 0 none, 1 new song (from the left), -1 AutoMix
+//  (from the right); y = where the soft edge of the wipe is. cols: the 24 smoothed columns.
+//  ex: kick glow, singing line strength and columns, sparks.
 [[ stitchable ]] half4 edgeViz(float2 position, half4 color, float2 size, float styleA, float styleB, float mixW,
                                float intensity, float phase, float breath, float barTop, float radius,
                                float reach, float maxLift, float lite, float4 colL, float4 colR,
-                               device const float *cols, int colCount) {
+                               float4 oldL, float4 oldR, float2 wipe,
+                               device const float *cols, int colCount, device const float *ex, int exCount) {
     EVParams u;
     u.intensity = intensity;
     u.phase = phase;
@@ -227,10 +290,21 @@ static float ev_mixed(int a, int b, float mixW, float lx, float h, EVParams u) {
     if (lx < 0.0 || lx > u.width || position.y < 0.0 || colCount < EV_COLS) {
         return half4(0.0h);
     }
-    // Nothing is drawn well above the highest column (the glow reaches about 12 points above it).
-    if (h > maxLift + 14.0) { return half4(0.0h); }
+    // Nothing is drawn well above the highest column or spark (the glow reaches about 15 points above it).
+    if (h > maxLift + 20.0) { return half4(0.0h); }
 
     float light = ev_mixed(a, b, mixW, lx, h, u);
+
+    // The extras, measured from the bar's outline like the looks are.
+    if (exCount >= 58) {
+        float base = ev_baseline(lx, u.width, u.radius);
+        float hh = h + base;
+        float ends = 1.0 - smoothstep(u.depth - 5.0, u.depth, base);
+        float taper = 0.35 + 0.65 * smoothstep(0.0, max(u.radius, 1.0), min(lx, u.width - lx));
+        float v = ev_curve(cols, lx / u.width * float(EV_COLS)) * taper;
+        float extra = ev_extra(lx, hh, u, ex, v, v * reach) * ends * clamp(0.75 + 0.25 * intensity, 0.6, 1.1);
+        light = ev_over(light, clamp(extra, 0.0, 0.6));
+    }
 
     // Soft shadow under the light, like light resting on glass: the light shifted down a little and
     // blurred with a ring of six taps. Skipped in Low Power Mode.
@@ -249,10 +323,15 @@ static float ev_mixed(int a, int b, float mixW, float lx, float h, EVParams u) {
         sa = min(2.6 * blur, 0.20) * weight;
     }
 
-    // The edge colour runs from the left colour to the right colour across the bar, then is mixed into milky white.
-    float3 milk = float3(0.96, 0.95, 0.98);
-    float3 across = mix(colL.rgb, colR.rgb, clamp(lx / u.width, 0.0, 1.0));
-    float3 rgb = mix(milk, across, 0.65 * colL.a);
+    // The edge colour (see ev_tint). While a colour wipe runs, the old and the new colour are both worked
+    // out and the wipe decides how much of each shows at this spot.
+    float3 rgb = ev_tint(colR.a, colL, colR.rgb, lx, h, u.width, phase, reach);
+    if (wipe.x > 0.5 || wipe.x < -0.5) {
+        float along = (wipe.x > 0.0) ? lx / u.width : 1.0 - lx / u.width;
+        float wNew = 1.0 - smoothstep(wipe.y - 0.12, wipe.y, along);
+        float3 old = ev_tint(oldR.a, oldL, oldR.rgb, lx, h, u.width, phase, reach);
+        rgb = mix(old, rgb, wNew);
+    }
     float3 shadow = float3(0.40, 0.46, 0.60);
     // Premultiplied: milk light over the shadow.
     float outA = light + sa * (1.0 - light);
