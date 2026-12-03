@@ -70,10 +70,9 @@ final class QuickWinsUITests: XCTestCase {
         let before = cell.frame.width
         attachScreenshot(named: "quickwin-grid-before")
 
-        // Pinch the scroll view that holds the album cells (other tabs may have their own).
-        let grid = app.scrollViews.containing(NSPredicate(format: "identifier == 'albumCell'")).firstMatch
-        XCTAssertTrue(grid.exists)
-        grid.pinch(withScale: 0.5, velocity: -1)
+        // Pinch on one cover, so both fingers stay inside the grid (a pinch on the whole scroll
+        // view starts its fingers on the tab bar and switches tab).
+        cell.pinch(withScale: 0.5, velocity: -1)
         sleep(1)
         attachScreenshot(named: "quickwin-grid-after")
         XCTAssertTrue(element(app, "albumCell").waitForExistence(timeout: 10), "the grid should still be showing")
