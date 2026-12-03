@@ -33,6 +33,7 @@ struct SongShareSheet: View {
         .padding(20)
         .background(Velvet.Color.groundFoot.ignoresSafeArea())
         .presentationDetents([.large])
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("songShareSheet")
         .task(id: track.key) {
             cover = await CoverPicture.load(track: track, model: model)

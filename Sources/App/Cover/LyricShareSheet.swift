@@ -56,6 +56,7 @@ struct LyricShareSheet: View {
         .padding(20)
         .background(Velvet.Color.groundFoot.ignoresSafeArea())
         .presentationDetents([.large])
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("lyricShareSheet")
         .task(id: track.key) {
             cover = await CoverPicture.load(track: track, model: model)
