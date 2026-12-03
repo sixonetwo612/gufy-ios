@@ -1531,6 +1531,8 @@ final class PlayerModel: ObservableObject {
         let fadeMs: Double            // old song's fade, from its first step to the pause
     }
     private(set) var handoverReports: [HandoverReport] = []
+    // For tests: a blend is ready and waiting for its hand-over.
+    var blendIsLinedUp: Bool { queuedBlend != nil }
 
     private func hostNow() -> Double { CMClockGetTime(CMClockGetHostTimeClock()).seconds }
 
