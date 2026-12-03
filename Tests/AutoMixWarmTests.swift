@@ -47,7 +47,10 @@ final class AutoMixWarmTests: XCTestCase {
     func testWarmReachesTheMakerWhenAllowed() async throws {
         let maker = RecordingMaker()
         model(maker, enabled: true).warm([song], network: wifi)
-        try await Task.sleep(nanoseconds: 300_000_000)
+        // The work runs at low priority, so a busy build machine can take a while to start it.
+        for _ in 0..<100 where maker.warmed == 0 {
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
         XCTAssertEqual(maker.warmed, 1)
     }
 

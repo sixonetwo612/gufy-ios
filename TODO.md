@@ -215,7 +215,7 @@ Wanted, in build batches (S small, M medium, L large):
       buttons (S), sleep timer (S), soft pause and play (S), stop after this song or album (S), play when headphones connect (S),
       swipe any song to queue it (S), undo (S), pinch to change grid size (S), pin favourites to the top of Home (S), recent
       searches (S), swipe the mini player to skip (S), shake to shuffle (S), low-power look (S), search in Settings (S)
-- [ ] Batch 2, cover gestures (after the Now Playing redesign): double-tap the cover to like (S), hold the cover for a menu (S),
+- [x] Batch 2, cover gestures (all built on `next`, not released; phone checks are under "For Zima"): double-tap the cover to like (S), hold the cover for a menu (S),
       pinch to see the cover full size (S), about this album card (S), feel the beat haptics (S), song share card (S),
       lyric share cards (S)
 - [ ] Batch 3, looks: theme picker (M), whole app tints to the playing cover (M), font choices (S), flat mode (S), alternate
