@@ -31,6 +31,12 @@ struct NowPlayingView: View {
     @State private var afterMore: MoreChoice?
     @State private var skipTick = 0
     @State private var scrubbing = false
+    @State private var coverBusy = false      // two fingers are pinching the cover
+    @State private var feelBeat = false       // "Feel the beat": off again whenever this page closes
+    @State private var viewing: Track?        // the cover shown full size
+    @State private var sharing: Track?        // the song being shared
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.accessibilitySwitchControlEnabled) private var switchControl
 
     // What the "More" sheet can open next (it closes first, then this opens).
     enum MoreChoice { case songInfo, karaoke, mixer }
@@ -84,13 +90,31 @@ struct NowPlayingView: View {
         }
         .ignoresSafeArea()
         .background(Color.black)
-        .pullDownToClose(blocked: $scrubbing, close: close)
+        .pullDownToClose(blocked: Binding(get: { scrubbing || coverBusy }, set: { _ in }), close: close)
+        .modifier(BeatTaps(on: $feelBeat))
         .accessibilityAddTraits(.isModal)
         .tint(accent)
         .modifier(NowPlayingSheets(
             showQueue: $showQueue, showSongInfo: $showSongInfo, showKaraoke: $showKaraoke,
             showStemMixer: $showStemMixer, showMilk: $showMilk, showLyrics: $showLyrics,
             showMore: $showMore, afterMore: $afterMore))
+        .fullScreenCover(item: $viewing) { track in
+            CoverViewer(track: track, close: { viewing = nil })
+                .environmentObject(model)
+        }
+        .sheet(item: $sharing) { track in
+            SongShareSheet(track: track)
+                .environmentObject(model)
+        }
+    }
+
+    // Something was picked on the cover (its menu, or a pinch).
+    private func openFromCover(_ choice: CoverChoice, track: Track) {
+        switch choice {
+        case .fullSize: viewing = track
+        case .songInfo: showSongInfo = true
+        case .share: sharing = track
+        }
     }
 
     // The window's safe-area insets (the screen is laid out edge to edge, so they are measured here).
@@ -129,6 +153,13 @@ struct NowPlayingView: View {
             .scaleEffect(player.isPlaying ? 1 : 0.94, anchor: .top)
             .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.62), value: player.isPlaying)
             .accessibilityHidden(true)
+            // Its own layer, so the menu and the gestures never touch the moving cover.
+            // It stops where the song's title block starts.
+            .overlay(alignment: .top) {
+                CoverTouchLayer(track: track, accent: Velvet.Color.accent(tint), busy: $coverBusy,
+                                feelBeat: $feelBeat, open: { openFromCover($0, track: track) })
+                    .frame(width: width, height: max(height - 28, 0))
+            }
     }
 
     // MARK: title
@@ -233,6 +264,9 @@ struct NowPlayingView: View {
                     .accessibilityIdentifier("nowPlayingDone")
             }
         }
+        // It lies over the cover, so a finger only reaches it when it is needed; otherwise a double
+        // tap on that part of the cover would close the page.
+        .allowsHitTesting(model.isFake || voiceOver || switchControl)
         // Clear content, not an almost-zero opacity: a nearly invisible view would ignore taps.
         .frame(width: 120, height: 60)
         // Kept clear of the status bar, where a tap would not reach it.
@@ -375,6 +409,9 @@ private struct NowPlayingMoreSheet: View {
                             on: karaoke.mode != .normal, accent: accent) { choose(.karaoke) }
                         row("slider.vertical.3", stemMixer.levels.isFlat ? "Mixer" : "Mixer on", id: "stemMixerButton",
                             on: !stemMixer.levels.isFlat, accent: accent) { choose(.mixer) }
+                    }
+                    if let track = track {
+                        AboutAlbumCard(track: track, accent: accent)
                     }
                 }
                 .padding(.horizontal, 20)
