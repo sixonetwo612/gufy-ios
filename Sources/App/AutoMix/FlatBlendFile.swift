@@ -108,8 +108,13 @@ enum FlatBlendFile {
         guard let converter = AVAudioConverter(from: inFormat, to: outFormat) else { throw Failure.noConverter }
         converter.primeMethod = .none
         let ratio = rate / inFormat.sampleRate
+        // Start a little before the join and throw the first converted frames away: the resampler needs a run-up,
+        // and without one the song would fade in over its first few milliseconds.
+        let runUp = min(startFrame, AVAudioFramePosition(inFormat.sampleRate * 0.05))
+        song.framePosition = startFrame - runUp
+        var toSkip = Int((Double(runUp) * ratio).rounded())
         let outBuffer = try buffer(outFormat, capacity: AVAudioFrameCount(Double(chunk) * ratio) + 512)
-        let songLeft = Counter(remaining)
+        let songLeft = Counter(remaining + runUp)
         var ended = false
         while !ended {
             var failure: NSError?
@@ -136,6 +141,17 @@ enum FlatBlendFile {
                 return inBuffer
             }
             if status == .error { throw failure ?? Failure.noConverter }
+            if toSkip > 0, outBuffer.frameLength > 0 {
+                let drop = min(toSkip, Int(outBuffer.frameLength))
+                let keep = Int(outBuffer.frameLength) - drop
+                if let data = outBuffer.floatChannelData {
+                    for c in 0..<Int(outBuffer.format.channelCount) {
+                        for i in 0..<keep { data[c][i] = data[c][i + drop] }
+                    }
+                }
+                outBuffer.frameLength = AVAudioFrameCount(keep)
+                toSkip -= drop
+            }
             if outBuffer.frameLength > 0 {
                 try file.write(from: outBuffer)
                 written += Int(outBuffer.frameLength)
