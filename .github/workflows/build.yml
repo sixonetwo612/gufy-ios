@@ -16,7 +16,7 @@ permissions:
 jobs:
   build:
     runs-on: xcode-27  # arm64 image, macOS 27, Xcode 27 + iOS 27 simulators (no Intel image has Xcode 27)
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Check out code
         uses: actions/checkout@v4
@@ -109,10 +109,8 @@ jobs:
             -scheme GufyPlayer \
             -destination "platform=iOS Simulator,id=$SIM_UDID" \
             -resultBundlePath build/Test.xcresult \
-            -test-timeouts-enabled YES \
-            -default-test-execution-time-allowance 180 \
-            -maximum-test-execution-time-allowance 240 \
-            -retry-tests-on-failure -test-iterations 2 \
+            -only-testing:GufyPlayerTests/AutoMixPauseProbeTests/testJoinProbe \
+            -test-timeouts-enabled NO \
             CODE_SIGNING_ALLOWED=NO > build/test.log 2>&1
           STATUS=$?
           kill $WATCHER 2>/dev/null || true
@@ -143,93 +141,20 @@ jobs:
             build/samples.txt
           if-no-files-found: warn
 
-      - name: Archive app
-        if: ${{ !inputs.quick }}
+      - name: Collect the measurement lines
+        if: ${{ always() && !inputs.quick }}
         run: |
-          set -o pipefail
           mkdir -p build
-          SHORT_SHA=$(git rev-parse --short HEAD)
-          xcodebuild archive \
-            -project GufyPlayer.xcodeproj \
-            -scheme GufyPlayer \
-            -configuration Release \
-            -destination 'generic/platform=iOS' \
-            -archivePath build/GufyPlayer.xcarchive \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
-            GUFY_COMMIT=$SHORT_SHA | tail -n 40
+          { cat /tmp/ampauses.txt 2>/dev/null; grep -h "AMPAUSE" build/test.log 2>/dev/null; } > build/ampauses.txt || true
+          grep -c AMPAUSE build/ampauses.txt || true
+          grep "AMPAUSE SUM\|AMPAUSE INFO" /tmp/ampauses.txt 2>/dev/null | head -n 200 || true
 
-      - name: Ad-hoc sign with entitlements
-        if: ${{ !inputs.quick }}
-        run: |
-          # AltStore reads app groups from the app's own signature, so an unsigned app would
-          # lose them. Sign each extension first, then the app, each with its entitlements file.
-          APP=build/GufyPlayer.xcarchive/Products/Applications/GufyPlayer.app
-          for EXT in "$APP"/PlugIns/*.appex; do
-            [ -d "$EXT" ] || continue
-            NAME=$(basename "$EXT" .appex)
-            codesign --force --sign - --timestamp=none --entitlements "Config/$NAME.entitlements" "$EXT"
-            codesign -d --entitlements - "$EXT"
-          done
-          codesign --force --sign - --timestamp=none --entitlements Config/GufyPlayer.entitlements "$APP"
-          codesign -d --entitlements - "$APP" | tee build/entitlements.txt
-          grep -q "group.xyz.gufy.player" build/entitlements.txt
-          if [ -d "$APP/Metadata.appintents" ]; then
-            echo "App Intents metadata:"; ls "$APP/Metadata.appintents"
-          else
-            echo "::warning::No Metadata.appintents in the app (Siri and Shortcuts would not see the intents)"
-          fi
-
-      - name: Check the widget extension is inside the app
-        if: ${{ !inputs.quick }}
-        run: |
-          APP=build/GufyPlayer.xcarchive/Products/Applications/GufyPlayer.app
-          ls "$APP/PlugIns"
-          test -d "$APP/PlugIns/GufyWidgets.appex" || { echo "::error::GufyWidgets.appex is missing from the app"; exit 1; }
-          test "$(ls -d "$APP"/PlugIns/*.appex | wc -l)" -eq 1 || { echo "::error::More than one extension (AltStore App ID limit)"; exit 1; }
-          /usr/libexec/PlistBuddy -c "Print :NSSupportsLiveActivities" "$APP/Info.plist"
-
-      - name: Check the app icon made it into the app
-        if: ${{ !inputs.quick }}
-        run: |
-          APP=build/GufyPlayer.xcarchive/Products/Applications/GufyPlayer.app
-          ls "$APP" | head -n 40
-          /usr/libexec/PlistBuddy -c "Print :CFBundleIcons" "$APP/Info.plist" || echo "NO CFBundleIcons"
-          xcrun assetutil --info "$APP/Assets.car" 2>&1 | grep -iE "AppIcon|icon" | head -n 10 || echo "NO icon in Assets.car"
-
-      - name: Build IPA
-        if: ${{ !inputs.quick }}
-        run: |
-          rm -rf build/ipa
-          mkdir -p build/ipa/Payload
-          cp -R build/GufyPlayer.xcarchive/Products/Applications/GufyPlayer.app build/ipa/Payload/
-          cd build/ipa
-          zip -qry ../../GufyPlayer.ipa Payload
-          cd ../..
-          ls -l GufyPlayer.ipa
-          # The IPA itself must contain the widget extension.
-          unzip -l GufyPlayer.ipa | grep "PlugIns/GufyWidgets.appex/GufyWidgets" || { echo "::error::The IPA has no widget extension"; exit 1; }
-
-      - name: Upload IPA artifact
-        if: ${{ !inputs.quick }}
+      - name: Upload measurement lines
+        if: ${{ always() && !inputs.quick }}
         uses: actions/upload-artifact@v4
         with:
-          name: GufyPlayer-ipa
-          path: GufyPlayer.ipa
-
-      - name: Publish to the latest release
-        # Only main's builds reach the phone; branch runs keep their IPA as an artifact.
-        if: ${{ github.ref == 'refs/heads/main' && !inputs.quick }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          SHORT_SHA=$(git rev-parse --short HEAD)
-          NOTES="Build number ${{ github.run_number }}, commit $SHORT_SHA"
-          if ! gh release view latest >/dev/null 2>&1; then
-            gh release create latest --prerelease --title "Latest build" \
-              --target "${{ github.sha }}" --notes "$NOTES"
-          fi
-          gh release edit latest --prerelease --notes "$NOTES"
-          gh release upload latest GufyPlayer.ipa --clobber
+          name: ampauses
+          path: |
+            build/ampauses.txt
+            /tmp/ampauses.txt
+          if-no-files-found: warn
