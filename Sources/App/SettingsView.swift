@@ -28,6 +28,7 @@ struct SettingsView: View {
     @AppStorage(WidgetSync.liveActivityKey) private var liveActivity = false
     @AppStorage(WidgetSync.liveActivityClosesOnPauseKey) private var liveActivityClosesOnPause = true
     @Environment(\.dismiss) private var dismiss
+    @State private var showSearch = false
 
     // Version text, e.g. "v0.1.0 (build 12) abc1234".
     private var versionLine: String {
@@ -44,28 +45,68 @@ struct SettingsView: View {
         return WakeAlarmText.untilText(from: Date(), to: ring)
     }
 
+    // Where to scroll for a search result, or nil when that setting is not on this screen at all.
+    // A setting that is hidden right now (its parent switch is off) sends you to its parent row.
+    private func jumpTarget(for entry: SettingsEntry) -> String? {
+        switch entry.id {
+        case "alarm.wake":
+            return wake.isSupported ? entry.id : nil
+        case "plex.refresh":
+            return (!model.isFake && model.phase == .ready) ? entry.id : "plex.songs"
+        case "plex.signout":
+            return (!model.isFake && model.phase != .signedOut) ? entry.id : "plex.songs"
+        case "widgets.pause":
+            return liveActivity ? entry.id : "widgets.liveActivity"
+        case "sound.gapless", "sound.long", "sound.mobileData":
+            return automix.enabled ? entry.id : "sound.automix"
+        case "viz.changeEvery":
+            return milkPreset == MilkShow.shuffleValue ? entry.id : "viz.preset"
+        case "edge.neon":
+            if edgeViz.settings.style == .off { return "edge.look" }
+            return edgeViz.settings.colour == .neon ? entry.id : "edge.colour"
+        case let id where id.hasPrefix("edge.") && id != "edge.look":
+            return edgeViz.settings.style == .off ? "edge.look" : entry.id
+        default:
+            return entry.id
+        }
+    }
+
+    // Scrolls to a row. The list builds rows lazily, so a far-away row may need a second try.
+    private func scroll(to id: String, with proxy: ScrollViewProxy) {
+        proxy.scrollTo(id, anchor: .top)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            withAnimation { proxy.scrollTo(id, anchor: .top) }
+        }
+    }
+
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             List {
                 Section {
                     if let server = model.server {
                         LabeledContent("Server", value: server.name)
+                            .id("plex.server")
                         LabeledContent("Connection", value: server.remote ? "Over the internet" : "Home network")
                     } else {
                         Text("Not connected to a server")
+                            .id("plex.server")
                     }
                     LabeledContent("Songs", value: "\(model.index.tracks.count)")
+                        .id("plex.songs")
                     if !model.isFake && model.phase == .ready {
                         Button(action: { model.refresh() }) {
                             Text(model.isRefreshing ? "Refreshing…" : "Refresh library")
                         }
                         .disabled(model.isRefreshing)
+                        .id("plex.refresh")
                     }
                     if !model.isFake && model.phase != .signedOut {
                         Button("Sign out", role: .destructive) {
                             model.signOut()
                             dismiss()
                         }
+                        .id("plex.signout")
                     }
                 } header: {
                     Text("Plex")
@@ -78,6 +119,7 @@ struct SettingsView: View {
                         }
                     }
                     .accessibilityIdentifier("qualityPicker")
+                    .id("playback.quality")
                 } header: {
                     Text("Playback")
                 } footer: {
@@ -91,12 +133,15 @@ struct SettingsView: View {
                         }
                     }
                     .accessibilityIdentifier("downloadQualityPicker")
+                    .id("downloads.quality")
                     .onChange(of: downloadQuality) { _, _ in downloads.settingsChanged() }
                     Toggle("Use mobile data", isOn: $downloadMobileData)
                         .accessibilityIdentifier("downloadMobileDataToggle")
+                        .id("downloads.mobileData")
                         .onChange(of: downloadMobileData) { _, _ in downloads.settingsChanged() }
                     Toggle("Offline mode", isOn: $offlineMode)
                         .accessibilityIdentifier("offlineToggle")
+                        .id("downloads.offline")
                         .onChange(of: offlineMode) { _, _ in downloads.settingsChanged() }
                     NavigationLink {
                         DownloadsView()
@@ -104,6 +149,7 @@ struct SettingsView: View {
                         LabeledContent("Downloaded music", value: DownloadPlan.sizeText(downloads.totalBytes))
                     }
                     .accessibilityIdentifier("downloadedMusicLink")
+                    .id("downloads.music")
                 } header: {
                     Text("Downloads")
                 } footer: {
@@ -113,18 +159,21 @@ struct SettingsView: View {
                 Section {
                     Toggle("Moving covers", isOn: $movingCovers)
                         .accessibilityIdentifier("movingCoversToggle")
+                        .id("covers.moving")
                         .onChange(of: movingCovers) { _, _ in
                             MotionCoverCenter.shared.settingChanged()
                             downloads.settingsChanged()   // kept moving covers of downloads follow this switch
                         }
                     Toggle("Fill the lock screen", isOn: $fillLockScreen)
                         .accessibilityIdentifier("fillLockScreenToggle")
+                        .id("covers.fillLock")
                         .onChange(of: fillLockScreen) { _, _ in downloads.settingsChanged() }
                     Picker("Now Playing background", selection: $npBackground) {
                         Text("Cover blur").tag(NowPlayingBackground.blur.rawValue)
                         Text("Black").tag(NowPlayingBackground.black.rawValue)
                     }
                     .accessibilityIdentifier("nowPlayingBackgroundPicker")
+                    .id("covers.background")
                 } header: {
                     Text("Covers")
                 } footer: {
@@ -134,6 +183,7 @@ struct SettingsView: View {
                 Section {
                     Toggle("Smart shuffle", isOn: $smartShuffle)
                         .accessibilityIdentifier("smartShuffleToggle")
+                        .id("shuffle.smart")
                 } header: {
                     Text("Shuffle")
                 } footer: {
@@ -143,6 +193,7 @@ struct SettingsView: View {
                 Section {
                     ShortcutsLink()
                         .accessibilityIdentifier("shortcutsLink")
+                        .id("siri.shortcuts")
                 } header: {
                     Text("Siri and Shortcuts")
                 } footer: {
@@ -152,18 +203,21 @@ struct SettingsView: View {
                 Section {
                     Toggle("Gufy player on lock screen and Dynamic Island", isOn: $liveActivity)
                         .accessibilityIdentifier("liveActivityToggle")
+                        .id("widgets.liveActivity")
                         .onChange(of: liveActivity) { _, _ in
                             WidgetSync.shared.liveActivitySettingChanged()
                         }
                     if liveActivity {
                         Toggle("Close it when paused", isOn: $liveActivityClosesOnPause)
                             .accessibilityIdentifier("liveActivityPauseToggle")
+                            .id("widgets.pause")
                             .onChange(of: liveActivityClosesOnPause) { _, _ in
                                 WidgetSync.shared.liveActivityCloseSettingChanged()
                             }
                     }
                     NavigationLink("Widget preview") { WidgetPreviewView() }
                         .accessibilityIdentifier("widgetPreviewLink")
+                        .id("widgets.preview")
                 } header: {
                     Text("Widgets")
                 } footer: {
@@ -173,8 +227,10 @@ struct SettingsView: View {
                 Section {
                     Toggle("Find lyrics online", isOn: $lyricsOnline)
                         .accessibilityIdentifier("lyricsOnlineToggle")
+                        .id("lyrics.online")
                     Toggle("Lyric line under the song", isOn: $npLyricLine)
                         .accessibilityIdentifier("lyricLineToggle")
+                        .id("lyrics.line")
                 } header: {
                     Text("Lyrics")
                 } footer: {
@@ -189,6 +245,7 @@ struct SettingsView: View {
                         Text(tone.isPlaying ? "Pause test tone" : "Play test tone")
                     }
                     .accessibilityIdentifier("playButton")
+                    .id("tone.play")
                 } header: {
                     Text("Test tone")
                 }
@@ -198,7 +255,9 @@ struct SettingsView: View {
                         .font(.footnote)
                         .foregroundColor(.secondary)
                         .accessibilityIdentifier("versionLine")
+                        .id("about.version")
                     ShareLink("Share log", item: Log.shared.fileURL)
+                        .id("about.log")
                 } header: {
                     Text("About")
                 }
@@ -216,6 +275,7 @@ struct SettingsView: View {
                             }
                         }
                         .accessibilityIdentifier("wakeAlarmLink")
+                        .id("alarm.wake")
                     } header: {
                         Text("Alarm")
                     } footer: {
@@ -236,15 +296,20 @@ struct SettingsView: View {
                         }
                     }
                     .accessibilityIdentifier("equalizerLink")
+                    .id("sound.equalizer")
                     Toggle("AutoMix", isOn: $automix.enabled)
                         .accessibilityIdentifier("automixToggle")
+                        .id("sound.automix")
                     if automix.enabled {
                         Toggle("Keep albums gapless", isOn: $automix.gapless)
                             .accessibilityIdentifier("automixGaplessToggle")
+                            .id("sound.gapless")
                         Toggle("Longer blends", isOn: $automix.longBlends)
                             .accessibilityIdentifier("automixLongToggle")
+                            .id("sound.long")
                         Toggle("Use on mobile data", isOn: $automix.mobileData)
                             .accessibilityIdentifier("automixMobileDataToggle")
+                            .id("sound.mobileData")
                     }
                 } header: {
                     Text("Sound")
@@ -262,12 +327,14 @@ struct SettingsView: View {
                         }
                     }
                     .accessibilityIdentifier("milkPresetPicker")
+                    .id("viz.preset")
                     Picker("Quality", selection: $milkQuality) {
                         ForEach(MilkQuality.allCases, id: \.self) { quality in
                             Text(quality.displayName).tag(quality.rawValue)
                         }
                     }
                     .accessibilityIdentifier("milkQualityPicker")
+                    .id("viz.quality")
                     if milkPreset == MilkShow.shuffleValue {
                         Picker("Change every", selection: $milkChangeEvery) {
                             ForEach(MilkShow.changeEveryChoices, id: \.self) { seconds in
@@ -275,6 +342,7 @@ struct SettingsView: View {
                             }
                         }
                         .accessibilityIdentifier("milkChangeEveryPicker")
+                        .id("viz.changeEvery")
                     }
                 } header: {
                     Text("Full-screen visualizer")
@@ -294,6 +362,7 @@ struct SettingsView: View {
                         }
                     }
                     .accessibilityIdentifier("gufyAccountLink")
+                    .id("server.gufy")
                 } header: {
                     Text("Your server")
                 } footer: {
@@ -301,6 +370,25 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(action: { showSearch = true }) {
+                        Image(systemName: "magnifyingglass")
+                    }
+                    .accessibilityLabel("Search settings")
+                    .accessibilityIdentifier("settingsSearchButton")
+                }
+            }
+            .navigationDestination(isPresented: $showSearch) {
+                SettingsSearchView(resolve: { jumpTarget(for: $0) }) { target in
+                    showSearch = false
+                    // Wait for the search page to close before scrolling.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                        scroll(to: target, with: proxy)
+                    }
+                }
+            }
+            }
         }
     }
 }

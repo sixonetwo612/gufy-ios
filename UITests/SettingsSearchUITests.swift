@@ -1,0 +1,40 @@
+import XCTest
+
+// Search in Settings: open it, type "equalizer", tap the result and the list scrolls to that row.
+final class SettingsSearchUITests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = true
+    }
+
+    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
+        return app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    func testSearchJumpsToEqualizer() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FakePlex"]
+        app.launch()
+
+        let settings = element(app, "settingsButton")
+        XCTAssertTrue(settings.waitForExistence(timeout: 60))
+        settings.tap()
+
+        let searchButton = element(app, "settingsSearchButton")
+        XCTAssertTrue(searchButton.waitForExistence(timeout: 10))
+        searchButton.tap()
+
+        let field = element(app, "settingsSearchField")
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.typeText("equalizer")
+
+        let result = element(app, "settingsSearchResult-sound.equalizer")
+        XCTAssertTrue(result.waitForExistence(timeout: 10))
+        result.tap()
+
+        let link = app.buttons["equalizerLink"]
+        XCTAssertTrue(link.waitForExistence(timeout: 10))
+        let hittable = NSPredicate(format: "isHittable == true")
+        expectation(for: hittable, evaluatedWith: link)
+        waitForExpectations(timeout: 15)
+    }
+}
