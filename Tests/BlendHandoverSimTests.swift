@@ -20,12 +20,21 @@ final class BlendHandoverSimTests: XCTestCase {
         mixer.enabled = true
         model.automix = mixer
         tracks = Array(app.index.tracks.prefix(8))
+        Log.shared.write("SIMTEST begin")
         startSampler()
     }
 
     override func tearDown() async throws {
         sampler?.cancel()
         model.pause(soft: false)
+        // Show what the app logged during this test (no names in these lines).
+        let lines = Log.shared.readAll().components(separatedBy: "\n")
+        if let begin = lines.lastIndex(where: { $0.contains("SIMTEST begin") }) {
+            for line in lines[begin...] where line.contains("automix") || line.contains("song change") || line.contains("eq tap") {
+                print("APPLOG " + line)
+            }
+        }
+        print("STALLS worstMs=\(Int((stalls.max() ?? 0) * 1000))")
     }
 
     // Every 20 ms: how long has the song position not moved while "playing"? (a freeze shows up here)
