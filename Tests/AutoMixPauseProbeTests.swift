@@ -55,6 +55,9 @@ private final class TapProbe {
     let recs: UnsafeMutablePointer<Rec>
     var count = 0
     var recording = false
+    // Optional gain ramp done inside the tap: from play time `fadeAt` the sound fades to zero over `fadeLen` seconds.
+    var fadeAt: Double = -1
+    var fadeLen: Double = 0.03
     private var last: Float = 0
     private var started = false
     private var silentRun: Int32 = 0
@@ -84,6 +87,19 @@ private final class TapProbe {
         let p = data.assumingMemoryBound(to: Float.self)
         let stride = box.interleaved ? max(1, box.channels) : 1
         let rate = Double(box.rate)
+        if fadeAt >= 0 {
+            let chans = box.interleaved ? max(1, box.channels) : 1
+            for b in 0..<abl.count {
+                guard let raw = abl[b].mData else { continue }
+                let q = raw.assumingMemoryBound(to: Float.self)
+                for n in 0..<frames {
+                    let c = cumulative + Double(n) / rate
+                    if c <= fadeAt { continue }
+                    let g = Float(max(0, 1 - (c - fadeAt) / fadeLen))
+                    for ch in 0..<chans { q[n * chans + ch] *= g }
+                }
+            }
+        }
         var rec = Rec()
         rec.t = t; rec.frames = Int32(frames); rec.tag = box.tag; rec.rate = box.rate; rec.ta = cumulative
         var i = 0
@@ -528,7 +544,7 @@ final class AutoMixPauseProbeTests: XCTestCase {
         say("TRACE \(name) rep=\(run) \(trace)")
         results[name]!.append(r)
         for (win, m) in r.sorted(by: { $0.key < $1.key }) {
-            let keys = ["pause", "stall", "ahead", "stat", "stalls", "prep", "unp", "cbs", "gap", "step", "jumps", "sil"]
+            let keys = m.keys.filter { $0 != "valid" }.sorted()
             let body = m["valid"] == 1 ? keys.map { "\($0)=\(fmt(m[$0] ?? .nan))" }.joined(separator: " ") : "window not reached"
             say("RAW \(name) rep=\(run) win=\(win) \(body)")
         }
@@ -539,10 +555,10 @@ final class AutoMixPauseProbeTests: XCTestCase {
         let wins = Set(reps.flatMap { $0.keys }).sorted()
         for win in wins {
             let rows = reps.compactMap { $0[win] }.filter { $0["valid"] == 1 }
-            let keys = ["pause", "stall", "ahead", "stat", "stalls", "prep", "unp", "gap", "step", "jumps", "sil"]
+            let keys = Set(rows.flatMap { $0.keys }).filter { $0 != "valid" && $0 != "cbs" }.sorted()
             var parts: [String] = []
             for k in keys {
-                let v = rows.compactMap { $0[k] }.sorted()
+                let v = rows.compactMap { $0[k] }.filter { !$0.isNaN }.sorted()
                 if v.isEmpty { parts.append("\(k)=-"); continue }
                 parts.append("\(k)=\(fmt(v[0]))/\(fmt(v[v.count / 2]))/\(fmt(v[v.count - 1]))")
             }
@@ -714,5 +730,277 @@ final class AutoMixPauseProbeTests: XCTestCase {
         let controlRan = (results["A-control"] ?? []).contains { $0["all"]?["valid"] == 1 }
         if !controlRan { say("INFO NO USABLE AUDIO CLOCK: the control never reached play time 1 s; numbers are meaningless") }
         XCTAssertTrue(controlRan, "playback never ran in the control scenario")
+    }
+}
+
+// MARK: - second-player probe (F), and two one-player alternatives (F2, F3)
+//
+// F : player A plays the song and is never edited (no end time, no queue changes). Player B is a separate
+//     AVQueuePlayer that gets the blend item early, is prerolled, and is started with setRate(atHostTime:) at the
+//     host time when A reaches the stop point. A is then faded out and paused, B keeps going. Later the
+//     hand-over is repeated the other way (B to a new item on A). "tap" fade = a gain ramp inside A's tap by play
+//     time; "vol" fade = AVPlayer.volume steps. Both songs and blends use the same 440 Hz tone: each player has its
+//     own tap and its own probe, so the two are told apart by probe, not by pitch.
+// F2: one player; forwardPlaybackEndTime is set to a placeholder BEFORE play, then changed once mid-play.
+// F3: one player; no end time; a boundary observer at the stop point calls advanceToNextItem().
+
+private final class OnceBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var done = false
+    func take() -> Bool { lock.lock(); defer { lock.unlock() }; if done { return false }; done = true; return true }
+}
+
+private func itemID(_ item: AVPlayerItem) -> UInt { UInt(bitPattern: ObjectIdentifier(item).hashValue) }
+
+// Host time (seconds, same clock as nowSec) at which `item` will be at `itemTime`. Uses the item's timebase,
+// and falls back to "now + remaining" if that is missing or looks wrong. `diff` = timebase answer minus fallback, ms.
+@MainActor
+private func hostTimeAt(_ itemTime: Double, item: AVPlayerItem, player: AVPlayer) -> (h: Double, diff: Double) {
+    let fallback = nowSec() + (itemTime - player.currentTime().seconds)
+    if let tb = item.timebase {
+        let t = CMSyncConvertTime(CMTime(seconds: itemTime, preferredTimescale: 600), from: tb, to: CMClockGetHostTimeClock())
+        if t.isValid, !t.isIndefinite, abs(t.seconds - fallback) < 0.5 { return (t.seconds, (t.seconds - fallback) * 1000) }
+        return (fallback, t.isValid ? (t.seconds - fallback) * 1000 : .nan)
+    }
+    return (fallback, .nan)
+}
+
+// Host time of the tap's view of play time `x` (the callback that carries it).
+private func tapTime(_ recs: [TapProbe.Rec], ta x: Double) -> Double? {
+    guard let r = recs.last(where: { $0.ta >= 0 && $0.ta <= x }) else { return nil }
+    return r.t + (x - r.ta)
+}
+
+private func waitUntil(timeout: Double, _ cond: () -> Bool) async -> Bool {
+    let end = nowSec() + timeout
+    while nowSec() < end {
+        if cond() { return true }
+        try? await Task.sleep(nanoseconds: 4_000_000)
+    }
+    return cond()
+}
+
+@MainActor
+private func prerollWithTimeout(_ p: AVPlayer, seconds: Double) async -> Bool {
+    await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
+        let once = OnceBox()
+        p.preroll(atRate: 1.0) { ok in if once.take() { cont.resume(returning: ok) } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { if once.take() { cont.resume(returning: false) } }
+    }
+}
+
+private func duoItem(_ asset: AVAsset, probe: TapProbe, tag: Int) async -> AVPlayerItem {
+    let item = AVPlayerItem(asset: asset)
+    if let track = try? await asset.loadTracks(withMediaType: .audio).first {
+        item.audioMix = probeMix(track: track, probe: probe, tag: tag)
+    }
+    return item
+}
+
+private func shiftedRecs(_ r: [TapProbe.Rec], by s: Double) -> [TapProbe.Rec] {
+    r.map { var x = $0; if x.ta >= 0 { x.ta += s }; return x }
+}
+
+private func ms(_ v: Double?) -> Double { v.map { $0 * 1000 } ?? .nan }
+
+extension AutoMixPauseProbeTests {
+    // Builds a blend item on `player` (empty queue), waits for it, prerolls it. Returns the item.
+    private func loadAndPreroll(_ k: Kit, player: AVQueuePlayer, probe: TapProbe, tag: Int) async -> AVPlayerItem? {
+        guard let composition = try? await BlendComposition.make(blend: k.blend, incoming: k.songB, splice: k.splice) else { return nil }
+        let item = await duoItem(composition, probe: probe, tag: tag)
+        player.automaticallyWaitsToMinimizeStalling = false
+        player.insert(item, after: nil)
+        guard await waitUntil(timeout: 10, { item.status == .readyToPlay }) else { return nil }
+        _ = await prerollWithTimeout(player, seconds: 10)
+        return item
+    }
+
+    private func fadeVolume(_ p: AVPlayer) async {
+        for i in 1...6 {
+            p.volume = Float(1 - Double(i) / 6)
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+    }
+
+    fileprivate func runF(_ k: Kit, fade: String) async -> [String: [String: Double]] {
+        let stop = k.stopAt, s2 = 8.0, off2 = stop + s2
+        try? AVAudioSession.sharedInstance().setCategory(.playback)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        let a = AVQueuePlayer(), b = AVQueuePlayer()
+        let probeA = TapProbe(), probeB = TapProbe(), probeA2 = TapProbe()
+        for p in [probeA, probeB, probeA2] { p.recording = true }
+        if fade == "tap" { probeA.fadeAt = stop; probeB.fadeAt = s2 }
+        let sA = Sampler(player: a), sB = Sampler(player: b)
+        var offsets: [UInt: Double] = [:]
+
+        let songA = await duoItem(AVURLAsset(url: k.songA), probe: probeA, tag: 1)
+        offsets[itemID(songA)] = 0
+        a.insert(songA, after: nil)
+        sA.start(); sB.start()
+        let t0 = nowSec()
+        a.play()
+
+        var h1 = Double.nan, h2 = Double.nan, diff1 = Double.nan, diff2 = Double.nan
+        var trig1 = Double.nan, trig2 = Double.nan
+        var itemB: AVPlayerItem?, itemA2: AVPlayerItem?
+        var idA2: UInt = 0
+
+        // 1. A plays; at 1 s of A, B is created, gets its item, prerolls.
+        _ = await waitUntil(timeout: 20, { a.currentTime().seconds >= 1.0 })
+        itemB = await loadAndPreroll(k, player: b, probe: probeB, tag: 2)
+        if let itemB = itemB {
+            offsets[itemID(itemB)] = stop
+            // 2. One second before the stop point, work out the host time and schedule B.
+            _ = await waitUntil(timeout: 20, { a.currentTime().seconds >= stop - 1.0 })
+            let r = hostTimeAt(stop, item: songA, player: a)
+            h1 = r.h; diff1 = r.diff
+            b.setRate(1.0, time: .zero, atHostTime: CMTime(seconds: h1, preferredTimescale: 1_000_000_000))
+            // 3. A reaches the stop point: fade it out and pause it.
+            _ = await waitUntil(timeout: 20, { a.currentTime().seconds >= stop })
+            trig1 = nowSec()
+            if fade == "vol" {
+                await fadeVolume(a)
+            } else {
+                _ = await waitUntil(timeout: 5, { a.currentTime().seconds >= stop + 0.06 })
+            }
+            a.pause()
+            // 4. A's items go away once B has played a little.
+            _ = await waitUntil(timeout: 10, { b.currentTime().seconds >= 0.7 })
+            a.removeAllItems()
+            a.volume = 1
+            // 5. The way back: at 3 s of B build the next blend item on A.
+            _ = await waitUntil(timeout: 10, { b.currentTime().seconds >= 3.0 })
+            itemA2 = await loadAndPreroll(k, player: a, probe: probeA2, tag: 3)
+            if let itemA2 = itemA2 {
+                idA2 = itemID(itemA2)
+                offsets[idA2] = off2
+                _ = await waitUntil(timeout: 20, { b.currentTime().seconds >= s2 - 1.0 })
+                let r2 = hostTimeAt(s2, item: itemB, player: b)
+                h2 = r2.h; diff2 = r2.diff
+                a.setRate(1.0, time: .zero, atHostTime: CMTime(seconds: h2, preferredTimescale: 1_000_000_000))
+                _ = await waitUntil(timeout: 20, { b.currentTime().seconds >= s2 })
+                trig2 = nowSec()
+                if fade == "vol" {
+                    await fadeVolume(b)
+                } else {
+                    _ = await waitUntil(timeout: 5, { b.currentTime().seconds >= s2 + 0.06 })
+                }
+                b.pause()
+                _ = await waitUntil(timeout: 10, { a.currentTime().seconds >= 2.2 })
+            }
+        }
+        a.pause(); b.pause()
+        let samplesA = sA.stop(), samplesB = sB.stop()
+        let recsA = probeA.allRecs(), recsB = probeB.allRecs(), recsA2 = probeA2.allRecs()
+        let idB = itemB.map { itemID($0) } ?? 0
+        a.removeAllItems(); b.removeAllItems()
+
+        // Data per player, windows by play time G (A: G = song time, B: G = stop + blend time, A2: G = off2 + time).
+        let dA = RunData(samples: samplesA, offsets: offsets, recs: recsA + shiftedRecs(recsA2, by: off2),
+                         tapEvents: probeA.allEvents() + probeA2.allEvents(), status: [], stalls: [], t0: t0, actionT: nil, nonFloat: 0)
+        var out = analyze(dA, windows: [Window(name: "A-pre", lo: 0.9, hi: stop - 0.05),
+                                        Window(name: "A2-first2s", lo: off2 + 0.02, hi: off2 + 2.0)])
+        let traceA = lastTrace
+        let dB = RunData(samples: samplesB, offsets: offsets, recs: shiftedRecs(recsB, by: stop),
+                         tapEvents: probeB.allEvents(), status: [], stalls: [], t0: t0, actionT: nil, nonFloat: 0)
+        let outB = analyze(dB, windows: [Window(name: "B-first2s", lo: stop + 0.02, hi: stop + 2.0),
+                                         Window(name: "B-pauseA", lo: stop + 0.02, hi: stop + 0.5),
+                                         Window(name: "B-removeA", lo: stop + 0.6, hi: stop + 1.4),
+                                         Window(name: "B-pre2", lo: stop + 2.0, hi: off2 - 0.1)])
+        for (key, v) in outB { out[key] = v }
+        lastTrace = "[A] " + traceA + " [B] " + lastTrace
+
+        // Hand-over numbers. First time (host seconds) a sampler saw the play position at `ct`.
+        func reached(_ samples: [PosSample], id: UInt, ct: Double) -> Double? {
+            samples.first(where: { $0.id == id && $0.ct >= ct && $0.rate > 0 })?.t
+        }
+        // 1: A to B.
+        var x1: [String: Double] = ["valid": h1.isNaN ? 0 : 1]
+        let aStopT = reached(samplesA, id: itemID(songA), ct: stop)
+        let aFadeEndT = reached(samplesA, id: itemID(songA), ct: stop + 0.03)
+        let bStartT = reached(samplesB, id: idB, ct: 0.05).map { $0 - 0.05 }
+        x1["errB"] = ms(bStartT.map { $0 - h1 })                      // B started this long after the planned time (ms)
+        x1["errA"] = ms(aStopT.map { $0 - h1 })                       // A actually reached the stop point this long after the plan
+        let aEnd: Double? = fade == "vol" ? (trig1.isNaN ? nil : trig1 + 0.03) : aFadeEndT
+        x1["gapNone"] = ms(bStartT.flatMap { b in aEnd.map { b - $0 } }) // B start minus A fade end; negative = overlap
+        x1["fadeLat"] = fade == "vol" ? ms(trig1 - h1) : .nan          // volume fade began this long after the plan
+        x1["leadA"] = ms(tapTime(recsA, ta: stop).flatMap { t in aStopT.map { t - $0 } }) // A tap ahead of A's output position
+        x1["leadB"] = ms(recsB.first(where: { $0.ta >= 0 }).flatMap { r in bStartT.map { r.t - $0 } }) // B tap's first data vs B start
+        x1["convDiff"] = diff1
+        out["xfer1"] = x1
+        // 2: B to A2.
+        var x2: [String: Double] = ["valid": h2.isNaN ? 0 : 1]
+        let bStopT = reached(samplesB, id: idB, ct: s2)
+        let bFadeEndT = reached(samplesB, id: idB, ct: s2 + 0.03)
+        let a2StartT = reached(samplesA, id: idA2, ct: 0.05).map { $0 - 0.05 }
+        x2["errB"] = ms(a2StartT.map { $0 - h2 })
+        x2["errA"] = ms(bStopT.map { $0 - h2 })
+        let bEnd: Double? = fade == "vol" ? (trig2.isNaN ? nil : trig2 + 0.03) : bFadeEndT
+        x2["gapNone"] = ms(a2StartT.flatMap { a in bEnd.map { a - $0 } })
+        x2["fadeLat"] = fade == "vol" ? ms(trig2 - h2) : .nan
+        x2["convDiff"] = diff2
+        out["xfer2"] = x2
+        return out
+    }
+
+    // F2: end time set to a placeholder before play, then changed once mid-play.
+    fileprivate func runF2(_ k: Kit) async -> [String: [String: Double]] {
+        let run = Run(realTap: false)
+        let songA = await run.prepared(AVURLAsset(url: k.songA), offset: 0)
+        guard let composition = try? await BlendComposition.make(blend: k.blend, incoming: k.songB, splice: k.splice) else { return ["all": ["valid": 0]] }
+        let blendItem = await run.prepared(composition, offset: k.stopAt, continues: true)
+        songA.forwardPlaybackEndTime = CMTime(seconds: k.stopAt + 1.5, preferredTimescale: SmoothTransition.exactTimescale)
+        run.begin(items: [songA, blendItem])
+        _ = await run.waitItemTime(2.0, item: songA)
+        run.actionT = nowSec()
+        songA.forwardPlaybackEndTime = CMTime(seconds: k.stopAt, preferredTimescale: SmoothTransition.exactTimescale)
+        _ = await run.waitItemTime(2.4, item: blendItem, timeout: 30)
+        let data = run.finish()
+        let gAct = data.actionT.flatMap { t in
+            data.samples.last(where: { $0.t <= t }).flatMap { s in data.offsets[s.id].map { $0 + s.ct } }
+        } ?? 2.0
+        return analyze(data, windows: [Window(name: "all", lo: 1.0, hi: 99),
+                                       Window(name: "apply", lo: gAct - 0.3, hi: gAct + 1.5),
+                                       Window(name: "switch", lo: k.stopAt - 0.75, hi: k.stopAt + 0.75)])
+    }
+
+    // F3: no end time; a boundary observer at the stop point calls advanceToNextItem().
+    fileprivate func runF3(_ k: Kit) async -> [String: [String: Double]] {
+        let run = Run(realTap: false)
+        let songA = await run.prepared(AVURLAsset(url: k.songA), offset: 0)
+        guard let composition = try? await BlendComposition.make(blend: k.blend, incoming: k.songB, splice: k.splice) else { return ["all": ["valid": 0]] }
+        let blendItem = await run.prepared(composition, offset: k.stopAt, continues: true)
+        let player = run.player
+        let token = player.addBoundaryTimeObserver(forTimes: [NSValue(time: CMTime(seconds: k.stopAt, preferredTimescale: 600))],
+                                                   queue: .main) { player.advanceToNextItem() }
+        run.begin(items: [songA, blendItem])
+        _ = await run.waitItemTime(2.4, item: blendItem, timeout: 30)
+        let data = run.finish()
+        player.removeTimeObserver(token)
+        return analyze(data, windows: [Window(name: "all", lo: 1.0, hi: 99),
+                                       Window(name: "mid", lo: 1.0, hi: k.stopAt - 1.0),
+                                       Window(name: "switch", lo: k.stopAt - 0.75, hi: k.stopAt + 0.75)])
+    }
+
+    func testSecondPlayerProbe() async throws {
+        let k48 = try kit(blendRate: 48000)
+        let k44 = try kit(blendRate: 44100)
+        say("INFO second-player probe. song format = \(Tone.songFormat); repeats = \(repeats)")
+        say("INFO device = \(UIDevice.current.systemName) \(UIDevice.current.systemVersion)")
+        for rep in 1...repeats {
+            record("F-2ndplayer-tapfade-48k", rep, await runF(k48, fade: "tap"))
+            record("F-2ndplayer-volfade-48k", rep, await runF(k48, fade: "vol"))
+            record("F-2ndplayer-tapfade-44k", rep, await runF(k44, fade: "tap"))
+            record("F-2ndplayer-volfade-44k", rep, await runF(k44, fade: "vol"))
+            record("F2-endtime-before-then-change-48k", rep, await runF2(k48))
+            record("F2-endtime-before-then-change-44k", rep, await runF2(k44))
+            record("F3-boundary-advance-48k", rep, await runF3(k48))
+            record("F3-boundary-advance-44k", rep, await runF3(k44))
+        }
+        say("INFO ---- summaries ----")
+        for name in order { summarize(name) }
+        let ran = (results["F-2ndplayer-tapfade-48k"] ?? []).contains { $0["A-pre"]?["valid"] == 1 }
+        if !ran { say("INFO second player run never reached its first window") }
+        XCTAssertTrue(ran, "second-player scenario did not run")
     }
 }
