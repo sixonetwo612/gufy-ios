@@ -243,39 +243,7 @@ struct SettingsView: View {
                     Text("AutoMix blends the end of a song into the next one. The blends are made by your Gufy server, on Wi-Fi unless you allow mobile data (each blend is about 7-20 MB), and you need to be signed in to it with the right to analyse songs.")
                 }
 
-                Section {
-                    Picker("Look", selection: $edgeViz.settings.style) {
-                        ForEach(EdgeVizStyle.allCases, id: \.self) { style in
-                            Text(style.displayName).tag(style)
-                        }
-                    }
-                    .accessibilityIdentifier("edgeVizPicker")
-                    if edgeViz.settings.style != .off {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Strength")
-                            Slider(value: $edgeViz.settings.intensity,
-                                   in: EdgeVizSettings.intensityRange,
-                                   step: EdgeVizSettings.intensityStep)
-                                .accessibilityIdentifier("edgeVizStrength")
-                        }
-                        Picker("Motion", selection: $edgeViz.settings.motion) {
-                            ForEach(EdgeVizMotion.allCases, id: \.self) { motion in
-                                Text(motion.displayName).tag(motion)
-                            }
-                        }
-                        .accessibilityIdentifier("edgeVizMotionPicker")
-                        Picker("Colour", selection: $edgeViz.settings.colour) {
-                            ForEach(EdgeVizColour.allCases, id: \.self) { colour in
-                                Text(colour.displayName).tag(colour)
-                            }
-                        }
-                        .accessibilityIdentifier("edgeVizColourPicker")
-                    }
-                } header: {
-                    Text("Mini player edge")
-                } footer: {
-                    Text("The top of the mini player bends up with the music, up to 36 points. Motion: Calm follows the mood, Smooth bounce settles with a little spring, Punchy snaps to every hit. It stops when the music stops, in the background, and is simpler in Low Power Mode.")
-                }
+                EdgeVizSettingsSection()
 
                 Section {
                     Picker("Preset", selection: $milkPreset) {

@@ -56,6 +56,29 @@ final class SongInfoModel: ObservableObject {
         self.pause = UInt64(pauseSeconds * 1_000_000_000)
     }
 
+    // For the mini player edge: the map of a song, fetched once and kept. It never asks the server to make
+    // a map and never shows an error; nil means "no map" and the edge just carries on without one.
+    // Songs that failed are remembered too, so there is one try per song.
+    private var quietMisses = Set<String>()
+
+    func quietMap(for song: BlendSong?) async -> SongMap? {
+        if isFake { return FakeSongMap.make(duration: song?.duration ?? 200) }
+        guard isSignedIn(), !notAllowed, let song = song,
+              let hash = await hashes.hash(identity: song.identity, file: song.file, isOriginal: song.isOriginal) else { return nil }
+        if let cached = cache[hash] { return cached }
+        if quietMisses.contains(hash) { return nil }
+        do {
+            if let map = try await client.songMap(hash: hash) {
+                cache[hash] = map
+                return map
+            }
+        } catch {
+            if Task.isCancelled || error is CancellationError { return nil }
+        }
+        quietMisses.insert(hash)
+        return nil
+    }
+
     // The 403 rule, as AutoMix: the account may not analyse songs until the next sign-in.
     func accountSignedIn() {
         notAllowed = false
