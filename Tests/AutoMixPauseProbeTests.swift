@@ -399,15 +399,38 @@ private func median(_ v: [Double]) -> Double {
     return s.isEmpty ? .nan : s[s.count / 2]
 }
 
+nonisolated(unsafe) private var lastTrace = ""
+
+// A compact picture of one run: every 200 ms, "playTime:lagMs" (lag = host clock minus play position, relative
+// to the first sample; a pause makes it step up), then the status changes, stalls and tap prepare/unprepare
+// with their times in ms since play() was called.
+private func makeTrace(_ d: RunData, pts: [(t: Double, g: Double)]) -> String {
+    guard let first = pts.first else { return "no samples" }
+    let base = first.t - first.g
+    var parts: [String] = []
+    var next = first.t
+    for p in pts where p.t >= next {
+        parts.append(String(format: "%.2f:%d", p.g, Int(((p.t - p.g) - base) * 1000)))
+        next = p.t + 0.2
+    }
+    func ms(_ t: Double) -> Int { Int((t - d.t0) * 1000) }
+    let st = d.status.map { "\($0.text)@\(ms($0.t))" }.joined(separator: ",")
+    let tp = d.tapEvents.map { "\($0.kind)\(Int($0.rate))t\($0.tag)@\(ms($0.t))" }.joined(separator: ",")
+    let sl = d.stalls.map { "@\(ms($0))" }.joined(separator: ",")
+    let act = d.actionT.map { "act@\(ms($0))" } ?? "act@-"
+    return "lag[g:ms] " + parts.joined(separator: " ") + " | status " + st + " | tap " + tp + " | stalled " + sl + " | " + act
+}
+
 private func analyze(_ d: RunData, windows: [Window]) -> [String: [String: Double]] {
     // (host time, play time G) points.
     let pts: [(t: Double, g: Double)] = d.samples.compactMap { s in d.offsets[s.id].map { (s.t, $0 + s.ct) } }
     func hostAt(_ g: Double) -> Double? { pts.first(where: { $0.g >= g })?.t }
     var out: [String: [String: Double]] = [:]
+    lastTrace = makeTrace(d, pts: pts)
     for w in windows {
         var m: [String: Double] = [:]
         let tLo = w.wholeRun ? d.t0 : hostAt(w.lo)
-        let tHi = w.wholeRun ? Double.infinity : hostAt(w.hi)
+        let tHi = w.wholeRun ? Double.infinity : (hostAt(w.hi) ?? pts.last?.t)
         guard let lo = tLo, let hi = tHi else { out[w.name] = ["valid": 0]; continue }
         m["valid"] = 1
         // Sampler: pairs inside the window.
@@ -500,7 +523,9 @@ final class AutoMixPauseProbeTests: XCTestCase {
     private func fmt(_ v: Double) -> String { v.isNaN ? "-" : String(format: "%.1f", v) }
 
     private func record(_ name: String, _ run: Int, _ r: [String: [String: Double]]) {
+        let trace = lastTrace
         if results[name] == nil { results[name] = []; order.append(name) }
+        say("TRACE \(name) rep=\(run) \(trace)")
         results[name]!.append(r)
         for (win, m) in r.sorted(by: { $0.key < $1.key }) {
             let keys = ["pause", "stall", "ahead", "stat", "stalls", "prep", "unp", "cbs", "gap", "step", "jumps", "sil"]
@@ -567,7 +592,7 @@ final class AutoMixPauseProbeTests: XCTestCase {
         var windows = [Window(name: "all", lo: 1.0, hi: 99, wholeRun: false), Window(name: "run", lo: 0, hi: 0, wholeRun: true)]
         var endAt = 7.0
         var blendRef: AVPlayerItem?
-        if mode != "A" {
+        do {
             _ = await run.waitItemTime(2.0, item: songA)
             run.actionT = nowSec()
             switch mode {
@@ -600,11 +625,12 @@ final class AutoMixPauseProbeTests: XCTestCase {
         }
         _ = await run.waitItemTime(endAt, item: mode == "B3" ? blendRef : songA, timeout: 30)
         let data = run.finish()
-        if mode != "A" {
+        do {
             let gAct = data.actionT.flatMap { t in
                 data.samples.last(where: { $0.t <= t }).flatMap { s in data.offsets[s.id].map { $0 + s.ct } }
             } ?? 2.0
             windows.append(Window(name: "apply", lo: gAct - 0.3, hi: gAct + 1.5))
+            if mode != "B3" { windows.append(Window(name: "late", lo: 5.25, hi: 6.75)) }
             if mode == "B3" {
                 windows.append(Window(name: "switch", lo: k.stopAt - 0.75, hi: k.stopAt + 0.75))
                 windows.append(Window(name: "join", lo: k.stopAt + k.blendSeconds - 0.75, hi: k.stopAt + k.blendSeconds + 0.75))
