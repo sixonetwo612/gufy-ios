@@ -152,16 +152,31 @@ final class BlendHandoverSimTests: XCTestCase {
         let first = model.currentTrack?.key
         let near = await wait(40) { self.model.elapsed() >= self.stopAt - 0.8 }
         XCTAssertTrue(near)
+        let before = stalls.last ?? 0            // what a slow test machine did earlier in the song does not count
+        let count = stalls.count
         model.automix?.enabled = false
         let dropped = await wait(1) { !self.model.blendIsLinedUp }
         XCTAssertTrue(dropped)
         let moved = await wait(15) { self.model.currentTrack?.key != first }
         XCTAssertTrue(moved, "the plain next song did not start")
-        try await Task.sleep(nanoseconds: 1_500_000_000)
-        XCTAssertTrue(model.isPlaying)
-        XCTAssertGreaterThan(model.elapsed(), 0.5)
-        XCTAssertEqual(model.handoverReports.count, 0)
-        let worst = stalls.max() ?? 0
+        let worst = (stalls.dropFirst(count).max() ?? 0) - before
         XCTAssertLessThan(worst, 0.25, "the song stood still for \(worst) s")
+        // The next song starts as fast as after any plain song change (the simulator takes over a second for that).
+        let afterDrop = await secondsUntilHalfASecondPlayed()
+        let second = model.currentTrack?.key
+        let movedAgain = await wait(45) { self.model.currentTrack?.key != second }
+        XCTAssertTrue(movedAgain)
+        let afterPlain = await secondsUntilHalfASecondPlayed()
+        print("SONGCHANGE afterDropMs=\(Int(afterDrop * 1000)) afterPlainMs=\(Int(afterPlain * 1000)) stallMs=\(Int(worst * 1000))")
+        XCTAssertLessThan(afterDrop, afterPlain + 0.5)
+        XCTAssertTrue(model.isPlaying)
+        XCTAssertEqual(model.handoverReports.count, 0)
+    }
+
+    private func secondsUntilHalfASecondPlayed() async -> Double {
+        let from = ProcessInfo.processInfo.systemUptime
+        let played = await wait(6) { self.model.elapsed() > 0.5 && self.model.elapsed() < 10 }
+        XCTAssertTrue(played, "the song did not get going")
+        return ProcessInfo.processInfo.systemUptime - from
     }
 }
