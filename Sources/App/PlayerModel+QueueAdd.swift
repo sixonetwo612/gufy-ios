@@ -8,7 +8,7 @@ extension PlayerModel {
     /// Returns the queue ids of the added places, so Undo can take them out again.
     @discardableResult
     func playNext(_ tracks: [Track]) -> [Int] {
-        []   // TODO(playback)
+        return addToQueue(tracks, next: true)
     }
 
     /// Puts `tracks` at the end of the queue, in the given order.
@@ -16,11 +16,11 @@ extension PlayerModel {
     /// Returns the queue ids of the added places.
     @discardableResult
     func playLast(_ tracks: [Track]) -> [Int] {
-        []   // TODO(playback)
+        return addToQueue(tracks, next: false)
     }
 
     /// Takes these queue places out again (used by Undo). Never removes the song playing now.
     func removeFromQueue(ids: [Int]) {
-        // TODO(playback)
+        removeQueuePlaces(ids: ids)
     }
 }

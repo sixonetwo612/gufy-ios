@@ -222,4 +222,62 @@ struct PlayQueue {
         items.removeAll { gone.contains($0.id) }
         plainOrder.removeAll { gone.contains($0.id) }
     }
+
+    // MARK: adding and taking out ("Play next", "Play last")
+
+    // Puts songs straight after the current one, in the order given. This is the play order,
+    // so it also works while shuffled (and turning shuffle off keeps them). Each gets a new id.
+    // With an empty queue they simply become the queue. Returns the new ids.
+    @discardableResult
+    mutating func insertNext(_ tracks: [Track]) -> [Int] {
+        let added = makeItems(tracks)
+        guard !added.isEmpty else { return [] }
+        if items.isEmpty {
+            items = added
+            index = 0
+            return added.map { $0.id }
+        }
+        items.insert(contentsOf: added, at: index + 1)
+        if isShuffled {
+            // The old order gets them after the current song too.
+            let at = plainOrder.firstIndex(where: { $0.id == current?.id }).map { $0 + 1 } ?? plainOrder.count
+            plainOrder.insert(contentsOf: added, at: at)
+        }
+        return added.map { $0.id }
+    }
+
+    // Puts songs at the end of the queue, in the order given. Returns the new ids.
+    @discardableResult
+    mutating func append(_ tracks: [Track]) -> [Int] {
+        let added = makeItems(tracks)
+        guard !added.isEmpty else { return [] }
+        items.append(contentsOf: added)
+        if isShuffled { plainOrder.append(contentsOf: added) }
+        return added.map { $0.id }
+    }
+
+    // Takes these places out of the queue (history or next up). The current song is never removed.
+    // Returns how many were taken out.
+    @discardableResult
+    mutating func remove(ids: [Int]) -> Int {
+        var gone = Set(ids)
+        if let currentID = current?.id { gone.remove(currentID) }
+        guard !gone.isEmpty else { return 0 }
+        let before = items.count
+        // Removing songs before the current one moves its place up.
+        let removedBefore = items[..<min(index, items.count)].filter { gone.contains($0.id) }.count
+        items.removeAll { gone.contains($0.id) }
+        plainOrder.removeAll { gone.contains($0.id) }
+        index = max(0, index - removedBefore)
+        return before - items.count
+    }
+
+    private mutating func makeItems(_ tracks: [Track]) -> [QueueItem] {
+        var made: [QueueItem] = []
+        for track in tracks {
+            made.append(QueueItem(id: nextID, track: track))
+            nextID += 1
+        }
+        return made
+    }
 }

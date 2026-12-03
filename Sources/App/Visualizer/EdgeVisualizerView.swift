@@ -156,10 +156,12 @@ struct EdgeLiquidLayer: View {
     @EnvironmentObject private var edgeViz: EdgeVizModel
     @EnvironmentObject private var player: PlayerModel
     @ObservedObject private var barFrame = EdgeBarFrame.shared
+    // Low Power Mode: the line is not drawn at all (and its meter stops). It comes back when the mode ends.
+    @ObservedObject private var lowPower = LowPowerWatcher.shared
     let hidden: Bool
 
     var body: some View {
-        if edgeViz.settings.style != .off, !hidden, let track = player.currentTrack, let bar = barFrame.rect {
+        if edgeViz.settings.style != .off, !hidden, !lowPower.isOn, let track = player.currentTrack, let bar = barFrame.rect {
             if edgeViz.settings.colour == .milk {
                 EdgeLiquidPlacer(bar: bar, songKey: track.key, cover: nil)
             } else {

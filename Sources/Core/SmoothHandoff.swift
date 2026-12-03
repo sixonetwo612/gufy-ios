@@ -27,7 +27,7 @@ enum BlendApplyCheck {
         if !runMatches || cancelled { return "changed" }
         if alreadyQueued { return "duplicate" }
         if !currentIsOutgoing || !outgoingIdMatches || !nextIdMatches { return "changed" }
-        if secondsLeft <= 1.5 { return "late" }
+        if AutoMixGap.isLate(secondsLeft: secondsLeft) { return "late" }
         return nil
     }
 }

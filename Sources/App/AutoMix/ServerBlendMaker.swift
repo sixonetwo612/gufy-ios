@@ -12,6 +12,8 @@ final class ServerBlendMaker: BlendMaker, @unchecked Sendable {
     // that name is used straight away for the same pair. Guarded by `lock`.
     private let lock = NSLock()
     private var learnedNames: [String: String] = [:]
+    // Songs already sent to the server for warming in this app run. Guarded by `lock`.
+    private var warmed = WarmedSet()
 
     // Each long wait is at most this many rounds of 20 s (about 5 minutes), so it always ends.
     private let maxRounds = 15
@@ -19,6 +21,27 @@ final class ServerBlendMaker: BlendMaker, @unchecked Sendable {
     init(client: GufyServerClient, hashes: HashBook = HashBook()) {
         self.client = client
         self.hashes = hashes
+    }
+
+    // Asks the server to start analysing the songs now (once per song per app run). The server
+    // answers at once; nothing waits for the analysis. Errors are ignored: make() asks again.
+    func warm(_ songs: [BlendSong]) async {
+        var hashesToAsk: [String] = []
+        for song in songs {
+            guard let hash = await hashes.hash(identity: song.identity, file: song.file, isOriginal: song.isOriginal) else { continue }
+            lock.lock()
+            let isNew = warmed.insert(hash)
+            lock.unlock()
+            if isNew { hashesToAsk.append(hash) }
+        }
+        let rate = AutoMixEngine.preferredRates[0]
+        let client = self.client
+        await withTaskGroup(of: Void.self) { group in
+            for hash in hashesToAsk {
+                group.addTask { _ = try? await client.requestAnalysis(hash: hash, rate: rate, priority: "soon") }
+            }
+        }
+        Log.shared.write("automix warm n=\(songs.count) sent=\(hashesToAsk.count)")
     }
 
     func make(out: BlendSong, in incoming: BlendSong, position: Double, longBlends: Bool) async throws -> MadeBlend {
@@ -89,19 +112,31 @@ final class ServerBlendMaker: BlendMaker, @unchecked Sendable {
             if isReady(outHash, in: known) && isReady(inHash, in: known) { return rate }
         }
         let rate = AutoMixEngine.preferredRates[0]
-        for hash in [outHash, inHash] {
-            var known = try await client.requestAnalysis(hash: hash, rate: rate)
-            var rounds = 0
-            while !known.ready {
-                if known.needsUpload { throw BlendError.notOnServer }
-                if !known.isBusy { throw BlendError.analysisFailed }
-                rounds += 1
-                if rounds > maxRounds { throw BlendError.tookTooLong }
-                try Task.checkCancellation()
-                known = try await client.waitAnalysis(hash: hash, rate: rate, timeout: 20)
+        // Both songs are asked for and waited on at the same time (a song already ready at this
+        // rate is skipped), so two new songs take one analysis time, not two.
+        let first = try await client.analysisLookup(hashes: [outHash, inHash], rate: rate)
+        let todo = [outHash, inHash].filter { !isReady($0, in: first) }
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for hash in todo {
+                group.addTask { try await self.waitUntilReady(hash: hash, rate: rate) }
             }
+            try await group.waitForAll()
         }
         return rate
+    }
+
+    // Asks for one song's analysis and long-polls until it is ready (or fails / takes too long).
+    private func waitUntilReady(hash: String, rate: Int) async throws {
+        var known = try await client.requestAnalysis(hash: hash, rate: rate)
+        var rounds = 0
+        while !known.ready {
+            if known.needsUpload { throw BlendError.notOnServer }
+            if !known.isBusy { throw BlendError.analysisFailed }
+            rounds += 1
+            if rounds > maxRounds { throw BlendError.tookTooLong }
+            try Task.checkCancellation()
+            known = try await client.waitAnalysis(hash: hash, rate: rate, timeout: 20)
+        }
     }
 
     private func isReady(_ hash: String, in known: [AnalysisKnown]) -> Bool {
@@ -154,5 +189,14 @@ final class ServerBlendMaker: BlendMaker, @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         learnedNames[key] = name
+    }
+}
+
+// Remembers which songs were already sent for warming, so each is sent once per app run.
+struct WarmedSet {
+    private var seen = Set<String>()
+    // True the first time a hash is added, false after that.
+    mutating func insert(_ hash: String) -> Bool {
+        return seen.insert(hash).inserted
     }
 }
