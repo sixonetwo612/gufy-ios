@@ -109,6 +109,9 @@ struct EQTapContext {
     var continuesPrevious: Bool
     var fadeDone: Int                              // frames of the fade-in already played
     var fadeTotal: Int                             // frames the fade-in lasts (0 = none)
+    // Soft pause and play (SoftFadeAudio.swift): this tap's own volume factor, and which epoch it has seen.
+    var softGain: Float = 1
+    var softEpochSeen: Int = 0
 }
 
 private let eqMaxChannels = 8
@@ -232,6 +235,9 @@ private let eqTapPrepare: MTAudioProcessingTapPrepareCallback = { tap, _, format
     ctx.pointee.rampLeft = 0
     eqRefresh(ctx, wait: true)
     // The sound itself fades in over about 20 ms on the first buffers (not for a blend item).
+    // Soft pause/play: start at whatever level the player is moving towards right now.
+    ctx.pointee.softEpochSeen = softEpoch.load(ordering: .acquiring)
+    ctx.pointee.softGain = Float(bitPattern: softTargetBits.load(ordering: .relaxed))
     ctx.pointee.fadeDone = 0
     ctx.pointee.fadeTotal = ctx.pointee.continuesPrevious ? 0 : SmoothTransition.fadeInFrames(sampleRate: f.mSampleRate)
     ctx.pointee.hasExpected = false
@@ -401,6 +407,34 @@ private func fadeInStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList
     ctx.pointee.fadeDone = done + frameCount
 }
 
+// Soft pause and play: moves this tap's volume factor towards the player's target (pure maths: SoftFade).
+// At full volume with nothing to do it costs two atomic reads.
+private func softFadeStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList: UnsafeMutablePointer<AudioBufferList>,
+                           frameCount: Int) {
+    let epoch = softEpoch.load(ordering: .acquiring)
+    if epoch != ctx.pointee.softEpochSeen {
+        ctx.pointee.softEpochSeen = epoch
+        ctx.pointee.softGain = Float(bitPattern: softStartBits.load(ordering: .relaxed))
+    }
+    let target = Float(bitPattern: softTargetBits.load(ordering: .relaxed))
+    let start = ctx.pointee.softGain
+    if start == 1 && target == 1 { return }
+    let seconds = Double(Float(bitPattern: softSecondsBits.load(ordering: .relaxed)))
+    let step = SoftFade.step(seconds: seconds, sampleRate: ctx.pointee.sampleRate)
+    let list = UnsafeMutableAudioBufferListPointer(bufferList)
+    var channel = 0
+    while channel < list.count && channel < eqMaxChannels {
+        let buffer = list[channel]
+        if let data = buffer.mData {
+            let count = min(frameCount, Int(buffer.mDataByteSize) / MemoryLayout<Float>.size)
+            SoftFade.apply(samples: data.assumingMemoryBound(to: Float.self), count: count,
+                           start: start, target: target, step: step)
+        }
+        channel += 1
+    }
+    ctx.pointee.softGain = SoftFade.gain(start: start, target: target, step: step, after: frameCount)
+}
+
 // The audio thread. Nothing in here may allocate, wait, log or touch a class.
 private let eqTapProcess: MTAudioProcessingTapProcessCallback = { tap, frames, _, bufferList, framesOut, flagsOut in
     var range = CMTimeRange()
@@ -458,6 +492,7 @@ private let eqTapProcess: MTAudioProcessingTapProcessCallback = { tap, frames, _
                                                   rampLeft: ctx.pointee.rampLeft, frames: frameCount)
     }
     fadeInStage(ctx, bufferList, frameCount: frameCount)
+    softFadeStage(ctx, bufferList, frameCount: frameCount)
     // The edge visualizer measures what is left: the final audio, also when the EQ was flat.
     meterStage(ctx, bufferList, frameCount: frameCount)
 }

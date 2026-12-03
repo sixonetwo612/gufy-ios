@@ -29,6 +29,12 @@ final class PlayerModel: ObservableObject {
     // True while an AutoMix blend is lined up for the next change of song (shows the "Mix" pill).
     @Published private(set) var blendAhead = false
 
+    // "Stop after this song / album": when it is reached the music stops, paused, with the next song ready.
+    // Clears itself after it fires, or when a new queue is started.
+    @Published var stopAfter: StopAfter? { didSet { stopAfterDidSet(oldValue) } }
+    // The sleep timer. When time is up it lets the song finish (it sets `stopAfter`).
+    let sleepTimer = SleepTimer()
+
     // AutoMix (DJ-style blends between songs). Set once by GufyApp. See the "AutoMix" section below.
     var automix: AutoMixModel? {
         didSet {
@@ -84,6 +90,11 @@ final class PlayerModel: ObservableObject {
     private var animatedArtwork: [String: Any] = [:]   // iOS 26 moving covers, by now-playing key
     private var bag = Set<AnyCancellable>()
     private var lastLoad = Date.distantPast
+    private var quietStopClear = false        // `stopAfter` is being cleared by the player itself
+    private var lastPausedAt: Date?           // when the user last paused (for "play when headphones connect")
+    private var fadeOutTask: Task<Void, Never>?   // the wait before a soft pause really pauses
+    private var inInterruption = false        // a call or Siri has the audio right now
+    private var lastShake: Date?
 
     // AutoMix state. A blend is "queued" when its item sits after the current song in the player,
     // and "active" while that item plays (its shown time is the item time plus `offset`).
@@ -110,6 +121,16 @@ final class PlayerModel: ObservableObject {
         self.app = app
         self.listening = listening
         PlayerModel.installRemoteCommands(for: self)
+
+        // The sleep timer asks for "stop after this song" through these two.
+        sleepTimer.arm = { [weak self] in self?.armSleepStop() ?? false }
+        sleepTimer.disarm = { [weak self] in self?.disarmSleepStop() }
+
+        // Shaking the phone (UIWindow tells us) shuffles the whole library.
+        NotificationCenter.default.publisher(for: .gufyDeviceShaken)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.handleShake() }
+            .store(in: &bag)
 
         // The song changes by itself when the player moves on to the queued item.
         player.publisher(for: \.currentItem)
@@ -162,6 +183,7 @@ final class PlayerModel: ObservableObject {
                                     smart: wantShuffle ? listening?.shuffleContext(for: tracks) : nil)
         fresh.repeatMode = queue.repeatMode
         queue = fresh
+        clearStopAfter()
         failuresInARow = 0
         loadCurrent(play: true, reason: "tap")
     }
@@ -179,6 +201,7 @@ final class PlayerModel: ObservableObject {
         var fresh = PlayQueue.start(tracks: tracks, from: start, shuffle: true, smart: smart)
         fresh.repeatMode = queue.repeatMode
         queue = fresh
+        clearStopAfter()
         failuresInARow = 0
         loadCurrent(play: true, reason: "tap")
     }
@@ -193,23 +216,80 @@ final class PlayerModel: ObservableObject {
 
     func play() {
         guard hasSong else { return }
+        inInterruption = false
+        lastPausedAt = nil
         // The player lost the song (it failed or was dropped while the app was suspended):
         // load it again at the spot where it stopped.
         if player.currentItem == nil || player.currentItem?.status == .failed {
             loadCurrent(play: true, reason: "play", startAt: savedPosition)
             return
         }
+        // Pressed play during a soft pause: cancel the pause and ease back up from where the sound is.
+        let wasFadingOut = fadeOutTask != nil
+        fadeOutTask?.cancel()
+        fadeOutTask = nil
         activateSession()
+        if !isPlaying || wasFadingOut { startSoundIn(wasFadingOut: wasFadingOut) }
         player.play()
         isPlaying = true
         publishNowPlaying()
     }
 
-    func pause() {
+    // `soft: false` pauses at once (a call, headphones pulled out).
+    func pause(soft: Bool = true) {
+        lastPausedAt = Date()
+        if fadeOutTask != nil {
+            if soft { return }          // already easing out
+            fadeOutTask?.cancel()
+            fadeOutTask = nil
+        }
         if player.currentItem != nil { savedPosition = elapsed() }
+        let seconds = softSeconds
+        if soft, seconds > 0, isPlaying, hasTap {
+            // The audio tap eases the sound to silence; the player really pauses once that is done.
+            SoftFadeAudio.fadeOut(seconds: seconds)
+            isPlaying = false
+            publishNowPlaying()
+            fadeOutTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(SoftFade.pauseDelay(seconds: seconds)))
+                guard let self = self, !Task.isCancelled else { return }
+                self.fadeOutTask = nil
+                self.player.pause()
+                if self.player.currentItem != nil { self.savedPosition = self.elapsed() }
+                self.publishNowPlaying()
+            }
+            return
+        }
         player.pause()
+        SoftFadeAudio.unity()
         isPlaying = false
         publishNowPlaying()
+    }
+
+    // The soft fade length from Settings (0 = off).
+    private var softSeconds: Double {
+        return SoftFade.seconds(saved: UserDefaults.standard.object(forKey: QuickWinKeys.softFade) as? Double,
+                                fallback: QuickWinKeys.softFadeDefault)
+    }
+
+    // True when the song playing has the audio tap (the soft fade lives in it).
+    private var hasTap: Bool { player.currentItem?.audioMix != nil }
+
+    // Sound comes back: eased up from silence, or at once when the fade is off or there is no tap.
+    private func startSoundIn(wasFadingOut: Bool) {
+        let seconds = softSeconds
+        if seconds > 0, hasTap {
+            SoftFadeAudio.fadeIn(seconds: seconds, fromSilence: !wasFadingOut)
+        } else {
+            SoftFadeAudio.unity()
+        }
+    }
+
+    // Drops a pending soft pause and puts the volume back to full (a new song is loading).
+    private func cancelSoftFade() {
+        fadeOutTask?.cancel()
+        fadeOutTask = nil
+        SoftFadeAudio.unity()
     }
 
     func togglePlayPause() {
@@ -301,6 +381,7 @@ final class PlayerModel: ObservableObject {
     // Starts the queue's current song (from the beginning unless `startAt` says otherwise).
     // `reason` goes to the log: tap, next, previous, ended, failed, retry...
     private func loadCurrent(play shouldPlay: Bool, reason: String, startAt: Double = 0) {
+        cancelSoftFade()
         // Offline mode (or no network): songs that are not on the phone are skipped at once.
         if shouldPlay, !skipToLocalSong() { return }
         guard let current = queue.current else { return }
@@ -477,7 +558,7 @@ final class PlayerModel: ObservableObject {
     // file is on disk, so the change between songs never waits for the network.
     private func syncPreload(force: Bool) {
         guard player.currentItem != nil else { return }
-        let upcoming = queue.itemAfterEnd()
+        let upcoming = upcomingForPlayer()
         if !force, nextToken != nil, nextQueueID == upcoming?.id { return }
         clearQueuedBlend(reason: "queue")
         preloadTask?.cancel()
@@ -606,14 +687,106 @@ final class PlayerModel: ObservableObject {
     private func queueRanOut() {
         guard isPlaying, hasSong else { return }
         listening?.trackFinished(ended: true)
-        if queue.itemAfterEnd() != nil {
+        if let upcoming = queue.itemAfterEnd() {
+            // "Stop after": the next song is made ready but stays paused.
+            let stop = StopAfterRules.shouldStop(mode: stopAfter, currentAlbum: queue.current?.track.albumKey,
+                                                 nextAlbum: upcoming.track.albumKey)
             queue.advanceAfterEnd()
-            loadCurrent(play: true, reason: "ended")
+            if stop {
+                Log.shared.write("stop after reached")
+                clearStopAfter()
+                loadCurrent(play: false, reason: "stopAfter")
+            } else {
+                loadCurrent(play: true, reason: "ended")
+            }
         } else {
             // The queue is finished: show the last song, stopped at the start.
             Log.shared.write("queue finished")
+            clearStopAfter()
             loadCurrent(play: false, reason: "finished")
         }
+    }
+
+    // MARK: stop after, sleep timer, adding to the queue
+
+    // What the player should line up after this song: nothing when the stop point is right here.
+    private func upcomingForPlayer() -> QueueItem? {
+        guard let upcoming = queue.itemAfterEnd() else { return nil }
+        let stop = StopAfterRules.shouldStop(mode: stopAfter, currentAlbum: queue.current?.track.albumKey,
+                                             nextAlbum: upcoming.track.albumKey)
+        return stop ? nil : upcoming
+    }
+
+    private func stopAfterDidSet(_ old: StopAfter?) {
+        if stopAfter == nil { sleepTimer.songEndWaitOver() }
+        guard !quietStopClear, old != stopAfter, hasSong else { return }
+        // The song after this one may now have to wait (or may be allowed again).
+        queueEdited()
+    }
+
+    // Clears the stop point without touching the player (it fired, or a new queue started).
+    private func clearStopAfter() {
+        guard stopAfter != nil else { return }
+        quietStopClear = true
+        stopAfter = nil
+        quietStopClear = false
+    }
+
+    // The sleep timer's time is up: let the song that is playing finish, then stop.
+    private func armSleepStop() -> Bool {
+        guard hasSong, isPlaying else { return false }
+        stopAfter = .thisSong
+        return true
+    }
+
+    private func disarmSleepStop() {
+        if stopAfter == .thisSong { stopAfter = nil }
+    }
+
+    // Adds songs after the current one (`next`) or at the end. With nothing loaded they start playing.
+    @discardableResult
+    func addToQueue(_ tracks: [Track], next: Bool) -> [Int] {
+        guard !tracks.isEmpty else { return [] }
+        guard hasSong else {
+            play(tracks: tracks, from: 0)
+            return queue.items.map { $0.id }
+        }
+        let before = queue.itemAfterEnd()?.id
+        let ids = next ? queue.insertNext(tracks) : queue.append(tracks)
+        queueChangedByAdding(upcomingBefore: before)
+        return ids
+    }
+
+    // Takes places out of the queue again (never the song playing).
+    func removeQueuePlaces(ids: [Int]) {
+        let before = queue.itemAfterEnd()?.id
+        guard queue.remove(ids: ids) > 0 else { return }
+        queueChangedByAdding(upcomingBefore: before)
+    }
+
+    // The song lined up after this one only needs fixing when it is a different one now.
+    private func queueChangedByAdding(upcomingBefore: Int?) {
+        if upcomingForPlayer()?.id != nextQueueID || queue.itemAfterEnd()?.id != upcomingBefore {
+            queueEdited()
+        } else {
+            startPrefetch()
+            publishNowPlaying()
+        }
+    }
+
+    // Shake to shuffle: the whole library, smart-shuffled (the same path as the Shuffle all intent).
+    private func handleShake() {
+        let active = UIApplication.shared.applicationState == .active
+        let enabled = UserDefaults.standard.object(forKey: QuickWinKeys.shakeShuffle) as? Bool ?? true
+        let now = Date()
+        guard app.phase == .ready, ShakeRules.shouldShuffle(enabled: enabled, appActive: active,
+                                                            lastShake: lastShake, now: now) else { return }
+        let tracks = app.index.tracks
+        guard !tracks.isEmpty else { return }
+        lastShake = now
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        Log.shared.write("shake shuffle")
+        playShuffled(tracks: tracks)
     }
 
     private func itemFailed(_ item: AVPlayerItem) {
@@ -842,6 +1015,9 @@ final class PlayerModel: ObservableObject {
 
     private func stopEverything(clearFiles: Bool) {
         listening?.trackFinished(ended: false)
+        cancelSoftFade()
+        clearStopAfter()
+        sleepTimer.cancel()
         prefetchTask?.cancel()
         prefetchTask = nil
         resetBlend()
@@ -958,7 +1134,7 @@ final class PlayerModel: ObservableObject {
         guard let automix = automix else { return }
         guard blendTask == nil, queuedBlend == nil, !waitingForRetry else { return }
         guard let item = player.currentItem, let current = queue.current,
-              let upcoming = queue.itemAfterEnd() else { return }
+              let upcoming = upcomingForPlayer() else { return }
         if let reason = AutoMixRules.skipReason(out: current.track, incoming: upcoming.track,
                                                 repeatOne: queue.repeatMode == .one,
                                                 gapless: automix.gapless, enabled: automix.enabled) {
@@ -1116,9 +1292,11 @@ final class PlayerModel: ObservableObject {
             let suspended = note.userInfo?[AVAudioSessionInterruptionWasSuspendedKey] as? Bool
             Log.shared.write("interruption began, reason=\(PlayerModel.name(ofInterruptionReason: reasonRaw)) "
                              + "wasSuspended=\(suspended.map { String($0) } ?? "n/a") playing=\(isPlaying)")
+            inInterruption = true
             resumeAfterInterruption = isPlaying
-            if isPlaying { pause() }
+            if isPlaying || fadeOutTask != nil { pause(soft: false) }
         case .ended:
+            inInterruption = false
             let optionValue = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
             let shouldResume = AVAudioSession.InterruptionOptions(rawValue: optionValue).contains(.shouldResume)
             Log.shared.write("interruption ended, shouldResume=\(shouldResume), wasPlaying=\(resumeAfterInterruption)")
@@ -1150,8 +1328,25 @@ final class PlayerModel: ObservableObject {
         Log.shared.write("route change reason=\(PlayerModel.name(of: reason)) now=\(outputs.joined(separator: ",")) playing=\(isPlaying)")
         if reason == .oldDeviceUnavailable && (isPlaying || player.rate > 0) {
             Log.shared.write("audio device unplugged, pausing")
-            pause()
+            pause(soft: false)
         }
+        if reason == .newDeviceAvailable { resumeForNewDevice() }
+    }
+
+    // Headphones, AirPods or a car connected: carry on with the music if it was paused only a moment ago.
+    // Never during a call, and never over someone else's audio.
+    private func resumeForNewDevice() {
+        let session = AVAudioSession.sharedInstance()
+        guard !inInterruption, !session.isOtherAudioPlaying else { return }
+        let external = session.currentRoute.outputs.contains {
+            $0.portType != .builtInSpeaker && $0.portType != .builtInReceiver
+        }
+        guard external else { return }
+        let enabled = UserDefaults.standard.object(forKey: QuickWinKeys.headphonesPlay) as? Bool ?? true
+        guard HeadphonesRules.shouldResume(enabled: enabled, lastPause: lastPausedAt, now: Date(),
+                                           hasSong: hasSong, isPlaying: isPlaying) else { return }
+        Log.shared.write("headphones connected, resuming")
+        play()
     }
 
     private static func name(of reason: AVAudioSession.RouteChangeReason) -> String {
