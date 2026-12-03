@@ -170,6 +170,7 @@ Step 1 (engine, queue, cache, quality, mini player, Now Playing, queue view, fak
 ## Phase 10: downloads
 - BUILT (2026-12-02, branch p10, not released): albums and playlists download in the background (one background URLSession, one song at a time), the Downloads screen (Home card), the round download button, downloaded marks on song rows, Settings → Downloads (Quality, Use mobile data, Offline mode, size). See DESIGN.md "Downloads". Tests: DownloadPlanTests, DownloadStoreTests, DownloadQueueTests, DownloadsUITests (screenshots 31, 31b, 31c, 31d).
 - Phone checks: download an album on Wi-Fi, close the app, check it finishes; turn on Airplane mode and play it; Offline mode skips songs not on the phone; delete one group, then Delete all; size in Settings goes back to 0 MB; a playlist download; mobile data off waits for Wi-Fi.
+- Phone check (AutoMix): download an album never played before, play it on Wi-Fi, AutoMix blends between its songs.
 - Not checked on a phone: background wake-ups (handleBackgroundEvents), real URLSession downloads, covers offline, battery. Also (branch motion-offline): kept moving covers play in Airplane mode (grid, album page, lock screen), the Breathe lock cover is made offline from the downloaded still, removing an album deletes its videos, the size in Settings counts them.
 - Known gap: unfinished downloads restart at the next app-active, network change or settings change, not right when the library loads.
 

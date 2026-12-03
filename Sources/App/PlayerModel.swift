@@ -1316,6 +1316,11 @@ final class PlayerModel: ObservableObject {
         if let original = original, let found = cache.existingFile(for: original), found == file {
             isOriginal = true
         }
+        // A downloaded Original counts too; a smaller download does not (hashing a transcode would be wrong).
+        if !isOriginal, let store = downloads?.store, store.file(forTrack: track.key) == file,
+           store.isOriginal(forTrack: track.key) {
+            isOriginal = true
+        }
         return BlendSong(identity: original?.cacheKey ?? track.key, file: file,
                          isOriginal: isOriginal, duration: seconds)
     }

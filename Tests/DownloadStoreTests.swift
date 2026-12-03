@@ -238,4 +238,16 @@ final class DownloadStoreTests: XCTestCase {
         XCTAssertTrue(store.groups.isEmpty)
         XCTAssertTrue(store.songs.isEmpty)
     }
+
+    func testIsOriginalOnlyForOriginalOnDisk() throws {
+        let store = makeStore()
+        store.add(group("a", ["1", "2"]))
+        XCTAssertTrue(store.store(trackKey: "1", variantTag: PlaybackVariant.original.tag, fileExtension: "m4a", from: try source("x")))
+        XCTAssertTrue(store.store(trackKey: "2", variantTag: PlaybackVariant.transcode(kbps: 320).tag, fileExtension: "m4a", from: try source("y")))
+        XCTAssertTrue(store.isOriginal(forTrack: "1"))
+        XCTAssertFalse(store.isOriginal(forTrack: "2"))
+        XCTAssertFalse(store.isOriginal(forTrack: "99"))
+        try FileManager.default.removeItem(at: try XCTUnwrap(store.file(forTrack: "1")))
+        XCTAssertFalse(store.isOriginal(forTrack: "1"))
+    }
 }

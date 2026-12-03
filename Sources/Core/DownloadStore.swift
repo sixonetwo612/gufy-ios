@@ -176,6 +176,15 @@ final class DownloadStore: @unchecked Sendable {
         }
     }
 
+    // True when the downloaded file for this track is the untouched Original (not a smaller copy).
+    func isOriginal(forTrack trackKey: String) -> Bool {
+        return locked {
+            guard let song = songMap[trackKey], song.variantTag == PlaybackVariant.original.tag else { return false }
+            let url = songsFolder.appendingPathComponent(song.fileName)
+            return FileManager.default.fileExists(atPath: url.path)
+        }
+    }
+
     func progress(of group: DownloadGroup) -> DownloadProgress {
         return locked { DownloadPlan.progress(of: group, songs: songMap) }
     }
