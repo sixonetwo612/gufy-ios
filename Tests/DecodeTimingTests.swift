@@ -287,13 +287,16 @@ final class DecodeTimingTests: XCTestCase {
                 // Each callback is compared on its own: its samples against the original, at the source time it reports.
                 var ds: [Int] = []
                 var shown = 0
+                var all: [String] = []
                 for c in chunks {
                     guard c.valid, c.frames >= 2048 else { continue }
                     let base = Int((Double(c.startValue) / Double(c.timescale) * rate).rounded())
                     guard let d = lag(c.samples, base: base, from: 0, length: min(c.frames, 3584), maxLag: 11025) else { continue }
+                    all.append(String(format: "%.3f:%d", c.start, d))
                     if shown < 4 { emit("\(tag)_t\(Int(start))_chunk\(shown)", f.label, String(format: "src%.5fs", c.start), d); shown += 1 }
                     if c.start >= max(start, 0) + 0.2 { ds.append(d) }   // skip the first moments (start gap, ramp)
                 }
+                print("DECODETIMING|allchunks|\(tag)_t\(Int(start))|file=\(f.label)|\(all.joined(separator: " "))")
                 let sorted = ds.sorted()
                 let median = sorted.isEmpty ? nil : sorted[sorted.count / 2]
                 emit("\(tag)_t\(Int(start))_median", f.label, "all_after_0.2s", median,
