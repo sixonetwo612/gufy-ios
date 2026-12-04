@@ -13,7 +13,7 @@ enum JoinMeasure {
     // Reads `seconds` of the song from `start` (server timing) as one channel at `rate`, with `before` extra
     // frames ahead and `after` behind (fewer when the file is too short; the real counts are returned).
     // Uses AVAudioFile, which places every file type the way the player does.
-    static func phoneDecode(_ url: URL, start: Double, frames: Int, rate: Int, wantBefore: Int, wantAfter: Int)
+    static func phoneDecode(_ url: URL, start: Double, frames: Int, rate: Int, wantBefore: Int, wantAfter: Int, channel: Int? = nil)
         -> (song: [Float], before: Int, after: Int)? {
         guard let file = try? AVAudioFile(forReading: url) else { return nil }
         let sr = file.processingFormat.sampleRate
@@ -35,6 +35,8 @@ enum JoinMeasure {
         let channels = Int(buffer.format.channelCount)
         func raw(_ i: Int) -> Double {
             let k = min(max(i, 0), got - 1)
+            // Normally both channels averaged, like the blend's own mono window; `channel` picks one (tests).
+            if let c = channel, c < channels { return Double(data[c][k]) }
             var s: Float = 0
             for c in 0..<channels { s += data[c][k] }
             return Double(s) / Double(channels)
@@ -58,11 +60,11 @@ enum JoinMeasure {
     }
 
     // Measures both edges. An edge with an unclear match keeps the numbers the server gave.
-    static func align(splice: BlendSplice, edges: BlendEdges, outgoing: URL, incoming: URL) -> Outcome {
+    static func align(splice: BlendSplice, edges: BlendEdges, outgoing: URL, incoming: URL, channel: Int? = nil) -> Outcome {
         let rate = edges.rate
         let reach = Int(JoinAlign.searchSeconds * Double(rate))
         func shift(_ window: [Float], start: Double, file: URL) -> Int? {
-            guard let phone = phoneDecode(file, start: start, frames: window.count, rate: rate, wantBefore: reach, wantAfter: reach) else { print("JOINDBG decode nil"); return nil }
+            guard let phone = phoneDecode(file, start: start, frames: window.count, rate: rate, wantBefore: reach, wantAfter: reach, channel: channel) else { print("JOINDBG decode nil"); return nil }
             guard let m = JoinAlign.match(window: window, song: phone.song, before: phone.before, after: phone.after) else { return nil }
             return m.lag
         }

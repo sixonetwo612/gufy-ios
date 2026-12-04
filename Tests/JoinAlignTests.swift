@@ -8,7 +8,9 @@ import Accelerate
 // signal's own timeline, so its edges are cut straight from the original. After alignment the join must sit
 // on the same sound in the phone's decode of each file, to within 1 ms.
 final class JoinAlignTests: XCTestCase {
-    // label, file, extension, how far (ms) this phone's decode is expected to place the sound (measured on branch decode-timing)
+    // label, file, extension, how far (ms) this phone's decode is expected to place the sound compared with ffmpeg's
+    // (measured on branch decode-timing). ffmpeg does not trim a headerless MP3's 1105 frames of encoder and decoder
+    // delay, so the server's timeline has its sound 1105 frames LATE; Apple trims 529 of them (-12 ms vs ffmpeg).
     static let files: [(String, String, String, Double)] = [
         ("mp3_cbr_noxing", "decodetiming_mp3_cbr", "mp3", -12.0),
         ("mp3_vbr_noxing", "decodetiming_mp3_vbr", "mp3", -12.0),
@@ -75,10 +77,11 @@ final class JoinAlignTests: XCTestCase {
         return Double(bestLag) / 44100 * 1000
     }
 
-    private func edges(_ orig: [Float], rate: Int, outStart: Double, inEnd: Double) -> BlendEdges {
+    // The blend as the server cuts it: its sound sits `late` seconds after the true signal (ffmpeg's timing).
+    private func edges(_ orig: [Float], rate: Int, outStart: Double, inEnd: Double, late: Double) -> BlendEdges {
         let size = rate / 4
-        return BlendEdges(rate: rate, outWindow: cut(orig, start: outStart, count: size, rate: rate), outStart: outStart,
-                          inWindow: cut(orig, start: inEnd - 0.25, count: size, rate: rate), inEnd: inEnd)
+        return BlendEdges(rate: rate, outWindow: cut(orig, start: outStart - late, count: size, rate: rate), outStart: outStart,
+                          inWindow: cut(orig, start: inEnd - 0.25 - late, count: size, rate: rate), inEnd: inEnd)
     }
 
     private func splice(rate: Int, outStart: Double, inEnd: Double) -> BlendSplice {
@@ -93,16 +96,18 @@ final class JoinAlignTests: XCTestCase {
         let outStart = 6.3217, inEnd = 14.2093
         for (label, name, ext, expected) in Self.files where only == nil || only!.contains(label) {
             let url = try resource(name, ext)
+            let lateMs = expected < -1 ? 1105.0 / 44100 * 1000 : 0.0
             let before = splice(rate: rate, outStart: outStart, inEnd: inEnd)
             let started = Date()
-            let outcome = JoinMeasure.align(splice: before, edges: edges(orig, rate: rate, outStart: outStart, inEnd: inEnd),
-                                            outgoing: url, incoming: url)
+            let outcome = JoinMeasure.align(splice: before, edges: edges(orig, rate: rate, outStart: outStart, inEnd: inEnd, late: lateMs / 1000),
+                                            outgoing: url, incoming: url, channel: 0)
             let took = Date().timeIntervalSince(started) * 1000
             let appliedOut = (outcome.splice.outgoingEnd - before.outgoingEnd) * 1000
             let appliedIn = (outcome.splice.incomingFrom - before.incomingFrom) * 1000
             // What the decode really does at each join (independent measurement).
-            let trueOut = try decodeShiftMs(url, orig: orig, at: outStart + 0.3)
-            let trueIn = try decodeShiftMs(url, orig: orig, at: inEnd + 0.3)
+            // (against the blend's own timeline, which is `lateMs` after the true signal)
+            let trueOut = try decodeShiftMs(url, orig: orig, at: outStart + 0.3) - lateMs
+            let trueIn = try decodeShiftMs(url, orig: orig, at: inEnd + 0.3) - lateMs
             // The join sits where the blend's sound is: the old song hands over `trueOut` ms later than planned.
             let errBeforeOut = abs(trueOut), errBeforeIn = abs(trueIn)
             let errAfterOut = abs(trueOut - appliedOut), errAfterIn = abs(trueIn - appliedIn)
@@ -135,11 +140,11 @@ final class JoinAlignTests: XCTestCase {
         let orig = try original()
         let url = try resource("decodetiming_mp3_cbr", "mp3")
         let rate = 48000
-        var e = edges(orig, rate: rate, outStart: 6.3217, inEnd: 14.2093)
+        var e = edges(orig, rate: rate, outStart: 6.3217, inEnd: 14.2093, late: 0)
         e.outWindow = noise(rate / 4, seed: 1)
         e.inWindow = [Float](repeating: 0, count: rate / 4)       // silence
         let plan = splice(rate: rate, outStart: 6.3217, inEnd: 14.2093)
-        let outcome = JoinMeasure.align(splice: plan, edges: e, outgoing: url, incoming: url)
+        let outcome = JoinMeasure.align(splice: plan, edges: e, outgoing: url, incoming: url, channel: 0)
         XCTAssertEqual(outcome.splice, plan)
         XCTAssertNil(outcome.outFrames)
         XCTAssertNil(outcome.inFrames)
@@ -149,10 +154,10 @@ final class JoinAlignTests: XCTestCase {
         let orig = try original()
         let url = try resource("decodetiming_mp3_cbr", "mp3")
         let rate = 48000
-        var e = edges(orig, rate: rate, outStart: 6.3217, inEnd: 14.2093)
+        var e = edges(orig, rate: rate, outStart: 6.3217, inEnd: 14.2093, late: 0)
         e.inWindow = noise(rate / 4, seed: 7)
         let plan = splice(rate: rate, outStart: 6.3217, inEnd: 14.2093)
-        let outcome = JoinMeasure.align(splice: plan, edges: e, outgoing: url, incoming: url)
+        let outcome = JoinMeasure.align(splice: plan, edges: e, outgoing: url, incoming: url, channel: 0)
         XCTAssertNotNil(outcome.outFrames)
         XCTAssertNil(outcome.inFrames)
         XCTAssertEqual(outcome.splice.incomingFrom, plan.incomingFrom)
