@@ -23,7 +23,8 @@ struct SongShareSheet: View {
             if let cover = cover {
                 ShareCardPreview(format: format, card: SongShareCard(track: track, cover: cover, tint: tint, size: format.size))
                 ShareControls(format: $format, fileName: ShareFileName.make(title: track.title, artist: track.shownArtist),
-                              shareTitle: track.title, renderKey: track.key, shareId: "songShareButton") { shape in
+                              shareTitle: track.title, renderKey: track.key, shareId: "songShareButton",
+                              link: GufyLink.song(title: track.title, artist: track.shownArtist, album: track.album).url) { shape in
                     SongShareCard(track: track, cover: cover, tint: tint, size: shape.size)
                 }
             } else {
@@ -42,9 +43,22 @@ struct SongShareSheet: View {
     }
 }
 
-// The picture itself: cover, title, artist and a small Gufy mark on the cover's colour.
+// The song's picture.
 struct SongShareCard: View {
     let track: Track
+    let cover: UIImage
+    let tint: RGBColor?
+    let size: CGSize
+
+    var body: some View {
+        SharePictureCard(title: track.title, subtitle: track.shownArtist, cover: cover, tint: tint, size: size)
+    }
+}
+
+// The picture itself: cover, title, subtitle (artist) and a small Gufy mark on the cover's colour.
+struct SharePictureCard: View {
+    let title: String
+    let subtitle: String
     let cover: UIImage
     let tint: RGBColor?
     let size: CGSize
@@ -63,13 +77,13 @@ struct SongShareCard: View {
                     .clipShape(RoundedRectangle(cornerRadius: coverSide * 0.04))
                     .shadow(color: .black.opacity(0.5), radius: 40, y: 20)
                 VStack(spacing: 14) {
-                    Text(track.title)
+                    Text(title)
                         .font(Velvet.Font.serif(story ? 76 : 62, relativeTo: .largeTitle))
                         .foregroundColor(Velvet.Color.text)
                         .multilineTextAlignment(.center)
                         .lineLimit(3)
                         .minimumScaleFactor(0.5)
-                    Text(track.shownArtist)
+                    Text(subtitle)
                         .font(Velvet.Font.medium(story ? 44 : 38, relativeTo: .title2))
                         .foregroundColor(Velvet.Color.muted)
                         .multilineTextAlignment(.center)

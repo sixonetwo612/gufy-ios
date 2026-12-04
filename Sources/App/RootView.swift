@@ -233,14 +233,16 @@ struct MainTabView: View {
                 LaunchPage.applyOnce(to: router, isFake: model.isFake)
                 openPending()
                 openSearchIfAsked()
+                openLinkIfAsked()
                 quick.runPending()
             }
             .onChange(of: router.pending) { _, _ in openPending() }
             // The library or mixes may still be loading when the app is opened by a tap.
-            .onChange(of: model.index.albums.count) { _, _ in openPending(); quick.runPending() }
+            .onChange(of: model.index.albums.count) { _, _ in openPending(); openLinkIfAsked(); quick.runPending() }
             .onChange(of: mixes.mixes.count) { _, _ in openPending(); quick.runPending() }
             .onChange(of: quick.pending) { _, _ in quick.runPending() }
             // Search was asked for (a quick action): show that tab.
+            .onChange(of: router.link) { _, _ in openLinkIfAsked() }
             .onChange(of: router.openSearch) { _, _ in openSearchIfAsked() }
             // Now Playing: a full-screen page over everything. It flies up out of the mini player
             // (the small cover grows into the big one as the page fades in) and closes by pulling
@@ -258,6 +260,17 @@ struct MainTabView: View {
                 .ignoresSafeArea()
                 .animation(.spring(response: 0.45, dampingFraction: 0.88), value: showNowPlaying)
             }
+    }
+
+    // A shared link: show the album it names; if the library has no such album, open Search.
+    private func openLinkIfAsked() {
+        guard let link = router.link, model.phase == .ready, !model.index.albums.isEmpty else { return }
+        router.link = nil
+        if let album = link.findAlbum(in: model.index.albums) {
+            router.pending = .album(album.id)
+        } else {
+            router.openSearch = true
+        }
     }
 
     private func openSearchIfAsked() {

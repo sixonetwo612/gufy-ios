@@ -33,6 +33,9 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         GufyCommit: "$(GUFY_COMMIT)"
         UIBackgroundModes: [audio]
+        CFBundleURLTypes:
+          - CFBundleURLName: xyz.gufy.player.link
+            CFBundleURLSchemes: [gufy]
         UIApplicationShortcutItems:
           - UIApplicationShortcutItemType: xyz.gufy.player.continue
             UIApplicationShortcutItemTitle: "Continue playing"

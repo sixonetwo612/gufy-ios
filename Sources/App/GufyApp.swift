@@ -124,6 +124,10 @@ struct GufyApp: App {
                 .environmentObject(stemMixer)
                 .environmentObject(downloads)
                 .environmentObject(AppServices.router)
+                // A shared gufy:// link was tapped.
+                .onOpenURL { url in
+                    if let link = GufyLink.parse(url) { AppServices.router.link = link }
+                }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .background {
                         RunMarker.appWentToBackground(playing: player.isPlaying)
