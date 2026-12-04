@@ -18,6 +18,10 @@ enum WidgetKinds {
     static let nowPlaying = "xyz.gufy.player.nowplaying"
     static let playPauseControl = "xyz.gufy.player.control.playpause"
     static let playMixControl = "xyz.gufy.player.control.playmix"
+    static let nextControl = "xyz.gufy.player.control.next"
+    static let previousControl = "xyz.gufy.player.control.previous"
+    static let likeControl = "xyz.gufy.player.control.like"
+    static let shuffleControl = "xyz.gufy.player.control.shuffle"
 }
 
 struct WidgetSong: Codable, Equatable, Hashable {
@@ -35,6 +39,7 @@ struct WidgetSnapshot: Codable, Equatable {
     var recent: [WidgetSong]     // up to 4 songs played before the current one, newest first
     var topMixName: String?      // the first "Made for you" mix
     var topMixID: String?
+    var isLiked: Bool?           // the current song's heart; nil = not known
 
     static let recentLimit = 4
     static let empty = WidgetSnapshot(current: nil, isPlaying: false, recent: [], topMixName: nil, topMixID: nil)
@@ -55,6 +60,7 @@ struct WidgetSnapshot: Codable, Equatable {
         }
         copy.current = song
         copy.isPlaying = isPlaying
+        copy.isLiked = nil       // it belonged to the old song
         return copy
     }
 

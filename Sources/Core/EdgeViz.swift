@@ -41,36 +41,55 @@ enum EdgeVizStyle: String, Codable, CaseIterable, Equatable {
 // How the edge moves. Calm follows the mood, Smooth bounce jumps on a beat and settles with a little
 // spring, Punchy snaps to every hit.
 enum EdgeVizMotion: String, Codable, CaseIterable, Equatable {
-    case calm, smoothBounce, punchy
+    case calm, smoothBounce, punchy, liquid, flow, snappy, elastic
 
     var displayName: String {
         switch self {
         case .calm: return "Calm"
         case .smoothBounce: return "Smooth bounce"
         case .punchy: return "Punchy"
+        case .liquid: return "Liquid"
+        case .flow: return "Flow"
+        case .snappy: return "Snappy"
+        case .elastic: return "Elastic"
         }
     }
 }
 
 // Where the edge's colour comes from.
 enum EdgeVizColour: String, Codable, CaseIterable, Equatable {
-    case cover, milk, twoTone
+    case cover, milk, twoTone, rainbow, neon, heat, silver
 
     var displayName: String {
         switch self {
         case .cover: return "Cover colour"
         case .milk: return "Milky white"
         case .twoTone: return "Two-tone"
+        case .rainbow: return "Rainbow"
+        case .neon: return "Neon"
+        case .heat: return "Heat"
+        case .silver: return "Silver"
         }
     }
+
+    // True when the colour comes from the song's cover (so the cover has to be read).
+    var usesCover: Bool { self == .cover || self == .twoTone }
 }
 
 // What the user chose. Saved as JSON. Defaults: off, normal strength, smooth bounce, the cover's colour.
+// Every newer field has a default, so settings saved by an older version still load.
 struct EdgeVizSettings: Codable, Equatable {
     var style: EdgeVizStyle = .off
     var intensity: Double = 1.0
     var motion: EdgeVizMotion = .smoothBounce
     var colour: EdgeVizColour = .cover
+    var beatSync = true          // bounce on every beat, on time
+    var kickGlow = true          // a soft glow on each kick
+    var sparks = true            // sparks on big moments
+    var voiceLine = true         // a second, thinner line that follows the singing
+    var height: EdgeHeight = .medium
+    var barLook: EdgeBarLook = .frosted
+    var neonHex = EdgeHex.defaultNeon
 
     static let intensityRange: ClosedRange<Double> = 0...2
     static let intensityStep = 0.05
@@ -84,7 +103,10 @@ struct EdgeVizSettings: Codable, Equatable {
     }
 
     // Older saves have no motion or colour, and a yes/no "tint" instead (no = milky white).
-    private enum CodingKeys: String, CodingKey { case style, intensity, motion, colour, tint }
+    private enum CodingKeys: String, CodingKey {
+        case style, intensity, motion, colour, tint
+        case beatSync, kickGlow, sparks, voiceLine, height, barLook, neonHex
+    }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -96,6 +118,14 @@ struct EdgeVizSettings: Codable, Equatable {
         } else {
             colour = (try c.decodeIfPresent(Bool.self, forKey: .tint) ?? true) ? .cover : .milk
         }
+        // The newer fields never fail the whole load: a missing or unknown value takes the default.
+        beatSync = (try? c.decodeIfPresent(Bool.self, forKey: .beatSync)) ?? true
+        kickGlow = (try? c.decodeIfPresent(Bool.self, forKey: .kickGlow)) ?? true
+        sparks = (try? c.decodeIfPresent(Bool.self, forKey: .sparks)) ?? true
+        voiceLine = (try? c.decodeIfPresent(Bool.self, forKey: .voiceLine)) ?? true
+        height = (try? c.decodeIfPresent(EdgeHeight.self, forKey: .height)) ?? .medium
+        barLook = (try? c.decodeIfPresent(EdgeBarLook.self, forKey: .barLook)) ?? .frosted
+        neonHex = (try? c.decodeIfPresent(String.self, forKey: .neonHex)) ?? EdgeHex.defaultNeon
     }
 
     func encode(to encoder: Encoder) throws {
@@ -104,6 +134,13 @@ struct EdgeVizSettings: Codable, Equatable {
         try c.encode(intensity, forKey: .intensity)
         try c.encode(motion, forKey: .motion)
         try c.encode(colour, forKey: .colour)
+        try c.encode(beatSync, forKey: .beatSync)
+        try c.encode(kickGlow, forKey: .kickGlow)
+        try c.encode(sparks, forKey: .sparks)
+        try c.encode(voiceLine, forKey: .voiceLine)
+        try c.encode(height, forKey: .height)
+        try c.encode(barLook, forKey: .barLook)
+        try c.encode(neonHex, forKey: .neonHex)
     }
 
     // Keeps the strength inside 0...2 on steps of 0.05 (an old or hand-edited file cannot break the drawing).
@@ -111,6 +148,7 @@ struct EdgeVizSettings: Codable, Equatable {
         var s = self
         let clamped = min(max(s.intensity, 0), 2)
         s.intensity = (clamped / Self.intensityStep).rounded() * Self.intensityStep
+        if EdgeHex.parse(s.neonHex) == nil { s.neonHex = EdgeHex.defaultNeon }
         return s
     }
 }
@@ -175,9 +213,11 @@ struct EdgeState: Equatable {
 
     // Moves one frame on. While playing the columns follow the band levels with the chosen motion;
     // while paused they ease down to flat.
+    // `pulse` (0...1) is the beat bounce: it lifts the columns for a moment, most in the middle.
     mutating func step(bands: [Float], playing: Bool, dt: Float, intensity: Float,
-                       motion: EdgeVizMotion = .smoothBounce) {
-        let spread = EdgeMath.spreadBands(bands, columns: EdgeMath.columns)
+                       motion: EdgeVizMotion = .smoothBounce, pulse: Float = 0) {
+        let spread = EdgeLayout.spreadMiddle(bands, columns: EdgeMath.columns)
+        let before = raw
         let loudness = EdgeMath.loudness(bands)
         if playing { average = EdgeAutoLevel.step(average: average, loudness: loudness, dt: dt) }
         let gain = EdgeAutoLevel.gain(average: average)
@@ -187,7 +227,10 @@ struct EdgeState: Equatable {
         for i in 0..<EdgeMath.columns {
             if playing {
                 let shaped = EdgeMath.shape(spread[i], intensity: intensity)
-                let target = EdgeMotionMath.shapeTarget(shaped, mean: mean, motion: motion) * gain
+                var lean = EdgeMotionMath.shapeTarget(shaped, mean: mean, motion: motion)
+                if motion == .flow { lean = EdgeMotionMath.flowTarget(own: lean, inner: before[EdgeLayout.innerColumn(of: i, columns: EdgeMath.columns)]) }
+                let boost = pulse * EdgeLayout.pulseWeight(column: i, columns: EdgeMath.columns)
+                let target = min((lean + boost) * gain, 1.3)
                 let next = EdgeMotionMath.step(position: raw[i], velocity: velocity[i], target: target, dt: dt, motion: motion)
                 raw[i] = next.position
                 velocity[i] = next.velocity
@@ -279,13 +322,24 @@ enum EdgeMotionMath {
         switch motion {
         case .calm: return (6, 1)
         case .smoothBounce: return (15, 0.55)
-        case .punchy: return nil
+        case .punchy, .snappy: return nil
+        case .liquid: return (3.5, 1)       // slow and thick, never overshoots
+        case .flow: return (9, 0.8)         // a gentle swing; the wave travels (see flowTarget)
+        case .elastic: return (11, 0.28)    // swings past the mark and wobbles back
         }
     }
 
+    // Flow: each column leans on its neighbour nearer the middle (as it was a moment ago), so a hit in the
+    // middle travels outwards as a wave.
+    static func flowTarget(own: Float, inner: Float) -> Float { 0.55 * own + 0.45 * inner }
+
     // Calm follows the mood more than the beat: each column leans 60% towards the average of all columns.
     static func shapeTarget(_ column: Float, mean: Float, motion: EdgeVizMotion) -> Float {
-        motion == .calm ? 0.4 * column + 0.6 * mean : column
+        switch motion {
+        case .calm: return 0.4 * column + 0.6 * mean
+        case .liquid: return 0.5 * column + 0.5 * mean
+        default: return column
+        }
     }
 
     // One step of a column towards `target`. dt (seconds) is clamped to 0...0.1. Never goes below flat.
@@ -293,7 +347,9 @@ enum EdgeMotionMath {
                      motion: EdgeVizMotion) -> (position: Float, velocity: Float) {
         let t = min(max(dt, 0), 0.1)
         guard let s = spring(motion) else {
-            let p = EdgeMath.follow(position, target, dt: t, attack: 45, release: 12)
+            // Punchy: quick up, medium down. Snappy: very quick both ways.
+            let fast = motion == .snappy
+            let p = EdgeMath.follow(position, target, dt: t, attack: fast ? 90 : 45, release: fast ? 30 : 12)
             return (max(p, 0), 0)
         }
         let a = position - target
@@ -323,6 +379,8 @@ struct EdgePalette: Equatable {
     var left: RGBColor
     var right: RGBColor
     var strength: Double
+    // 0 = plain (left to right), 1 = rainbow (hue runs along the bar), 2 = heat (the colour follows the height).
+    var mode: Float = 0
 
     static let milk = EdgePalette(left: RGBColor(r: 1, g: 1, b: 1), right: RGBColor(r: 1, g: 1, b: 1), strength: 0)
 
@@ -335,7 +393,19 @@ struct EdgePalette: Equatable {
     }
 
     // The colours for a colour setting and the song's cover colour (nil while unknown = milky white).
-    static func make(_ mode: EdgeVizColour, cover: RGBColor?) -> EdgePalette {
+    // `neon` is the picked neon colour (only used by Neon).
+    static func make(_ mode: EdgeVizColour, cover: RGBColor?, neon: RGBColor? = nil) -> EdgePalette {
+        let white = RGBColor(r: 1, g: 1, b: 1)
+        switch mode {
+        case .rainbow: return EdgePalette(left: white, right: white, strength: 1, mode: 1)
+        case .heat: return EdgePalette(left: white, right: white, strength: 1, mode: 2)
+        case .silver:
+            return EdgePalette(left: RGBColor(r: 0.70, g: 0.74, b: 0.80), right: RGBColor(r: 0.88, g: 0.90, b: 0.94), strength: 1)
+        case .neon:
+            let lit = CoverColorMath.towardWhite(neon ?? RGBColor(r: 0, g: 0.9, b: 1), amount: 0.1)
+            return EdgePalette(left: lit, right: lit, strength: 1)
+        default: break
+        }
         guard mode != .milk, let c = cover else { return .milk }
         let lit = CoverColorMath.towardWhite(c, amount: 0.25)
         if mode == .cover { return EdgePalette(left: lit, right: lit, strength: 1) }
@@ -346,7 +416,8 @@ struct EdgePalette: Equatable {
     func mixed(with other: EdgePalette, _ t: Double) -> EdgePalette {
         func lerp(_ a: Double, _ b: Double) -> Double { a + (b - a) * t }
         func lerp(_ a: RGBColor, _ b: RGBColor) -> RGBColor { RGBColor(r: lerp(a.r, b.r), g: lerp(a.g, b.g), b: lerp(a.b, b.b)) }
-        return EdgePalette(left: lerp(left, other.left), right: lerp(right, other.right), strength: lerp(strength, other.strength))
+        return EdgePalette(left: lerp(left, other.left), right: lerp(right, other.right), strength: lerp(strength, other.strength),
+                           mode: t < 0.5 ? mode : other.mode)
     }
 }
 

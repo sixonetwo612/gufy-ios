@@ -13,11 +13,13 @@ struct MiniPlayerView: View {
     var compact = false          // the tab bar is shrunk: only cover, title and play/pause
 
     @State private var skipTick = 0
+    @State private var dragX: CGFloat = 0        // how far the cover and text follow the finger
+    @State private var justSwiped = false        // stops a swipe from also counting as a tap
 
     var body: some View {
         if let track = player.currentTrack {
             HStack(spacing: 10) {
-                Button(action: open) {
+                Button(action: openUnlessSwiped) {
                     HStack(spacing: 10) {
                         CoverView(thumb: track.thumb, title: track.album, pixels: 150, corner: 8,
                                   motion: MotionAlbum(track: track))
@@ -37,10 +39,14 @@ struct MiniPlayerView: View {
                         }
                         Spacer(minLength: 0)
                     }
+                    .offset(x: reduceMotion ? 0 : dragX)    // only the inside moves, not the reported bar frame
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .simultaneousGesture(swipeGesture)
                 .accessibilityIdentifier("miniPlayerOpen")
+                .accessibilityAction(named: "Next song") { goNext() }
+                .accessibilityAction(named: "Previous song") { goPrevious() }
 
                 Button(action: { player.togglePlayPause() }) {
                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
@@ -55,7 +61,7 @@ struct MiniPlayerView: View {
                 .accessibilityIdentifier("miniPlayPause")
 
                 if !compact {
-                    Button(action: { skipTick += 1; player.next() }) {
+                    Button(action: { goNext() }) {
                         Image(systemName: "forward.fill")
                             .font(.title3)
                             .frame(width: 40, height: 40)
@@ -70,12 +76,7 @@ struct MiniPlayerView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, inAccessory ? 0 : 6)
             .background {
-                if !inAccessory {
-                    Capsule()
-                        .fill(.ultraThinMaterial)
-                        .overlay(Capsule().fill(Velvet.Color.bar.opacity(0.62)))
-                        .overlay(Capsule().stroke(Velvet.Color.rule, lineWidth: 1))
-                }
+                if !inAccessory { MiniBarBackground() }
             }
             // The edge visualizer is its own layer over the tab view (RootView); the bar only tells it where it is.
             .reportsEdgeBarFrame()
@@ -86,6 +87,49 @@ struct MiniPlayerView: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("miniPlayer")
         }
+    }
+}
+
+extension MiniPlayerView {
+    private func goNext() {
+        guard player.queue.canGoNext else { return }
+        skipTick += 1
+        player.next()
+    }
+
+    private func goPrevious() {
+        skipTick += 1
+        player.previous()
+    }
+
+    // A tap opens Now Playing, but not right after a swipe.
+    private func openUnlessSwiped() {
+        if justSwiped { return }
+        open()
+    }
+
+    // Swipe left for the next song, right for the previous one.
+    private var swipeGesture: some Gesture {
+        DragGesture(minimumDistance: 12)
+            .onChanged { value in
+                if abs(value.translation.width) > 1.5 * abs(value.translation.height) {
+                    dragX = CGFloat(MiniSwipe.follow(Double(value.translation.width)))
+                }
+            }
+            .onEnded { value in
+                let action = MiniSwipe.action(dx: Double(value.translation.width),
+                                              dy: Double(value.translation.height),
+                                              predictedDx: Double(value.predictedEndTranslation.width))
+                withAnimation(reduceMotion ? nil : .spring(duration: 0.3)) { dragX = 0 }
+                // The drag moved, so ignore the tap that may follow it.
+                justSwiped = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { justSwiped = false }
+                switch action {
+                case .next: goNext()
+                case .previous: goPrevious()
+                case .none: break
+                }
+            }
     }
 }
 

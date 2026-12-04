@@ -1,24 +1,45 @@
 import SwiftUI
+import UIKit
 
-// The full player: glowing cover, title, progress bar, glass transport buttons, shuffle and repeat.
+// The full player, art first. The cover fills the screen's width from the very top and melts
+// into a soft blurred background; under it: the song, a progress bar shaped like the song,
+// back / play / next, and one row of small icons (lyrics, queue, visualizer, more).
+// There is no Done button: pull the page down to close it (or use VoiceOver's escape gesture).
 struct NowPlayingView: View {
     @EnvironmentObject private var player: PlayerModel
     @EnvironmentObject private var listening: ListeningModel
     @EnvironmentObject private var mixes: MixesModel
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var karaoke: KaraokeModel
     @EnvironmentObject private var stemMixer: StemMixerModel
     @EnvironmentObject private var songInfo: SongInfoModel
     @EnvironmentObject private var equalizer: EqualizerModel
+    @AppStorage(NowPlayingBackground.key) private var backgroundSetting = NowPlayingBackground.blur.rawValue
+    @AppStorage(NowPlayingLyricLine.key) private var showLyricLine = false
+
+    // Closes the page (the owner of the page removes it).
+    let close: () -> Void
+
     @State private var showQueue = false
     @State private var showLyrics = false
     @State private var showKaraoke = false
     @State private var showStemMixer = false
     @State private var showSongInfo = false
     @State private var showMilk = false
+    @State private var showMore = false
+    @State private var afterMore: MoreChoice?
     @State private var skipTick = 0
+    @State private var scrubbing = false
+    @State private var coverBusy = false      // two fingers are pinching the cover
+    @State private var feelBeat = false       // "Feel the beat": off again whenever this page closes
+    @State private var viewing: Track?        // the cover shown full size
+    @State private var sharing: Track?        // the song being shared
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.accessibilitySwitchControlEnabled) private var switchControl
+
+    // What the "More" sheet can open next (it closes first, then this opens).
+    enum MoreChoice { case songInfo, karaoke, mixer }
 
     var body: some View {
         let track = player.currentTrack
@@ -29,86 +50,264 @@ struct NowPlayingView: View {
 
     private func screen(track: Track?, tint: RGBColor?) -> some View {
         let accent = Velvet.Color.accent(tint)
-        return NavigationStack {
-            ScrollView {
-                VStack(spacing: 20) {
-                    if let track = track {
-                        CoverView(thumb: track.thumb, title: track.album, pixels: 600, corner: Velvet.Shape.cover,
-                                  motion: MotionAlbum(track: track))
-                            .frame(maxWidth: 230)
-                            // The glow: the cover's colour, 15% toward white.
-                            .shadow(color: Velvet.Color.glowShadow(tint), radius: 13, x: 0, y: 12)
-                            .padding(.top, 8)
-                        VStack(spacing: 6) {
-                            Text(track.album.uppercased())
-                                .font(Velvet.Font.caps)
-                                .foregroundColor(Velvet.Color.muted)
-                                .lineLimit(1)
-                            Text(track.title)
-                                .font(Velvet.Font.nowPlayingTitle)
-                                .foregroundColor(Velvet.Color.text)
-                                .multilineTextAlignment(.center)
-                                .accessibilityIdentifier("nowPlayingTitle")
-                            Text(track.shownArtist)
-                                .font(Velvet.Font.semibold(17, relativeTo: .headline))
-                                .foregroundColor(accent)
-                        }
-                        StatePills()
-                        ProgressBar()
-                        controls(accent: accent)
+        return GeometryReader { geo in
+            let width = geo.size.width
+            let height = geo.size.height
+            let bottomInset = Self.safeInsets.bottom
+            // The cover is as wide as the screen; on a short phone it is cropped so the controls still fit.
+            let artHeight = min(width, max(height - 400, width * 0.6))
+            ZStack(alignment: .top) {
+                background(track: track)
+                if let track = track {
+                    art(track: track, tint: tint, width: width, height: artHeight)
+                    VStack(spacing: 0) {
+                        titleBlock(track: track, accent: accent)
+                        Spacer(minLength: 8)
+                        SongShapeBar(scrubbing: $scrubbing, accent: accent)
+                        Spacer(minLength: 8)
+                        transport
                         if let message = player.errorMessage {
                             Text(message)
                                 .font(Velvet.Font.medium(13, relativeTo: .footnote))
                                 .foregroundColor(.red)
+                                .padding(.top, 6)
                         }
-                        UpNextSection(accent: accent, showQueue: { showQueue = true })
-                    } else {
-                        Text("Nothing is playing.")
-                            .foregroundColor(Velvet.Color.muted)
+                        Spacer(minLength: 8)
+                        iconRow(accent: accent)
                     }
+                    .padding(.horizontal, 28)
+                    .padding(.top, artHeight - 28)
+                    .padding(.bottom, bottomInset + 6)
+                    .frame(width: width, height: height, alignment: .top)
+                } else {
+                    Text("Nothing is playing.")
+                        .foregroundColor(Velvet.Color.muted)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .padding(.horizontal, 24)
-                .padding(.bottom, 24)
+                closeButtons
             }
-            // A stronger, longer wash than the other pages: the whole screen carries the cover's colour.
-            .velvetBackground(tint, glow: 0.5, reach: 0.65)
-            .navigationTitle("Now Playing")
-            .navigationBarTitleDisplayMode(.inline)
-            .modifier(MinimizingToolbar())
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    // Light text on purpose: the default purple-on-purple glass was hard to read.
-                    Button(action: { dismiss() }) {
-                        Text("Done")
-                            .font(Velvet.Font.bold(16, relativeTo: .body))
-                            .foregroundStyle(Velvet.Color.text)
-                    }
+            .frame(width: width, height: height, alignment: .top)
+        }
+        .ignoresSafeArea()
+        .background(Color.black)
+        .pullDownToClose(blocked: Binding(get: { scrubbing || coverBusy }, set: { _ in }), close: close)
+        .modifier(BeatTaps(on: $feelBeat))
+        .accessibilityAddTraits(.isModal)
+        .tint(accent)
+        .modifier(NowPlayingSheets(
+            showQueue: $showQueue, showSongInfo: $showSongInfo, showKaraoke: $showKaraoke,
+            showStemMixer: $showStemMixer, showMilk: $showMilk, showLyrics: $showLyrics,
+            showMore: $showMore, afterMore: $afterMore))
+        .fullScreenCover(item: $viewing) { track in
+            CoverViewer(track: track, close: { viewing = nil })
+                .environmentObject(model)
+        }
+        .sheet(item: $sharing) { track in
+            SongShareSheet(track: track)
+                .environmentObject(model)
+        }
+    }
+
+    // Something was picked on the cover (its menu, or a pinch).
+    private func openFromCover(_ choice: CoverChoice, track: Track) {
+        switch choice {
+        case .fullSize: viewing = track
+        case .songInfo: showSongInfo = true
+        case .share: sharing = track
+        }
+    }
+
+    // The window's safe-area insets (the screen is laid out edge to edge, so they are measured here).
+    private static var safeInsets: UIEdgeInsets {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        return scene?.keyWindow?.safeAreaInsets ?? .zero
+    }
+
+    // MARK: background
+
+    @ViewBuilder
+    private func background(track: Track?) -> some View {
+        if NowPlayingBackground.resolve(backgroundSetting) == .black {
+            Color.black
+        } else {
+            BlurredCoverBackground(track: track)
+        }
+    }
+
+    // MARK: art
+
+    // The cover, full width from the top edge, melting into the background over its bottom 30%.
+    // Paused, it shrinks a little; playing, it springs back.
+    private func art(track: Track, tint: RGBColor?, width: CGFloat, height: CGFloat) -> some View {
+        CoverView(thumb: track.thumb, title: track.album, pixels: 600, corner: 0,
+                  motion: MotionAlbum(track: track))
+            .frame(width: width, height: width)
+            .frame(width: width, height: height, alignment: .top)
+            .clipped()
+            .mask(
+                LinearGradient(stops: [.init(color: .black, location: 0),
+                                       .init(color: .black, location: 0.7),
+                                       .init(color: .clear, location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+            )
+            .scaleEffect(player.isPlaying ? 1 : 0.94, anchor: .top)
+            .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.62), value: player.isPlaying)
+            .accessibilityHidden(true)
+            // Its own layer, so the menu and the gestures never touch the moving cover.
+            // It stops where the song's title block starts.
+            .overlay(alignment: .top) {
+                CoverTouchLayer(track: track, accent: Velvet.Color.accent(tint), busy: $coverBusy,
+                                feelBeat: $feelBeat, open: { openFromCover($0, track: track) })
+                    .frame(width: width, height: max(height - 28, 0))
+            }
+    }
+
+    // MARK: title
+
+    private func titleBlock(track: Track, accent: Color) -> some View {
+        VStack(spacing: 5) {
+            Text(track.album.uppercased())
+                .font(Velvet.Font.caps)
+                .foregroundColor(Velvet.Color.muted)
+                .lineLimit(1)
+            Text(track.title)
+                .font(Velvet.Font.extraBold(26, relativeTo: .title2))
+                .foregroundColor(Velvet.Color.text)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+                .accessibilityIdentifier("nowPlayingTitle")
+            Text(track.shownArtist)
+                .font(Velvet.Font.bold(17, relativeTo: .headline))
+                .foregroundColor(accent)
+                .lineLimit(1)
+            if showLyricLine {
+                LyricLineUnderTitle(track: track)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    // MARK: controls
+
+    private var transport: some View {
+        VelvetGlassGroup(spacing: 24) {
+            HStack(spacing: 28) {
+                Button(action: { skipTick += 1; player.previous() }) {
+                    Image(systemName: "backward.fill")
+                        .font(.title2)
+                        .frame(width: 56, height: 56)
+                        .modifier(VelvetGlassCircle())
+                }
+                .accessibilityLabel("Previous song")
+                .accessibilityIdentifier("previousButton")
+                Button(action: { player.togglePlayPause() }) {
+                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 30))
+                        .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                        .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: player.isPlaying)
+                        .frame(width: 72, height: 72)
+                        .modifier(VelvetGlassCircle())
+                }
+                .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
+                .accessibilityIdentifier("playPauseButton")
+                Button(action: { skipTick += 1; player.next() }) {
+                    Image(systemName: "forward.fill")
+                        .font(.title2)
+                        .frame(width: 56, height: 56)
+                        .modifier(VelvetGlassCircle())
+                }
+                .disabled(!player.queue.canGoNext)
+                .accessibilityLabel("Next song")
+                .accessibilityIdentifier("nextButton")
+            }
+            .buttonStyle(.plain)
+            .foregroundColor(Velvet.Color.text)
+        }
+        .sensoryFeedback(.impact(weight: .light), trigger: player.isPlaying)
+        .sensoryFeedback(.impact(weight: .light), trigger: skipTick)
+    }
+
+    // One row of small icons along the bottom.
+    private func iconRow(accent: Color) -> some View {
+        HStack(spacing: 0) {
+            iconButton("quote.bubble", label: "Lyrics", id: "lyricsButton") { showLyrics = true }
+            iconButton("list.bullet", label: "Queue", id: "queueButton") { showQueue = true }
+            iconButton("waveform.path.ecg", label: "Full-screen visualizer", id: "milkButton") { showMilk = true }
+            iconButton("ellipsis", label: "More", id: "moreButton") { showMore = true }
+        }
+        .font(.title3)
+    }
+
+    private func iconButton(_ symbol: String, label: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .foregroundColor(Velvet.Color.muted)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(id)
+    }
+
+    // For VoiceOver (and the tests): a "Close" button that cannot be seen. Everyone else pulls the page down.
+    private var closeButtons: some View {
+        ZStack {
+            Button(action: close) { Color.clear.frame(width: 120, height: 60).contentShape(Rectangle()) }
+                .accessibilityLabel("Close")
+                .accessibilityIdentifier("nowPlayingClose")
+            // The demo library only: the older id the Milk screen test still taps. Remove with that test's update.
+            if model.isFake {
+                Button(action: close) { Color.clear.frame(width: 120, height: 60).contentShape(Rectangle()) }
+                    .accessibilityLabel("Close")
                     .accessibilityIdentifier("nowPlayingDone")
-                }
-                ToolbarItem(placement: .topBarLeading) {
-                    Button(action: { showQueue = true }) {
-                        Image(systemName: "list.bullet")
-                            .foregroundStyle(Velvet.Color.text)
-                    }
-                    .accessibilityLabel("Queue")
-                    .accessibilityIdentifier("queueButton")
-                }
-                ToolbarItem(placement: .topBarLeading) {
-                    Button(action: { showSongInfo = true }) {
-                        Image(systemName: "info.circle")
-                            .foregroundStyle(Velvet.Color.text)
-                    }
-                    .accessibilityLabel("Song info")
-                    .accessibilityIdentifier("songInfoButton")
-                }
-                ToolbarItem(placement: .topBarLeading) {
-                    Button(action: { showMilk = true }) {
-                        Image(systemName: "waveform.path.ecg")
-                            .foregroundStyle(Velvet.Color.text)
-                    }
-                    .accessibilityLabel("Full-screen visualizer")
-                    .accessibilityIdentifier("milkButton")
-                }
+            }
+        }
+        // It lies over the cover, so a finger only reaches it when it is needed; otherwise a double
+        // tap on that part of the cover would close the page.
+        .allowsHitTesting(model.isFake || voiceOver || switchControl)
+        // Clear content, not an almost-zero opacity: a nearly invisible view would ignore taps.
+        .frame(width: 120, height: 60)
+        // Kept clear of the status bar, where a tap would not reach it.
+        .padding(.top, 120)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+// The page's sheets and covers, kept out of the main body so it stays readable.
+private struct NowPlayingSheets: ViewModifier {
+    @EnvironmentObject private var player: PlayerModel
+    @EnvironmentObject private var listening: ListeningModel
+    @EnvironmentObject private var mixes: MixesModel
+    @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var karaoke: KaraokeModel
+    @EnvironmentObject private var stemMixer: StemMixerModel
+    @EnvironmentObject private var songInfo: SongInfoModel
+    @EnvironmentObject private var equalizer: EqualizerModel
+    @Binding var showQueue: Bool
+    @Binding var showSongInfo: Bool
+    @Binding var showKaraoke: Bool
+    @Binding var showStemMixer: Bool
+    @Binding var showMilk: Bool
+    @Binding var showLyrics: Bool
+    @Binding var showMore: Bool
+    @Binding var afterMore: NowPlayingView.MoreChoice?
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: $showMore, onDismiss: openChoice) {
+                NowPlayingMoreSheet(choose: { choice in
+                    afterMore = choice
+                    showMore = false
+                })
+                .environmentObject(player)
+                .environmentObject(listening)
+                .environmentObject(mixes)
+                .environmentObject(karaoke)
+                .environmentObject(stemMixer)
+                .environmentObject(model)
+                .presentationDetents([.medium, .large])
             }
             .sheet(isPresented: $showSongInfo) {
                 SongInfoSheet()
@@ -143,93 +342,111 @@ struct NowPlayingView: View {
                     .environmentObject(listening)
                     .environmentObject(model)
             }
-        }
-        .tint(accent)
     }
 
-    private func controls(accent: Color) -> some View {
-        VStack(spacing: 20) {
-            VelvetGlassGroup(spacing: 24) {
-                HStack(spacing: 24) {
-                    Button(action: { skipTick += 1; player.previous() }) {
-                        Image(systemName: "backward.fill")
-                            .font(.title2)
-                            .frame(width: 60, height: 60)
-                            .modifier(VelvetGlassCircle())
-                    }
-                    .accessibilityLabel("Previous song")
-                    .accessibilityIdentifier("previousButton")
-                    Button(action: { player.togglePlayPause() }) {
-                        Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 30))
-                            .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
-                            .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: player.isPlaying)
-                            .frame(width: 76, height: 76)
-                            .modifier(VelvetGlassCircle())
-                    }
-                    .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
-                    .accessibilityIdentifier("playPauseButton")
-                    Button(action: { skipTick += 1; player.next() }) {
-                        Image(systemName: "forward.fill")
-                            .font(.title2)
-                            .frame(width: 60, height: 60)
-                            .modifier(VelvetGlassCircle())
-                    }
-                    .disabled(!player.queue.canGoNext)
-                    .accessibilityLabel("Next song")
-                    .accessibilityIdentifier("nextButton")
-                }
-                .buttonStyle(.plain)
-                .foregroundColor(Velvet.Color.text)
-            }
-            .sensoryFeedback(.impact(weight: .light), trigger: player.isPlaying)
-            .sensoryFeedback(.impact(weight: .light), trigger: skipTick)
-
-            HStack(spacing: 24) {
-                Button(action: { player.toggleShuffle() }) {
-                    Image(systemName: "shuffle")
-                        .foregroundColor(player.queue.isShuffled ? accent : Velvet.Color.muted)
-                }
-                .accessibilityLabel(player.queue.isShuffled ? "Shuffle on" : "Shuffle off")
-                .accessibilityIdentifier("shuffleButton")
-                Button(action: { player.cycleRepeat() }) {
-                    Image(systemName: player.queue.repeatMode == .one ? "repeat.1" : "repeat")
-                        .foregroundColor(player.queue.repeatMode == .off ? Velvet.Color.muted : accent)
-                }
-                .accessibilityLabel("Repeat \(repeatWord)")
-                .accessibilityIdentifier("repeatButton")
-                Button(action: { showLyrics = true }) {
-                    Image(systemName: "quote.bubble")
-                        .foregroundColor(Velvet.Color.muted)
-                }
-                .accessibilityLabel("Lyrics")
-                .accessibilityIdentifier("lyricsButton")
-                Button(action: { showKaraoke = true }) {
-                    Image(systemName: "music.mic")
-                        .foregroundColor(karaoke.mode == .normal ? Velvet.Color.muted : accent)
-                }
-                .accessibilityLabel(karaoke.mode == .normal ? "Karaoke" : "Karaoke on")
-                .accessibilityIdentifier("karaokeButton")
-                Button(action: { showStemMixer = true }) {
-                    Image(systemName: "slider.vertical.3")
-                        .foregroundColor(stemMixer.levels.isFlat ? Velvet.Color.muted : accent)
-                }
-                .accessibilityLabel(stemMixer.levels.isFlat ? "Mixer" : "Mixer on")
-                .accessibilityIdentifier("stemMixerButton")
-                if mixes.radioAvailable, let track = player.currentTrack {
-                    Button(action: { Task { await mixes.startRadio(from: track, player: player) } }) {
-                        Image(systemName: "dot.radiowaves.left.and.right")
-                            .foregroundColor(Velvet.Color.muted)
-                    }
-                    .accessibilityLabel("Start radio")
-                    .accessibilityIdentifier("radioButton")
-                }
-                if let track = player.currentTrack {
-                    LikeButton(track: track, accent: accent)
-                }
-            }
-            .font(.title3)
+    // Runs when the More sheet has finished closing: open what was picked in it.
+    private func openChoice() {
+        guard let choice = afterMore else { return }
+        afterMore = nil
+        switch choice {
+        case .songInfo: showSongInfo = true
+        case .karaoke: showKaraoke = true
+        case .mixer: showStemMixer = true
         }
+    }
+}
+
+// "More": everything that is not one of the basics. Like, shuffle, repeat, radio, song info,
+// karaoke and the stem mixer, plus the small status pills (quality, shuffle, repeat, Mix).
+private struct NowPlayingMoreSheet: View {
+    @EnvironmentObject private var player: PlayerModel
+    @EnvironmentObject private var mixes: MixesModel
+    @EnvironmentObject private var karaoke: KaraokeModel
+    @EnvironmentObject private var stemMixer: StemMixerModel
+    let choose: (NowPlayingView.MoreChoice) -> Void
+
+    var body: some View {
+        let track = player.currentTrack
+        CoverTintReader(thumb: track?.thumb, title: track?.album ?? "") { tint in
+            let accent = Velvet.Color.accent(tint)
+            ScrollView {
+                VStack(spacing: 18) {
+                    StatePills()
+                        .padding(.top, 24)
+                    HStack(spacing: 0) {
+                        if let track = track {
+                            LikeButton(track: track, accent: accent)
+                                .frame(maxWidth: .infinity)
+                        }
+                        Button(action: { player.toggleShuffle() }) {
+                            Image(systemName: "shuffle")
+                                .foregroundColor(player.queue.isShuffled ? accent : Velvet.Color.muted)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .accessibilityLabel(player.queue.isShuffled ? "Shuffle on" : "Shuffle off")
+                        .accessibilityIdentifier("shuffleButton")
+                        Button(action: { player.cycleRepeat() }) {
+                            Image(systemName: player.queue.repeatMode == .one ? "repeat.1" : "repeat")
+                                .foregroundColor(player.queue.repeatMode == .off ? Velvet.Color.muted : accent)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .accessibilityLabel("Repeat \(repeatWord)")
+                        .accessibilityIdentifier("repeatButton")
+                        if mixes.radioAvailable, let track = track {
+                            Button(action: { Task { await mixes.startRadio(from: track, player: player) } }) {
+                                Image(systemName: "dot.radiowaves.left.and.right")
+                                    .foregroundColor(Velvet.Color.muted)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .accessibilityLabel("Start radio")
+                            .accessibilityIdentifier("radioButton")
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .font(.title2)
+                    VStack(spacing: 8) {
+                        row("info.circle", "Song info", id: "songInfoButton", on: false, accent: accent) { choose(.songInfo) }
+                        row("music.mic", karaoke.mode == .normal ? "Karaoke" : "Karaoke on", id: "karaokeButton",
+                            on: karaoke.mode != .normal, accent: accent) { choose(.karaoke) }
+                        row("slider.vertical.3", stemMixer.levels.isFlat ? "Mixer" : "Mixer on", id: "stemMixerButton",
+                            on: !stemMixer.levels.isFlat, accent: accent) { choose(.mixer) }
+                    }
+                    if let track = track {
+                        AboutAlbumCard(track: track, accent: accent)
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 24)
+            }
+            .velvetBackground(tint)
+            .tint(accent)
+        }
+        .accessibilityIdentifier("nowPlayingMore")
+    }
+
+    private func row(_ symbol: String, _ title: String, id: String, on: Bool, accent: Color,
+                     action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: symbol)
+                    .frame(width: 28)
+                    .foregroundColor(on ? accent : Velvet.Color.muted)
+                Text(title)
+                    .font(Velvet.Font.semibold(16, relativeTo: .body))
+                    .foregroundColor(Velvet.Color.text)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.footnote)
+                    .foregroundColor(Velvet.Color.faint)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .velvetCard()
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityIdentifier(id)
     }
 
     private var repeatWord: String {
@@ -241,49 +458,193 @@ struct NowPlayingView: View {
     }
 }
 
-// The progress bar. It redraws twice a second, but only while it is on screen and the
-// music is playing; paused or hidden, nothing ticks (saves battery).
-private struct ProgressBar: View {
+// MARK: background
+
+// A soft, heavy blur of the cover's colours behind everything. It drifts very slowly, but only
+// while this page is on screen, a song is playing and Low Power Mode is off. Otherwise it is still.
+// The drift is one SwiftUI animation (no timer, no polling).
+private struct BlurredCoverBackground: View {
     @EnvironmentObject private var player: PlayerModel
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let track: Track?
+    @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+    @State private var drift = false
+
+    private var shouldDrift: Bool {
+        player.isPlaying && scenePhase == .active && !lowPower && !reduceMotion
+    }
+
+    var body: some View {
+        ZStack {
+            Color.black
+            if let track = track {
+                CoverView(thumb: track.thumb, title: track.album, pixels: 150, corner: 0)
+                    .scaleEffect(drift ? 3.1 : 2.7)
+                    .offset(x: drift ? 26 : -26, y: drift ? -18 : 18)
+                    .blur(radius: 70)
+                    .saturation(1.25)
+                    .opacity(0.9)
+            }
+            // Keeps the text readable on bright covers.
+            Color.black.opacity(0.32)
+        }
+        .clipped()
+        .onChange(of: shouldDrift, initial: true) { _, on in
+            if on {
+                withAnimation(.easeInOut(duration: 40).repeatForever(autoreverses: true)) { drift = true }
+            } else {
+                // A new, short animation replaces the endless one: the picture settles.
+                withAnimation(.easeOut(duration: 1.5)) { drift = false }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+            lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
+    }
+}
+
+// MARK: lyric line
+
+// The current line of timed lyrics, small, under the song title. Shows nothing when the song has
+// no timed lyrics. Uses the lyrics page's own position checker (which pauses with the music).
+private struct LyricLineUnderTitle: View {
+    @EnvironmentObject private var player: PlayerModel
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
+    @StateObject private var lyrics = LyricsModel()
+    @State private var current: Int?
+    let track: Track
+
+    var body: some View {
+        Group {
+            if case .ready(let lines, let synced) = lyrics.state, synced {
+                ZStack {
+                    LyricsTicker(times: lines.map { $0.time ?? 0 },
+                                 paused: !player.isPlaying || scenePhase != .active, current: $current)
+                    Text(currentText(lines))
+                        .font(Velvet.Font.medium(14, relativeTo: .footnote))
+                        .foregroundColor(Velvet.Color.muted)
+                        .lineLimit(1)
+                        .id(current)
+                        .transition(.opacity)
+                }
+                .animation(.easeInOut(duration: 0.3), value: current)
+                .frame(height: 20)
+                .accessibilityIdentifier("nowPlayingLyricLine")
+            }
+        }
+        .task(id: track.key) {
+            current = nil
+            await lyrics.load(track: track, server: model.server, provider: model.lyrics)
+        }
+    }
+
+    private func currentText(_ lines: [LyricLine]) -> String {
+        guard let index = current, lines.indices.contains(index) else { return "" }
+        return lines[index].text
+    }
+}
+
+// MARK: progress
+
+// The progress bar, drawn as the song's shape: thin bars, loud and quiet, with the played part
+// filled in. With no loudness numbers for the song it is a clean thin line. Drag to seek.
+// It redraws twice a second, only while on screen and playing (paused, nothing ticks).
+private struct SongShapeBar: View {
+    @EnvironmentObject private var player: PlayerModel
+    @EnvironmentObject private var songInfo: SongInfoModel
+    @Binding var scrubbing: Bool
+    let accent: Color
     @State private var dragging = false
     @State private var dragValue = 0.0
 
     var body: some View {
-        VStack(spacing: 2) {
-            TimelineView(.animation(minimumInterval: 0.5, paused: !player.isPlaying)) { _ in
-                let total = max(player.duration, 1)
-                let now = dragging ? dragValue : min(player.elapsed(), total)
-                VStack(spacing: 2) {
-                    Slider(
-                        value: Binding(get: { now }, set: { dragValue = $0 }),
-                        in: 0...total,
-                        onEditingChanged: { editing in
-                            if editing {
-                                dragging = true
-                                dragValue = player.elapsed()
-                            } else {
-                                player.seek(to: dragValue)
-                                dragging = false
-                            }
-                        }
-                    )
-                    .accessibilityIdentifier("progressSlider")
-                    HStack {
-                        Text(Format.duration(ms: Int(now * 1000)))
-                        Spacer()
-                        Text("-" + Format.duration(ms: Int(max(total - now, 0) * 1000)))
+        let levels = shapeLevels()
+        TimelineView(.animation(minimumInterval: 0.5, paused: !player.isPlaying)) { _ in
+            let total = max(player.duration, 1)
+            let now = dragging ? dragValue : min(player.elapsed(), total)
+            VStack(spacing: 6) {
+                GeometryReader { geo in
+                    Canvas { context, size in
+                        draw(&context, size: size, levels: levels, fraction: now / total)
                     }
-                    .font(Velvet.Font.medium(12, relativeTo: .caption))
-                    .monospacedDigit()
-                    .foregroundColor(Velvet.Color.muted)
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { value in
+                                scrubbing = true
+                                dragging = true
+                                dragValue = min(max(value.location.x / max(geo.size.width, 1), 0), 1) * total
+                            }
+                            .onEnded { value in
+                                let target = min(max(value.location.x / max(geo.size.width, 1), 0), 1) * total
+                                player.seek(to: target)
+                                dragging = false
+                                scrubbing = false
+                            }
+                    )
                 }
+                .frame(height: 36)
+                HStack {
+                    Text(Format.duration(ms: Int(now * 1000)))
+                    Spacer()
+                    Text("-" + Format.duration(ms: Int(max(total - now, 0) * 1000)))
+                }
+                .font(Velvet.Font.medium(12, relativeTo: .caption))
+                .monospacedDigit()
+                .foregroundColor(Velvet.Color.muted)
+                .accessibilityHidden(true)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Song position")
+            .accessibilityValue("\(Format.duration(ms: Int(now * 1000))) of \(Format.duration(ms: Int(total * 1000)))")
+            .accessibilityIdentifier("progressSlider")
+            .accessibilityAdjustableAction { direction in
+                let step = direction == .increment ? 10.0 : -10.0
+                player.seek(to: min(max(player.elapsed() + step, 0), total))
+            }
+        }
+    }
+
+    // The loudness numbers for the song playing now (from the song map the Song info sheet loaded), or nil.
+    private func shapeLevels() -> [Double]? {
+        var map: SongMap?
+        if case .ready(let found) = songInfo.status { map = found }
+        let same = songInfo.loadedIdentity != nil && songInfo.loadedIdentity == player.currentSong?.identity
+        return SongShape.levels(map: map, mapIsForThisSong: same, playerDuration: player.duration)
+    }
+
+    private func draw(_ context: inout GraphicsContext, size: CGSize, levels: [Double]?, fraction: Double) {
+        let played = Velvet.Color.text
+        let rest = Velvet.Color.text.opacity(0.28)
+        if let levels = levels {
+            let slot: CGFloat = 5
+            let count = max(Int(size.width / slot), 1)
+            let step = size.width / CGFloat(count)
+            let bars = SongShape.bars(energy: levels, count: count)
+            for (index, level) in bars.enumerated() {
+                let barHeight = max(4, size.height * (0.18 + 0.82 * CGFloat(level)))
+                let rect = CGRect(x: CGFloat(index) * step + step * 0.2, y: (size.height - barHeight) / 2,
+                                  width: step * 0.6, height: barHeight)
+                let isPlayed = (Double(index) + 0.5) / Double(count) <= fraction
+                context.fill(Path(roundedRect: rect, cornerRadius: step * 0.3), with: .color(isPlayed ? played : rest))
+            }
+        } else {
+            let line = CGRect(x: 0, y: size.height / 2 - 2, width: size.width, height: 4)
+            context.fill(Path(roundedRect: line, cornerRadius: 2), with: .color(rest))
+            let done = CGRect(x: 0, y: line.minY, width: size.width * CGFloat(min(max(fraction, 0), 1)), height: 4)
+            context.fill(Path(roundedRect: done, cornerRadius: 2), with: .color(played))
+            if dragging {
+                let knob = CGRect(x: done.maxX - 7, y: size.height / 2 - 7, width: 14, height: 14)
+                context.fill(Path(ellipseIn: knob), with: .color(played))
             }
         }
     }
 }
 
 // Small pills: the quality that plays now, and shuffle / repeat when they are on.
-private struct StatePills: View {
+struct StatePills: View {
     @EnvironmentObject private var player: PlayerModel
 
     var body: some View {
@@ -304,69 +665,6 @@ private struct StatePills: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("statePills")
-    }
-}
-
-// The next few songs, with a link to the whole queue.
-private struct UpNextSection: View {
-    @EnvironmentObject private var player: PlayerModel
-    let accent: Color
-    let showQueue: () -> Void
-
-    var body: some View {
-        let next = Array(player.queue.upcoming.prefix(4))
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Up next")
-                    .font(Velvet.Font.serif(22, relativeTo: .title3))
-                    .foregroundColor(Velvet.Color.text)
-                Spacer()
-                Button(action: showQueue) {
-                    Text("Full queue")
-                        .font(Velvet.Font.bold(13, relativeTo: .footnote))
-                        .foregroundColor(accent)
-                }
-                .accessibilityIdentifier("upNextAll")
-            }
-            .padding(.top, 8)
-            if next.isEmpty {
-                Text("Nothing queued after this song.")
-                    .font(Velvet.Font.medium(13, relativeTo: .footnote))
-                    .foregroundColor(Velvet.Color.muted)
-            }
-            VStack(spacing: 4) {
-                ForEach(next) { item in
-                    Button(action: { player.jump(toQueueID: item.id) }) {
-                        HStack(spacing: 12) {
-                            CoverView(thumb: item.track.thumb, title: item.track.album, pixels: 150, corner: 6,
-                                      motion: MotionAlbum(track: item.track))
-                                .frame(width: 40)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(item.track.title)
-                                    .font(Velvet.Font.semibold(15, relativeTo: .subheadline))
-                                    .foregroundColor(Velvet.Color.text)
-                                    .lineLimit(1)
-                                Text(item.track.shownArtist)
-                                    .font(Velvet.Font.medium(12, relativeTo: .caption))
-                                    .foregroundColor(Velvet.Color.muted)
-                                    .lineLimit(1)
-                            }
-                            Spacer()
-                            Text(Format.duration(ms: item.track.durationMs))
-                                .font(Velvet.Font.medium(12, relativeTo: .caption))
-                                .monospacedDigit()
-                                .foregroundColor(Velvet.Color.muted)
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .velvetCard()
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("upNextRow")
-                }
-            }
-        }
     }
 }
 

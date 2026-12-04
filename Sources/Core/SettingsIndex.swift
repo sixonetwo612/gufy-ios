@@ -1,0 +1,104 @@
+import Foundation
+
+// One searchable setting. `id` is also the scroll id of its row in the Settings list.
+struct SettingsEntry: Equatable, Identifiable {
+    let id: String
+    let title: String
+    let section: String
+    // Plain-English words people might type, e.g. "battery" for the visualizer quality.
+    let words: String
+}
+
+// The list of every setting plus the search over it. Pure: no screens, easy to test.
+// Keep it in the same order as the Settings screen, and add a line when a setting is added.
+enum SettingsIndex {
+    static let all: [SettingsEntry] = [
+        // Plex
+        SettingsEntry(id: "plex.server", title: "Server", section: "Plex", words: "connection address plex"),
+        SettingsEntry(id: "plex.songs", title: "Songs", section: "Plex", words: "count library size"),
+        SettingsEntry(id: "plex.refresh", title: "Refresh library", section: "Plex", words: "reload update sync rescan"),
+        SettingsEntry(id: "plex.signout", title: "Sign out", section: "Plex", words: "log out logout account leave"),
+        // Playback
+        SettingsEntry(id: "playback.quality", title: "Quality", section: "Playback", words: "streaming bitrate data wifi low data"),
+        // Downloads
+        SettingsEntry(id: "downloads.quality", title: "Quality", section: "Downloads", words: "download bitrate size"),
+        SettingsEntry(id: "downloads.mobileData", title: "Use mobile data", section: "Downloads", words: "cellular 4g 5g wifi"),
+        SettingsEntry(id: "downloads.offline", title: "Offline mode", section: "Downloads", words: "airplane no internet only downloaded"),
+        SettingsEntry(id: "downloads.music", title: "Downloaded music", section: "Downloads", words: "storage space delete saved offline"),
+        // Covers
+        SettingsEntry(id: "covers.moving", title: "Moving covers", section: "Covers", words: "animated apple music video"),
+        SettingsEntry(id: "covers.fillLock", title: "Fill the lock screen", section: "Covers", words: "wallpaper full cover artwork"),
+        SettingsEntry(id: "covers.background", title: "Now Playing background", section: "Covers", words: "blur black oled dark"),
+        // Shuffle
+        SettingsEntry(id: "shuffle.smart", title: "Smart shuffle", section: "Shuffle", words: "random order repeat artist"),
+        // Siri and Shortcuts
+        SettingsEntry(id: "siri.shortcuts", title: "Shortcuts", section: "Siri and Shortcuts", words: "siri voice command"),
+        // Widgets
+        SettingsEntry(id: "widgets.liveActivity", title: "Gufy player on lock screen and Dynamic Island", section: "Widgets", words: "live activity island"),
+        SettingsEntry(id: "widgets.pause", title: "Close it when paused", section: "Widgets", words: "live activity island lock screen"),
+        SettingsEntry(id: "widgets.preview", title: "Widget preview", section: "Widgets", words: "home screen standby control center"),
+        // Lyrics
+        SettingsEntry(id: "lyrics.online", title: "Find lyrics online", section: "Lyrics", words: "words songs lrclib internet"),
+        SettingsEntry(id: "lyrics.line", title: "Lyric line under the song", section: "Lyrics", words: "words now playing karaoke"),
+        // Test tone
+        SettingsEntry(id: "tone.play", title: "Play test tone", section: "Test tone", words: "sound check beep speaker"),
+        // About
+        SettingsEntry(id: "about.version", title: "Version", section: "About", words: "build number update"),
+        SettingsEntry(id: "about.log", title: "Share log", section: "About", words: "debug problem bug support send"),
+        // Alarm
+        SettingsEntry(id: "alarm.wake", title: "Wake-up alarm", section: "Alarm", words: "clock morning wake time"),
+        // Sound
+        SettingsEntry(id: "sound.equalizer", title: "Equalizer", section: "Sound", words: "eq bass treble headphones tone"),
+        SettingsEntry(id: "sound.automix", title: "AutoMix", section: "Sound", words: "blend crossfade transition dj"),
+        SettingsEntry(id: "sound.gapless", title: "Keep albums gapless", section: "Sound", words: "automix no gap pause between songs"),
+        SettingsEntry(id: "sound.long", title: "Longer blends", section: "Sound", words: "automix crossfade length"),
+        SettingsEntry(id: "sound.mobileData", title: "Use on mobile data", section: "Sound", words: "automix cellular 4g 5g wifi"),
+        // Mini player edge
+        SettingsEntry(id: "edge.look", title: "Look", section: "Mini player edge", words: "glow line style off"),
+        SettingsEntry(id: "edge.strength", title: "Strength", section: "Mini player edge", words: "glow line brightness intensity"),
+        SettingsEntry(id: "edge.motion", title: "Motion", section: "Mini player edge", words: "glow line movement animation"),
+        SettingsEntry(id: "edge.colour", title: "Colour", section: "Mini player edge", words: "color glow line cover"),
+        SettingsEntry(id: "edge.neon", title: "Neon colour", section: "Mini player edge", words: "color glow line pick"),
+        SettingsEntry(id: "edge.height", title: "Height", section: "Mini player edge", words: "glow line size tall"),
+        SettingsEntry(id: "edge.barLook", title: "Bar look", section: "Mini player edge", words: "glow line bars shape"),
+        SettingsEntry(id: "edge.beat", title: "Bounce on every beat", section: "Mini player edge", words: "glow line rhythm"),
+        SettingsEntry(id: "edge.kick", title: "Glow on every kick", section: "Mini player edge", words: "glow line bass drum"),
+        SettingsEntry(id: "edge.sparks", title: "Sparks on big moments", section: "Mini player edge", words: "glow line fireworks"),
+        SettingsEntry(id: "edge.voice", title: "Singing line", section: "Mini player edge", words: "glow line vocals voice"),
+        // Full-screen visualizer
+        SettingsEntry(id: "viz.preset", title: "Preset", section: "Full-screen visualizer", words: "milkdrop look pattern shuffle"),
+        SettingsEntry(id: "viz.quality", title: "Quality", section: "Full-screen visualizer", words: "battery power smooth sharp milkdrop"),
+        SettingsEntry(id: "viz.changeEvery", title: "Change every", section: "Full-screen visualizer", words: "seconds timer shuffle milkdrop"),
+        // Your server
+        SettingsEntry(id: "server.gufy", title: "Gufy server", section: "Your server", words: "account sign in history automix"),
+    ]
+
+    // Lower-case, no accents, split into words.
+    static func words(_ text: String) -> [String] {
+        let plain = text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        return plain.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map { String($0) }
+    }
+
+    // True when every typed word starts some word of `target`.
+    private static func matches(_ typed: [String], in target: [String]) -> Bool {
+        return typed.allSatisfy { word in target.contains(where: { $0.hasPrefix(word) }) }
+    }
+
+    // Entries for the typed text. Title matches come first, then the rest, each in list order.
+    // A blank search gives the whole list.
+    static func search(_ text: String) -> [SettingsEntry] {
+        let typed = words(text)
+        if typed.isEmpty { return all }
+        var inTitle: [SettingsEntry] = []
+        var elsewhere: [SettingsEntry] = []
+        for entry in all {
+            let titleWords = words(entry.title)
+            if matches(typed, in: titleWords) {
+                inTitle.append(entry)
+            } else if matches(typed, in: titleWords + words(entry.section) + words(entry.words)) {
+                elsewhere.append(entry)
+            }
+        }
+        return inTitle + elsewhere
+    }
+}

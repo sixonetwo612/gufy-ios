@@ -161,7 +161,8 @@ struct CardTrackRow: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("trackRow")
-            .likeMenu(for: track)
+            .trackMenu(for: track)
+            .dragQueueSwipe(for: track)
         }
     }
 }

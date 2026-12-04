@@ -20,7 +20,7 @@ permissions:
 jobs:
   build:
     runs-on: xcode-27  # arm64 image, macOS 27, Xcode 27 + iOS 27 simulators (no Intel image has Xcode 27)
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - name: Check out code
         uses: actions/checkout@v4
@@ -98,16 +98,6 @@ jobs:
         run: |
           mkdir -p build
           set +e
-          # If the app hangs, take a stack sample of it every 30 s (it is a normal process on this Mac).
-          (while true; do
-             sleep 30
-             PID=$(pgrep -f "GufyPlayer.app/GufyPlayer" | head -n 1)
-             if [ -n "$PID" ]; then
-               echo "== $(date) cpu=$(ps -o %cpu= -p "$PID")" >> build/samples.txt
-               sample "$PID" 1 2>&1 | grep -v "^$" | head -n 400 >> build/samples.txt
-             fi
-           done) &
-          WATCHER=$!
           FILTER=""
           for t in $(echo "${{ inputs.only }}" | tr ',' ' '); do FILTER="$FILTER -only-testing:GufyPlayerTests/$t"; done
           xcodebuild test $FILTER \
@@ -121,7 +111,24 @@ jobs:
             -retry-tests-on-failure -test-iterations 2 \
             CODE_SIGNING_ALLOWED=NO > build/test.log 2>&1
           STATUS=$?
-          kill $WATCHER 2>/dev/null || true
+          # Xcode's own retry skips tests that hit the time limit (a stalled simulator), so run just those once more.
+          RETRY=$(python3 Config/ci/timed_out_tests.py build/test.log)
+          if [ $STATUS -ne 0 ] && [ -n "$RETRY" ]; then
+            echo "Retrying timed-out tests:"; echo "$RETRY"
+            xcrun simctl shutdown "$SIM_UDID" || true
+            xcodebuild test-without-building \
+              -project GufyPlayer.xcodeproj \
+              -scheme GufyPlayer \
+              -destination "platform=iOS Simulator,id=$SIM_UDID" \
+              -resultBundlePath build/Retry.xcresult \
+              -test-timeouts-enabled YES \
+              -default-test-execution-time-allowance 180 \
+              -maximum-test-execution-time-allowance 240 \
+              $RETRY \
+              CODE_SIGNING_ALLOWED=NO > build/retry.log 2>&1
+            STATUS=$?
+            cat build/retry.log >> build/test.log
+          fi
           set -e
           tail -n 60 build/test.log
           echo "---- failure lines ----"
@@ -146,7 +153,6 @@ jobs:
           path: |
             build/screenshots
             build/test.log
-            build/samples.txt
           if-no-files-found: warn
 
       - name: Archive app

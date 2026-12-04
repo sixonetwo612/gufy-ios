@@ -6,16 +6,18 @@ import SwiftUI
 struct AlbumTile: View {
     let album: Album
     var width: CGFloat? = nil
+    var titleSize: CGFloat = 15     // smaller when the grid shows more albums across
+    var artistSize: CGFloat = 12
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             CoverView(thumb: album.thumb, title: album.title, motion: MotionAlbum(album: album),
                       motionIdSuffix: ".grid")
             Text(album.title)
-                .font(Velvet.Font.semibold(15, relativeTo: .subheadline))
+                .font(Velvet.Font.semibold(titleSize, relativeTo: .subheadline))
                 .lineLimit(1)
             Text(album.artist)
-                .font(Velvet.Font.medium(12, relativeTo: .caption))
+                .font(Velvet.Font.medium(artistSize, relativeTo: .caption))
                 .foregroundColor(Velvet.Color.muted)
                 .lineLimit(1)
         }
@@ -32,7 +34,10 @@ struct TrackRow: View {
     var plays = 0             // shown as "N plays" when above 0
 
     private var subtitle: String {
-        let base = showNumber ? track.trackArtist : "\(track.shownArtist) · \(track.album)"
+        // Album page (numbered by album order): only "feat. <guest>", not the album artist.
+        let albumPage = showNumber && position == nil
+        let base = albumPage ? GuestLine.text(songArtist: track.trackArtist, albumArtist: track.artist, title: track.title)
+            : showNumber ? track.trackArtist : "\(track.shownArtist) · \(track.album)"
         guard plays > 0 else { return base }
         return (base.isEmpty ? "" : base + " · ") + "\(plays) \(plays == 1 ? "play" : "plays")"
     }
@@ -105,7 +110,8 @@ struct PlayableRow: View {
             .buttonStyle(.plain)
             .velvetRow(current: player.currentTrack?.key == track.key)
             .accessibilityIdentifier("trackRow")
-            .likeMenu(for: track)
+            .trackMenu(for: track)
+            .listQueueSwipe(for: track)
         }
     }
 }
@@ -213,6 +219,8 @@ struct HomeView: View {
                     StatusLine()
                         .padding(.horizontal, 20)
 
+                    PinnedShelf()
+
                     ContinueHero()
                         .padding(.horizontal, 16)
 
@@ -246,6 +254,7 @@ struct HomeView: View {
                                             AlbumTile(album: album, width: 150)
                                         }
                                         .buttonStyle(.plain)
+                                        .pinMenu(.album, id: album.id)
                                     }
                                 }
                                 .padding(.horizontal, 20)
@@ -274,6 +283,7 @@ struct HomeView: View {
                                             .frame(width: 150)
                                         }
                                         .buttonStyle(.plain)
+                                        .pinMenu(.playlist, id: playlist.key)
                                     }
                                 }
                                 .padding(.horizontal, 20)
@@ -301,6 +311,7 @@ struct HomeView: View {
                                             }
                                         }
                                         .buttonStyle(.plain)
+                                        .pinMenu(.artist, id: artist.name)
                                     }
                                 }
                                 .padding(.horizontal, 20)
@@ -321,6 +332,7 @@ struct HomeView: View {
                 mixes.refreshIfDue()
             }
         }
+        .undoBanner()
     }
 
     // The caps date, the serif greeting and the library numbers as small pills.
@@ -362,6 +374,90 @@ struct HomeView: View {
         }
         .padding(.horizontal, 20)
         .padding(.top, 8)
+    }
+}
+
+// "Pinned": albums, playlists and artists the user pinned, newest pin first. Hidden when empty.
+private struct PinnedShelf: View {
+    @EnvironmentObject private var model: AppModel
+    @ObservedObject private var pins = PinnedModel.shared
+
+    var body: some View {
+        // Pins whose album, artist or playlist is no longer in the library are skipped.
+        let items = pins.list.items.filter { exists($0) }
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                VelvetSectionTitle("Pinned")
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 14) {
+                        ForEach(items) { item in
+                            tile(item)
+                                .pinMenu(item.kind, id: item.itemID)
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                }
+            }
+            .accessibilityIdentifier("pinnedShelf")
+        }
+    }
+
+    private func exists(_ item: PinnedItem) -> Bool {
+        switch item.kind {
+        case .album: return model.index.albums.contains { $0.id == item.itemID }
+        case .artist: return model.index.artists.contains { $0.name == item.itemID }
+        case .playlist: return model.index.playlists.contains { $0.key == item.itemID }
+        }
+    }
+
+    @ViewBuilder
+    private func tile(_ item: PinnedItem) -> some View {
+        switch item.kind {
+        case .album:
+            if let album = model.index.albums.first(where: { $0.id == item.itemID }) {
+                NavigationLink {
+                    AlbumView(album: album)
+                } label: {
+                    AlbumTile(album: album, width: 150)
+                }
+                .buttonStyle(.plain)
+            }
+        case .playlist:
+            if let playlist = model.index.playlists.first(where: { $0.key == item.itemID }) {
+                NavigationLink {
+                    PlaylistView(playlist: playlist)
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        CoverView(thumb: playlist.tracks.first?.thumb, title: playlist.title)
+                        Text(playlist.title)
+                            .font(Velvet.Font.semibold(15, relativeTo: .subheadline))
+                            .lineLimit(1)
+                        Text(playlist.tracks.count == 1 ? "1 song" : "\(playlist.tracks.count) songs")
+                            .font(Velvet.Font.medium(12, relativeTo: .caption))
+                            .foregroundColor(Velvet.Color.muted)
+                    }
+                    .frame(width: 150)
+                }
+                .buttonStyle(.plain)
+            }
+        case .artist:
+            if let artist = model.index.artists.first(where: { $0.name == item.itemID }) {
+                NavigationLink {
+                    ArtistView(artist: artist)
+                } label: {
+                    VStack(spacing: 6) {
+                        CoverView(thumb: artist.thumb, title: artist.name)
+                            .clipShape(Circle())
+                            .frame(width: 100)
+                        Text(artist.name)
+                            .font(Velvet.Font.medium(12, relativeTo: .caption))
+                            .lineLimit(1)
+                            .frame(width: 100)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+        }
     }
 }
 
@@ -472,32 +568,62 @@ private struct ContinueHero: View {
 
 // MARK: Albums
 
+// When the last pinch moved. A plain class, so a pinch does not redraw the grid on every frame.
+@MainActor
+private final class PinchClock {
+    var last = Date.distantPast
+    var isRecent: Bool { Date.now.timeIntervalSince(last) < 0.6 }
+}
+
 struct AlbumsView: View {
     @EnvironmentObject private var model: AppModel
     @Binding var path: [PageRoute]
-    private let columns = [GridItem(.adaptive(minimum: 150), spacing: 16)]
+    // How many albums sit side by side: 2, 3 or 4. Pinch to change; saved.
+    @AppStorage(QuickWinKeys.gridColumns) private var savedColumns = 2
+    @State private var pinch = PinchClock()
+
+    private var columnCount: Int { min(max(savedColumns, 2), 4) }
+
+    // Smaller titles when there are more across, so they stay on one line.
+    private var titleSize: CGFloat { columnCount == 2 ? 15 : (columnCount == 3 ? 13 : 11) }
+    private var artistSize: CGFloat { columnCount == 2 ? 12 : (columnCount == 3 ? 11 : 10) }
 
     var body: some View {
-        NavigationStack(path: $path) {
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 16), count: columnCount)
+        return NavigationStack(path: $path) {
             ScrollView {
                 StatusLine()
                 LazyVGrid(columns: columns, spacing: 20) {
                     ForEach(model.index.albums) { album in
-                        NavigationLink {
-                            AlbumView(album: album)
+                        // A button, not a link: letting go of a pinch must not open the album under a finger.
+                        Button {
+                            if !pinch.isRecent { path.append(.album(album.id)) }
                         } label: {
-                            AlbumTile(album: album)
+                            AlbumTile(album: album, titleSize: titleSize, artistSize: artistSize)
                         }
                         .buttonStyle(.plain)
+                        .pinMenu(.album, id: album.id)
                         .accessibilityIdentifier("albumCell")
                     }
                 }
                 .padding()
             }
             .velvetPlayerWash()
+            // Pinch out: fewer across (bigger covers). Pinch in: more across.
+            .simultaneousGesture(
+                MagnifyGesture().onChanged { _ in pinch.last = .now }.onEnded { value in
+                    pinch.last = .now
+                    let change = value.magnification > 1.15 ? -1 : (value.magnification < 0.87 ? 1 : 0)
+                    guard change != 0 else { return }
+                    withAnimation(.easeInOut(duration: 0.25)) {
+                        savedColumns = min(max(columnCount + change, 2), 4)
+                    }
+                }
+            )
             .navigationTitle("Albums")
             .navigationDestination(for: PageRoute.self) { PageDestination(route: $0) }
         }
+        .undoBanner()
     }
 }
 
@@ -614,6 +740,7 @@ struct ArtistsView: View {
                         }
                     }
                     .velvetRow()
+                    .pinMenu(.artist, id: artist.name)
                     .accessibilityIdentifier("artistCell")
                 }
             }
@@ -622,6 +749,7 @@ struct ArtistsView: View {
             .navigationTitle("Artists")
             .navigationDestination(for: PageRoute.self) { PageDestination(route: $0) }
         }
+        .undoBanner()
     }
 }
 
@@ -809,6 +937,7 @@ struct PlaylistsView: View {
                         PlaylistRow(playlist: playlist)
                     }
                     .velvetRow()
+                    .pinMenu(.playlist, id: playlist.key)
                     .accessibilityIdentifier("playlistCell")
                 }
             }
@@ -817,6 +946,7 @@ struct PlaylistsView: View {
             .navigationTitle("Playlists")
             .navigationDestination(for: PageRoute.self) { PageDestination(route: $0) }
         }
+        .undoBanner()
     }
 }
 
@@ -844,6 +974,13 @@ struct PlaylistView: View {
 struct SearchView: View {
     @EnvironmentObject private var model: AppModel
     @State private var query = ""
+    @State private var recents = RecentSearches()
+
+    // Remembers the words in the field (called when the user submits or taps a result).
+    private func remember(_ text: String) {
+        recents.add(text)
+        recents.save()
+    }
 
     var body: some View {
         let results = model.index.search(query)
@@ -853,7 +990,55 @@ struct SearchView: View {
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
+                    .submitLabel(.search)
+                    .onSubmit { remember(query) }
                     .accessibilityIdentifier("searchField")
+
+                if query.isEmpty && !recents.items.isEmpty {
+                    Section {
+                        ForEach(recents.items, id: \.self) { text in
+                            HStack {
+                                Button(action: {
+                                    query = text
+                                    remember(text)
+                                }) {
+                                    HStack(spacing: 10) {
+                                        Image(systemName: "clock.arrow.circlepath")
+                                            .foregroundColor(Velvet.Color.muted)
+                                        Text(text).lineLimit(1)
+                                        Spacer()
+                                    }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("recentSearch")
+                                Button(action: {
+                                    recents.remove(text)
+                                    recents.save()
+                                }) {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundColor(Velvet.Color.muted)
+                                        .frame(width: 44, height: 44)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Remove \(text)")
+                                .accessibilityIdentifier("recentRemove")
+                            }
+                        }
+                    } header: {
+                        HStack {
+                            Text("Recent searches")
+                            Spacer()
+                            Button("Clear") {
+                                recents.clear()
+                                recents.save()
+                            }
+                            .accessibilityIdentifier("recentClear")
+                        }
+                    }
+                }
 
                 if !query.isEmpty && results.isEmpty {
                     Text("Nothing found.")
@@ -863,6 +1048,7 @@ struct SearchView: View {
                     Section {
                         ForEach(results.artists) { artist in
                             NavigationLink(artist.name) { ArtistView(artist: artist) }
+                                .simultaneousGesture(TapGesture().onEnded { remember(query) })
                         }
                     } header: {
                         Text("Artists")
@@ -886,6 +1072,7 @@ struct SearchView: View {
                                     }
                                 }
                             }
+                            .simultaneousGesture(TapGesture().onEnded { remember(query) })
                         }
                     } header: {
                         Text("Albums")
@@ -895,6 +1082,7 @@ struct SearchView: View {
                     Section {
                         ForEach(Array(results.tracks.indices), id: \.self) { index in
                             PlayableRow(queue: results.tracks, index: index)
+                                .simultaneousGesture(TapGesture().onEnded { remember(query) })
                         }
                     } header: {
                         Text("Songs")
@@ -904,6 +1092,8 @@ struct SearchView: View {
             .listStyle(.plain)
             .velvetPlayerWash(isList: true)
             .navigationTitle("Search")
+            .onAppear { recents = RecentSearches.load() }
         }
+        .undoBanner()
     }
 }

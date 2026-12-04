@@ -30,11 +30,6 @@ struct StatsView: View {
             .navigationTitle("Your listening")
             .navigationBarTitleDisplayMode(.inline)
             .modifier(MinimizingToolbar())
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }.accessibilityIdentifier("statsDone")
-                }
-            }
         }
         .preferredColorScheme(.dark)
         .task(id: listening.historyVersion) { await listening.refreshStats() }

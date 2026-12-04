@@ -44,6 +44,7 @@ final class StemMixerUITests: XCTestCase {
         app.buttons["miniPlayerOpen"].firstMatch.tap()
         XCTAssertTrue(element(app, "nowPlayingTitle").waitForExistence(timeout: 30))
 
+        app.buttons["moreButton"].firstMatch.tap()
         let button = element(app, "stemMixerButton")
         XCTAssertTrue(button.waitForExistence(timeout: 30))
         button.tap()

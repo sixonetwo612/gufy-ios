@@ -400,8 +400,8 @@ final class EdgeVizTests: XCTestCase {
     }
 
     func testColourNamesAndOldSettingsMove() throws {
-        XCTAssertEqual(EdgeVizMotion.allCases.map { $0.displayName }, ["Calm", "Smooth bounce", "Punchy"])
-        XCTAssertEqual(EdgeVizColour.allCases.map { $0.displayName }, ["Cover colour", "Milky white", "Two-tone"])
+        XCTAssertEqual(EdgeVizMotion.allCases.map { $0.displayName }, ["Calm", "Smooth bounce", "Punchy", "Liquid", "Flow", "Snappy", "Elastic"])
+        XCTAssertEqual(EdgeVizColour.allCases.map { $0.displayName }, ["Cover colour", "Milky white", "Two-tone", "Rainbow", "Neon", "Heat", "Silver"])
         let old = Data(#"{"style":"silk","intensity":1.5,"tint":false}"#.utf8)
         let s = try JSONDecoder().decode(EdgeVizSettings.self, from: old)
         XCTAssertEqual(s.style, .silk)

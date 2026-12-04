@@ -114,10 +114,19 @@ final class PlayerModel: ObservableObject {
         let files: [URL]               // the files this blend plays from (kept until it is over)
         let nextID: Int                // the queue place of the song the blend leads into
         let stopAt: Double             // where the outgoing song hands over, in its own item time
+        let blendSeconds: Double       // how long the blend lasts (the edge visualizer sweeps its colour over it)
     }
     private var queuedBlend: AppliedBlend? { didSet { blendAhead = queuedBlend != nil; refreshBlendGuard() } }
-    private var activeBlend: (token: Int, offset: Double, incomingFrom: Double, files: [URL])? { didSet { refreshBlendGuard() } }
+    private var activeBlend: (token: Int, offset: Double, incomingFrom: Double, files: [URL])? {
+        didSet {
+            if activeBlend == nil, blendWindow != nil { blendWindow = nil }
+            refreshBlendGuard()
+        }
+    }
     private var blendInFlight: [URL] = []           // files of a blend that is still being built
+    // For the mini player edge: set once when a blend starts playing, cleared when the blend is gone.
+    // The edge works out how far along it is from the clock, so nothing here ticks.
+    @Published private(set) var blendWindow: EdgeBlendWindow?
     private var blendTask: Task<Void, Never>?       // the blend being made
     private var blendRun = 0                        // bumped to make older blend work give up
     private var blendBoundary: PlayerMark?                 // the "150 seconds left" mark on the song
@@ -821,6 +830,9 @@ final class PlayerModel: ObservableObject {
         if wasBlend, let queued = queuedBlend {
             activeBlend = (queued.token, queued.offset, queued.incomingFrom, queued.files)
             queuedBlend = nil
+            if let now = queue.current {
+                blendWindow = EdgeBlendWindow(start: Date(), duration: queued.blendSeconds, incomingKey: now.track.key)
+            }
             Log.shared.write("automix played")
         } else {
             activeBlend = nil
@@ -1510,7 +1522,7 @@ final class PlayerModel: ObservableObject {
         }
         queuedBlend = AppliedBlend(token: registered.token, outgoing: outItem, offset: splice.incomingOffset,
                                    incomingFrom: splice.incomingFrom, outgoingEnd: splice.outgoingEnd, files: blendFiles,
-                                   nextID: nextID, stopAt: stopAt)
+                                   nextID: nextID, stopAt: stopAt, blendSeconds: splice.blendSeconds)
         armed = Armed(spare: spare, item: blendItem, plannedHost: nil, task: nil)
         blendInFlight = []
         refreshBlendGuard()

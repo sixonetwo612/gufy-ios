@@ -4,8 +4,28 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
 
 ## CI notes
 - UI tests are retried once on failure (`-retry-tests-on-failure -test-iterations 2` in build.yml, 2026-12-01): the CI simulator stalls now and then (late keyboard, slow first query). A test that fails twice in a row is a real fault. If one test keeps needing the retry, fix that test.
+- A test that hits the 3-minute limit is skipped by Xcode's own retry, so `Config/ci/timed_out_tests.py` reruns just those once (2026-12-02). It does nothing if any other test failed.
+
+- The stack-sample watcher was removed from the test step (2026-12-02): it was mid-sample or stuck in all five timed-out runs. The next run (47042020747) passed, but one test still stalled for 2 minutes and needed the retry, so the watcher was at most part of the cause; the CI simulator itself stalls too.
+- Job limit is 75 minutes: a full run plus one rerun went over 45.
 
 ## For Zima
+Phone checks for the last quick wins (branch next; needs Settings > Widgets > "Gufy player on lock screen and Dynamic Island" for the first two):
+- Big Dynamic Island and lock screen player: the heart likes and unlikes the playing song, and never shows the last song's heart.
+- The thin glow around the island matches the cover.
+- StandBy (charging, phone on its side): big cover, title, play button. Also red night mode and a tinted home screen.
+- Control Center: Next song, Previous song, Like this song, Shuffle my music (also with the app closed).
+- Mini player: swipe left for next, right for previous; a tap still opens Now Playing; also in the small form when scrolling.
+- Settings: magnifying glass, type "lyrics", tap a result: Settings jumps to it, also for the last rows.
+
+Phone checks for the cover gestures (branch next):
+- Now Playing: double-tap the cover (heart pops, song is liked, a second double-tap keeps it liked). Hold it: the menu opens, and dragging down while holding does not close the page. A normal pull-down on the cover still closes it.
+- Pinch the cover: it opens full size; zoom in and it gets sharper; a tap or a pull-down closes it.
+- "Feel the beat" in the hold menu: taps match the kick drum; off when the page closes, in the background, in Low Power Mode and over AirPlay. Watch the battery.
+- More > About this album: the record label shows (Plex field `studio` is a guess, never checked against a real reply).
+- Share a song and some lyrics to Messages: the picture looks right in Story and Square.
+- With Voice Control on: say "tap Close" on Now Playing (the hidden Close button takes touches only with VoiceOver or Switch Control on).
+
 Phone checks for Phase 6 part B (AutoMix; needs a Gufy account with the analyse right, on Wi-Fi):
 - AutoMix asks the server for a song's hash (2026-12-03, branch am-server-hash): on mobile data with Automatic quality (only a transcode cached), a song never hashed before no longer gives `reason=no original`. The phone sends the song's Plex file path to the server (`/api/analysis/features`) and remembers the answer. Check: clear nothing, play two never-blended songs on mobile data with "Use on mobile data" on; a blend should still be made (log `automix ask`). A song the server never analysed still gives `no original`.
 - Settings > Sound: AutoMix is on by default; "Keep albums gapless" and "Longer blends" show under it.
@@ -186,18 +206,18 @@ Step 1 (engine, queue, cache, quality, mini player, Now Playing, queue view, fak
 - Only on-screen covers play, at most about 6. Pause in the background and in Low Power Mode. Save covers offline for downloaded albums.
 
 ## Phase 12: the owner's wishlist (picked 2026-12-02 on the wishlist page, db doc picks/wishlist)
-Now Playing redesign (picked, building on branch np-pull): pull-down sheet with no Done buttons anywhere, cover edge to edge,
+Now Playing redesign (built, in branch np-release for the next phone update): pull-down sheet with no Done buttons anywhere, cover edge to edge,
 blurred cover background plus a Black (OLED) option, basic controls only, small icon row (Lyrics, Queue, Visualizer, More),
 centred bold title, song-shape progress bar, cover shrinks on pause, cover flies up on open, optional lyric line under the song.
 Edge visualizer (picked on the edge page, db doc picks/edge): liquid bar, 36 pt headroom, slides under the bar, cover colour
 plus colour options, smooth bounce plus motion options, ceiling and auto-level, settles flat when paused, all six looks, uses
 the whole top edge including part of the rounded corners.
 Wanted, in build batches (S small, M medium, L large):
-- [ ] Batch 1, quick wins: island heart button (S), island edge in the cover colour (S), StandBy view (S), more Control Center
+- [x] Batch 1, quick wins (all built on `next`, not released; phone checks are under "For Zima"): island heart button (S), island edge in the cover colour (S), StandBy view (S), more Control Center
       buttons (S), sleep timer (S), soft pause and play (S), stop after this song or album (S), play when headphones connect (S),
       swipe any song to queue it (S), undo (S), pinch to change grid size (S), pin favourites to the top of Home (S), recent
       searches (S), swipe the mini player to skip (S), shake to shuffle (S), low-power look (S), search in Settings (S)
-- [ ] Batch 2, cover gestures (after the Now Playing redesign): double-tap the cover to like (S), hold the cover for a menu (S),
+- [x] Batch 2, cover gestures (all built on `next`, not released; phone checks are under "For Zima"): double-tap the cover to like (S), hold the cover for a menu (S),
       pinch to see the cover full size (S), about this album card (S), feel the beat haptics (S), song share card (S),
       lyric share cards (S)
 - [ ] Batch 3, looks: theme picker (M), whole app tints to the playing cover (M), font choices (S), flat mode (S), alternate
@@ -215,6 +235,11 @@ mood button, swipe the cover to skip, cover pulses on the beat, even volume acro
 tiles, albums not finished, on this day, mix point on the progress bar, karaoke score, auto-download favourites, keep recent
 songs offline, listening clock, control haptics, VoiceOver check, Apple Watch app.
 Not wanted: Gufy's island on by default, live now-playing web page. CarPlay not picked.
+
+## Now Playing redesign
+- DONE (2026-12-02, branch np-pull, not checked on a phone): art-first Now Playing that closes by pulling it down (no Done buttons anywhere; Queue, Lyrics, Song info, Settings and Stats pull down too). Full-width cover melting into a slow-drifting blur (or Black, Settings > Covers), song shape progress bar, back/play/next, icon row (Lyrics, Queue, Visualizer, More), optional lyric line under the title (Settings > Lyrics). See DESIGN.md "Now Playing".
+- TODO (needs the server): the song-shape bar only has loudness numbers after the Song info sheet has loaded the song's map (no new network calls on purpose). To draw it for every song, the server would need to send the per-song energy list (the `energy` array of the song map, one 0..1 number per bar) with the library listing or the AutoMix analysis state, so the phone knows it without opening Song info.
+- Milk test tidy-up: MilkUITests still taps `nowPlayingDone`; the demo library keeps a hidden alias with that id. Change the test to `nowPlayingClose` (or a pull-down) and delete the alias in NowPlayingView.closeButtons.
 
 ## Later
 - Apple Watch app: AltStore cannot install watch apps (its signing ignores the Watch folder), so it needs the paid account and TestFlight. Until then the watch's built-in Now Playing already controls Gufy. If built: streams on its own over Bluetooth headphones, or works as a remote.

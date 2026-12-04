@@ -27,6 +27,13 @@ final class GufyPlayerUITests: XCTestCase {
         return app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 
+    // Pulls the top of the current page (a sheet or Now Playing) down, as a finger would.
+    private func pullDown(_ app: XCUIApplication) {
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
+        start.press(forDuration: 0.1, thenDragTo: end)
+    }
+
     private func tapTab(_ app: XCUIApplication, _ name: String) {
         let inBar = app.tabBars.buttons[name]
         if inBar.waitForExistence(timeout: 5) {
@@ -118,28 +125,35 @@ final class GufyPlayerUITests: XCTestCase {
         XCTAssertTrue(element(app, "progressSlider").waitForExistence(timeout: 30))
         sleep(1)
         attachScreenshot(named: "14-now-playing")
-        app.swipeUp()
-        XCTAssertTrue(element(app, "upNextAll").waitForExistence(timeout: 10))
+        // The More sheet holds shuffle, repeat, like, song info and the rest.
+        app.buttons["moreButton"].firstMatch.tap()
+        XCTAssertTrue(element(app, "nowPlayingMore").waitForExistence(timeout: 10))
         sleep(1)
-        attachScreenshot(named: "14b-now-playing-up-next")
-        app.swipeDown()
+        attachScreenshot(named: "14b-now-playing-more")
+        pullDown(app)
 
+        app.buttons["moreButton"].firstMatch.tap()
         let shuffle = app.buttons["shuffleButton"].firstMatch
         XCTAssertTrue(shuffle.waitForExistence(timeout: 30))
         shuffle.tap()
         app.buttons["repeatButton"].firstMatch.tap()
-        app.buttons["nextButton"].firstMatch.tap()
         sleep(1)
         attachScreenshot(named: "15-now-playing-shuffle")
+        pullDown(app)      // close the More sheet
+        XCTAssertTrue(app.buttons["nextButton"].firstMatch.waitForExistence(timeout: 10))
+        app.buttons["nextButton"].firstMatch.tap()
+        sleep(1)
+        attachScreenshot(named: "15b-now-playing-after-next")
 
         // The queue.
         app.buttons["queueButton"].firstMatch.tap()
         XCTAssertTrue(element(app, "queueCurrent").waitForExistence(timeout: 30))
         sleep(1)
         attachScreenshot(named: "16-queue")
-        app.buttons["queueDone"].firstMatch.tap()
-        app.buttons["nowPlayingDone"].firstMatch.tap()
-        XCTAssertTrue(element(app, "miniPlayer").waitForExistence(timeout: 30))
+        pullDown(app)      // close the queue
+        XCTAssertTrue(element(app, "nowPlayingTitle").waitForExistence(timeout: 10))
+        pullDown(app)      // close Now Playing
+        XCTAssertTrue(app.buttons["miniPlayerOpen"].firstMatch.waitForExistence(timeout: 30))
 
         // Home and the album with the song's colour washing the top, mini player in the tab bar.
         tapTab(app, "Home")
@@ -167,8 +181,8 @@ final class GufyPlayerUITests: XCTestCase {
         app.swipeUp()
         sleep(1)
         attachScreenshot(named: "18b-stats-lists")
-        app.swipeDown()      // the top bar may have shrunk away while scrolling (iOS 27)
-        app.buttons["statsDone"].firstMatch.tap()
+        app.swipeDown()      // back to the top of the page
+        pullDown(app)      // pull the Stats page down to close it
         XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 30))
 
         tapTab(app, "Albums")
@@ -181,6 +195,7 @@ final class GufyPlayerUITests: XCTestCase {
         XCTAssertTrue(element(app, "miniPlayer").waitForExistence(timeout: 30))
         app.buttons["miniPlayerOpen"].firstMatch.tap()
         XCTAssertTrue(element(app, "nowPlayingTitle").waitForExistence(timeout: 30))
+        app.buttons["moreButton"].firstMatch.tap()
         let heart = app.buttons["likeButton"].firstMatch
         XCTAssertTrue(heart.waitForExistence(timeout: 30))
         let before = heart.value as? String
@@ -208,7 +223,7 @@ final class GufyPlayerUITests: XCTestCase {
         XCTAssertTrue(element(app, "recapCard").waitForExistence(timeout: 20))
         sleep(1)
         attachScreenshot(named: "22-stats-recap")
-        app.buttons["statsDone"].firstMatch.tap()
+        pullDown(app)
 
         let card = element(app, "mixCard")
         XCTAssertTrue(card.waitForExistence(timeout: 10))
@@ -237,8 +252,93 @@ final class GufyPlayerUITests: XCTestCase {
         XCTAssertTrue(element(app, "lyricsCurrentLine").waitForExistence(timeout: 30))
         sleep(1)
         attachScreenshot(named: "19-lyrics")
-        app.buttons["lyricsDone"].firstMatch.tap()
+        pullDown(app)      // pull the lyrics page down to close it
         XCTAssertTrue(element(app, "nowPlayingTitle").waitForExistence(timeout: 30))
+    }
+
+    // Now Playing has no Done button: it closes by pulling it down, and the mini player is back.
+    func testNowPlayingClosesByPullingDown() {
+        let app = launchFake()
+        XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 60))
+        tapTab(app, "Albums")
+        let albumCell = element(app, "albumCell")
+        XCTAssertTrue(albumCell.waitForExistence(timeout: 30))
+        albumCell.tap()
+        let row = app.buttons.matching(identifier: "trackRow").firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 30))
+        row.tap()
+        XCTAssertTrue(element(app, "miniPlayer").waitForExistence(timeout: 30))
+        app.buttons["miniPlayerOpen"].firstMatch.tap()
+        XCTAssertTrue(element(app, "nowPlayingTitle").waitForExistence(timeout: 30))
+        XCTAssertFalse(app.buttons["Done"].exists, "Now Playing should have no Done button")
+        // The basics are there, and the extra icons.
+        for id in ["previousButton", "playPauseButton", "nextButton", "lyricsButton", "queueButton", "milkButton", "moreButton"] {
+            XCTAssertTrue(element(app, id).exists, id)
+        }
+        sleep(1)
+        attachScreenshot(named: "14c-now-playing-pull-down")
+        pullDown(app)
+        XCTAssertTrue(app.buttons["miniPlayerOpen"].firstMatch.waitForExistence(timeout: 30))
+        let gone = NSPredicate(format: "exists == false")
+        expectation(for: gone, evaluatedWith: element(app, "nowPlayingTitle"))
+        waitForExpectations(timeout: 10)
+    }
+
+    // The hidden Close button (what VoiceOver users get) also closes Now Playing, and so does the demo alias.
+    func testNowPlayingHiddenCloseButtons() {
+        for id in ["nowPlayingClose", "nowPlayingDone"] {
+            let app = launchFake()
+            XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 60))
+            tapTab(app, "Albums")
+            let albumCell = element(app, "albumCell")
+            XCTAssertTrue(albumCell.waitForExistence(timeout: 30))
+            albumCell.tap()
+            let row = app.buttons.matching(identifier: "trackRow").firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 30))
+            row.tap()
+            XCTAssertTrue(element(app, "miniPlayer").waitForExistence(timeout: 30))
+            app.buttons["miniPlayerOpen"].firstMatch.tap()
+            XCTAssertTrue(element(app, "nowPlayingTitle").waitForExistence(timeout: 30))
+            if id == "nowPlayingDone" {
+                // Same as the visualizer test: go through the visualizer first.
+                app.buttons["milkButton"].firstMatch.tap()
+                XCTAssertTrue(element(app, "milkPicture").waitForExistence(timeout: 10))
+                element(app, "milkPicture").tap()
+                XCTAssertTrue(app.buttons["milkClose"].waitForExistence(timeout: 10))
+                app.buttons["milkClose"].tap()
+                XCTAssertTrue(element(app, "nowPlayingTitle").waitForExistence(timeout: 10))
+            }
+            app.buttons[id].firstMatch.tap()
+            XCTAssertTrue(app.buttons["miniPlayerOpen"].firstMatch.waitForExistence(timeout: 30), id)
+            let gone = NSPredicate(format: "exists == false")
+            expectation(for: gone, evaluatedWith: element(app, "nowPlayingTitle"))
+            waitForExpectations(timeout: 10)
+            tapTab(app, "Home")
+            let ok = element(app, "settingsButton").waitForExistence(timeout: 10)
+            if !ok { print("DEBUGTREE " + app.debugDescription) }
+            XCTAssertTrue(ok, "settings button after \(id)")
+            app.terminate()
+        }
+    }
+
+    // The Black background setting (set here with a launch argument, as Settings would store it).
+    func testNowPlayingWithBlackBackground() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FakePlex", "-np.background", "black"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 60))
+        tapTab(app, "Albums")
+        let albumCell = element(app, "albumCell")
+        XCTAssertTrue(albumCell.waitForExistence(timeout: 30))
+        albumCell.tap()
+        let row = app.buttons.matching(identifier: "trackRow").firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 30))
+        row.tap()
+        XCTAssertTrue(element(app, "miniPlayer").waitForExistence(timeout: 30))
+        app.buttons["miniPlayerOpen"].firstMatch.tap()
+        XCTAssertTrue(element(app, "nowPlayingTitle").waitForExistence(timeout: 30))
+        sleep(1)
+        attachScreenshot(named: "14d-now-playing-black")
     }
 
     // Tapping a row must play exactly that row: tap the 3rd song and check it is the one playing.
@@ -288,7 +388,8 @@ final class GufyPlayerUITests: XCTestCase {
         var tries = 0
         while !siriFooter.isHittable && tries < 4 { app.swipeDown(); tries += 1 }
         attachScreenshot(named: "23-settings-siri")
-        if !playButton.isHittable { app.swipeUp() }
+        var again = 0
+        while !playButton.isHittable && again < 6 { app.swipeUp(); again += 1 }
         playButton.tap()
         sleep(1)
         attachScreenshot(named: "09-tone-playing")

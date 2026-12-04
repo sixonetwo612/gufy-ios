@@ -39,14 +39,6 @@ struct SongInfoSheet: View {
             .velvetBackground(nil)
             .navigationTitle("Song info")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
-                        .font(Velvet.Font.semibold(16, relativeTo: .body))
-                        .foregroundStyle(Velvet.Color.text)
-                        .accessibilityIdentifier("songInfoDone")
-                }
-            }
         }
         .accessibilityIdentifier("songInfoSheet")
         // Loads when the sheet opens and again when the song changes while it is open.

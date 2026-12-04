@@ -52,7 +52,7 @@ actor WidgetSnapshotWriter {
     }
 
     // A new song started. Returns the song as stored (with its cover file and colour).
-    func songStarted(_ info: WidgetSongInfo, isPlaying: Bool) async -> WidgetSong {
+    func songStarted(_ info: WidgetSongInfo, isPlaying: Bool, isLiked: Bool? = nil) async -> WidgetSong {
         loadIfNeeded()
         generation += 1
         let mine = generation
@@ -60,6 +60,7 @@ actor WidgetSnapshotWriter {
         var song = WidgetSong(id: info.key, title: info.title, artist: info.artist, album: info.album,
                               coverFile: nil, tint: WidgetTint(r: placeholder.r, g: placeholder.g, b: placeholder.b))
         snapshot = snapshot.startingSong(song, isPlaying: isPlaying)
+        snapshot.isLiked = isLiked      // the new song's heart, never the old one's
 
         if let thumb = info.thumb, let server = info.server, let store = store {
             let name = "cover-" + Format.fnv1a64Hex("\(server.machine)|\(thumb)") + ".jpg"
@@ -88,6 +89,14 @@ actor WidgetSnapshotWriter {
         persist()
     }
 
+    // The heart of the current song changed (only if `key` is still the current song).
+    func likeChanged(key: String, liked: Bool) {
+        loadIfNeeded()
+        guard snapshot.current?.id == key, snapshot.isLiked != liked else { return }
+        snapshot.isLiked = liked
+        persist()
+    }
+
     func mixChanged(id: String?, name: String?) {
         loadIfNeeded()
         guard snapshot.topMixID != id || snapshot.topMixName != name else { return }
@@ -111,6 +120,7 @@ actor WidgetSnapshotWriter {
         guard reloads else { return }
         WidgetCenter.shared.reloadTimelines(ofKind: WidgetKinds.nowPlaying)
         ControlCenter.shared.reloadControls(ofKind: WidgetKinds.playPauseControl)
+        ControlCenter.shared.reloadControls(ofKind: WidgetKinds.likeControl)
     }
 }
 
@@ -156,6 +166,8 @@ final class WidgetSync {
     private var lastElapsed = 0.0
     private var lastDuration = 0.0
     private var lastSong: WidgetSong?
+    private var lastLiked: Bool?
+    private var lastFake = false
 
     private var activity: Activity<GufyActivityAttributes>?
     private var activityBegan: Date?
@@ -197,6 +209,7 @@ final class WidgetSync {
         lastStart = start
         lastElapsed = elapsed
         lastDuration = duration
+        lastFake = isFake
 
         if isPlaying {
             pauseTask?.cancel()
@@ -215,6 +228,8 @@ final class WidgetSync {
             let info = WidgetSongInfo(key: track.key, title: track.title, artist: track.shownArtist,
                                       album: track.album, thumb: track.thumb, server: isFake ? nil : server)
             let wasPlaying = isPlaying
+            let liked = AppServices.listening?.isLiked(track)
+            lastLiked = liked       // set before the first push: never the old song's heart
             let key = track.key
             // Show the new title at once. The old cover is kept only if it is the same album;
             // the real cover is pushed again below when its file is ready.
@@ -225,7 +240,7 @@ final class WidgetSync {
             pushActivity(isFake: isFake)
             Task { [weak self] in
                 guard let self = self else { return }
-                let song = await self.writer.songStarted(info, isPlaying: wasPlaying)
+                let song = await self.writer.songStarted(info, isPlaying: wasPlaying, isLiked: liked)
                 guard self.lastKey == key else { return }
                 self.lastSong = song
                 // The play/pause state may have flipped while the cover was made.
@@ -243,10 +258,20 @@ final class WidgetSync {
         lastKey = nil
         lastPlaying = nil
         lastSong = nil
+        lastLiked = nil
         pauseTask?.cancel()
         pausedSince = nil
         endActivity()
         Task { await writer.playingChanged(false) }
+    }
+
+    // The person liked or unliked a song. If it is the current one, the widget file, the like
+    // control and the Live Activity follow (once each, no polling).
+    func likeChanged(key: String, liked: Bool) {
+        guard key == lastKey else { return }
+        lastLiked = liked
+        Task { await writer.likeChanged(key: key, liked: liked) }
+        pushActivity(isFake: lastFake)
     }
 
     func mixesChanged(id: String?, name: String?) {
@@ -297,7 +322,7 @@ final class WidgetSync {
         let state = GufyActivityAttributes.ContentState(
             title: song.title, artist: song.artist, coverFile: song.coverFile, tint: song.tint,
             isPlaying: lastPlaying ?? false, elapsed: lastElapsed, duration: lastDuration,
-            start: lastStart ?? Date())
+            start: lastStart ?? Date(), liked: lastLiked)
         if !state.isPlaying && WidgetSync.liveActivityClosesOnPause {
             submit(.endAfterPause(state))
         } else {
@@ -404,6 +429,16 @@ enum WidgetBridgeSetup {
                 let tracks = mixes.tracks(of: first)
                 guard !tracks.isEmpty else { throw GufyIntentError.emptyMix }
                 player.play(tracks: tracks, from: 0, shuffle: false)
+            case .like, .unlike:
+                // Only act on the song playing now, and only if its heart is not already as asked.
+                guard let track = player.currentTrack, let listening = AppServices.listening else { break }
+                let wanted = (command == .like)
+                if listening.isLiked(track) != wanted { listening.toggleLike(track) }
+            case .shuffleLibrary:
+                guard let app = AppServices.app, app.phase == .ready else { throw GufyIntentError.notSignedIn }
+                let tracks = app.index.tracks
+                guard !tracks.isEmpty else { throw GufyIntentError.notFound }
+                player.playShuffled(tracks: tracks)
             }
             Log.shared.write("widget button ok")
         }

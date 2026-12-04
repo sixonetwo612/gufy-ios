@@ -128,6 +128,7 @@ struct LyricsView: View {
     @StateObject private var lyrics = LyricsModel()
     @State private var current: Int?
     @State private var translate = false
+    @State private var showShare = false
 
     var body: some View {
         let track = player.currentTrack
@@ -138,6 +139,17 @@ struct LyricsView: View {
                     .navigationTitle(track?.title ?? "Lyrics")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
+                        // Opens the picker for sharing lines as a picture (only when there are lyrics).
+                        ToolbarItem(placement: .topBarTrailing) {
+                            if case .ready = lyrics.state {
+                                Button { showShare = true } label: {
+                                    Image(systemName: "square.and.arrow.up")
+                                        .foregroundStyle(Velvet.Color.text)
+                                }
+                                .accessibilityLabel("Share lyrics")
+                                .accessibilityIdentifier("lyricShareButton")
+                            }
+                        }
                         ToolbarItem(placement: .topBarLeading) {
                             if case .ready = lyrics.state {
                                 Toggle("Translate", isOn: $translate)
@@ -146,18 +158,12 @@ struct LyricsView: View {
                                     .accessibilityIdentifier("translateToggle")
                             }
                         }
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button(action: { dismiss() }) {
-                                Text("Done")
-                                    .font(Velvet.Font.bold(16, relativeTo: .body))
-                                    .foregroundStyle(Velvet.Color.text)
-                            }
-                            .accessibilityIdentifier("lyricsDone")
-                        }
                     }
             }
             .tint(Velvet.Color.accent(tint))
         }
+        // Pull down from the top to close (the list below scrolls, so only the top part counts).
+        .pullDownToClose(startZone: 170) { dismiss() }
         // Runs when the page opens and again when the song changes; never in the background.
         .task(id: track?.key) {
             current = nil
@@ -171,6 +177,12 @@ struct LyricsView: View {
                 Task { await lyrics.startTranslation() }
             } else {
                 lyrics.clearTranslation()
+            }
+        }
+        .sheet(isPresented: $showShare) {
+            if let track = track, case .ready(let lines, let synced) = lyrics.state {
+                LyricShareSheet(track: track, lines: lines, current: synced ? current : nil)
+                    .environmentObject(model)
             }
         }
         .translationTask(lyrics.downloadConfig) { session in
@@ -267,7 +279,7 @@ struct LyricsView: View {
 
 // Invisible helper. While the song plays it looks at the position twice a second or so and,
 // only when the line has moved on, updates `current`. It stops when paused or the screen is off.
-private struct LyricsTicker: View {
+struct LyricsTicker: View {
     @EnvironmentObject private var player: PlayerModel
     let times: [Double]
     let paused: Bool
