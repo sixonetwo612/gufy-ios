@@ -233,10 +233,10 @@ final class DecodeTimingTests: XCTestCase {
                 rec.chunks.append((range.start.seconds, range.start.value, range.start.timescale, n, samples))
                 rec.lock.unlock()
             })
-        var tap: Unmanaged<MTAudioProcessingTap>?
+        var tap: MTAudioProcessingTap?
         let status = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, &tap)
         guard status == noErr, let tap = tap else { return nil }
-        return tap.takeRetainedValue()
+        return tap
     }
 
     private func runTap(precise: Bool) async throws {
