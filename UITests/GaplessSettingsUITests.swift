@@ -1,0 +1,69 @@
+import XCTest
+
+// The three Playback rows for gapless playback (Settings > Playback).
+final class GaplessSettingsUITests: XCTestCase {
+    override func setUp() { continueAfterFailure = false }
+
+    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    // Taps a switch at its right edge, where the control is.
+    private func tapSwitch(_ toggle: XCUIElement) {
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+    }
+
+    // The row's current text: its value, or else its label.
+    private func shown(_ row: XCUIElement) -> String {
+        return (row.value as? String) ?? row.label
+    }
+
+    // One test, so the settings are put back the way they were found.
+    func testGaplessRows() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FakePlex"]
+        app.launch()
+        let settings = element(app, "settingsButton")
+        XCTAssertTrue(settings.waitForExistence(timeout: 60))
+        settings.tap()
+
+        // Scroll until the last of the three rows is on screen.
+        let picker = element(app, "songsAheadPicker")
+        var tries = 0
+        while !(picker.exists && picker.isHittable) && tries < 12 { app.swipeUp(); tries += 1 }
+        XCTAssertTrue(picker.isHittable)
+        sleep(2)   // let the list settle before touching anything
+
+        let gapless = app.switches["gaplessToggle"]
+        let skip = app.switches["skipSilenceToggle"]
+        XCTAssertTrue(gapless.exists)
+        XCTAssertTrue(skip.exists)
+        XCTAssertEqual(gapless.value as? String, "1")
+        XCTAssertEqual(skip.value as? String, "1")
+        XCTAssertTrue(skip.isEnabled)
+
+        // Choose 10 songs.
+        picker.tap()
+        let ten = app.buttons["10"].firstMatch
+        XCTAssertTrue(ten.waitForExistence(timeout: 10))
+        ten.tap()
+        sleep(2)
+        XCTAssertTrue(shown(element(app, "songsAheadPicker")).contains("10"))
+
+        // Gapless off: the silence switch is greyed out.
+        tapSwitch(app.switches["gaplessToggle"])
+        sleep(2)
+        XCTAssertEqual(app.switches["gaplessToggle"].value as? String, "0")
+        XCTAssertFalse(app.switches["skipSilenceToggle"].isEnabled)
+
+        // Put everything back: gapless on, 5 songs.
+        tapSwitch(app.switches["gaplessToggle"])
+        sleep(2)
+        XCTAssertEqual(app.switches["gaplessToggle"].value as? String, "1")
+        XCTAssertTrue(app.switches["skipSilenceToggle"].isEnabled)
+        element(app, "songsAheadPicker").tap()
+        let five = app.buttons["5"].firstMatch
+        XCTAssertTrue(five.waitForExistence(timeout: 10))
+        five.tap()
+    }
+}

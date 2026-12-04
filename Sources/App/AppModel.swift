@@ -83,7 +83,8 @@ final class AppModel: ObservableObject {
             showCodeHint = true
             phase = .signedOut
         } else if isFake {
-            index = LibraryIndex(library: FakeLibrary.make(shortSongs: arguments.contains("-FakeShortSongs")))
+            index = LibraryIndex(library: FakeLibrary.make(shortSongs: arguments.contains("-FakeShortSongs"),
+                                                              quietEdges: arguments.contains("-FakeQuietEdges")))
             server = FakeLibrary.server
             phase = .ready
             Log.shared.write("fake library loaded")

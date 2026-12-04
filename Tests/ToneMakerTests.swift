@@ -43,4 +43,26 @@ final class ToneMakerTests: XCTestCase {
         let last = Int16(bitPattern: uint16(wav, wav.count - 2))
         XCTAssertLessThan(abs(Int(last)), 100)
     }
+
+    // Sample number `i` of a 16-bit mono WAV made by ToneMaker (the header is 44 bytes).
+    private func sample(_ wav: Data, _ i: Int) -> Int {
+        return Int(Int16(bitPattern: uint16(wav, 44 + 2 * i)))
+    }
+
+    func testQuietEdgesKeepLengthAndAreSilent() {
+        let plain = ToneMaker.wavData(frequency: 440, seconds: 4, sampleRate: 8000)
+        let quiet = ToneMaker.wavData(frequency: 440, seconds: 4, sampleRate: 8000, leadSilence: 1.0, trailSilence: 1.5)
+        XCTAssertEqual(quiet.count, plain.count)
+        for i in 0..<8000 { XCTAssertEqual(sample(quiet, i), 0) }
+        for i in (32000 - 12000)..<32000 { XCTAssertEqual(sample(quiet, i), 0) }
+        var peak = 0
+        for i in 8001..<20000 { peak = max(peak, abs(sample(quiet, i))) }
+        XCTAssertGreaterThan(Double(peak) / 32768.0, 0.1)
+    }
+
+    func testNoQuietEdgesIsTheOldOutput() {
+        let old = ToneMaker.wavData(frequency: 440, seconds: 2, sampleRate: 8000)
+        let same = ToneMaker.wavData(frequency: 440, seconds: 2, sampleRate: 8000, leadSilence: 0, trailSilence: 0)
+        XCTAssertEqual(old, same)
+    }
 }
