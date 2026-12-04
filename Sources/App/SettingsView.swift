@@ -322,6 +322,9 @@ struct SettingsView: View {
                             Toggle("Longer blends", isOn: $automix.longBlends)
                                 .accessibilityIdentifier("automixLongToggle")
                                 .id("sound.long")
+                            Text("Only when a song ends without vocals.")
+                                .font(.footnote)
+                                .foregroundColor(.secondary)
                         }
                         Toggle("Use on mobile data", isOn: $automix.mobileData)
                             .accessibilityIdentifier("automixMobileDataToggle")
