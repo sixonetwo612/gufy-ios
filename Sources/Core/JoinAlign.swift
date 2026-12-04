@@ -55,7 +55,7 @@ enum JoinAlign {
     // place agrees clearly better than all others (silence, noise and repeating sound give nil).
     static func match(window: [Float], song: [Float], before: Int, after: Int) -> Match? {
         let n = window.count
-        guard n >= 64 * step, before >= 0, after >= 0, song.count >= before + n + after else { return nil }
+        guard n >= 64 * step, before >= 0, after >= 0, song.count >= before + n + after else { print("JOINDBG bad sizes n=\(n) before=\(before) after=\(after) song=\(song.count)"); return nil }
         // Quiet audio has nothing to compare.
         var windowEnergy = 0.0
         for v in window { windowEnergy += Double(v) * Double(v) }
@@ -110,6 +110,7 @@ enum JoinAlign {
             let score = energy > 0 ? dot / (windowEnergy * energy).squareRoot() : 0
             if score > bestScore { bestScore = score; bestLag = l }
         }
+        print("JOINDBG n=\(n) before=\(before) after=\(after) coarse=\(lags[bestIndex]) score=\(scores[bestIndex]) second=\(second) fine=\(bestLag) fineScore=\(bestScore)")
         guard bestScore >= minScore, bestScore - second >= minMargin else { return nil }
         return Match(lag: bestLag, score: bestScore)
     }

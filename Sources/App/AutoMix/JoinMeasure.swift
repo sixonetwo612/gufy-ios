@@ -62,8 +62,8 @@ enum JoinMeasure {
         let rate = edges.rate
         let reach = Int(JoinAlign.searchSeconds * Double(rate))
         func shift(_ window: [Float], start: Double, file: URL) -> Int? {
-            guard let phone = phoneDecode(file, start: start, frames: window.count, rate: rate, wantBefore: reach, wantAfter: reach),
-                  let m = JoinAlign.match(window: window, song: phone.song, before: phone.before, after: phone.after) else { return nil }
+            guard let phone = phoneDecode(file, start: start, frames: window.count, rate: rate, wantBefore: reach, wantAfter: reach) else { print("JOINDBG decode nil"); return nil }
+            guard let m = JoinAlign.match(window: window, song: phone.song, before: phone.before, after: phone.after) else { return nil }
             return m.lag
         }
         // The old song's window ends where the blend takes over (outgoingEnd); the new song's ends at its join zone.
