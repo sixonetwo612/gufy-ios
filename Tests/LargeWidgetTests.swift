@@ -2,7 +2,7 @@ import XCTest
 @testable import GufyPlayer
 
 final class LargeWidgetTests: XCTestCase {
-    // The large widget shows three recent songs and the first mix; the sample must have them.
+    // The large widget shows two recent songs and the first mix; the sample must have them.
     func testSampleFillsLargeWidget() {
         let sample = WidgetSnapshot.sample
         XCTAssertGreaterThanOrEqual(sample.recent.count, 3)

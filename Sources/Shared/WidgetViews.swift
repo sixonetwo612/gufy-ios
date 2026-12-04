@@ -210,7 +210,7 @@ struct NowPlayingMediumView: View {
                 VStack(alignment: .leading, spacing: 7) {
                     Text("RECENTLY PLAYED")
                         .font(WidgetStyle.bold(10)).foregroundColor(WidgetStyle.muted)
-                    ForEach(Array(snapshot.recent.prefix(3)), id: \.id) { item in
+                    ForEach(Array(snapshot.recent.prefix(2)), id: \.id) { item in
                         HStack(spacing: 8) {
                             WidgetCover(song: item, folder: folder, corner: 5).frame(width: 30)
                             VStack(alignment: .leading, spacing: 0) {
@@ -242,13 +242,14 @@ struct NowPlayingLargeView: View {
 
     var body: some View {
         if let song = snapshot.current {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 14) {
-                    WidgetCover(song: song, folder: folder, corner: 12).frame(width: 84)
+                    WidgetCover(song: song, folder: folder, corner: 12)
+                        .frame(width: 64, height: 64).fixedSize()
                     VStack(alignment: .leading, spacing: 2) {
                         Text(song.title)
                             .font(WidgetStyle.serif(21)).foregroundColor(WidgetStyle.text)
-                            .lineLimit(2).minimumScaleFactor(0.85)
+                            .lineLimit(1).minimumScaleFactor(0.85)
                         Text(song.artist)
                             .font(WidgetStyle.medium(13)).foregroundColor(WidgetStyle.muted).lineLimit(1)
                     }
@@ -258,10 +259,11 @@ struct NowPlayingLargeView: View {
                 Rectangle().fill(WidgetStyle.muted.opacity(0.25)).frame(height: 1)
                 Text("RECENTLY PLAYED")
                     .font(WidgetStyle.bold(10)).foregroundColor(WidgetStyle.muted)
-                VStack(alignment: .leading, spacing: 7) {
-                    ForEach(Array(snapshot.recent.prefix(3)), id: \.id) { item in
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(snapshot.recent.prefix(2)), id: \.id) { item in
                         HStack(spacing: 10) {
-                            WidgetCover(song: item, folder: folder, corner: 6).frame(width: 34)
+                            WidgetCover(song: item, folder: folder, corner: 6)
+                                .frame(width: 32, height: 32).fixedSize()
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(item.title).font(WidgetStyle.bold(13)).foregroundColor(WidgetStyle.text).lineLimit(1)
                                 Text(item.artist).font(WidgetStyle.medium(11)).foregroundColor(WidgetStyle.muted).lineLimit(1)
