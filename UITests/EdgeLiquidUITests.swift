@@ -72,10 +72,13 @@ final class EdgeLiquidUITests: XCTestCase {
         XCTAssertTrue(settings.waitForExistence(timeout: 20))
         settings.tap()
         let motion = element(app, "edgeVizMotionPicker")
+        // Scroll until the LAST of the three rows (strength, motion, colour) is on screen. Stopping at the motion row
+        // can leave the colour row just under the screen's edge, where it does not exist yet.
+        let colour = element(app, "edgeVizColourPicker")
         var swipes = 0
-        while !(motion.exists && motion.isHittable) && swipes < 12 { app.swipeUp(); swipes += 1 }
+        while !(colour.exists && colour.isHittable) && swipes < 14 { app.swipeUp(); swipes += 1 }
         XCTAssertTrue(motion.waitForExistence(timeout: 10))
-        XCTAssertTrue(element(app, "edgeVizColourPicker").exists)
+        XCTAssertTrue(colour.exists)
         XCTAssertTrue(element(app, "edgeVizStrength").exists)
         attachScreenshot(named: "43-edge-settings")
     }
