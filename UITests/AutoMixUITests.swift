@@ -110,17 +110,21 @@ final class AutoMixUITests: XCTestCase {
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         let gapless = app.switches["automixGaplessToggle"]
 
-        // Switching AutoMix off hides its options. Tap the switch itself, at the row's right side,
-        // then confirm its value really changed. If it did not (the tap missed), tap once more.
+        // Switching AutoMix off hides its options. Tap the switch itself, at the row's right side.
+        // The proof that it worked is the options disappearing (when they go, the list shrinks and the
+        // switch itself may scroll out of view, so its value is not read afterwards). If they are still
+        // there after 6 s the tap missed, so tap once more, but only while the switch still reads "on".
         XCTAssertEqual(toggle.value as? String, "1", "AutoMix should start switched on")
-        for attempt in 0..<2 where (toggle.value as? String) == "1" {
-            if attempt > 0 { Thread.sleep(forTimeInterval: 1) }
+        for attempt in 0..<2 where gapless.exists {
+            if attempt > 0 {
+                if toggle.exists && (toggle.value as? String) == "0" { break } // it did switch, just slowly
+                Thread.sleep(forTimeInterval: 1)
+            }
             toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
-            // Wait up to 5 s for the value to flip; a timeout here is not a failure, we just tap again.
-            let flipped = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "0"), object: toggle)
-            _ = XCTWaiter().wait(for: [flipped], timeout: 5)
+            // A timeout here is not a failure, we just tap again.
+            let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: gapless)
+            _ = XCTWaiter().wait(for: [hidden], timeout: 6)
         }
-        XCTAssertEqual(toggle.value as? String, "0", "The AutoMix switch did not turn off")
         let gone = NSPredicate(format: "exists == false")
         expectation(for: gone, evaluatedWith: gapless)
         waitForExpectations(timeout: 10)
