@@ -4,7 +4,7 @@ import XCTest
 // The timing rules of the hand-over to a second player (plain numbers, no audio).
 final class BlendHandoverTests: XCTestCase {
     func testPlanFarAwayWaitsThenArms() {
-        XCTAssertEqual(BlendHandover.plan(stopAt: 100, position: 90), .armIn(8.5))
+        XCTAssertEqual(BlendHandover.plan(stopAt: 100, position: 90), .armIn(7))
     }
 
     func testPlanWithinLeadArmsNow() {
@@ -14,6 +14,25 @@ final class BlendHandoverTests: XCTestCase {
     func testPlanTooCloseIsTooLate() {
         XCTAssertEqual(BlendHandover.plan(stopAt: 100, position: 99.8), .tooLate)
         XCTAssertEqual(BlendHandover.plan(stopAt: 100, position: 101), .tooLate)
+    }
+
+    func testNapLongWaitIsCapped() {
+        XCTAssertEqual(BlendHandover.nap(stopAt: 203, position: 0), 10, accuracy: 1e-9)
+    }
+
+    func testNapHalvesWhatIsLeft() {
+        XCTAssertEqual(BlendHandover.nap(stopAt: 23, position: 10), 5, accuracy: 1e-9)
+    }
+
+    func testNapHasAFloorAndNeverOvershoots() {
+        XCTAssertEqual(BlendHandover.nap(stopAt: 13.4, position: 10), 0.25, accuracy: 1e-9)
+        XCTAssertEqual(BlendHandover.nap(stopAt: 13.1, position: 10), 0.1, accuracy: 1e-9)
+    }
+
+    func testNapIsZeroWhenTimeHasCome() {
+        XCTAssertEqual(BlendHandover.nap(stopAt: 13, position: 10), 0)
+        XCTAssertEqual(BlendHandover.nap(stopAt: 12, position: 10), 0)
+        XCTAssertEqual(BlendHandover.nap(stopAt: 13, position: .nan), 0)
     }
 
     func testStopSafety() {

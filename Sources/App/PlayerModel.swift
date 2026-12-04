@@ -1533,7 +1533,7 @@ final class PlayerModel: ObservableObject {
     // MARK: hand-over to a second player
     //
     // The blend never goes into the playing player: changing the playing item froze the sound for half a
-    // second, every time. Instead it waits ready on a spare player. About 1.5 s before the splice the spare is
+    // second, every time. Instead it waits ready on a spare player. About 3 s before the splice the spare is
     // told to start at an exact host time (taken from the playing item's own clock). At that moment the old song
     // crossfades into the spare over ~30 ms with the players' volumes (it acts when the sound is made, needs no undoing if the
     // blend is dropped, and does not depend on how far ahead the audio tap runs), the old player pauses, and the
@@ -1601,17 +1601,13 @@ final class PlayerModel: ObservableObject {
         guard let queued = queuedBlend, var state = armed, isPlaying,
               let item = player.currentItem, item === queued.outgoing else { return }
         state.task?.cancel()
-        let wait: Double
-        switch BlendHandover.plan(stopAt: queued.stopAt, position: item.currentTime().seconds) {
-        case .tooLate:
+        if BlendHandover.plan(stopAt: queued.stopAt, position: item.currentTime().seconds) == .tooLate {
             armed = state
             dropQueuedBlend(reason: "late")
             return
-        case .armNow: wait = 0
-        case .armIn(let seconds): wait = seconds
         }
         let token = queued.token
-        state.task = Task { [weak self] in await self?.runHandover(token: token, wait: wait) }
+        state.task = Task { [weak self] in await self?.runHandover(token: token) }
         armed = state
     }
 
@@ -1632,11 +1628,21 @@ final class PlayerModel: ObservableObject {
     // The whole wait, start, fade and swap. Every step checks that nothing cancelled it meanwhile.
     // If the old song is not where the plan expects it (it stalled, or has only just resumed), the spare is told
     // not to start and the plan is made again from where the song really is (a few tries, while there is time).
-    private func runHandover(token: Int, wait: Double) async {
+    private func runHandover(token: Int) async {
         func alive() -> Bool { !Task.isCancelled && queuedBlend?.token == token && armed != nil }
-        if wait > 0 {
-            try? await Task.sleep(for: .seconds(wait))
-            guard alive() else { return }
+        // Waits for the arming moment in naps, looking at the song's real position after each one (a single long
+        // sleep can wake up late on a real phone). `overslept` is the worst wake-up delay seen, for the log.
+        var overslept = 0.0
+        while true {
+            guard alive(), let queued = queuedBlend, let out = player.currentItem,
+                  out === queued.outgoing, isPlaying else { return }
+            let position = out.currentTime().seconds
+            if !position.isFinite { try? await Task.sleep(for: .milliseconds(50), tolerance: .zero); continue }
+            let nap = BlendHandover.nap(stopAt: queued.stopAt, position: position)
+            if nap <= 0 { break }
+            let began = hostNow()
+            try? await Task.sleep(for: .seconds(nap), tolerance: .zero)
+            overslept = max(overslept, (hostNow() - began) - nap)
         }
         for attempt in 1...3 {
             if let state = armed, state.needsPreroll {
@@ -1657,12 +1663,12 @@ final class PlayerModel: ObservableObject {
                     return
                 }
                 if player.rate == 0 || player.timeControlStatus != .playing {
-                    try? await Task.sleep(for: .milliseconds(50))
+                    try? await Task.sleep(for: .milliseconds(50), tolerance: .zero)
                     continue
                 }
                 let pos0 = out.currentTime().seconds
                 let host0 = hostNow()
-                try? await Task.sleep(for: .milliseconds(100))
+                try? await Task.sleep(for: .milliseconds(100), tolerance: .zero)
                 guard alive() else { return }
                 let moved = out.currentTime().seconds - pos0
                 let passed = hostNow() - host0
@@ -1672,6 +1678,7 @@ final class PlayerModel: ObservableObject {
             let position = out.currentTime().seconds
             let now = hostNow()
             if BlendHandover.plan(stopAt: queued.stopAt, position: position) == .tooLate {
+                Log.shared.write("automix handover late leftMs=\(Int((queued.stopAt - position) * 1000)) oversleptMs=\(Int(overslept * 1000)) background=\(appInBackground)")
                 dropQueuedBlend(reason: "late")
                 return
             }
@@ -1688,7 +1695,7 @@ final class PlayerModel: ObservableObject {
             state.spare.setRate(1.0, time: .zero, atHostTime: CMTime(seconds: planned, preferredTimescale: 1_000_000_000))
             armed?.plannedHost = planned
             let plannedInMs = (planned - now) * 1000
-            Log.shared.write("automix handover planned inMs=\(Int(plannedInMs))")
+            Log.shared.write("automix handover planned inMs=\(Int(plannedInMs)) oversleptMs=\(Int(overslept * 1000))")
             // 3. Wait until just before the splice.
             try? await Task.sleep(for: .seconds(BlendHandover.fadeWait(plannedHost: planned, now: hostNow())), tolerance: .zero)
             guard alive() else { return }
@@ -1718,7 +1725,7 @@ final class PlayerModel: ObservableObject {
                 let volumes = BlendHandover.crossfade(fraction)
                 player.volume = volumes.old
                 state.spare.volume = volumes.new
-                try? await Task.sleep(for: .seconds(BlendHandover.fadeStepSeconds))
+                try? await Task.sleep(for: .seconds(BlendHandover.fadeStepSeconds), tolerance: .zero)
                 guard alive() else { return }
             }
             state.spare.volume = 1
@@ -1728,6 +1735,9 @@ final class PlayerModel: ObservableObject {
             return
         }
     }
+
+    // True when the app is not on screen (for the log only).
+    private var appInBackground: Bool { !app.isFake && UIApplication.shared.applicationState != .active }
 
     // The swap. One synchronous step on the main thread, so nothing else can run in the middle.
     private func completeHandover(_ queued: AppliedBlend, _ state: Armed, plannedInMs: Double, fadeMs: Double) {

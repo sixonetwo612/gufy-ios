@@ -8,7 +8,12 @@ import Foundation
 // and its player pauses. Nothing about the playing song is changed, so nothing can freeze it.
 enum BlendHandover {
     // The spare is told its start time this long before the splice.
-    static let armLead = 1.5
+    // (3 s, not 1.5: a long sleep on a real iPhone can wake up to a second late, so there is room for that.)
+    static let armLead = 3.0
+    // While waiting for the arming moment the app sleeps in naps and looks at the song's position after each:
+    // half of what is left, but never more than `longestNap` and never less than `shortestNap` (unless less is left).
+    static let longestNap = 10.0
+    static let shortestNap = 0.25
     // Closer than this to the splice there is no time left to arm safely: the blend is dropped.
     static let minArm = 0.35
     // The crossfade at the splice: volume steps, the pause between them, and how long before the splice it starts.
@@ -33,6 +38,13 @@ enum BlendHandover {
         if !left.isFinite || left < minArm { return .tooLate }
         if left <= armLead { return .armNow }
         return .armIn(left - armLead)
+    }
+
+    // How long to sleep next (seconds) before looking at the song's position again. 0 = the arming moment has come.
+    static func nap(stopAt: Double, position: Double) -> Double {
+        let left = stopAt - position - armLead
+        if !left.isFinite || left <= 0 { return 0 }
+        return min(left, max(shortestNap, min(left / 2, longestNap)))
     }
 
     // True when the splice is far enough from the end of the outgoing item.
