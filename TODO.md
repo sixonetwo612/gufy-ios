@@ -6,7 +6,7 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
 - UI tests are retried once on failure (`-retry-tests-on-failure -test-iterations 2` in build.yml, 2026-12-01): the CI simulator stalls now and then (late keyboard, slow first query). A test that fails twice in a row is a real fault. If one test keeps needing the retry, fix that test.
 - A test that hits the 3-minute limit is skipped by Xcode's own retry, so `Config/ci/timed_out_tests.py` reruns just those once (2026-12-02). It does nothing if any other test failed.
 
-- testAutoMixSettings failed in publish run 47284292937 (2026-12-04): it scrolled to the last AutoMix option, which pushed the AutoMix switch off the top and the list dropped it. Fixed by scrolling until the switch itself is on screen.
+- testAutoMixSettings failed in publish run 47284292937 (2026-12-04): it scrolled to the last AutoMix option, which pushed the AutoMix switch off the top and the list dropped it. The first fix attempt (scroll to the switch) then lost the last option, because the switch and the last option do not fit on screen together. Now the test checks the last option first, scrolls back, then taps the switch.
 - The stack-sample watcher was removed from the test step (2026-12-02): it was mid-sample or stuck in all five timed-out runs. The next run (47042020747) passed, but one test still stalled for 2 minutes and needed the retry, so the watcher was at most part of the cause; the CI simulator itself stalls too.
 - Job limit is 75 minutes: a full run plus one rerun went over 45.
 

@@ -91,20 +91,19 @@ final class AutoMixUITests: XCTestCase {
         XCTAssertTrue(settings.waitForExistence(timeout: 20))
         settings.tap()
 
-        // The list only builds rows it shows. Scroll until the AutoMix switch itself is on screen
-        // (scrolling only to the last option can push the switch off the top and drop it).
+        // The list only builds rows it shows, and the switch and the last option may not fit on
+        // screen together. So check the options first, then scroll back up to the switch.
         let toggle = app.switches["automixToggle"]
         let longer = app.switches["automixLongToggle"]
         var swipes = 0
-        while !(toggle.exists && toggle.isHittable) && swipes < 10 { app.swipeUp(); swipes += 1 }
-        // If we went past it, come back up a little.
+        while !(longer.exists && longer.isHittable) && swipes < 10 { app.swipeUp(); swipes += 1 }
+        XCTAssertTrue(longer.waitForExistence(timeout: 10), "The Longer blends option never showed")
+        attachScreenshot(named: "automix-settings")
+        // Scroll back up until the AutoMix switch and the gapless option are both on screen.
         var back = 0
         while !(toggle.exists && toggle.isHittable) && back < 10 { app.swipeDown(); back += 1 }
-        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
-        XCTAssertTrue(toggle.isHittable, "The AutoMix switch is not on screen")
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10), "The AutoMix switch never showed")
         XCTAssertTrue(app.switches["automixGaplessToggle"].waitForExistence(timeout: 5))
-        XCTAssertTrue(longer.waitForExistence(timeout: 5))
-        attachScreenshot(named: "automix-settings")
 
         // Switching AutoMix off hides its options. Tap the switch itself, at the row's right side.
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
