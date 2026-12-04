@@ -44,7 +44,9 @@ final class AutoMixSettingsUITests: XCTestCase {
     }
 
     private func choose(_ app: XCUIApplication, _ title: String) {
-        let picker = element(app, "automixStylePicker")
+        // The menu picker may not keep its identifier, so also look for the row labelled "Style".
+        var picker = element(app, "automixStylePicker")
+        if !picker.exists { picker = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Style'")).firstMatch }
         var tries = 0
         while !picker.isHittable && tries < 4 { app.swipeDown(); tries += 1 }
         picker.tap()
