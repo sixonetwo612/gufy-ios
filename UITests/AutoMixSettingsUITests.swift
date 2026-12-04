@@ -32,26 +32,37 @@ final class AutoMixSettingsUITests: XCTestCase {
         return app
     }
 
-    // Shows the page for the current style: where it first lands, then scrolled to the bottom.
+    // Scrolls the list a little (a third of the screen) so rows are not skipped over.
+    private func nudge(_ app: XCUIApplication, up: Bool) {
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.7 : 0.3))
+        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.4 : 0.6))
+        from.press(forDuration: 0.1, thenDragTo: to)
+    }
+
+    // Shows the page for the current style: where it first lands, then a little lower.
     private func shoot(_ app: XCUIApplication, _ name: String) {
         attachScreenshot(named: name)
-        app.swipeUp()
+        nudge(app, up: true)
         sleep(1)
         attachScreenshot(named: name + "-lower")
-        app.swipeDown()
-        app.swipeDown()
-        sleep(1)
+    }
+
+    // The Style row: by identifier, or by its title or its current value.
+    private func stylePicker(_ app: XCUIApplication, current: String) -> XCUIElement {
+        let byId = element(app, "automixStylePicker")
+        if byId.exists { return byId }
+        return app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == 'Style' OR value == %@ OR label == %@", current, current)).firstMatch
     }
 
     private func choose(_ app: XCUIApplication, from current: String, to title: String) {
-        // The menu picker may not keep its identifier, so also look for the row labelled "Style".
-        // The picker row shows the current style name on its right, so find it by that text.
-        var picker = element(app, "automixStylePicker")
-        if !picker.exists {
-            picker = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND label != %@", current, "Style")).firstMatch
-        }
         var tries = 0
-        while !picker.isHittable && tries < 4 { app.swipeDown(); tries += 1 }
+        while !(stylePicker(app, current: current).exists && stylePicker(app, current: current).isHittable) && tries < 10 {
+            nudge(app, up: false)
+            tries += 1
+        }
+        let picker = stylePicker(app, current: current)
+        XCTAssertTrue(picker.exists && picker.isHittable)
         picker.tap()
         let option = app.buttons[title].firstMatch
         XCTAssertTrue(option.waitForExistence(timeout: 10))
