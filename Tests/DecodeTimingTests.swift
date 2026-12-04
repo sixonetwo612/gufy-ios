@@ -184,7 +184,7 @@ final class DecodeTimingTests: XCTestCase {
 
     final class TapRecorder {
         let lock = NSLock()
-        var chunks: [(start: Double, startValue: Int64, timescale: Int32, frames: Int, samples: [Float])] = []
+        var chunks: [(start: Double, startValue: Int64, timescale: Int32, frames: Int, samples: [Float], duration: Double, valid: Bool)] = []
         var rate = 44100.0
         var channels = 2
         var interleaved = false
@@ -230,7 +230,7 @@ final class DecodeTimingTests: XCTestCase {
                     for i in 0..<n { samples[i] = Float(p[i * stride]) / 32768 }
                 }
                 rec.lock.lock()
-                rec.chunks.append((range.start.seconds, range.start.value, range.start.timescale, n, samples))
+                rec.chunks.append((range.start.isNumeric ? range.start.seconds : 0, range.start.value, range.start.timescale, n, samples, range.duration.isNumeric ? range.duration.seconds : -1, range.start.isNumeric))
                 rec.lock.unlock()
             })
         var tap: MTAudioProcessingTap?
@@ -276,39 +276,29 @@ final class DecodeTimingTests: XCTestCase {
                 }
                 player.pause()
                 rec.lock.lock(); let chunks = rec.chunks; rec.lock.unlock()
-                guard let first = chunks.first else {
+                guard !chunks.isEmpty else {
                     print("DECODETIMING|\(tag)|file=\(f.label)|start=\(Int(start))|TAP_NO_DATA|prepared=\(rec.prepared)|rate=\(player.rate)|time=\(player.currentTime().seconds)|status=\(item.status.rawValue)")
                     continue
                 }
                 let rate = rec.rate
-                let firstDesc = chunks.prefix(4).map { String(format: "%.5f/%d", $0.start, $0.frames) }.joined(separator: ",")
-                print("DECODETIMING|info|\(tag)|file=\(f.label)|start=\(Int(start))|tapRate=\(rate)|tapChannels=\(rec.channels)|interleaved=\(rec.interleaved)|float=\(rec.isFloat)|chunks=\(chunks.count)|firstChunks(start/frames)=\(firstDesc)")
-                // Lay the callbacks out on the timeline they report (exact value/timescale -> sample index).
-                func index(_ c: (start: Double, startValue: Int64, timescale: Int32, frames: Int, samples: [Float])) -> Int {
-                    Int((Double(c.startValue) / Double(c.timescale) * rate).rounded())
-                }
-                let firstIdx = index(first)
-                var line = [Float]()
-                var gaps = 0, overlaps = 0
-                var expectedNext = firstIdx
+                if abs(rate - 44100) > 1 { print("DECODETIMING|note|\(tag)|file=\(f.label)|tapRateNot44100=\(rate)") }
+                let firstDesc = chunks.prefix(5).map { String(format: "%@%.5f/%d/dur%.5f", $0.valid ? "" : "INVALID@", $0.start, $0.frames, $0.duration) }.joined(separator: ",")
+                print("DECODETIMING|info|\(tag)|file=\(f.label)|start=\(Int(start))|tapRate=\(rate)|tapChannels=\(rec.channels)|interleaved=\(rec.interleaved)|float=\(rec.isFloat)|chunks=\(chunks.count)|firstChunks(start/frames/duration)=\(firstDesc)")
+                // Each callback is compared on its own: its samples against the original, at the source time it reports.
+                var ds: [Int] = []
+                var shown = 0
                 for c in chunks {
-                    let i = index(c)
-                    if i != expectedNext {
-                        if i > expectedNext { gaps += 1 } else { overlaps += 1 }
-                        // Pad with zeros for a gap; for an overlap just restart at the reported place.
-                        if i > expectedNext { line.append(contentsOf: [Float](repeating: 0, count: i - expectedNext)) }
-                        else if i - firstIdx >= 0 { line.removeLast(min(line.count, expectedNext - i)) }
-                    }
-                    line.append(contentsOf: c.samples)
-                    expectedNext = i + c.samples.count
+                    guard c.valid, c.frames >= 2048 else { continue }
+                    let base = Int((Double(c.startValue) / Double(c.timescale) * rate).rounded())
+                    guard let d = lag(c.samples, base: base, from: 0, length: min(c.frames, 3584), maxLag: 11025) else { continue }
+                    if shown < 4 { emit("\(tag)_t\(Int(start))_chunk\(shown)", f.label, String(format: "src%.5fs", c.start), d); shown += 1 }
+                    if c.start >= max(start, 0) + 0.2 { ds.append(d) }   // skip the first moments (start gap, ramp)
                 }
-                if abs(rate - 44100) > 1 { print("DECODETIMING|note|\(tag)|file=\(f.label)|tapRateNot44100"); }
-                var dHead: Int?
-                for (name, off) in [("head", 0), ("plus1s", 44100), ("plus2s", 88200)] {
-                    let d = lag(line, base: firstIdx, from: off)
-                    emit("\(tag)_t\(Int(start))", f.label, name, d, extra: "firstReportedSec=\(String(format: "%.5f", first.start))|gaps=\(gaps)|overlaps=\(overlaps)")
-                    if name == "head" { dHead = d }
-                }
+                let sorted = ds.sorted()
+                let median = sorted.isEmpty ? nil : sorted[sorted.count / 2]
+                emit("\(tag)_t\(Int(start))_median", f.label, "all_after_0.2s", median,
+                     extra: "n=\(ds.count)|min=\(sorted.first ?? 0)|max=\(sorted.last ?? 0)")
+                let dHead = median
                 if f.label == "flac" { control.append("t\(Int(start))=\(dHead.map(String.init) ?? "nil")") }
             }
         }
