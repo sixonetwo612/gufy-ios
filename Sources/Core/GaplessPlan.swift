@@ -83,9 +83,11 @@ enum GaplessRules {
     }
 
     // Album neighbours: both songs are on the same album and the incoming one is the very next track
-    // (same disc, track + 1). Unknown album or track numbers -> false.
+    // (same disc, track + 1). An unknown disc counts as disc 1. An unknown or empty album, or an
+    // unknown track number -> false.
     // Example: ("A", 1, 3, "A", 1, 4) -> true; ("A", 1, 3, "A", 1, 5) -> false; ("A", 1, 3, "B", 1, 4) -> false;
-    // (nil, 1, 3, nil, 1, 4) -> false.
+    // (nil, 1, 3, nil, 1, 4) -> false; ("A", nil, 3, "A", nil, 4) -> true; ("A", 1, 9, "A", 2, 1) -> false;
+    // ("", 1, 3, "", 1, 4) -> false.
     static func albumNeighbours(outAlbum: String?, outDisc: Int?, outTrack: Int?,
                                 inAlbum: String?, inDisc: Int?, inTrack: Int?) -> Bool {
         // TODO(W1)
