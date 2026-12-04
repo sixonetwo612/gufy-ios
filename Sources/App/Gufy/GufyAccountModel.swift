@@ -243,12 +243,15 @@ final class GufyAccountModel: ObservableObject {
 private final class BackgroundTicket: @unchecked Sendable {
     var id = UIBackgroundTaskIdentifier.invalid
 
+    // iOS calls the expiry handler on the main thread and closes the app if the task is still open when
+    // that handler returns, so on the main thread it is ended right away, not on a later turn.
     func finish() {
-        DispatchQueue.main.async {
+        let end = {
             if self.id != .invalid {
                 UIApplication.shared.endBackgroundTask(self.id)
                 self.id = .invalid
             }
         }
+        if Thread.isMainThread { end() } else { DispatchQueue.main.async { end() } }
     }
 }

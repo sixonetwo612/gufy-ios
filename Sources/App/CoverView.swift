@@ -17,6 +17,9 @@ final class CoverStore {
         memory.countLimit = 300
     }
 
+    // Lets go of the covers held in memory (they stay on disk and load again when needed).
+    func trimMemory() { memory.removeAllObjects() }
+
     func image(thumb: String, side: Int, server: PlexServer) async -> UIImage? {
         // The file name is a hash of server + picture + size; no token in it.
         let key = Format.fnv1a64Hex("\(server.machine)|\(thumb)|\(side)")
