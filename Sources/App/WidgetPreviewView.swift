@@ -34,6 +34,9 @@ struct WidgetPreviewView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                 Text("Medium").font(.caption).foregroundColor(.secondary)
                 box(width: 338, height: 158) { NowPlayingMediumView(snapshot: snapshot, folder: nil) }
+                Text("Large").font(.caption).foregroundColor(.secondary)
+                    .accessibilityIdentifier("widgetLargeHeading")
+                box(width: 338, height: 354) { NowPlayingLargeView(snapshot: snapshot, folder: nil) }
                 Text("Lock screen").font(.caption).foregroundColor(.secondary)
                 HStack(spacing: 14) {
                     LockRectangularView(snapshot: snapshot)

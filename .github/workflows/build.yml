@@ -10,7 +10,7 @@ on:
         type: boolean
         default: false
       only:
-        description: "Only run these unit test classes (comma separated, e.g. BlendHandoverSimTests); empty runs all"
+        description: "Only run these test classes (comma separated, e.g. BlendHandoverSimTests; UI tests as GufyPlayerUITests/IntegrationUITests); empty runs all"
         type: string
         default: ""
 
@@ -99,7 +99,12 @@ jobs:
           mkdir -p build
           set +e
           FILTER=""
-          for t in $(echo "${{ inputs.only }}" | tr ',' ' '); do FILTER="$FILTER -only-testing:GufyPlayerTests/$t"; done
+          for t in $(echo "${{ inputs.only }}" | tr ',' ' '); do
+            case "$t" in
+              */*) FILTER="$FILTER -only-testing:$t" ;;
+              *) FILTER="$FILTER -only-testing:GufyPlayerTests/$t" ;;
+            esac
+          done
           xcodebuild test $FILTER \
             -project GufyPlayer.xcodeproj \
             -scheme GufyPlayer \

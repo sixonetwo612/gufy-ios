@@ -33,6 +33,22 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         GufyCommit: "$(GUFY_COMMIT)"
         UIBackgroundModes: [audio]
+        CFBundleURLTypes:
+          - CFBundleURLName: xyz.gufy.player.link
+            CFBundleURLSchemes: [gufy]
+        UIApplicationShortcutItems:
+          - UIApplicationShortcutItemType: xyz.gufy.player.continue
+            UIApplicationShortcutItemTitle: "Continue playing"
+            UIApplicationShortcutItemIconSymbolName: play.fill
+          - UIApplicationShortcutItemType: xyz.gufy.player.shuffle
+            UIApplicationShortcutItemTitle: "Shuffle my music"
+            UIApplicationShortcutItemIconSymbolName: shuffle
+          - UIApplicationShortcutItemType: xyz.gufy.player.search
+            UIApplicationShortcutItemTitle: "Search"
+            UIApplicationShortcutItemIconSymbolName: magnifyingglass
+          - UIApplicationShortcutItemType: xyz.gufy.player.topmix
+            UIApplicationShortcutItemTitle: "Top mix"
+            UIApplicationShortcutItemIconSymbolName: sparkles
         NSSupportsLiveActivities: true
         NSLocalNetworkUsageDescription: "Gufy connects to your Plex server on your home network."
         NSAlarmKitUsageDescription: "Gufy wakes you up with your own music."

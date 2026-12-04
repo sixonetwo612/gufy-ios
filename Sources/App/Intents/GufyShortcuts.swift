@@ -51,6 +51,42 @@ struct GufyShortcuts: AppShortcutsProvider {
             shortTitle: "Play a playlist",
             systemImageName: "music.note.list"
         )
+        AppShortcut(
+            intent: LikeCurrentSongIntent(),
+            phrases: [
+                "Like this song in \(.applicationName)",
+                "Like the song playing in \(.applicationName)",
+            ],
+            shortTitle: "Like this song",
+            systemImageName: "heart"
+        )
+        AppShortcut(
+            intent: AddAlbumToQueueIntent(),
+            phrases: [
+                "Add \(\.$album) to the queue in \(.applicationName)",
+                "Queue the album \(\.$album) in \(.applicationName)",
+            ],
+            shortTitle: "Queue an album",
+            systemImageName: "text.append"
+        )
+        AppShortcut(
+            intent: AddSongToQueueIntent(),
+            phrases: [
+                "Add the song \(\.$song) to the queue in \(.applicationName)",
+                "Queue the song \(\.$song) in \(.applicationName)",
+            ],
+            shortTitle: "Queue a song",
+            systemImageName: "text.insert"
+        )
+        AppShortcut(
+            intent: SetSleepTimerIntent(),
+            phrases: [
+                "Set a sleep timer in \(.applicationName)",
+                "Stop the music later in \(.applicationName)",
+            ],
+            shortTitle: "Sleep timer",
+            systemImageName: "moon.zzz"
+        )
     }
 }
 

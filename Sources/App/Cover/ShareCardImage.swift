@@ -75,6 +75,8 @@ struct ShareControls<Card: View>: View {
     let shareTitle: String
     let renderKey: String
     let shareId: String
+    // A link that opens this in Gufy; it travels with the picture as text. Nil = picture only.
+    var link: URL? = nil
     let card: (ShareFormat) -> Card
     @State private var file: URL?
 
@@ -86,7 +88,9 @@ struct ShareControls<Card: View>: View {
             .pickerStyle(.segmented)
             .accessibilityIdentifier("shareFormatPicker")
             if let file = file {
-                ShareLink(item: file, preview: SharePreview(shareTitle)) { shareLabel }
+                ShareLink(item: file,
+                          message: link.map { Text("\(shareTitle) in Gufy\n\($0.absoluteString)") },
+                          preview: SharePreview(shareTitle)) { shareLabel }
                     .accessibilityIdentifier(shareId)
             } else {
                 shareLabel.opacity(0.4)

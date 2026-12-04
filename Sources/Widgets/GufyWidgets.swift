@@ -25,7 +25,7 @@ struct GufyWidgetsBundle: WidgetBundle {
     }
 }
 
-// MARK: Now Playing widget (home screen small and medium, lock screen)
+// MARK: Now Playing widget (home screen small, medium and large, lock screen)
 
 struct NowPlayingEntry: TimelineEntry {
     let date: Date
@@ -70,6 +70,8 @@ struct NowPlayingEntryView: View {
             LockCircularView()
         case .systemMedium:
             NowPlayingMediumView(snapshot: entry.snapshot, folder: entry.folder)
+        case .systemLarge:
+            NowPlayingLargeView(snapshot: entry.snapshot, folder: entry.folder)
         default:
             // No background and not the tinted look = StandBy (also its red night mode).
             if !showsBackground && renderingMode != .accented {
@@ -91,7 +93,7 @@ struct GufyNowPlayingWidget: Widget {
         }
         .configurationDisplayName("Now Playing")
         .description("The song playing now, or the last one, with a play button.")
-        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryCircular])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryCircular])
     }
 }
 

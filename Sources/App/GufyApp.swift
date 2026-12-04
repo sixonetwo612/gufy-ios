@@ -3,6 +3,8 @@ import UIKit
 
 @main
 struct GufyApp: App {
+    // Receives the home screen quick actions (hold the app icon).
+    @UIApplicationDelegateAdaptor(GufyAppDelegate.self) private var appDelegate
     @StateObject private var model: AppModel
     @StateObject private var player: PlayerModel
     @StateObject private var listening: ListeningModel
@@ -123,6 +125,10 @@ struct GufyApp: App {
                 .environmentObject(stemMixer)
                 .environmentObject(downloads)
                 .environmentObject(AppServices.router)
+                // A shared gufy:// link was tapped.
+                .onOpenURL { url in
+                    if let link = GufyLink.parse(url) { AppServices.router.link = link }
+                }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .background {
                         RunMarker.appWentToBackground(playing: player.isPlaying)

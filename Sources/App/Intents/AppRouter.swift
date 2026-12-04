@@ -12,4 +12,8 @@ final class AppRouter: ObservableObject {
     }
 
     @Published var pending: Destination?
+    // A quick action or link asked for the Search tab (the tab view switches and sets it back to false).
+    @Published var openSearch = false
+    // A shared link was opened (gufy://...). The tab view finds the album in the library and shows it.
+    @Published var link: GufyLink?
 }

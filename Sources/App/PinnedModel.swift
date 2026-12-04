@@ -37,11 +37,20 @@ final class PinnedModel: ObservableObject {
 // The long-press item "Pin to Home" / "Unpin".
 private struct PinMenu: ViewModifier {
     @ObservedObject private var pins = PinnedModel.shared
+    @EnvironmentObject private var model: AppModel
     let kind: PinnedItem.Kind
     let itemID: String
+    @State private var sharing: Album?
 
     func body(content: Content) -> some View {
-        content.contextMenu {
+        content.sheet(item: $sharing) { AlbumShareSheet(album: $0) }
+        .contextMenu {
+            // Albums can also be shared (a picture plus a link that opens it in Gufy).
+            if kind == .album, let album = model.index.albums.first(where: { $0.id == itemID }) {
+                Button(action: { sharing = album }) {
+                    Label("Share", systemImage: "square.and.arrow.up")
+                }
+            }
             if pins.isPinned(kind, itemID) {
                 Button(action: { pins.unpin(kind, itemID) }) {
                     Label("Unpin", systemImage: "pin.slash")

@@ -210,7 +210,7 @@ struct NowPlayingMediumView: View {
                 VStack(alignment: .leading, spacing: 7) {
                     Text("RECENTLY PLAYED")
                         .font(WidgetStyle.bold(10)).foregroundColor(WidgetStyle.muted)
-                    ForEach(Array(snapshot.recent.prefix(3)), id: \.id) { item in
+                    ForEach(Array(snapshot.recent.prefix(2)), id: \.id) { item in
                         HStack(spacing: 8) {
                             WidgetCover(song: item, folder: folder, corner: 5).frame(width: 30)
                             VStack(alignment: .leading, spacing: 0) {
@@ -230,6 +230,100 @@ struct NowPlayingMediumView: View {
         } else {
             NothingYet()
         }
+    }
+}
+
+// Home screen, large: the playing song with its buttons (back, play, next, heart), then the
+// songs played before it and two quick buttons (the first mix, shuffle). All buttons are App
+// Intents, so they work without opening the app.
+struct NowPlayingLargeView: View {
+    let snapshot: WidgetSnapshot
+    let folder: URL?
+
+    var body: some View {
+        if let song = snapshot.current {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 14) {
+                    WidgetCover(song: song, folder: folder, corner: 12)
+                        .frame(width: 64, height: 64).fixedSize()
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(song.title)
+                            .font(WidgetStyle.serif(21)).foregroundColor(WidgetStyle.text)
+                            .lineLimit(1).minimumScaleFactor(0.85)
+                        Text(song.artist)
+                            .font(WidgetStyle.medium(13)).foregroundColor(WidgetStyle.muted).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                controls(song: song)
+                Rectangle().fill(WidgetStyle.muted.opacity(0.25)).frame(height: 1)
+                Text("RECENTLY PLAYED")
+                    .font(WidgetStyle.bold(10)).foregroundColor(WidgetStyle.muted)
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(snapshot.recent.prefix(2)), id: \.id) { item in
+                        HStack(spacing: 10) {
+                            WidgetCover(song: item, folder: folder, corner: 6)
+                                .frame(width: 32, height: 32).fixedSize()
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(item.title).font(WidgetStyle.bold(13)).foregroundColor(WidgetStyle.text).lineLimit(1)
+                                Text(item.artist).font(WidgetStyle.medium(11)).foregroundColor(WidgetStyle.muted).lineLimit(1)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                    }
+                    if snapshot.recent.isEmpty {
+                        Text("Songs you play show up here.")
+                            .font(WidgetStyle.medium(12)).foregroundColor(WidgetStyle.muted)
+                    }
+                }
+                Spacer(minLength: 0)
+                quickButtons
+            }
+        } else {
+            NothingYet()
+        }
+    }
+
+    // Back, play or pause, next, and the heart.
+    private func controls(song: WidgetSong) -> some View {
+        HStack {
+            Button(intent: WidgetPreviousIntent()) {
+                Image(systemName: "backward.fill").font(.system(size: 20)).frame(width: 44, height: 44)
+            }
+            Spacer(minLength: 0)
+            WidgetPlayButton(isPlaying: snapshot.isPlaying, size: 44, tint: song.tint)
+            Spacer(minLength: 0)
+            Button(intent: WidgetNextIntent()) {
+                Image(systemName: "forward.fill").font(.system(size: 20)).frame(width: 44, height: 44)
+            }
+            Spacer(minLength: 0)
+            Toggle(isOn: snapshot.isLiked ?? false, intent: SetLikedIntent()) { EmptyView() }
+                .toggleStyle(LikeToggleStyle(tint: song.tint))
+        }
+        .buttonStyle(.plain)
+        .foregroundColor(WidgetStyle.text)
+    }
+
+    // "Play <first mix>" and "Shuffle".
+    private var quickButtons: some View {
+        HStack(spacing: 8) {
+            if let mix = snapshot.topMixName {
+                Button(intent: PlayTopMixIntent()) { pill("sparkles", mix) }
+            }
+            Button(intent: WidgetShuffleIntent()) { pill("shuffle", "Shuffle") }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func pill(_ symbol: String, _ text: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol).font(.system(size: 12, weight: .bold))
+            Text(text).font(WidgetStyle.bold(12)).lineLimit(1)
+        }
+        .foregroundColor(WidgetStyle.text)
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .frame(maxWidth: .infinity)
+        .background(Capsule().fill(Color.white.opacity(0.12)))
     }
 }
 

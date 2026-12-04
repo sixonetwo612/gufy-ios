@@ -20,9 +20,11 @@ private struct TrackMenu: ViewModifier {
     @EnvironmentObject private var mixes: MixesModel
     @EnvironmentObject private var player: PlayerModel
     let track: Track
+    @State private var sharing: Track?
 
     func body(content: Content) -> some View {
-        content.contextMenu {
+        content.sheet(item: $sharing) { SongShareSheet(track: $0) }
+        .contextMenu {
             Button(action: { QueueActions.playNext(track, player: player) }) {
                 Label("Play next", systemImage: "text.line.first.and.arrowtriangle.forward")
             }
@@ -37,6 +39,9 @@ private struct TrackMenu: ViewModifier {
                 Button(action: { Task { await mixes.startRadio(from: track, player: player) } }) {
                     Label("Start radio", systemImage: "dot.radiowaves.left.and.right")
                 }
+            }
+            Button(action: { sharing = track }) {
+                Label("Share", systemImage: "square.and.arrow.up")
             }
         }
     }
