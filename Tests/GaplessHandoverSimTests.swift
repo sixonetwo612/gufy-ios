@@ -11,6 +11,7 @@ final class GaplessHandoverSimTests: XCTestCase {
     private var blocked = 0.0               // longest the main thread was busy (a slow test machine does this)
     private var sampler: Task<Void, Never>?
     private var sawBlendAhead = false
+    private var settling = false            // true while a seek is still catching up (not a song change)
 
     private func clearSettings() {
         for key in [GaplessRules.gaplessKey, GaplessRules.skipSilenceKey, SongsAhead.key] {
@@ -60,7 +61,7 @@ final class GaplessHandoverSimTests: XCTestCase {
                 if self.model.blendAhead { self.sawBlendAhead = true }
                 let key = self.model.currentTrack?.key
                 let jumped = moved < -0.05 || moved > passed + 0.3      // a seek
-                if key != song || !self.model.isPlaying || jumped || position < 1 {
+                if key != song || !self.model.isPlaying || jumped || position < 1 || self.settling {
                     song = key
                     behind = 0
                     least = 0
@@ -104,6 +105,14 @@ final class GaplessHandoverSimTests: XCTestCase {
     // minus the 1.0 s of its tail that goes into the join.
     private var plannedStop: Double { songSeconds - 2.4 }
 
+    // Seeks and waits until the song really plays again, so the seek's own wait is not counted as a stall.
+    private func seekAndSettle(to target: Double) async {
+        settling = true
+        model.seek(to: target)
+        _ = await wait(15) { self.model.elapsed() > target + 0.5 }
+        settling = false
+    }
+
     private func logLines() -> [String] {
         let lines = Log.shared.readAll().components(separatedBy: "\n")
         guard let begin = lines.lastIndex(where: { $0.contains("SIMTEST begin") }) else { return lines }
@@ -119,7 +128,7 @@ final class GaplessHandoverSimTests: XCTestCase {
             let started = await wait(30) { self.model.isPlaying && self.model.elapsed() > 0.3 }
             XCTAssertTrue(started, "song \(change) did not start")
             // Jump to about 22 s before the end: the 20 s mark is still ahead.
-            model.seek(to: songSeconds - 22)
+            await seekAndSettle(to: songSeconds - 22)
             let handed = await wait(60) { self.model.handoverReports.count == change }
             XCTAssertTrue(handed, "gapless change \(change) did not happen")
             guard handed, let report = model.handoverReports.last else { return }
@@ -149,7 +158,7 @@ final class GaplessHandoverSimTests: XCTestCase {
         let started = await wait(30) { self.model.isPlaying && self.model.elapsed() > 0.3 }
         XCTAssertTrue(started)
         let first = model.currentTrack?.key
-        model.seek(to: songSeconds - 22)
+        await seekAndSettle(to: songSeconds - 22)
         let lined = await wait(30) { self.model.blendIsLinedUp }
         XCTAssertTrue(lined, "the join was not made")
         let stop = plannedStop
@@ -172,7 +181,7 @@ final class GaplessHandoverSimTests: XCTestCase {
         let started = await wait(30) { self.model.isPlaying && self.model.elapsed() > 0.3 }
         XCTAssertTrue(started)
         let first = model.currentTrack?.key
-        model.seek(to: songSeconds - 22)
+        await seekAndSettle(to: songSeconds - 22)
         let moved = await wait(60) { self.model.currentTrack?.key != first }
         XCTAssertTrue(moved, "the plain change did not happen")
         XCTAssertTrue(model.handoverReports.isEmpty)
@@ -193,7 +202,7 @@ final class GaplessHandoverSimTests: XCTestCase {
         model.play(tracks: pair, from: 0)
         let started = await wait(30) { self.model.isPlaying && self.model.elapsed() > 0.3 }
         XCTAssertTrue(started)
-        model.seek(to: songSeconds - 22)
+        await seekAndSettle(to: songSeconds - 22)
         let handed = await wait(60) { self.model.handoverReports.count == 1 }
         XCTAssertTrue(handed, "the gapless change did not happen")
         guard let report = model.handoverReports.first else { return }
