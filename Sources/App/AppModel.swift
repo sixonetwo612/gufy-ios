@@ -37,6 +37,15 @@ final class AppModel: ObservableObject {
         if isFake { return FakeRadio(tracks: { [unowned self] in self.index.tracks }) }
         return client
     }()
+    // How AutoMix finds a song's Plex file path: the one saved with the song, else read from
+    // Plex's metadata page (only called when the server must be asked for the song's hash).
+    func fileFinder(for track: Track) -> (@Sendable () async -> String?)? {
+        if let saved = track.file, !saved.isEmpty { return { saved } }
+        guard let server = server else { return nil }
+        let client = self.client
+        let key = track.key
+        return { try? await client.filePath(server: server, trackKey: key) }
+    }
     // What the app tells Plex about listening (plays and likes).
     var plexSync: PlexSyncing { client }
     // Set by the listening model: called once when the network comes back.

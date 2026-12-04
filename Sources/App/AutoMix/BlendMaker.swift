@@ -11,6 +11,9 @@ struct BlendSong {
     let isOriginal: Bool
     // Length in seconds (from the library listing).
     let duration: Double
+    // Finds the song's Plex file path, so the server can be asked for its hash when the phone
+    // cannot work it out (only a transcode is cached). nil in tests and the fake player.
+    var filePath: (@Sendable () async -> String?)? = nil
 }
 
 // A finished blend: where to cut, and the audio to play in the middle (a WAV file).

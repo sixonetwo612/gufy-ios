@@ -1323,7 +1323,7 @@ final class PlayerModel: ObservableObject {
             isOriginal = true
         }
         return BlendSong(identity: original?.cacheKey ?? track.key, file: file,
-                         isOriginal: isOriginal, duration: seconds)
+                         isOriginal: isOriginal, duration: seconds, filePath: app.fileFinder(for: track))
     }
 
     // Decides whether to ask for a blend now, later (a mark on the song), or not at all.

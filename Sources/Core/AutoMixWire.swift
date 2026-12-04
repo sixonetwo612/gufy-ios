@@ -422,3 +422,28 @@ enum BlendWAV {
         return out
     }
 }
+
+// One song from POST /api/analysis/features: its Plex file path and the server's hash for it.
+// The server also sends bpm and features; they are ignored here.
+struct FeatureHash: Equatable {
+    let file: String
+    let hash: String
+}
+
+extension FeatureHash: Decodable {
+    private enum Keys: String, CodingKey { case file, sound }
+    private struct Sound: Decodable { let hash: String? }
+
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: Keys.self)
+        file = try box.decode(String.self, forKey: .file)
+        // A song without a hash (or without "sound") counts as unknown.
+        let sound = try? box.decodeIfPresent(Sound.self, forKey: .sound)
+        hash = sound?.hash ?? ""
+    }
+}
+
+// The whole answer: {"songs":[...]}.
+struct FeaturesAnswer: Decodable {
+    let songs: [FeatureHash]
+}

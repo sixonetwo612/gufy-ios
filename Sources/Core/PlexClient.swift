@@ -261,6 +261,14 @@ final class PlexClient: @unchecked Sendable {
         return PlexParse.coverThumb(json)
     }
 
+    // The file path of one song, read from its metadata page (only AutoMix needs it, and only
+    // for a song whose saved library entry has no path).
+    func filePath(server: PlexServer, trackKey: String) async throws -> String? {
+        let address = server.uri + "/library/metadata/\(PlexClient.encode(trackKey))"
+        let json = try await getJSON(try url(address), token: server.token, timeout: 20, tries: 2)
+        return PlexParse.filePath(fromMetadata: json)
+    }
+
     // Percent-encodes everything except letters, digits and "-._~".
     static func encode(_ text: String) -> String {
         var allowed = CharacterSet()

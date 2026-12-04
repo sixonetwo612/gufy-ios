@@ -25,6 +25,9 @@ struct Track: Codable, Hashable, Identifiable {
     let genre: String
     let viewCount: Int?        // how often Plex says it was played (nil in an older cache)
     let userRating: Double?    // the user's rating, 0 to 10 (10 = liked)
+    // The song's file path on the Plex server (Media > Part > file). nil in a library saved by an
+    // older app version; AutoMix then reads it from Plex when it needs it.
+    let file: String?
 
     init(
         key: String, title: String, artist: String = "", trackArtist: String = "",
@@ -32,7 +35,7 @@ struct Track: Codable, Hashable, Identifiable {
         durationMs: Int? = nil, part: String = "", container: String = "", codec: String = "",
         bitrate: Int? = nil, bitDepth: Int? = nil, samplingRate: Int? = nil,
         thumb: String? = nil, year: Int? = nil, addedAt: Int = 0, genre: String = "",
-        viewCount: Int? = nil, userRating: Double? = nil
+        viewCount: Int? = nil, userRating: Double? = nil, file: String? = nil
     ) {
         self.key = key
         self.title = title
@@ -55,6 +58,7 @@ struct Track: Codable, Hashable, Identifiable {
         self.genre = genre
         self.viewCount = viewCount
         self.userRating = userRating
+        self.file = file
     }
 
     // The artist line under a song's title.
