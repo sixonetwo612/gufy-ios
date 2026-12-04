@@ -1581,6 +1581,8 @@ final class PlayerModel: ObservableObject {
         var joinedAt: Double = 0      // seconds into the blend where a late hand-over joined it
     }
     private(set) var handoverReports: [HandoverReport] = []
+    // For tests: makes the hand-over wake up late, this many seconds before the splice.
+    var testWakeLeft: Double?
     // For tests: a blend is ready and waiting for its hand-over.
     var blendIsLinedUp: Bool { queuedBlend != nil }
 
@@ -1673,6 +1675,12 @@ final class PlayerModel: ObservableObject {
             let began = hostNow()
             try? await Task.sleep(for: .seconds(nap), tolerance: .zero)
             overslept = max(overslept, (hostNow() - began) - nap)
+        }
+        // For tests: wake up late, only this many seconds before the splice.
+        if let left = testWakeLeft {
+            while alive(), let o = player.currentItem, let stop = queuedBlend?.stopAt, o.currentTime().seconds < stop - left {
+                try? await Task.sleep(for: .milliseconds(20), tolerance: .zero)
+            }
         }
         for attempt in 1...3 {
             if let state = armed, state.needsPreroll {
