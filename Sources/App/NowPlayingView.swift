@@ -233,6 +233,9 @@ struct NowPlayingView: View {
         HStack(spacing: 0) {
             iconButton("quote.bubble", label: "Lyrics", id: "lyricsButton") { showLyrics = true }
             iconButton("list.bullet", label: "Queue", id: "queueButton") { showQueue = true }
+            // The system output picker; it turns the accent colour when the sound is not on the phone.
+            AirPlayButton(active: UIColor(accent))
+                .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44)
             iconButton("waveform.path.ecg", label: "Full-screen visualizer", id: "milkButton") { showMilk = true }
             iconButton("ellipsis", label: "More", id: "moreButton") { showMore = true }
         }
