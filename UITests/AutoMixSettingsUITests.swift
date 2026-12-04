@@ -18,17 +18,16 @@ final class AutoMixSettingsUITests: XCTestCase {
     // Opens Settings and scrolls until the AutoMix style picker is on screen.
     private func openAutoMixSettings() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-FakePlex"]
+        app.launchArguments = ["-FakePlex", "-FakeAutoMix"]
         app.launch()
         let settings = element(app, "settingsButton")
         XCTAssertTrue(settings.waitForExistence(timeout: 60))
         settings.tap()
-        let picker = element(app, "automixStylePicker")
+        // Scroll until the last AutoMix option is on screen (the list only builds rows it shows).
+        let last = app.switches["automixMobileDataToggle"]
         var tries = 0
-        while !(picker.exists && picker.isHittable) && tries < 12 { app.swipeUp(); tries += 1 }
-        XCTAssertTrue(picker.isHittable)
-        // One more small scroll so the options and the footer below the picker are visible too.
-        app.swipeUp()
+        while !(last.exists && last.isHittable) && tries < 12 { app.swipeUp(); tries += 1 }
+        XCTAssertTrue(last.isHittable)
         sleep(1)
         return app
     }
@@ -39,6 +38,7 @@ final class AutoMixSettingsUITests: XCTestCase {
         app.swipeUp()
         sleep(1)
         attachScreenshot(named: name + "-lower")
+        app.swipeDown()
         app.swipeDown()
         sleep(1)
     }
