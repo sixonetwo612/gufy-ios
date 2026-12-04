@@ -9,7 +9,7 @@ final class SongCache: @unchecked Sendable {
 
     private let folder: URL
     private let session: URLSession
-    private let limit: Int64
+    private var storedLimit: Int64
     private let lock = NSLock()
     private var inFlight: [String: SongDownload] = [:]
 
@@ -17,8 +17,14 @@ final class SongCache: @unchecked Sendable {
     init(folder: URL, session: URLSession = .shared, limit: Int64 = SongCache.defaultLimit) {
         self.folder = folder
         self.session = session
-        self.limit = limit
+        self.storedLimit = limit
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    // The size limit in bytes. "Songs kept ready" changes it (1 GB, or 2 GB for 25 songs).
+    var limit: Int64 {
+        get { withLock { storedLimit } }
+        set { withLock { storedLimit = newValue } }
     }
 
     static func defaultFolder() -> URL {
@@ -78,22 +84,25 @@ final class SongCache: @unchecked Sendable {
     }
 
     // Deletes the oldest files until the folder fits the limit. Files whose cache keys
-    // are in `protecting` stay whatever their age.
-    func trim(protecting keys: Set<String>) {
+    // are in `protecting` stay whatever their age. Returns the folder's size in bytes afterwards.
+    @discardableResult
+    func trim(protecting keys: Set<String>) -> Int64 {
         let manager = FileManager.default
         let wanted: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
-        guard let files = try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: wanted) else { return }
+        guard let files = try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: wanted) else { return 0 }
         var entries: [(url: URL, date: Date, size: Int64)] = files.map { url in
             let values = try? url.resourceValues(forKeys: Set(wanted))
             return (url, values?.contentModificationDate ?? .distantPast, Int64(values?.fileSize ?? 0))
         }
         var total = entries.reduce(Int64(0)) { $0 + $1.size }
+        let limit = self.limit
         entries.sort { $0.date < $1.date }
         for entry in entries where total > limit {
             if keys.contains(entry.url.deletingPathExtension().lastPathComponent) { continue }
             try? manager.removeItem(at: entry.url)
             total -= entry.size
         }
+        return total
     }
 
     // Deletes everything (used when signing out).

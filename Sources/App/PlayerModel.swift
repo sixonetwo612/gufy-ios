@@ -846,6 +846,11 @@ final class PlayerModel: ObservableObject {
         scheduleAutoMix()
     }
 
+    // A Playback setting changed (Gapless playback, Skip silence, Songs kept ready): plan the coming songs again.
+    func playbackSettingsChanged() {
+        queueEdited()
+    }
+
     // The AVQueuePlayer moved to another song, or ran out of songs.
     private func currentItemChanged() {
         if waitingForRetry { return }
