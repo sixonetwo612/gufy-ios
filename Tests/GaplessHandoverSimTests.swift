@@ -153,6 +153,33 @@ final class GaplessHandoverSimTests: XCTestCase {
         XCTAssertEqual(lines.filter { $0.contains("gapless played") }.count, 3)
     }
 
+    // Both ON (the phone's defaults): an AutoMix blend first, then AutoMix off and the next change is a gapless join.
+    func testAutoMixThenGaplessWithBothOn() async throws {
+        let defaults = UserDefaults(suiteName: "gapless.sim.tests")!
+        defaults.removePersistentDomain(forName: "gapless.sim.tests")
+        let mixer = AutoMixModel(maker: FakeBlendMaker(), isFake: true, defaults: defaults)
+        mixer.enabled = true
+        model.automix = mixer
+        model.play(tracks: songsFromDifferentAlbums(), from: 0)
+        let first = await wait(60) { self.model.handoverReports.count == 1 }
+        XCTAssertTrue(first, "the AutoMix change did not happen")
+        guard let blend = model.handoverReports.first else { return }
+        XCTAssertFalse(blend.gapless, "the first change should be an AutoMix blend")
+        mixer.enabled = false
+        let started = await wait(30) { self.model.isPlaying && self.model.elapsed() > 0.3 }
+        XCTAssertTrue(started)
+        await seekAndSettle(to: songSeconds - 22)
+        let second = await wait(60) { self.model.handoverReports.count == 2 }
+        XCTAssertTrue(second, "the gapless change did not happen")
+        guard second, let join = model.handoverReports.last else { return }
+        XCTAssertTrue(join.gapless)
+        XCTAssertFalse(model.blendAhead)
+        XCTAssertTrue(model.isPlaying)
+        let worst = stalls.max() ?? 0
+        print("HANDOVER both-on reports=\(model.handoverReports.map { Int($0.startErrorMs) }) worstStallMs=\(Int(worst * 1000))")
+        XCTAssertLessThan(worst, 0.25, "the position stood still for \(worst) s")
+    }
+
     func testPauseJustBeforeTheJoinThenPlay() async throws {
         model.play(tracks: songsFromDifferentAlbums(), from: 0)
         let started = await wait(30) { self.model.isPlaying && self.model.elapsed() > 0.3 }

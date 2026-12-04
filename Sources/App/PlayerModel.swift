@@ -462,7 +462,7 @@ final class PlayerModel: ObservableObject {
         }
         if let active = activeBlend, let item = player.currentItem,
            tokens[ObjectIdentifier(item)] == active.token, seconds < active.incomingFrom - 0.05 {
-            Log.shared.write("automix dropped reason=seek")
+            Log.shared.write("\(activeIsGapless ? "gapless" : "automix") dropped reason=seek")
             activeBlend = nil
             loadCurrent(play: isPlaying, reason: "unblend", startAt: max(0, seconds))
             return
@@ -900,6 +900,7 @@ final class PlayerModel: ObservableObject {
         guard old !== item else { return }
         guard let token = tokens[ObjectIdentifier(item)], token == nextToken else { return }
         let wasBlend = queuedBlend?.token == token
+        let wasGapless = queuedBlend?.gapless == true
         let finishedGaplessFiles = activeIsGapless ? (activeBlend?.files ?? []) : []
         gaplessTried.removeAll()
         if let old = old, old.status == .failed {
@@ -944,7 +945,7 @@ final class PlayerModel: ObservableObject {
             // The handoff into a blend: keep the main thread light right now. The queue top-up,
             // the lock screen update and the cover work follow a moment later.
             let changedAt = Date()
-            Log.shared.write("automix item change ms=\(Int(Date().timeIntervalSince(handoffStart) * 1000))")
+            Log.shared.write("\(wasGapless ? "gapless" : "automix") item change ms=\(Int(Date().timeIntervalSince(handoffStart) * 1000))")
             scheduleAutoMix()
             Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 800_000_000)
@@ -953,7 +954,7 @@ final class PlayerModel: ObservableObject {
                 self.startPrefetch()
                 self.publishNowPlaying()
                 self.loadArtwork()
-                Log.shared.write("automix follow-up ms=\(Int(Date().timeIntervalSince(changedAt) * 1000))")
+                Log.shared.write("\(wasGapless ? "gapless" : "automix") follow-up ms=\(Int(Date().timeIntervalSince(changedAt) * 1000))")
             }
             return
         }
@@ -1101,7 +1102,7 @@ final class PlayerModel: ObservableObject {
         // The blend waiting on the spare player would not play: forget it. The song itself is fine and its plain
         // next song is still queued.
         if let token = tokens[ObjectIdentifier(item)], queuedBlend?.token == token {
-            Log.shared.write("automix dropped reason=failed")
+            Log.shared.write("\(queuedBlend?.gapless == true ? "gapless" : "automix") dropped reason=failed")
             clearQueuedBlend(reason: nil)
             return
         }
@@ -1417,6 +1418,7 @@ final class PlayerModel: ObservableObject {
     // The blend item itself is removed by the next syncPreload.
     private func clearQueuedBlend(reason: String?) {
         guard queuedBlend != nil else { return }
+        let droppedTag = queuedBlend?.gapless == true ? "gapless" : "automix"
         queuedBlend = nil
         // Take the blend off its spare player. The playing song was never changed, so it just carries on.
         if let state = armed {
@@ -1426,7 +1428,7 @@ final class PlayerModel: ObservableObject {
             player.volume = 1
         }
         lastBlendDrop = Date()
-        if let reason = reason { Log.shared.write("automix dropped reason=\(reason)") }
+        if let reason = reason { Log.shared.write("\(droppedTag) dropped reason=\(reason)") }
     }
 
     // Tells the old-file clean-up which blend files are still needed (playing, lined up or being built).
@@ -1558,6 +1560,7 @@ final class PlayerModel: ObservableObject {
         if blendTask != nil {
             if blendIsGapless { return }
             // A server blend is still being made: it cannot be ready in time, the join takes over.
+            Log.shared.write("automix dropped reason=gapless takes over")
             cancelBlendWork()
         }
         beginGapless()
@@ -1665,6 +1668,7 @@ final class PlayerModel: ObservableObject {
                             gapless: Bool = false, cut: GaplessJoinMaker.Report? = nil) async {
         let began = Date()
         let pairKey = "\(outID):\(nextID)"
+        let tag = gapless ? "gapless" : "automix"      // log word: joins are told apart from AutoMix
         // A gapless join that cannot be played is not retried for this pair: the plain change stays.
         func giveUpGapless(_ why: String) {
             blendInFlight = []
@@ -1683,12 +1687,12 @@ final class PlayerModel: ObservableObject {
                 secondsLeft: planned.outgoingEnd - elapsed())
         }
         guard let outItem = player.currentItem, stale(outItem) == nil else {
-            Log.shared.write("automix dropped reason=\(stale(player.currentItem) ?? "changed") (stale)")
+            Log.shared.write("\(tag) dropped reason=\(stale(player.currentItem) ?? "changed") (stale)")
             return
         }
-        Log.shared.write("automix arrival start")
+        Log.shared.write("\(tag) arrival start")
         guard FileManager.default.fileExists(atPath: made.file.path) else {
-            Log.shared.write("automix skipped reason=file missing")
+            Log.shared.write("\(tag) skipped reason=file missing")
             return
         }
         // Line both joins up with the way this phone decodes the two songs (off the main thread, tens of ms).
@@ -1704,7 +1708,7 @@ final class PlayerModel: ObservableObject {
                     guard let frames = frames else { return "unclear" }
                     return String(format: "%.2f", Double(frames) * 1000 / Double(edges.rate))
                 }
-                Log.shared.write("automix aligned outMs=\(text(outcome.outFrames)) inMs=\(text(outcome.inFrames)) took=\(Int(Date().timeIntervalSince(measured) * 1000))")
+                Log.shared.write("\(tag) aligned outMs=\(text(outcome.outFrames)) inMs=\(text(outcome.inFrames)) took=\(Int(Date().timeIntervalSince(measured) * 1000))")
             }
         }
         let splice = alignedSplice
@@ -1727,7 +1731,7 @@ final class PlayerModel: ObservableObject {
             blendInFlight = [made.file, result.url]
             refreshBlendGuard()
             let flatMs = Int(Date().timeIntervalSince(wrote) * 1000)
-            Log.shared.write("automix flat file ms=\(flatMs) frames=\(result.frames)")
+            Log.shared.write("\(tag) flat file ms=\(flatMs) frames=\(result.frames)")
             if gapless, let cut = cut {
                 let bytes = ((try? FileManager.default.attributesOfItem(atPath: result.url.path))?[.size] as? NSNumber)?.int64Value ?? 0
                 Log.shared.write("gapless join cutOutMs=\(cut.cutOutMs) cutInMs=\(cut.cutInMs) makeMs=\(cut.makeMs) flatMs=\(flatMs) mb=\(bytes / 1_000_000)")
@@ -1742,7 +1746,7 @@ final class PlayerModel: ObservableObject {
                 giveUpGapless("flat failed")
                 return
             }
-            Log.shared.write("automix flat file failed (\(type(of: error))), using composition")
+            Log.shared.write("\(tag) flat file failed (\(type(of: error))), using composition")
             if let url = flatURL { try? FileManager.default.removeItem(at: url) }
             flatURL = nil
             blendInFlight = [made.file]
@@ -1756,7 +1760,7 @@ final class PlayerModel: ObservableObject {
             } catch {
                 blendInFlight = []
                 refreshBlendGuard()
-                Log.shared.write("automix skipped reason=unplayable")
+                Log.shared.write("\(tag) skipped reason=unplayable")
                 return
             }
         }
@@ -1770,7 +1774,7 @@ final class PlayerModel: ObservableObject {
         if let reason = stale(outItem) {
             blendInFlight = []
             refreshBlendGuard()
-            Log.shared.write("automix dropped reason=\(reason) (stale)")
+            Log.shared.write("\(tag) dropped reason=\(reason) (stale)")
             return
         }
         // The outgoing song hands over at the blend's start (in its own item time).
@@ -1779,7 +1783,7 @@ final class PlayerModel: ObservableObject {
             blendInFlight = []
             refreshBlendGuard()
             if gapless { gaplessTried.insert(pairKey) }
-            Log.shared.write("automix dropped reason=near end")
+            Log.shared.write("\(tag) dropped reason=near end")
             return
         }
         // The blend waits on a spare player. The playing song, its audio mix and its player are not touched.
@@ -1795,7 +1799,7 @@ final class PlayerModel: ObservableObject {
             discardSpare(spare)
             blendInFlight = []
             refreshBlendGuard()
-            Log.shared.write("automix dropped reason=\(reason) (stale)")
+            Log.shared.write("\(tag) dropped reason=\(reason) (stale)")
             return
         }
         queuedBlend = AppliedBlend(token: registered.token, outgoing: outItem, offset: splice.incomingOffset,
@@ -1805,7 +1809,7 @@ final class PlayerModel: ObservableObject {
         armed = Armed(spare: spare, item: blendItem, plannedHost: nil, task: nil)
         blendInFlight = []
         refreshBlendGuard()
-        Log.shared.write("automix spliced ms=\(ms()) source=\(flatURL != nil ? "flat" : "composition")")
+        Log.shared.write("\(tag) spliced ms=\(ms()) source=\(flatURL != nil ? "flat" : "composition")")
         scheduleHandover()
     }
 
@@ -1837,6 +1841,7 @@ final class PlayerModel: ObservableObject {
         var gapless = false           // a gapless join, not an AutoMix blend
         var cutOutMs = 0              // silence cut from the outgoing song's end (gapless only)
         var cutInMs = 0               // silence cut from the incoming song's start (gapless only)
+        let at = ProcessInfo.processInfo.systemUptime   // when the swap happened (for tests)
     }
     private(set) var handoverReports: [HandoverReport] = []
     // For tests: makes the hand-over wake up late, this many seconds before the splice.
@@ -1955,7 +1960,7 @@ final class PlayerModel: ObservableObject {
             while !settled {
                 tries += 1
                 guard alive(), tries < 40 else {
-                    if alive() { Log.shared.write("automix handover cancelled reason=not moving"); dropQueuedBlend(reason: "not moving") }
+                    if alive() { Log.shared.write("\(queued.gapless ? "gapless" : "automix") handover cancelled reason=not moving"); dropQueuedBlend(reason: "not moving") }
                     return
                 }
                 if player.rate == 0 || player.timeControlStatus != .playing {
@@ -1978,7 +1983,7 @@ final class PlayerModel: ObservableObject {
             if BlendHandover.plan(stopAt: queued.stopAt, position: position) == .tooLate {
                 guard let x = BlendHandover.lateJoin(stopAt: queued.stopAt, position: position, itemDuration: out.duration.seconds,
                                                      blendSeconds: queued.blendSeconds) else {
-                    Log.shared.write("automix handover late leftMs=\(Int((queued.stopAt - position) * 1000)) oversleptMs=\(Int(overslept * 1000)) background=\(appInBackground)")
+                    Log.shared.write("\(queued.gapless ? "gapless" : "automix") handover late leftMs=\(Int((queued.stopAt - position) * 1000)) oversleptMs=\(Int(overslept * 1000)) background=\(appInBackground)")
                     dropQueuedBlend(reason: "late")
                     return
                 }
@@ -1990,7 +1995,7 @@ final class PlayerModel: ObservableObject {
                 position = out.currentTime().seconds
                 now = hostNow()
                 if !BlendHandover.hasRoom(joinAt: queued.stopAt + join, position: position) {
-                    Log.shared.write("automix handover replanned attempt=\(attempt) (late join came too close)")
+                    Log.shared.write("\(queued.gapless ? "gapless" : "automix") handover replanned attempt=\(attempt) (late join came too close)")
                     if attempt == 3 { dropQueuedBlend(reason: "late"); return }
                     continue
                 }
@@ -2010,8 +2015,8 @@ final class PlayerModel: ObservableObject {
                                 atHostTime: CMTime(seconds: planned, preferredTimescale: 1_000_000_000))
             armed?.plannedHost = planned
             let plannedInMs = (planned - now) * 1000
-            Log.shared.write("automix handover planned inMs=\(Int(plannedInMs)) oversleptMs=\(Int(overslept * 1000))")
-            if join > 0 { Log.shared.write("automix handover joined late byMs=\(Int(join * 1000))") }
+            Log.shared.write("\(queued.gapless ? "gapless" : "automix") handover planned inMs=\(Int(plannedInMs)) oversleptMs=\(Int(overslept * 1000))")
+            if join > 0 { Log.shared.write("\(queued.gapless ? "gapless" : "automix") handover joined late byMs=\(Int(join * 1000))") }
             // 3. Wait until just before the splice.
             try? await Task.sleep(for: .seconds(BlendHandover.fadeWait(plannedHost: planned, now: hostNow())), tolerance: .zero)
             guard alive() else { return }
@@ -2022,7 +2027,7 @@ final class PlayerModel: ObservableObject {
                 // Call the start off and plan again from where the old song really is.
                 state.spare.pause()
                 armed?.plannedHost = nil
-                Log.shared.write("automix handover replanned attempt=\(attempt)")
+                Log.shared.write("\(queued.gapless ? "gapless" : "automix") handover replanned attempt=\(attempt)")
                 if attempt == 3 || state.item.status != .readyToPlay {
                     dropQueuedBlend(reason: "off plan")
                     return
@@ -2032,7 +2037,7 @@ final class PlayerModel: ObservableObject {
             }
             // 5. Crossfade from the old song to the spare. The volumes follow the clock, so a late step
             // just jumps further and the fade still ends about 30 ms after it began.
-            Log.shared.write("automix handover started")
+            Log.shared.write("\(queued.gapless ? "gapless" : "automix") handover started")
             let fadeBegan = hostNow()
             let fadeLength = BlendHandover.fadeStepSeconds * Double(BlendHandover.fadeSteps)
             while true {
@@ -2087,13 +2092,13 @@ final class PlayerModel: ObservableObject {
         tidyTokens()
         handoverReports.append(HandoverReport(startErrorMs: startError, plannedInMs: plannedInMs, fadeMs: fadeMs, joinedAt: joinedAt,
                                                gapless: queued.gapless, cutOutMs: queued.cutOutMs, cutInMs: queued.cutInMs))
-        Log.shared.write("automix handover done startErrMs=\(Int(startError)) fadeMs=\(Int(fadeMs))")
+        Log.shared.write("\(queued.gapless ? "gapless" : "automix") handover done startErrMs=\(Int(startError)) fadeMs=\(Int(fadeMs))")
         // Safety net: the new player must really be playing a moment from now.
         Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(400))
             guard let self = self, self.player === spare, self.isPlaying else { return }
             if spare.rate == 0 || spare.currentTime().seconds < joinedAt + 0.1 {
-                Log.shared.write("automix handover recover rate=\(spare.rate)")
+                Log.shared.write("\(queued.gapless ? "gapless" : "automix") handover recover rate=\(spare.rate)")
                 spare.play()
             }
         }
