@@ -579,16 +579,22 @@ final class PlayerModel: ObservableObject {
         return false
     }
 
+    // An item for a song file on disk. The precise-timing key makes the player place the song the way a plain
+    // read of the file does, even after a seek (without it a headerless VBR MP3 landed 140 ms early).
+    private func localItem(_ file: URL) -> AVPlayerItem {
+        return AVPlayerItem(asset: AVURLAsset(url: file, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true]))
+    }
+
     // The player item for the song to play now: its file when it is on disk, else the
     // song's one download, played while it arrives.
     private func makeCurrentItem(for track: Track) -> (item: AVPlayerItem, how: String)? {
         if let file = readyFile(for: track) {
-            return (register(AVPlayerItem(url: file)).item, "file")
+            return (register(localItem(file)).item, "file")
         }
         guard let source = source(for: track, variant: variant(for: track)) else { return nil }
         guard let download = cache.startDownload(source) else {
             // The file landed just now.
-            if let file = readyFile(for: track) { return (register(AVPlayerItem(url: file)).item, "file") }
+            if let file = readyFile(for: track) { return (register(localItem(file)).item, "file") }
             return nil
         }
         let loader = SongStreamLoader(download: download)
@@ -620,7 +626,7 @@ final class PlayerModel: ObservableObject {
     }
 
     private func makeItem(url: URL) -> (item: AVPlayerItem, token: Int) {
-        return register(AVPlayerItem(url: url))
+        return register(localItem(url))
     }
 
     // Keeps "the song after this one" in the AVQueuePlayer right. The replacement item is built (and
@@ -655,7 +661,7 @@ final class PlayerModel: ObservableObject {
         let item: AVPlayerItem
         var loader: SongStreamLoader?
         if let file = readyFile(for: upcoming.track) {
-            item = AVPlayerItem(url: file)
+            item = localItem(file)
         } else {
             let left = secondsLeftInCurrent()
             guard streamNow || AutoMixGap.shouldStreamNext(secondsLeft: left, fileReady: false,
@@ -1404,7 +1410,7 @@ final class PlayerModel: ObservableObject {
             do {
                 let made = try await automix.make(out: outSong, in: inSong, position: position)
                 guard let self = self, !Task.isCancelled, run == self.blendRun else { return }
-                await self.applyBlend(made, incomingFile: inSong.file, outID: out.id, nextID: incoming.id, run: run)
+                await self.applyBlend(made, outgoingFile: outSong.file, incomingFile: inSong.file, outID: out.id, nextID: incoming.id, run: run)
             } catch {
                 guard let self = self, !Task.isCancelled, run == self.blendRun else { return }
                 var why = "failed"
@@ -1422,17 +1428,17 @@ final class PlayerModel: ObservableObject {
     // Puts a finished blend into the player: the current song ends early, the queued item becomes the blend.
     // The blend item is built completely (tracks loaded, playable, audio mix set) BEFORE it is queued,
     // and the playing item's audio mix is never touched. Timing lines go to the log (no names).
-    private func applyBlend(_ made: MadeBlend, incomingFile: URL, outID: Int, nextID: Int, run: Int) async {
+    private func applyBlend(_ made: MadeBlend, outgoingFile: URL, incomingFile: URL, outID: Int, nextID: Int, run: Int) async {
         let began = Date()
         func ms() -> Int { Int(Date().timeIntervalSince(began) * 1000) }
-        let splice = made.splice
+        let planned = made.splice
         func stale(_ item: AVPlayerItem?) -> String? {
             return BlendApplyCheck.staleReason(
                 runMatches: run == blendRun, cancelled: Task.isCancelled,
                 currentIsOutgoing: item != nil && player.currentItem === item,
                 outgoingIdMatches: queue.current?.id == outID, nextIdMatches: queue.itemAfterEnd()?.id == nextID,
                 alreadyQueued: queuedBlend != nil,
-                secondsLeft: splice.outgoingEnd - elapsed())
+                secondsLeft: planned.outgoingEnd - elapsed())
         }
         guard let outItem = player.currentItem, stale(outItem) == nil else {
             Log.shared.write("automix dropped reason=\(stale(player.currentItem) ?? "changed") (stale)")
@@ -1443,6 +1449,23 @@ final class PlayerModel: ObservableObject {
             Log.shared.write("automix skipped reason=file missing")
             return
         }
+        // Line both joins up with the way this phone decodes the two songs (off the main thread, tens of ms).
+        var alignedSplice = planned
+        if let edges = made.edges {
+            let measured = Date()
+            let outcome = try? await OffMain.run {
+                JoinMeasure.align(splice: made.splice, edges: edges, outgoing: outgoingFile, incoming: incomingFile)
+            }
+            if let outcome = outcome {
+                alignedSplice = outcome.splice
+                func text(_ frames: Int?) -> String {
+                    guard let frames = frames else { return "none" }
+                    return String(format: "%.2f", Double(frames) * 1000 / Double(edges.rate))
+                }
+                Log.shared.write("automix aligned outMs=\(text(outcome.outFrames)) inMs=\(text(outcome.inFrames)) took=\(Int(Date().timeIntervalSince(measured) * 1000))")
+            }
+        }
+        let splice = alignedSplice
         blendInFlight = [made.file]
         refreshBlendGuard()
         // Preferred: one flat file (blend, then the rest of the song) written off the main thread, played as a

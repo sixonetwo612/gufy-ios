@@ -20,6 +20,8 @@ struct BlendSong {
 struct MadeBlend {
     let splice: BlendSplice
     let file: URL
+    // The plain song audio at both edges, for lining the joins up with this phone's decode (nil = no alignment).
+    var edges: BlendEdges? = nil
 }
 
 // Something that can make a blend between two songs. The real one asks the Gufy server;
