@@ -11,13 +11,21 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
 - Job limit is 75 minutes: a full run plus one rerun went over 45.
 
 ## For Zima
+Phone checks for the gapless build (2026-12-04; then Share log and send it):
+- A playlist of songs with quiet endings, AutoMix off: no silence between songs. The log line `gapless join cutOutMs=.. cutInMs=..` says how much quiet was cut at the end of one song and the start of the next; `makeMs` and `flatMs` say how long the phone needed.
+- An album that flows (live album, DJ mix, classical): the join should not be heard and nothing should be cut (cuts of 0).
+- AutoMix on: mixes still play as before; a change with no mix is gapless instead of plain.
+- A stretch on mobile data and on Bluetooth. `gapless fallback reason=..` says why a change stayed plain.
+- Settings > Playback > Songs kept ready: pick 10 or 25, then go through a place with no signal; `prefetch stopped reason=..` shows when it stopped fetching.
+- Known limits: repeat-one and an MP3 that is still downloading while it plays keep the plain change.
+
 Phone checks for the seamless AutoMix + integration build (2026-12-04; then Share log and send it):
 - AutoMix joins: listen to the start and end of a few mixes, MP3 songs above all. The log line `automix aligned outMs=.. inMs=..` shows how far each join was moved; "unclear" means that join was left where the server put it. On 15 real pairs the rule (JoinAlign.isClear) accepted 120 of 120 test joins on originals, 116 of 120 on 128k copies; checked with ffmpeg's decode in Python, not with Apple's decoder.
 - A mix that used to be skipped: `automix handover joined late byMs=..` means it joined up to 1.2 s in instead. Not heard by anyone yet.
 - Settings > Sound > Style: Smooth, DJ, Natural. Switch style, play two songs that don't match, compare.
 - Pull out an AirPod, wait 2 minutes and more: Gufy should stay on the lock screen and Play should work. Also after the app was closed: the last song and queue should be back.
 - Lock screen like/shuffle/repeat; AirPlay button on Now Playing; long-press the app icon (continue, shuffle, search, top mix); Siri "like this song", add to queue, sleep timer; large home screen widget; share a song or album.
-- Not measured: whether the precise-timing key (local files) makes a song start slower.
+- Precise-timing key (local files) and song start: measured on the CI simulator only (run 47390192604, `SongStartTimingTests`). Typical start about the same with and without; the worst case for a 4-minute MP3 without a header was 2.2 s and 3.4 s with the key against 0.15 s and 1.1 s without. Too noisy to act on, and the test's `wav precise=false` case never became ready (a fault in the test). Not measured on a phone.
 
 Phone checks for the last quick wins (branch next; needs Settings > Widgets > "Gufy player on lock screen and Dynamic Island" for the first two):
 - Big Dynamic Island and lock screen player: the heart likes and unlikes the playing song, and never shows the last song's heart.
