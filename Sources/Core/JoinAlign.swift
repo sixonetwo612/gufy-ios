@@ -1,4 +1,5 @@
 import Foundation
+import Accelerate
 
 // Lines up a blend's joins with the way THIS phone decodes a song.
 //
@@ -84,8 +85,13 @@ enum JoinAlign {
         var wdEnergy = 0.0
         for v in wd { wdEnergy += v * v }
         guard wdEnergy > 0 else { return nil }
+        // sums[i] = song[i ..< i+8] added up, and its square (so each lag is two fast strided sums).
         var prefix = [Double](repeating: 0, count: song.count + 1)
         for i in 0..<song.count { prefix[i + 1] = prefix[i] + Double(song[i]) }
+        let sumCount = song.count + 1 - step
+        var sums = [Double](repeating: 0, count: sumCount)
+        var squares = [Double](repeating: 0, count: sumCount)
+        for i in 0..<sumCount { sums[i] = prefix[i + step] - prefix[i]; squares[i] = sums[i] * sums[i] }
 
         var lags: [Int] = []
         var scores: [Double] = []
@@ -93,11 +99,13 @@ enum JoinAlign {
         while lag <= after {
             let o = before + lag
             var dot = 0.0, energy = 0.0
-            for k in 0..<blocks {
-                let a = o + k * step
-                let s = prefix[a + step] - prefix[a]
-                dot += wd[k] * s
-                energy += s * s
+            sums.withUnsafeBufferPointer { s in
+                squares.withUnsafeBufferPointer { q in
+                    wd.withUnsafeBufferPointer { w in
+                        vDSP_dotprD(w.baseAddress!, 1, s.baseAddress! + o, vDSP_Stride(step), &dot, vDSP_Length(blocks))
+                        vDSP_sveD(q.baseAddress! + o, vDSP_Stride(step), &energy, vDSP_Length(blocks))
+                    }
+                }
             }
             lags.append(lag)
             scores.append(energy > 0 ? dot / (wdEnergy * energy).squareRoot() : 0)
@@ -106,6 +114,8 @@ enum JoinAlign {
         // Take the best coarse places one by one (after each pick, the places right next to it are dropped),
         // and look at every frame around each pick. Bass-heavy music has several places that look alike, so the
         // winner is judged against the best of the OTHER places, found at full precision.
+        let windowD = window.map { Double($0) }
+        let songD = song.map { Double($0) }
         var left = scores
         var refined: [(lag: Int, score: Double)] = []
         for _ in 0..<picks {
@@ -115,10 +125,11 @@ enum JoinAlign {
             for l in (lags[i] - step)...(lags[i] + step) where l >= -before && l <= after {
                 let o = before + l
                 var dot = 0.0, energy = 0.0
-                for k in 0..<n {
-                    let s = Double(song[o + k])
-                    dot += Double(window[k]) * s
-                    energy += s * s
+                songD.withUnsafeBufferPointer { s in
+                    windowD.withUnsafeBufferPointer { w in
+                        vDSP_dotprD(w.baseAddress!, 1, s.baseAddress! + o, 1, &dot, vDSP_Length(n))
+                        vDSP_svesqD(s.baseAddress! + o, 1, &energy, vDSP_Length(n))
+                    }
                 }
                 let score = energy > 0 ? dot / (windowEnergy * energy).squareRoot() : 0
                 if score > bestScore { bestScore = score; bestLag = l }
