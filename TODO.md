@@ -10,6 +10,14 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
 - Job limit is 75 minutes: a full run plus one rerun went over 45.
 
 ## For Zima
+Phone checks for the seamless AutoMix + integration build (2026-12-04; then Share log and send it):
+- AutoMix joins: listen to the start and end of a few mixes, MP3 songs above all. The log line `automix aligned outMs=.. inMs=..` shows how far each join was moved; "unclear" means that join was left where the server put it. On 15 real pairs the rule (JoinAlign.isClear) accepted 120 of 120 test joins on originals, 116 of 120 on 128k copies; checked with ffmpeg's decode in Python, not with Apple's decoder.
+- A mix that used to be skipped: `automix handover joined late byMs=..` means it joined up to 1.2 s in instead. Not heard by anyone yet.
+- Settings > Sound > Style: Smooth, DJ, Natural. Switch style, play two songs that don't match, compare.
+- Pull out an AirPod, wait 2 minutes and more: Gufy should stay on the lock screen and Play should work. Also after the app was closed: the last song and queue should be back.
+- Lock screen like/shuffle/repeat; AirPlay button on Now Playing; long-press the app icon (continue, shuffle, search, top mix); Siri "like this song", add to queue, sleep timer; large home screen widget; share a song or album.
+- Not measured: whether the precise-timing key (local files) makes a song start slower.
+
 Phone checks for the last quick wins (branch next; needs Settings > Widgets > "Gufy player on lock screen and Dynamic Island" for the first two):
 - Big Dynamic Island and lock screen player: the heart likes and unlikes the playing song, and never shows the last song's heart.
 - The thin glow around the island matches the cover.
