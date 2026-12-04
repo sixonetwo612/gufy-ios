@@ -3,6 +3,8 @@ import UIKit
 
 @main
 struct GufyApp: App {
+    // Receives the home screen quick actions (hold the app icon).
+    @UIApplicationDelegateAdaptor(GufyAppDelegate.self) private var appDelegate
     @StateObject private var model: AppModel
     @StateObject private var player: PlayerModel
     @StateObject private var listening: ListeningModel
