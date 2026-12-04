@@ -43,10 +43,13 @@ final class AutoMixSettingsUITests: XCTestCase {
         sleep(1)
     }
 
-    private func choose(_ app: XCUIApplication, _ title: String) {
+    private func choose(_ app: XCUIApplication, from current: String, to title: String) {
         // The menu picker may not keep its identifier, so also look for the row labelled "Style".
+        // The picker row shows the current style name on its right, so find it by that text.
         var picker = element(app, "automixStylePicker")
-        if !picker.exists { picker = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Style'")).firstMatch }
+        if !picker.exists {
+            picker = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND label != %@", current, "Style")).firstMatch
+        }
         var tries = 0
         while !picker.isHittable && tries < 4 { app.swipeDown(); tries += 1 }
         picker.tap()
@@ -59,9 +62,9 @@ final class AutoMixSettingsUITests: XCTestCase {
     func testAutoMixStylePages() {
         let app = openAutoMixSettings()
         shoot(app, "automix-smooth")
-        choose(app, "DJ")
+        choose(app, from: "Smooth", to: "DJ")
         shoot(app, "automix-dj")
-        choose(app, "Natural")
+        choose(app, from: "DJ", to: "Natural")
         shoot(app, "automix-natural")
     }
 }
