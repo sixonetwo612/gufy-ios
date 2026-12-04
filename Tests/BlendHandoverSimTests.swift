@@ -10,8 +10,11 @@ final class BlendHandoverSimTests: XCTestCase {
     private var stalls: [Double] = []       // seconds the song fell behind the clock
     private var blocked = 0.0               // longest the main thread was busy (a slow test machine does this)
     private var sampler: Task<Void, Never>?
+    private var savedGapless: Any?          // the gapless setting before the test (these tests check AutoMix alone)
 
     override func setUp() async throws {
+        savedGapless = UserDefaults.standard.object(forKey: GaplessRules.gaplessKey)
+        UserDefaults.standard.set(false, forKey: GaplessRules.gaplessKey)
         let app = AppModel(arguments: ["-FakePlex", "-FakeShortSongs"])
         let listening = ListeningModel(app: app)
         model = PlayerModel(app: app, listening: listening)
@@ -26,6 +29,8 @@ final class BlendHandoverSimTests: XCTestCase {
     }
 
     override func tearDown() async throws {
+        if let saved = savedGapless { UserDefaults.standard.set(saved, forKey: GaplessRules.gaplessKey) }
+        else { UserDefaults.standard.removeObject(forKey: GaplessRules.gaplessKey) }
         sampler?.cancel()
         model.pause(soft: false)
         // Show what the app logged during this test (no names in these lines).
@@ -152,9 +157,9 @@ final class BlendHandoverSimTests: XCTestCase {
         XCTAssertTrue(lined)
         let first = model.currentTrack?.key
         let handed = await wait(40) { self.model.handoverReports.count == 1 }
-        let handedAt = ProcessInfo.processInfo.systemUptime
         XCTAssertTrue(handed, "the late blend was not joined")
         guard let report = model.handoverReports.first else { return }
+        let handedAt = report.at       // the swap's own time, not when the polling noticed it
         XCTAssertNotEqual(model.currentTrack?.key, first)
         XCTAssertTrue(model.isPlaying)
         XCTAssertGreaterThan(report.joinedAt, 0.3)
