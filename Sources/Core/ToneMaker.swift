@@ -6,7 +6,9 @@ enum ToneMaker {
 
     // Returns the bytes of a WAV file holding a soft sine tone.
     // A short fade in and out stops the loop from clicking.
-    static func wavData(frequency: Double, seconds: Double, sampleRate: Int = ToneMaker.sampleRate) -> Data {
+    // `leadSilence` and `trailSilence` (seconds) are exact zeros at the start and end; the tone fills the middle.
+    static func wavData(frequency: Double, seconds: Double, sampleRate: Int = ToneMaker.sampleRate,
+                        leadSilence: Double = 0, trailSilence: Double = 0) -> Data {
         let sampleCount = Int(seconds * Double(sampleRate))
         let fadeCount = min(Int(0.05 * Double(sampleRate)), sampleCount / 2)
         let amplitude = 0.3 * 32767.0
@@ -15,7 +17,10 @@ enum ToneMaker {
         // time (that took many seconds for a 3-minute fake song in a debug build).
         var bytes = [UInt8](repeating: 0, count: sampleCount * 2)
         let step = 2.0 * Double.pi * frequency / Double(sampleRate)
+        let leadCount = min(max(0, Int(leadSilence * Double(sampleRate))), sampleCount)
+        let toneEnd = max(leadCount, sampleCount - max(0, Int(trailSilence * Double(sampleRate))))
         for i in 0..<sampleCount {
+            if i < leadCount || i >= toneEnd { continue }   // stays zero
             var value = sin(step * Double(i)) * amplitude
             // Fade in at the start, fade out at the end.
             if fadeCount > 0 {

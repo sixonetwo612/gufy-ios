@@ -16,6 +16,9 @@ struct SettingsView: View {
     @AppStorage(DownloadSettings.mobileDataKey) private var downloadMobileData = false
     @AppStorage(DownloadSettings.offlineKey) private var offlineMode = false
     @AppStorage(PlaybackQuality.storageKey) private var quality = PlaybackQuality.automatic.rawValue
+    @AppStorage(GaplessRules.gaplessKey) private var gapless = true
+    @AppStorage(GaplessRules.skipSilenceKey) private var skipSilence = true
+    @AppStorage(SongsAhead.key) private var songsAhead = SongsAhead.standard
     @AppStorage(LyricsSettings.onlineKey) private var lyricsOnline = true
     @AppStorage(SmartShuffleSetting.key) private var smartShuffle = true
     @AppStorage(MotionCoverCenter.settingKey) private var movingCovers = true
@@ -123,10 +126,27 @@ struct SettingsView: View {
                     }
                     .accessibilityIdentifier("qualityPicker")
                     .id("playback.quality")
+                    Toggle("Gapless playback", isOn: $gapless)
+                        .accessibilityIdentifier("gaplessToggle")
+                        .id("playback.gapless")
+                        .onChange(of: gapless) { _, _ in player.playbackSettingsChanged() }
+                    Toggle("Skip silence between songs", isOn: $skipSilence)
+                        .disabled(!gapless)
+                        .accessibilityIdentifier("skipSilenceToggle")
+                        .id("playback.skipSilence")
+                        .onChange(of: skipSilence) { _, _ in player.playbackSettingsChanged() }
+                    Picker("Songs kept ready", selection: $songsAhead) {
+                        ForEach(SongsAhead.choices, id: \.self) { count in
+                            Text("\(count)").tag(count)
+                        }
+                    }
+                    .accessibilityIdentifier("songsAheadPicker")
+                    .id("playback.songsAhead")
+                    .onChange(of: songsAhead) { _, _ in player.playbackSettingsChanged() }
                 } header: {
                     Text("Playback")
                 } footer: {
-                    Text("Automatic plays the original on Wi-Fi, high quality (320 kbps) on mobile data, and a smaller version in Low Data Mode.")
+                    Text("Automatic plays the original on Wi-Fi, high quality (320 kbps) on mobile data, and a smaller version in Low Data Mode.\n\nGapless playback starts the next song the moment this one ends. Skip silence cuts the quiet at the end and start of songs, but never between neighbouring album tracks. Songs kept ready are downloaded ahead of time: more songs use more storage and, away from Wi-Fi, more mobile data. In Low Data Mode only 2 are kept.")
                 }
 
                 Section {
