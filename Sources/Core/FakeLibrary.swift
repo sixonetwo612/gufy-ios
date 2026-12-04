@@ -24,9 +24,11 @@ enum FakeLibrary {
         "First Light", "Wild Honey", "Night Drive", "Blue Hour", "Wavelength",
     ]
 
+    // `quietEdges` (-FakeQuietEdges) gives every song's audio 1 s of silence at the start and 1.5 s at the end.
     // `shortSongs` (-FakeShortSongs, for UI tests) makes every album song 30 to 34 seconds long,
     // so a test can watch a song end without moving the progress bar.
-    static func make(shortSongs: Bool = false) -> MusicLibrary {
+    static func make(shortSongs: Bool = false, quietEdges: Bool = false) -> MusicLibrary {
+        FakeTone.quietEdges = quietEdges
         var tracks: [Track] = []
         var number = 1000
         for (a, album) in albums.enumerated() {
@@ -94,16 +96,19 @@ extension FakeLibrary {
 // A short tone file for each fake song, so the app can play in -FakePlex mode with no
 // network. The pitch depends on the song, so skipping is audible on a real device.
 enum FakeTone {
+    // Set by FakeLibrary.make (-FakeQuietEdges).
+    nonisolated(unsafe) static var quietEdges = false
     // The file for `track` inside `folder`, written the first time it is asked for.
     static func file(for track: Track, in folder: URL) -> URL? {
         let manager = FileManager.default
         try? manager.createDirectory(at: folder, withIntermediateDirectories: true)
-        let url = folder.appendingPathComponent("fake-\(track.key).wav")
+        let url = folder.appendingPathComponent(quietEdges ? "fake-q-\(track.key).wav" : "fake-\(track.key).wav")
         if manager.fileExists(atPath: url.path) { return url }
         let pitch = 220.0 + Double(Int(Format.fnv1a64(track.key) % 8)) * 40.0
         // As long as the song says it is, but at a low sample rate to keep the file small.
         let seconds = max(5.0, Double(track.durationMs ?? 30_000) / 1000.0)
-        let data = ToneMaker.wavData(frequency: pitch, seconds: seconds, sampleRate: 8000)
+        let data = ToneMaker.wavData(frequency: pitch, seconds: seconds, sampleRate: 8000,
+                                    leadSilence: quietEdges ? 1.0 : 0, trailSilence: quietEdges ? 1.5 : 0)
         do {
             try data.write(to: url, options: .atomic)
             return url

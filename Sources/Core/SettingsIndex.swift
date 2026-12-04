@@ -20,6 +20,9 @@ enum SettingsIndex {
         SettingsEntry(id: "plex.signout", title: "Sign out", section: "Plex", words: "log out logout account leave"),
         // Playback
         SettingsEntry(id: "playback.quality", title: "Quality", section: "Playback", words: "streaming bitrate data wifi low data"),
+        SettingsEntry(id: "playback.gapless", title: "Gapless playback", section: "Playback", words: "gap gapless next song seamless"),
+        SettingsEntry(id: "playback.skipSilence", title: "Skip silence between songs", section: "Playback", words: "silence gap quiet trim end start"),
+        SettingsEntry(id: "playback.songsAhead", title: "Songs kept ready", section: "Playback", words: "download ahead cache buffer preload storage songs"),
         // Downloads
         SettingsEntry(id: "downloads.quality", title: "Quality", section: "Downloads", words: "download bitrate size"),
         SettingsEntry(id: "downloads.mobileData", title: "Use mobile data", section: "Downloads", words: "cellular 4g 5g wifi"),
