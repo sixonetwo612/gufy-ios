@@ -193,6 +193,37 @@ final class JoinAlignTests: XCTestCase {
         }
     }
 
+    // Bass-heavy music: a 50 Hz note that dominates, with quiet wideband detail on top. The bass repeats
+    // every 882 frames, so a wrong place one period away looks almost the same (score about 0.94). The old
+    // "beat the runner-up by 0.15" rule threw this away; the new rule has to find the exact frame.
+    func testBassHeavySoundIsMatchedExactly() {
+        let rate = 44100
+        var seed: UInt32 = 7
+        let song: [Float] = (0..<30000).map { i in
+            seed = seed &* 1664525 &+ 1013904223
+            let detail = Float(Int32(bitPattern: seed)) / Float(Int32.max) * 0.15
+            return 0.5 * Float(sin(2 * Double.pi * 50 * Double(i) / Double(rate))) + detail
+        }
+        let before = 7200, after = 7200
+        let slice = Array(song[3000 ..< 3000 + before + 12000 + after])
+        for lag in [-529, 300, 1105] {
+            let window = Array(song[(3000 + before + lag) ..< (3000 + before + lag + 12000)])
+            let started = Date()
+            let m = JoinAlign.match(window: window, song: slice, before: before, after: after)
+            let ms = Date().timeIntervalSince(started) * 1000
+            print(String(format: "JOINALIGN|match took %.1f ms (lag %d)", ms, lag))
+            XCTAssertEqual(m?.lag, lag)
+            // The old rule would have refused it: the same note one period away scores within 0.15.
+            let rivalStart = 3000 + before + lag + 882
+            var dot = 0.0, e1 = 0.0, e2 = 0.0
+            for i in 0..<12000 {
+                let a = Double(window[i]), b = Double(song[rivalStart + i])
+                dot += a * b; e1 += a * a; e2 += b * b
+            }
+            XCTAssertLessThan((m?.score ?? 0) - dot / (e1 * e2).squareRoot(), JoinAlign.minMargin)
+        }
+    }
+
     func testMatchRejectsSilenceAndShortInput() {
         let song = [Float](repeating: 0, count: 40000)
         XCTAssertNil(JoinAlign.match(window: [Float](repeating: 0, count: 12000), song: song, before: 7200, after: 7200))

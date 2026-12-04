@@ -49,6 +49,18 @@ enum JoinAlign {
     nonisolated(unsafe) static var minScore = 0.85           // below this the agreement is not clear (a var only so a test of lossy noise can relax it)
     static let minMargin = 0.15          // the best place must beat any other place by this much
     static let step = 8                  // the coarse search looks at every 8th frame
+    static let picks = 8                 // how many separate places get a full-precision look
+    static let farFrames = 24            // places closer than this to the winner are its own slope, not a rival
+
+    // Is the winner clear enough? Either it beats every rival by a good margin, or it is almost perfect
+    // (0.95+) and the rival is far less perfect than it is (so a beat that repeats the same sound with
+    // small differences is still told apart from a true copy). A wrong place scores ~0.99 only for a
+    // near-identical repeat, which this rule cannot tell apart; that case is accepted rarely.
+    static func isClear(top: Double, second: Double) -> Bool {
+        guard top >= minScore else { return false }
+        if top - second >= minMargin { return true }
+        return top >= 0.95 && 1 - second >= 5 * (1 - top) + 0.005
+    }
 
     // Where does `window` sit in `song`? `song[before + i]` is the frame the window's frame i is expected to
     // match, `before` and `after` are how many extra frames the song holds each side. Returns nil unless one
@@ -91,27 +103,35 @@ enum JoinAlign {
             scores.append(energy > 0 ? dot / (wdEnergy * energy).squareRoot() : 0)
             lag += step
         }
-        guard let bestIndex = scores.indices.max(by: { scores[$0] < scores[$1] }) else { return nil }
+        // Take the best coarse places one by one (after each pick, the places right next to it are dropped),
+        // and look at every frame around each pick. Bass-heavy music has several places that look alike, so the
+        // winner is judged against the best of the OTHER places, found at full precision.
+        var left = scores
+        var refined: [(lag: Int, score: Double)] = []
+        for _ in 0..<picks {
+            guard let i = left.indices.max(by: { left[$0] < left[$1] }), left[i] >= 0 else { break }
+            var bestLag = lags[i]
+            var bestScore = -1.0
+            for l in (lags[i] - step)...(lags[i] + step) where l >= -before && l <= after {
+                let o = before + l
+                var dot = 0.0, energy = 0.0
+                for k in 0..<n {
+                    let s = Double(song[o + k])
+                    dot += Double(window[k]) * s
+                    energy += s * s
+                }
+                let score = energy > 0 ? dot / (windowEnergy * energy).squareRoot() : 0
+                if score > bestScore { bestScore = score; bestLag = l }
+            }
+            refined.append((bestLag, bestScore))
+            for j in left.indices where abs(lags[j] - lags[i]) <= step { left[j] = -1 }
+        }
+        guard let winner = refined.max(by: { $0.score < $1.score }) else { return nil }
         // The runner-up must be well away from the winner (the winner's own slope does not count).
         var second = -1.0
-        for i in scores.indices where abs(lags[i] - lags[bestIndex]) > 3 * step { second = max(second, scores[i]) }
-
-        // Fine: every frame near the coarse winner.
-        var bestLag = lags[bestIndex]
-        var bestScore = -1.0
-        for l in (lags[bestIndex] - step)...(lags[bestIndex] + step) where l >= -before && l <= after {
-            let o = before + l
-            var dot = 0.0, energy = 0.0
-            for i in 0..<n {
-                let s = Double(song[o + i])
-                dot += Double(window[i]) * s
-                energy += s * s
-            }
-            let score = energy > 0 ? dot / (windowEnergy * energy).squareRoot() : 0
-            if score > bestScore { bestScore = score; bestLag = l }
-        }
-        guard bestScore >= minScore, bestScore - second >= minMargin else { return nil }
-        return Match(lag: bestLag, score: bestScore)
+        for r in refined where abs(r.lag - winner.lag) > farFrames { second = max(second, r.score) }
+        guard isClear(top: winner.score, second: second) else { return nil }
+        return Match(lag: winner.lag, score: winner.score)
     }
 }
 

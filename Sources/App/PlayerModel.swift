@@ -1460,7 +1460,7 @@ final class PlayerModel: ObservableObject {
             if let outcome = outcome {
                 alignedSplice = outcome.splice
                 func text(_ frames: Int?) -> String {
-                    guard let frames = frames else { return "none" }
+                    guard let frames = frames else { return "unclear" }
                     return String(format: "%.2f", Double(frames) * 1000 / Double(edges.rate))
                 }
                 Log.shared.write("automix aligned outMs=\(text(outcome.outFrames)) inMs=\(text(outcome.inFrames)) took=\(Int(Date().timeIntervalSince(measured) * 1000))")
