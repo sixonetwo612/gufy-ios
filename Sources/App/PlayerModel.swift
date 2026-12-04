@@ -123,8 +123,17 @@ final class PlayerModel: ObservableObject {
         let stopAt: Double             // where the outgoing song hands over, in its own item time
         let blendSeconds: Double       // how long the blend lasts (the edge visualizer sweeps its colour over it)
         var joinedAt: Double = 0       // seconds into the blend where a late hand-over joined it (0 = from the start)
+        var gapless = false            // a gapless join (silence cut), not an AutoMix blend: no "Mix" pill
+        var cutOutMs = 0               // silence cut from the end of the outgoing song (gapless only)
+        var cutInMs = 0                // silence cut from the start of the incoming song (gapless only)
     }
-    private var queuedBlend: AppliedBlend? { didSet { blendAhead = queuedBlend != nil; refreshBlendGuard() } }
+    private var queuedBlend: AppliedBlend? {
+        didSet {
+            // A gapless join is not an AutoMix blend, so the UI must not show the badge for it.
+            blendAhead = queuedBlend != nil && queuedBlend?.gapless == false
+            refreshBlendGuard()
+        }
+    }
     private var activeBlend: (token: Int, offset: Double, incomingFrom: Double, files: [URL])? {
         didSet {
             if activeBlend == nil, blendWindow != nil { blendWindow = nil }
@@ -139,6 +148,13 @@ final class PlayerModel: ObservableObject {
     private var blendRun = 0                        // bumped to make older blend work give up
     private var blendBoundary: PlayerMark?                 // the "150 seconds left" mark on the song
     private var blendTried = Set<String>()          // song pairs already tried (never asked twice)
+    // Gapless join state: the "20 seconds left" mark, pairs that failed for good, and what the work in `blendTask` is.
+    private var gaplessMark: PlayerMark?
+    private var gaplessTried = Set<String>()
+    private var gaplessLoggedSkip = ""
+    private var blendIsGapless = false              // the work in `blendTask` is a gapless join
+    private var activeIsGapless = false             // the playing song came in through a gapless join
+    private var lastNetwork: NetworkState?          // the network as of the last time we looked (for restarting downloads)
     private var blendLoggedSkip = ""
     private var automixBag = Set<AnyCancellable>()
 
@@ -223,6 +239,20 @@ final class PlayerModel: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.publishNowPlaying() }
             .store(in: &bag)
+
+        // When the network comes back (or changes kind) the downloads and the next song are looked at again.
+        lastNetwork = app.network.state
+        app.network.addListener { [weak self] in self?.networkChanged() }
+    }
+
+    // Only a real change counts (online, Wi-Fi, expensive, constrained).
+    private func networkChanged() {
+        let now = app.network.state
+        guard now != lastNetwork else { return }
+        lastNetwork = now
+        startPrefetch()
+        syncPreload(force: false)
+        scheduleAutoMix()
     }
 
     // Follows the current player: a change of song, and waits to play. Called again for the new player at a hand-over
@@ -870,6 +900,8 @@ final class PlayerModel: ObservableObject {
         guard old !== item else { return }
         guard let token = tokens[ObjectIdentifier(item)], token == nextToken else { return }
         let wasBlend = queuedBlend?.token == token
+        let finishedGaplessFiles = activeIsGapless ? (activeBlend?.files ?? []) : []
+        gaplessTried.removeAll()
         if let old = old, old.status == .failed {
             // The song failed and the player jumped to the queued one. Do not just carry on.
             handleCurrentFailure(of: old, error: nil)
@@ -883,13 +915,22 @@ final class PlayerModel: ObservableObject {
         if wasBlend, let queued = queuedBlend {
             activeBlend = (queued.token, queued.offset, queued.incomingFrom, queued.files)
             queuedBlend = nil
-            if let now = queue.current {
-                blendWindow = EdgeBlendWindow(start: Date(), duration: queued.blendSeconds - queued.joinedAt, incomingKey: now.track.key)
+            activeIsGapless = queued.gapless
+            if queued.gapless {
+                // A gapless join is an ordinary song change for the UI: no blend window.
+                blendWindow = nil
+                Log.shared.write("gapless played")
+            } else {
+                if let now = queue.current {
+                    blendWindow = EdgeBlendWindow(start: Date(), duration: queued.blendSeconds - queued.joinedAt, incomingKey: now.track.key)
+                }
+                Log.shared.write("automix played")
             }
-            Log.shared.write("automix played")
         } else {
             activeBlend = nil
+            activeIsGapless = false
         }
+        removeFinishedGaplessFiles(finishedGaplessFiles)
         failuresInARow = 0
         currentHow = "file"
         savedPosition = 0
@@ -921,6 +962,18 @@ final class PlayerModel: ObservableObject {
         publishNowPlaying()
         loadArtwork()
         scheduleAutoMix()
+    }
+
+    // The flat file of a finished gapless song is not needed any more: remove it a moment later (the old player
+    // may still hold it for an instant), so at most the playing one and the next one stay on disk.
+    private func removeFinishedGaplessFiles(_ files: [URL]) {
+        guard !files.isEmpty else { return }
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard let self = self else { return }
+            let keep = Set(self.queuedBlend?.files ?? []).union(self.activeBlend?.files ?? [])
+            for url in files where !keep.contains(url) { try? FileManager.default.removeItem(at: url) }
+        }
     }
 
     // Nothing left in the player. Either the last song finished, or the next song was not
@@ -1222,15 +1275,25 @@ final class PlayerModel: ObservableObject {
         prefetchTask?.cancel()
         prefetchTask = nil
         guard !app.isFake, app.network.state.isOnline, downloads?.playsOnlyLocal != true else { return }
-        let tracks = [currentTrack].compactMap { $0 } + queue.songsToFetch(count: 2)
+        let count = songsAheadCount()
+        let tracks = [currentTrack].compactMap { $0 } + queue.songsToFetch(count: count)
         let wanted = Set(tracks.compactMap { source(for: $0, variant: variant(for: $0))?.cacheKey })
         cache.cancelDownloads(keeping: wanted)
         guard !tracks.isEmpty else { return }
+        cache.limit = SongsAhead.cacheLimit(count: count)
         prefetchTask = Task { [weak self] in
-            for track in tracks {
+            // The cache size now; kept up to date after each download.
+            var cacheBytes = self?.cache.trim(protecting: self?.protectedKeys() ?? []) ?? 0
+            for (position, track) in tracks.enumerated() {
                 guard let self = self, !Task.isCancelled else { return }
                 if self.readyFile(for: track) != nil { continue }
                 guard let source = self.source(for: track, variant: self.variant(for: track)) else { continue }
+                // Songs far ahead are only fetched while there is room (the first few always are).
+                let limit = self.cache.limit
+                if !SongsAhead.mayFetch(position: position, cacheBytes: cacheBytes, limit: limit, freeBytes: self.freeBytes()) {
+                    Log.shared.write("prefetch stopped reason=\(SongsAhead.stopReason(cacheBytes: cacheBytes, limit: limit))")
+                    return
+                }
                 do {
                     _ = try await self.fetchWithRetry(source)
                 } catch {
@@ -1241,15 +1304,29 @@ final class PlayerModel: ObservableObject {
                 if Task.isCancelled { return }
                 self.syncPreload(force: false)
                 self.scheduleAutoMix()
-                self.cache.trim(protecting: self.protectedKeys())
+                cacheBytes = self.cache.trim(protecting: self.protectedKeys())
             }
         }
+    }
+
+    // How many songs after the current one are kept downloaded ("Songs kept ready").
+    private func songsAheadCount() -> Int {
+        return SongsAhead.count(stored: UserDefaults.standard.object(forKey: SongsAhead.key) as? Int,
+                                constrained: app.network.state.isConstrained)
+    }
+
+    // Free space for important use on the phone, or "plenty" when it cannot be read.
+    private func freeBytes() -> Int64 {
+        guard let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first,
+              let values = try? folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]),
+              let free = values.volumeAvailableCapacityForImportantUsage else { return Int64.max }
+        return free
     }
 
     // Cache names of the song playing and the next ones (never deleted to make room).
     private func protectedKeys() -> Set<String> {
         var keys = Set<String>()
-        let tracks = [currentTrack].compactMap { $0 } + queue.songsToFetch(count: 2)
+        let tracks = [currentTrack].compactMap { $0 } + queue.songsToFetch(count: songsAheadCount())
         for track in tracks {
             for kind in [PlaybackVariant.original, self.variant(for: track)] {
                 if let found = source(for: track, variant: kind) { keys.insert(found.cacheKey) }
@@ -1333,6 +1410,7 @@ final class PlayerModel: ObservableObject {
         blendTask?.cancel()
         blendTask = nil
         removeBlendBoundary()
+        removeMark(&gaplessMark)
     }
 
     // Undoes a blend that is lined up: the outgoing song plays to its own end again.
@@ -1396,6 +1474,7 @@ final class PlayerModel: ObservableObject {
     // Decides whether to ask for a blend now, later (a mark on the song), or not at all.
     private func scheduleAutoMix(windowReached: Bool = false) {
         removeBlendBoundary()
+        scheduleGapless()
         guard let automix = automix else { return }
         guard blendTask == nil, queuedBlend == nil, !waitingForRetry else { return }
         guard let item = player.currentItem, let current = queue.current,
@@ -1441,6 +1520,110 @@ final class PlayerModel: ObservableObject {
         }
     }
 
+    // MARK: gapless joins
+    //
+    // When AutoMix has no blend for a song change, the change is made gapless the same way: a short "join"
+    // (the outgoing song's last second up to its last sound, then the incoming song from its first sound) is
+    // played on the spare player with the AutoMix hand-over. Any failure leaves the plain change as it was.
+
+    private var gaplessEnabled: Bool {
+        return UserDefaults.standard.object(forKey: GaplessRules.gaplessKey) as? Bool ?? true
+    }
+
+    // One mark on the playing song (an observer on the player; the playing item itself is never changed).
+    // `makeLeadSeconds` before the end the join is made; if the playhead is already past that, it is made now.
+    private func scheduleGapless() {
+        removeMark(&gaplessMark)
+        guard gaplessEnabled, queuedBlend == nil, !waitingForRetry, let item = player.currentItem else { return }
+        if blendTask != nil && blendIsGapless { return }
+        guard queue.current != nil, upcomingForPlayer() != nil else { return }
+        var duration = item.duration.seconds
+        if !duration.isFinite || duration <= 0 { duration = Double(queue.current?.track.durationMs ?? 0) / 1000.0 }
+        guard duration > 0 else { return }
+        let at = duration - GaplessRules.makeLeadSeconds
+        if item.currentTime().seconds >= at {
+            gaplessMarkReached()
+            return
+        }
+        let mark = CMTime(seconds: max(0.1, at), preferredTimescale: 600)
+        gaplessMark = addMark(mark) { [weak self] in
+            Task { @MainActor in self?.gaplessMarkReached() }
+        }
+    }
+
+    private func gaplessMarkReached() {
+        removeMark(&gaplessMark)
+        // A blend (or join) is already lined up: nothing to do.
+        guard queuedBlend == nil else { return }
+        if blendTask != nil {
+            if blendIsGapless { return }
+            // A server blend is still being made: it cannot be ready in time, the join takes over.
+            cancelBlendWork()
+        }
+        beginGapless()
+    }
+
+    private func beginGapless() {
+        guard gaplessEnabled else { return }
+        guard blendTask == nil, queuedBlend == nil, !waitingForRetry,
+              player.currentItem != nil, let current = queue.current,
+              let upcoming = upcomingForPlayer() else { return }
+        let pair = "\(current.id):\(upcoming.id)"
+        guard !gaplessTried.contains(pair) else { return }
+        let outFile = readyFile(for: current.track)
+        let inFile = readyFile(for: upcoming.track)
+        // How the playing song is played: a stream of an MP3 has another timeline than its file.
+        var how = "file"
+        if let item = player.currentItem, currentHow == "download" || loaders[ObjectIdentifier(item)] != nil {
+            let text = (current.track.container + " " + current.track.codec).lowercased()
+            how = text.contains("mp3") ? "streaming mp3" : "streaming"
+        }
+        let outSeconds = Double(current.track.durationMs ?? 0) / 1000.0
+        let inSeconds = Double(upcoming.track.durationMs ?? 0) / 1000.0
+        let reason = GaplessRules.fallbackReason(
+            currentHow: how, nextOnDisk: outFile != nil && inFile != nil,
+            outSeconds: outSeconds, inSeconds: inSeconds,
+            inRate: Double(upcoming.track.samplingRate ?? 48000), repeatOne: queue.repeatMode == .one,
+            freeBytes: freeBytes(), secondsLeft: outSeconds - elapsed())
+        if let reason = reason {
+            let memo = "\(pair):\(reason)"
+            if memo != gaplessLoggedSkip {
+                gaplessLoggedSkip = memo
+                Log.shared.write("gapless fallback reason=\(reason)")
+            }
+            if reason != "late" && reason != "file not on disk" { gaplessTried.insert(pair) }
+            return
+        }
+        guard let outURL = outFile, let inURL = inFile else { return }
+        let skipSilence = UserDefaults.standard.object(forKey: GaplessRules.skipSilenceKey) as? Bool ?? true
+        let neighbours = GaplessRules.albumNeighbours(
+            outAlbum: current.track.albumKey, outDisc: current.track.disc, outTrack: current.track.number,
+            inAlbum: upcoming.track.albumKey, inDisc: upcoming.track.disc, inTrack: upcoming.track.number)
+        let trim = GaplessRules.trims(skipSilence: skipSilence, albumNeighbours: neighbours)
+        blendRun += 1
+        let run = blendRun
+        blendIsGapless = true
+        let outID = current.id
+        let nextID = upcoming.id
+        blendTask = Task { [weak self] in
+            do {
+                // Making the join reads both songs: off the main thread.
+                let result = try await OffMain.run {
+                    BlendFiles.removeOld(olderThan: 120)
+                    return try GaplessJoinMaker.make(out: outURL, incoming: inURL, trim: trim)
+                }
+                guard let self = self, !Task.isCancelled, run == self.blendRun else { return }
+                await self.applyBlend(result.blend, outgoingFile: outURL, incomingFile: inURL, outID: outID, nextID: nextID,
+                                      run: run, gapless: true, cut: result.report)
+            } catch {
+                guard let self = self, !Task.isCancelled, run == self.blendRun else { return }
+                self.gaplessTried.insert(pair)
+                Log.shared.write("gapless fallback reason=maker failed")
+            }
+            if let self = self, run == self.blendRun { self.blendTask = nil }
+        }
+    }
+
     // Asks the maker for a blend (in the background) and splices it in when it arrives.
     private func beginBlend(out: QueueItem, incoming: QueueItem, pair: String) {
         guard let automix = automix,
@@ -1451,6 +1634,7 @@ final class PlayerModel: ObservableObject {
         blendTried.insert(pair)
         blendRun += 1
         let run = blendRun
+        blendIsGapless = false
         // Asking early must not move the blend earlier: the server sees the playhead no earlier than the window start.
         let total = Double(out.track.durationMs ?? 0) / 1000.0
         let position = AutoMixGap.serverPosition(position: elapsed(), duration: total, window: automix.window)
@@ -1477,8 +1661,17 @@ final class PlayerModel: ObservableObject {
     // Puts a finished blend into the player: the current song ends early, the queued item becomes the blend.
     // The blend item is built completely (tracks loaded, playable, audio mix set) BEFORE it is queued,
     // and the playing item's audio mix is never touched. Timing lines go to the log (no names).
-    private func applyBlend(_ made: MadeBlend, outgoingFile: URL, incomingFile: URL, outID: Int, nextID: Int, run: Int) async {
+    private func applyBlend(_ made: MadeBlend, outgoingFile: URL, incomingFile: URL, outID: Int, nextID: Int, run: Int,
+                            gapless: Bool = false, cut: GaplessJoinMaker.Report? = nil) async {
         let began = Date()
+        let pairKey = "\(outID):\(nextID)"
+        // A gapless join that cannot be played is not retried for this pair: the plain change stays.
+        func giveUpGapless(_ why: String) {
+            blendInFlight = []
+            refreshBlendGuard()
+            gaplessTried.insert(pairKey)
+            Log.shared.write("gapless fallback reason=\(why)")
+        }
         func ms() -> Int { Int(Date().timeIntervalSince(began) * 1000) }
         let planned = made.splice
         func stale(_ item: AVPlayerItem?) -> String? {
@@ -1525,18 +1718,30 @@ final class PlayerModel: ObservableObject {
         do {
             let folder = BlendFiles.folder
             let blendFile = made.file
+            let oldAge: TimeInterval = gapless ? 120 : 30 * 60
             let result = try await OffMain.run {
-                BlendFiles.removeOld(olderThan: 30 * 60)
+                BlendFiles.removeOld(olderThan: oldAge)
                 return try FlatBlendFile.make(blend: blendFile, incoming: incomingFile, splice: splice, folder: folder)
             }
             flatURL = result.url
             blendInFlight = [made.file, result.url]
             refreshBlendGuard()
-            Log.shared.write("automix flat file ms=\(Int(Date().timeIntervalSince(wrote) * 1000)) frames=\(result.frames)")
+            let flatMs = Int(Date().timeIntervalSince(wrote) * 1000)
+            Log.shared.write("automix flat file ms=\(flatMs) frames=\(result.frames)")
+            if gapless, let cut = cut {
+                let bytes = ((try? FileManager.default.attributesOfItem(atPath: result.url.path))?[.size] as? NSNumber)?.int64Value ?? 0
+                Log.shared.write("gapless join cutOutMs=\(cut.cutOutMs) cutInMs=\(cut.cutInMs) makeMs=\(cut.makeMs) flatMs=\(flatMs) mb=\(bytes / 1_000_000)")
+            }
             let flat = AVURLAsset(url: result.url)
             guard try await flat.load(.isPlayable) else { throw BlendComposition.Failure() }
             asset = flat
         } catch {
+            if gapless {
+                // No composition fallback for a gapless join.
+                if let url = flatURL { try? FileManager.default.removeItem(at: url) }
+                giveUpGapless("flat failed")
+                return
+            }
             Log.shared.write("automix flat file failed (\(type(of: error))), using composition")
             if let url = flatURL { try? FileManager.default.removeItem(at: url) }
             flatURL = nil
@@ -1573,6 +1778,7 @@ final class PlayerModel: ObservableObject {
         guard BlendHandover.isStopSafe(stopAt: stopAt, itemDuration: outItem.duration.seconds) else {
             blendInFlight = []
             refreshBlendGuard()
+            if gapless { gaplessTried.insert(pairKey) }
             Log.shared.write("automix dropped reason=near end")
             return
         }
@@ -1594,7 +1800,8 @@ final class PlayerModel: ObservableObject {
         }
         queuedBlend = AppliedBlend(token: registered.token, outgoing: outItem, offset: splice.incomingOffset,
                                    incomingFrom: splice.incomingFrom, outgoingEnd: splice.outgoingEnd, files: blendFiles,
-                                   nextID: nextID, stopAt: stopAt, blendSeconds: splice.blendSeconds)
+                                   nextID: nextID, stopAt: stopAt, blendSeconds: splice.blendSeconds,
+                                   gapless: gapless, cutOutMs: cut?.cutOutMs ?? 0, cutInMs: cut?.cutInMs ?? 0)
         armed = Armed(spare: spare, item: blendItem, plannedHost: nil, task: nil)
         blendInFlight = []
         refreshBlendGuard()
@@ -1627,6 +1834,9 @@ final class PlayerModel: ObservableObject {
         let plannedInMs: Double       // how long before the splice the start was planned
         let fadeMs: Double            // old song's fade, from its first step to the pause
         var joinedAt: Double = 0      // seconds into the blend where a late hand-over joined it
+        var gapless = false           // a gapless join, not an AutoMix blend
+        var cutOutMs = 0              // silence cut from the outgoing song's end (gapless only)
+        var cutInMs = 0               // silence cut from the incoming song's start (gapless only)
     }
     private(set) var handoverReports: [HandoverReport] = []
     // For tests: makes the hand-over wake up late, this many seconds before the splice.
@@ -1875,7 +2085,8 @@ final class PlayerModel: ObservableObject {
         old.removeAllItems()
         old.volume = 1
         tidyTokens()
-        handoverReports.append(HandoverReport(startErrorMs: startError, plannedInMs: plannedInMs, fadeMs: fadeMs, joinedAt: joinedAt))
+        handoverReports.append(HandoverReport(startErrorMs: startError, plannedInMs: plannedInMs, fadeMs: fadeMs, joinedAt: joinedAt,
+                                               gapless: queued.gapless, cutOutMs: queued.cutOutMs, cutInMs: queued.cutInMs))
         Log.shared.write("automix handover done startErrMs=\(Int(startError)) fadeMs=\(Int(fadeMs))")
         // Safety net: the new player must really be playing a moment from now.
         Task { [weak self] in
