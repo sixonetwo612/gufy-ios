@@ -12,7 +12,7 @@ enum GaplessJoinMaker {
         let makeMs: Int      // how long making the join took
     }
 
-    enum Failure: Error { case unreadable, tooShort }
+    enum Failure: Error { case unreadable, tooShort, badRead, badPiece, badConvert }
 
     // Blocking work: call it off the main thread (OffMain.run).
     // Reads the last `GaplessPlan.scanSeconds` of `out` and the first `scanSeconds` of `incoming` (AVAudioFile),
@@ -26,7 +26,7 @@ enum GaplessJoinMaker {
         do {
             fileA = try AVAudioFile(forReading: out)
             fileB = try AVAudioFile(forReading: incoming)
-        } catch { throw Failure.unreadable }
+        } catch { throw error }
         let rateA = fileA.processingFormat.sampleRate
         let rateB = fileB.processingFormat.sampleRate
         let totalA = Int(fileA.length)
@@ -59,7 +59,7 @@ enum GaplessJoinMaker {
         } else {
             piece = try read(fileA, from: first, count: tailFramesA)
         }
-        guard let pieceLeft = piece.first, pieceLeft.count == tailFramesA else { throw Failure.unreadable }
+        guard let pieceLeft = piece.first, pieceLeft.count == tailFramesA else { throw Failure.badPiece }
         left = pieceLeft
         right = piece.count > 1 ? piece[1] : pieceLeft
         if rateA != rateB {
@@ -91,13 +91,13 @@ enum GaplessJoinMaker {
 
     // Reads `count` frames from `from`, one array of samples per channel.
     private static func read(_ file: AVAudioFile, from: Int, count: Int) throws -> [[Float]] {
-        guard count > 0, from >= 0 else { throw Failure.unreadable }
+        guard count > 0, from >= 0 else { throw Failure.badRead }
         file.framePosition = AVAudioFramePosition(from)
         guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(count)) else {
-            throw Failure.unreadable
+            throw Failure.badRead
         }
         try file.read(into: buffer, frameCount: AVAudioFrameCount(count))
-        guard buffer.frameLength > 0, let data = buffer.floatChannelData else { throw Failure.unreadable }
+        guard buffer.frameLength > 0, let data = buffer.floatChannelData else { throw Failure.badRead }
         let got = Int(buffer.frameLength)
         return (0..<Int(buffer.format.channelCount)).map { c in
             Array(UnsafeBufferPointer(start: data[c], count: got))
@@ -122,7 +122,7 @@ enum GaplessJoinMaker {
               let converter = AVAudioConverter(from: inFormat, to: outFormat),
               let input = AVAudioPCMBuffer(pcmFormat: inFormat, frameCapacity: AVAudioFrameCount(left.count)),
               let output = AVAudioPCMBuffer(pcmFormat: outFormat, frameCapacity: AVAudioFrameCount(Double(left.count) * to / from) + 1024),
-              let src = input.floatChannelData else { throw Failure.unreadable }
+              let src = input.floatChannelData else { throw Failure.badConvert }
         converter.primeMethod = .normal
         input.frameLength = AVAudioFrameCount(left.count)
         for i in 0..<left.count { src[0][i] = left[i]; src[1][i] = right[i] }
@@ -134,8 +134,8 @@ enum GaplessJoinMaker {
             inStatus.pointee = .haveData
             return input
         }
-        if status == .error { throw failure ?? Failure.unreadable }
-        guard let dst = output.floatChannelData else { throw Failure.unreadable }
+        if status == .error { throw failure ?? Failure.badConvert }
+        guard let dst = output.floatChannelData else { throw Failure.badConvert }
         let n = Int(output.frameLength)
         return (Array(UnsafeBufferPointer(start: dst[0], count: n)), Array(UnsafeBufferPointer(start: dst[1], count: n)))
     }
