@@ -17,12 +17,18 @@ final class LockScreenRulesTests: XCTestCase {
 
     // MARK: giving audio back in the background
 
-    func testOnlyPausedSongsAreReleased() {
-        XCTAssertTrue(BackgroundRelease.shouldRelease(isPlaying: false, isFadingOut: false, hasItem: true, hasSong: true))
-        XCTAssertFalse(BackgroundRelease.shouldRelease(isPlaying: true, isFadingOut: false, hasItem: true, hasSong: true))
-        XCTAssertFalse(BackgroundRelease.shouldRelease(isPlaying: false, isFadingOut: true, hasItem: true, hasSong: true))
-        XCTAssertFalse(BackgroundRelease.shouldRelease(isPlaying: false, isFadingOut: false, hasItem: false, hasSong: true))
-        XCTAssertFalse(BackgroundRelease.shouldRelease(isPlaying: false, isFadingOut: false, hasItem: true, hasSong: false))
+    func testExtrasAreFreedOnlyWhenPausedAndNotOnScreen() {
+        func free(_ playing: Bool = false, _ fading: Bool = false, _ item: Bool = true, _ song: Bool = true,
+                  _ active: Bool = false) -> Bool {
+            BackgroundRelease.shouldFreeExtras(isPlaying: playing, isFadingOut: fading, hasItem: item,
+                                               hasSong: song, appActive: active)
+        }
+        XCTAssertTrue(free())
+        XCTAssertFalse(free(true))
+        XCTAssertFalse(free(false, true))
+        XCTAssertFalse(free(false, false, false))
+        XCTAssertFalse(free(false, false, true, false))
+        XCTAssertFalse(free(false, false, true, true, true))
     }
 
     // MARK: saved session

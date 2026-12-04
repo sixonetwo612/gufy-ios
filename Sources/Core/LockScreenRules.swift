@@ -15,10 +15,12 @@ enum InterruptionRules {
 }
 
 enum BackgroundRelease {
-    // Paused songs give their audio items back when the app goes to the background: the song and its
-    // spot are remembered, the lock screen keeps showing it, and play loads it again.
-    static func shouldRelease(isPlaying: Bool, isFadingOut: Bool, hasItem: Bool, hasSong: Bool) -> Bool {
-        return hasSong && hasItem && !isPlaying && !isFadingOut
+    // A paused song stays loaded (iOS keeps it on the lock screen), but what can be rebuilt is given up:
+    // the lined-up blend, queued next songs, prefetch and cover images in memory. Never while playing,
+    // while the pause is still fading out, or while the app is on screen.
+    static func shouldFreeExtras(isPlaying: Bool, isFadingOut: Bool, hasItem: Bool, hasSong: Bool,
+                                 appActive: Bool) -> Bool {
+        return hasSong && hasItem && !isPlaying && !isFadingOut && !appActive
     }
 }
 

@@ -103,6 +103,7 @@ final class PlayerModel: ObservableObject {
     private var inInterruption = false        // a call or Siri has the audio right now
     private var lastShake: Date?
     private let snapshotStore = PlaybackSnapshotStore(fileURL: PlaybackSnapshotStore.defaultURL())
+    private var extrasFreed = false            // the next song, blend and prefetch were given up while paused
     private var lastSnapshotSignature = ""      // the queue as last saved to disk
 
     // AutoMix state. A blend is "queued" when its item sits after the current song in the player,
@@ -316,6 +317,13 @@ final class PlayerModel: ObservableObject {
         if !isPlaying || wasFadingOut { startSoundIn(wasFadingOut: wasFadingOut) }
         player.play()
         isPlaying = true
+        // The extras were given up while paused: line up the next song, the prefetch and the blend again.
+        if extrasFreed {
+            extrasFreed = false
+            syncPreload(force: true)
+            startPrefetch()
+            scheduleAutoMix()
+        }
         scheduleHandover()
         publishNowPlaying()
     }
@@ -343,6 +351,7 @@ final class PlayerModel: ObservableObject {
                 self.player.pause()
                 if self.player.currentItem != nil { self.savedPosition = self.elapsed() }
                 self.publishNowPlaying()
+                self.freeExtrasIfInBackground()
             }
             return
         }
@@ -350,6 +359,7 @@ final class PlayerModel: ObservableObject {
         SoftFadeAudio.unity()
         isPlaying = false
         publishNowPlaying()
+        freeExtrasIfInBackground()
     }
 
     // The soft fade length from Settings (0 = off).
@@ -484,6 +494,7 @@ final class PlayerModel: ObservableObject {
         listening?.trackStarted(current.track, playing: shouldPlay, retry: reason == "retry" || reason == "unblend")
         lastLoad = Date()
         itemStartedAt = Date()
+        extrasFreed = false
         loadGeneration += 1
         waitingForRetry = false
         resetBlend()
@@ -2070,27 +2081,40 @@ final class PlayerModel: ObservableObject {
     }
 
     // The app went to the background. Writes the spot, logs the memory use, and (when paused) gives the
-    // audio items back: the song, its spot and the lock screen stay, play loads the song again.
+    // next song, blend and extras back (the paused song stays loaded).
     func appWentToBackground() {
-        let released = BackgroundRelease.shouldRelease(isPlaying: isPlaying, isFadingOut: fadeOutTask != nil,
-                                                       hasItem: player.currentItem != nil, hasSong: hasSong)
+        let released = BackgroundRelease.shouldFreeExtras(isPlaying: isPlaying, isFadingOut: fadeOutTask != nil,
+                                                          hasItem: player.currentItem != nil, hasSong: hasSong,
+                                                          appActive: false)
         Log.shared.write("background memoryMB=\(MemoryUse.footprintMB()) playing=\(isPlaying) releasing=\(released)")
         guard let track = currentTrack else { return }
         snapshotStore.savePosition(elapsed(), trackKey: track.key)
-        guard released else { return }
-        savedPosition = elapsed()
+        if released { freePausedExtras() }
+    }
+
+    // A pause that happens while the app is already in the background (the AirPod case): free the same things.
+    private func freeExtrasIfInBackground() {
+        guard UIApplication.shared.applicationState == .background else { return }
+        freePausedExtras()
+    }
+
+    // Gives up what can be rebuilt while paused: the lined-up blend, the queued next songs, the prefetch and
+    // the covers held in memory. The song itself stays loaded (paused, same spot), so the lock screen keeps it
+    // and play carries on at once; play lines the next song and the blend up again.
+    private func freePausedExtras() {
+        guard BackgroundRelease.shouldFreeExtras(isPlaying: isPlaying, isFadingOut: fadeOutTask != nil,
+                                                 hasItem: player.currentItem != nil, hasSong: hasSong,
+                                                 appActive: false) else { return }
         resetBlend()
-        player.pause()
-        player.removeAllItems()
-        tokens.removeAll()
-        watchers.removeAll()
-        loaders.removeAll()
-        trackedItem = nil
+        removeStreamMark()
         forgetQueued()
+        removeQueuedExtras()
+        tidyTokens()
         prefetchTask?.cancel()
         prefetchTask = nil
-        publishNowPlaying()
-        Log.shared.write("background released memoryMB=\(MemoryUse.footprintMB())")
+        CoverStore.shared.trimMemory()
+        extrasFreed = true
+        Log.shared.write("paused extras freed memoryMB=\(MemoryUse.footprintMB())")
     }
 
     // One cover per album picture: songs of the same album share it, so it is not loaded again.
