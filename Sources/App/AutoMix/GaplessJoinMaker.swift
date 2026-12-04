@@ -20,7 +20,123 @@ enum GaplessJoinMaker {
     // BlendFiles.write. The returned blend has `edges` nil (no alignment is needed: the audio is the song's own).
     // Throws when a file cannot be read or the outgoing song is shorter than the tail.
     static func make(out: URL, incoming: URL, trim: Bool) throws -> (blend: MadeBlend, report: Report) {
-        // TODO(W2)
-        throw Failure.unreadable
+        let started = Date()
+        let fileA: AVAudioFile
+        let fileB: AVAudioFile
+        do {
+            fileA = try AVAudioFile(forReading: out)
+            fileB = try AVAudioFile(forReading: incoming)
+        } catch { throw Failure.unreadable }
+        let rateA = fileA.processingFormat.sampleRate
+        let rateB = fileB.processingFormat.sampleRate
+        let totalA = Int(fileA.length)
+        let totalB = Int(fileB.length)
+        guard rateA > 0, rateB > 0, totalA > 0, totalB > 0 else { throw Failure.unreadable }
+
+        // The end of song A: scan its last 30 s for the last sound.
+        let scanA = min(totalA, Int((GaplessPlan.scanSeconds * rateA).rounded()))
+        let tailStart = totalA - scanA
+        let tailChannels = try read(fileA, from: tailStart, count: scanA)
+        let endA = GaplessPlan.endFrame(tail: mono(tailChannels), tailStart: tailStart, total: totalA,
+                                        rate: rateA, trim: trim)
+
+        // The start of song B: scan its first 30 s for the first sound.
+        let scanB = min(totalB, Int((GaplessPlan.scanSeconds * rateB).rounded()))
+        let headChannels = try read(fileB, from: 0, count: scanB)
+        let startB = GaplessPlan.startFrame(head: mono(headChannels), rate: rateB, trim: trim)
+
+        // The join: A's frames just before its end, as stereo.
+        let tailFramesA = Int((GaplessPlan.tailSeconds * rateA).rounded())
+        guard endA >= tailFramesA, endA <= totalA else { throw Failure.tooShort }
+        let wantFrames = Int((GaplessPlan.tailSeconds * rateB).rounded())
+        var left: [Float]
+        var right: [Float]
+        // endA is inside the scanned part unless the song is very odd; read more if needed.
+        let first = endA - tailFramesA
+        let piece: [[Float]]
+        if first >= tailStart && endA - tailStart <= tailChannels[0].count {
+            piece = tailChannels.map { Array($0[(first - tailStart)..<(endA - tailStart)]) }
+        } else {
+            piece = try read(fileA, from: first, count: tailFramesA)
+        }
+        guard let pieceLeft = piece.first, pieceLeft.count == tailFramesA else { throw Failure.unreadable }
+        left = pieceLeft
+        right = piece.count > 1 ? piece[1] : pieceLeft
+        if rateA != rateB {
+            (left, right) = try resample(left: left, right: right, from: rateA, to: rateB)
+        }
+        // Exactly the wanted length: cut, or pad with zeros at the end.
+        if left.count > wantFrames { left.removeLast(left.count - wantFrames) }
+        if right.count > wantFrames { right.removeLast(right.count - wantFrames) }
+        if left.count < wantFrames { left += [Float](repeating: 0, count: wantFrames - left.count) }
+        if right.count < wantFrames { right += [Float](repeating: 0, count: wantFrames - right.count) }
+
+        // Interleave as 32-bit float little-endian, then wrap as a WAV.
+        var samples = [UInt32]()
+        samples.reserveCapacity(wantFrames * 2)
+        for i in 0..<wantFrames {
+            samples.append(left[i].bitPattern.littleEndian)
+            samples.append(right[i].bitPattern.littleEndian)
+        }
+        let pcm = samples.withUnsafeBytes { Data($0) }
+        let wav = BlendWAV.make(pcm: pcm, rate: Int(rateB), fromFrame: 0, toFrame: wantFrames)
+        let url = try BlendFiles.write(wav)
+
+        let splice = GaplessPlan.splice(endA: endA, rateA: rateA, startB: startB, rateB: rateB)
+        let report = Report(cutOutMs: Int((Double(totalA - endA) / rateA * 1000).rounded()),
+                            cutInMs: Int((Double(startB) / rateB * 1000).rounded()),
+                            makeMs: Int((Date().timeIntervalSince(started) * 1000).rounded()))
+        return (MadeBlend(splice: splice, file: url, edges: nil), report)
+    }
+
+    // Reads `count` frames from `from`, one array of samples per channel.
+    private static func read(_ file: AVAudioFile, from: Int, count: Int) throws -> [[Float]] {
+        guard count > 0, from >= 0 else { throw Failure.unreadable }
+        file.framePosition = AVAudioFramePosition(from)
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(count)) else {
+            throw Failure.unreadable
+        }
+        try file.read(into: buffer, frameCount: AVAudioFrameCount(count))
+        guard buffer.frameLength > 0, let data = buffer.floatChannelData else { throw Failure.unreadable }
+        let got = Int(buffer.frameLength)
+        return (0..<Int(buffer.format.channelCount)).map { c in
+            Array(UnsafeBufferPointer(start: data[c], count: got))
+        }
+    }
+
+    // The mean of the channels.
+    private static func mono(_ channels: [[Float]]) -> [Float] {
+        guard let first = channels.first else { return [] }
+        if channels.count == 1 { return first }
+        var out = [Float](repeating: 0, count: first.count)
+        for ch in channels { for i in 0..<min(out.count, ch.count) { out[i] += ch[i] } }
+        let n = Float(channels.count)
+        for i in 0..<out.count { out[i] /= n }
+        return out
+    }
+
+    // Changes the sample rate of a stereo stretch with AVAudioConverter (no delay, like FlatBlendFile).
+    private static func resample(left: [Float], right: [Float], from: Double, to: Double) throws -> ([Float], [Float]) {
+        guard let inFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: from, channels: 2, interleaved: false),
+              let outFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: to, channels: 2, interleaved: false),
+              let converter = AVAudioConverter(from: inFormat, to: outFormat),
+              let input = AVAudioPCMBuffer(pcmFormat: inFormat, frameCapacity: AVAudioFrameCount(left.count)),
+              let output = AVAudioPCMBuffer(pcmFormat: outFormat, frameCapacity: AVAudioFrameCount(Double(left.count) * to / from) + 1024),
+              let src = input.floatChannelData else { throw Failure.unreadable }
+        converter.primeMethod = .normal
+        input.frameLength = AVAudioFrameCount(left.count)
+        for i in 0..<left.count { src[0][i] = left[i]; src[1][i] = right[i] }
+        var given = false
+        var failure: NSError?
+        let status = converter.convert(to: output, error: &failure) { _, inStatus in
+            if given { inStatus.pointee = .endOfStream; return nil }
+            given = true
+            inStatus.pointee = .haveData
+            return input
+        }
+        if status == .error { throw failure ?? Failure.unreadable }
+        guard let dst = output.floatChannelData else { throw Failure.unreadable }
+        let n = Int(output.frameLength)
+        return (Array(UnsafeBufferPointer(start: dst[0], count: n)), Array(UnsafeBufferPointer(start: dst[1], count: n)))
     }
 }
