@@ -57,8 +57,11 @@ struct SettingsView: View {
             return (!model.isFake && model.phase != .signedOut) ? entry.id : "plex.songs"
         case "widgets.pause":
             return liveActivity ? entry.id : "widgets.liveActivity"
-        case "sound.gapless", "sound.long", "sound.mobileData":
+        case "sound.gapless", "sound.style", "sound.mobileData":
             return automix.enabled ? entry.id : "sound.automix"
+        case "sound.long":
+            if !automix.enabled { return "sound.automix" }
+            return automix.style.usesLongerBlendsSwitch ? entry.id : "sound.style"
         case "viz.changeEvery":
             return milkPreset == MilkShow.shuffleValue ? entry.id : "viz.preset"
         case "edge.neon":
@@ -304,9 +307,22 @@ struct SettingsView: View {
                         Toggle("Keep albums gapless", isOn: $automix.gapless)
                             .accessibilityIdentifier("automixGaplessToggle")
                             .id("sound.gapless")
-                        Toggle("Longer blends", isOn: $automix.longBlends)
-                            .accessibilityIdentifier("automixLongToggle")
-                            .id("sound.long")
+                        Picker("Style", selection: $automix.style) {
+                            ForEach(AutoMixStyle.allCases) { style in
+                                Text(style.title).tag(style)
+                            }
+                        }
+                        .accessibilityIdentifier("automixStylePicker")
+                        .id("sound.style")
+                        Text(automix.style.summary)
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+                        // DJ is always long, so the switch is not shown for it.
+                        if automix.style.usesLongerBlendsSwitch {
+                            Toggle("Longer blends", isOn: $automix.longBlends)
+                                .accessibilityIdentifier("automixLongToggle")
+                                .id("sound.long")
+                        }
                         Toggle("Use on mobile data", isOn: $automix.mobileData)
                             .accessibilityIdentifier("automixMobileDataToggle")
                             .id("sound.mobileData")

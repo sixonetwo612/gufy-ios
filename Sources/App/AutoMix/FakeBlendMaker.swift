@@ -7,7 +7,7 @@ struct FakeBlendMaker: BlendMaker {
     // Nothing to warm: there is no server.
     func warm(_ songs: [BlendSong]) async {}
 
-    func make(out: BlendSong, in incoming: BlendSong, position: Double, longBlends: Bool) async throws -> MadeBlend {
+    func make(out: BlendSong, in incoming: BlendSong, position: Double, options: AutoMixOptions) async throws -> MadeBlend {
         let rate = 44100
         let seconds = 4.0
         let frames = Int(seconds * Double(rate))

@@ -47,6 +47,10 @@ final class PlayerModel: ObservableObject {
             automix.$enabled.dropFirst().sink(receiveValue: changed).store(in: &automixBag)
             automix.$gapless.dropFirst().sink(receiveValue: changed).store(in: &automixBag)
             automix.$longBlends.dropFirst().sink(receiveValue: changed).store(in: &automixBag)
+            // A new style drops a blend lined up under the old one, as the switch above does.
+            automix.$style.dropFirst().sink { [weak self] _ in
+                Task { @MainActor in self?.automixSettingsChanged() }
+            }.store(in: &automixBag)
         }
     }
 

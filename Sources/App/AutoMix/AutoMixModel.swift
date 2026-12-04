@@ -2,7 +2,7 @@ import Foundation
 
 // AutoMix: the settings, and the link to the blend maker. PlayerModel does the playing.
 //
-// Settings (Settings > Sound): AutoMix (on), Keep albums gapless (off), Longer blends (off), Use on mobile data (off).
+// Settings (Settings > Sound): AutoMix (on), Keep albums gapless (off), Style (Smooth), Longer blends (off), Use on mobile data (off).
 // Blends are made only on Wi-Fi unless mobile data is allowed (a blend is 7 to 20 MB of audio) and only when signed in to the
 // Gufy server. A 403 from the server means this account may not analyse songs: AutoMix then
 // waits until the next sign-in. The demo (-FakePlex) has AutoMix off unless -FakeAutoMix is given.
@@ -11,11 +11,13 @@ final class AutoMixModel: ObservableObject {
     @Published var enabled: Bool { didSet { if enabled != oldValue { save(enabled, Self.enabledKey) } } }
     @Published var gapless: Bool { didSet { if gapless != oldValue { save(gapless, Self.gaplessKey) } } }
     @Published var longBlends: Bool { didSet { if longBlends != oldValue { save(longBlends, Self.longKey) } } }
+    @Published var style: AutoMixStyle { didSet { if style != oldValue { defaultsSave(style.rawValue, Self.styleKey) } } }
     @Published var mobileData: Bool { didSet { if mobileData != oldValue { save(mobileData, Self.mobileDataKey) } } }
 
     static let enabledKey = "automix.enabled"
     static let gaplessKey = "automix.gapless"
     static let longKey = "automix.long"
+    static let styleKey = "automix.style"
     static let mobileDataKey = "automix.mobileData"
 
     let isFake: Bool
@@ -39,11 +41,13 @@ final class AutoMixModel: ObservableObject {
             enabled = ProcessInfo.processInfo.arguments.contains("-FakeAutoMix")
             gapless = false
             longBlends = false
+            style = .smooth
             mobileData = false
         } else {
             enabled = defaults.object(forKey: Self.enabledKey) as? Bool ?? true
             gapless = defaults.object(forKey: Self.gaplessKey) as? Bool ?? false
             longBlends = defaults.object(forKey: Self.longKey) as? Bool ?? false
+            style = (defaults.string(forKey: Self.styleKey)).flatMap(AutoMixStyle.init(rawValue:)) ?? .smooth
             mobileData = defaults.object(forKey: Self.mobileDataKey) as? Bool ?? false
         }
     }
@@ -81,11 +85,19 @@ final class AutoMixModel: ObservableObject {
     // Makes one blend. A 403 is remembered (until the next sign-in) and thrown again.
     func make(out: BlendSong, in incoming: BlendSong, position: Double) async throws -> MadeBlend {
         do {
-            return try await maker.make(out: out, in: incoming, position: position, longBlends: longBlends)
+            return try await maker.make(out: out, in: incoming, position: position, options: options)
         } catch GufyError.notAllowed {
             notAllowed = true
             throw GufyError.notAllowed
         }
+    }
+
+    // The blend options for the style chosen now ("Longer blends" counts for Smooth and Natural).
+    var options: AutoMixOptions { style.options(longerBlends: longBlends) }
+
+    private func defaultsSave(_ value: String, _ key: String) {
+        guard persists else { return }
+        defaults.set(value, forKey: key)
     }
 
     private func save(_ value: Bool, _ key: String) {

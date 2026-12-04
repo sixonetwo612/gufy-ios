@@ -7,7 +7,7 @@ private final class RecordingMaker: BlendMaker, @unchecked Sendable {
     private var count = 0
     var warmed: Int { lock.lock(); defer { lock.unlock() }; return count }
 
-    func make(out: BlendSong, in incoming: BlendSong, position: Double, longBlends: Bool) async throws -> MadeBlend {
+    func make(out: BlendSong, in incoming: BlendSong, position: Double, options: AutoMixOptions) async throws -> MadeBlend {
         throw BlendError.noOriginal
     }
 

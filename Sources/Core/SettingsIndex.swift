@@ -51,6 +51,7 @@ enum SettingsIndex {
         SettingsEntry(id: "sound.equalizer", title: "Equalizer", section: "Sound", words: "eq bass treble headphones tone"),
         SettingsEntry(id: "sound.automix", title: "AutoMix", section: "Sound", words: "blend crossfade transition dj"),
         SettingsEntry(id: "sound.gapless", title: "Keep albums gapless", section: "Sound", words: "automix no gap pause between songs"),
+        SettingsEntry(id: "sound.style", title: "Style", section: "Sound", words: "automix smooth dj natural mode blend"),
         SettingsEntry(id: "sound.long", title: "Longer blends", section: "Sound", words: "automix crossfade length"),
         SettingsEntry(id: "sound.mobileData", title: "Use on mobile data", section: "Sound", words: "automix cellular 4g 5g wifi"),
         // Mini player edge

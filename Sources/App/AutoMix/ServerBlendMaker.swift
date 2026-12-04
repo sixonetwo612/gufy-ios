@@ -44,7 +44,7 @@ final class ServerBlendMaker: BlendMaker, @unchecked Sendable {
         Log.shared.write("automix warm n=\(songs.count) sent=\(hashesToAsk.count)")
     }
 
-    func make(out: BlendSong, in incoming: BlendSong, position: Double, longBlends: Bool) async throws -> MadeBlend {
+    func make(out: BlendSong, in incoming: BlendSong, position: Double, options: AutoMixOptions) async throws -> MadeBlend {
         // 1. The songs' names. Only a cached Original can be hashed (or one hashed earlier).
         guard let outHash = await songHash(of: out),
               let inHash = await songHash(of: incoming) else {
@@ -57,8 +57,6 @@ final class ServerBlendMaker: BlendMaker, @unchecked Sendable {
         try Task.checkCancellation()
 
         // 3. Ask for the blend and wait until it is made.
-        var options = AutoMixOptions()
-        options.longBlends = longBlends
         let ownKey = AutoMixKey.make(outHash: outHash, inHash: inHash, rate: rate, options: options)
         var key = learned(for: ownKey) ?? ownKey
         var ask = AutoMixAsk(key: key, rate: rate,

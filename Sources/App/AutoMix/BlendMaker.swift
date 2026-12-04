@@ -25,8 +25,8 @@ struct MadeBlend {
 // Something that can make a blend between two songs. The real one asks the Gufy server;
 // the fake one (used by the UI test) makes a short tone at once.
 protocol BlendMaker {
-    // `position` is the playhead in the outgoing song now, in seconds.
-    func make(out: BlendSong, in incoming: BlendSong, position: Double, longBlends: Bool) async throws -> MadeBlend
+    // `options` are the blend options for the chosen style. `position` is the playhead in the outgoing song now, in seconds.
+    func make(out: BlendSong, in incoming: BlendSong, position: Double, options: AutoMixOptions) async throws -> MadeBlend
     // Asks the server to start analysing these songs now. Never throws and never waits for the
     // analysis to finish, so a blend asked for later finds the songs already done.
     func warm(_ songs: [BlendSong]) async
