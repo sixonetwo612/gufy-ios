@@ -23,6 +23,7 @@ struct GufyApp: App {
     init() {
         let build = Bundle.main.object(forInfoDictionaryKey: "GufyCommit") as? String ?? ""
         RunMarker.appLaunched(build: build)
+        DiagnosticsWatcher.shared.start()
         Self.setUpNavigationBarFonts()
         let app = AppModel()
         _model = StateObject(wrappedValue: app)
@@ -125,6 +126,7 @@ struct GufyApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .background {
                         RunMarker.appWentToBackground(playing: player.isPlaying)
+                        player.appWentToBackground()
                         listening.appBackgrounded()
                         account.flush()
                     } else if phase == .active {

@@ -102,6 +102,8 @@ final class PlayerModel: ObservableObject {
     private var fadeOutTask: Task<Void, Never>?   // the wait before a soft pause really pauses
     private var inInterruption = false        // a call or Siri has the audio right now
     private var lastShake: Date?
+    private let snapshotStore = PlaybackSnapshotStore(fileURL: PlaybackSnapshotStore.defaultURL())
+    private var lastSnapshotSignature = ""      // the queue as last saved to disk
 
     // AutoMix state. A blend is "queued" when its item sits after the current song in the player,
     // and "active" while that item plays (its shown time is the item time plus `offset`).
@@ -158,7 +160,12 @@ final class PlayerModel: ObservableObject {
         // Log when a song really played to its end, and catch a song that stops short.
         NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime)
             .receive(on: DispatchQueue.main)
-            .sink { _ in Log.shared.write("song played to its end") }
+            .sink { [weak self] note in
+                // Cover videos send this notification too: only songs of our own player count.
+                guard let self = self, let item = note.object as? AVPlayerItem,
+                      (self.trackedItem === item || self.player.items().contains(where: { $0 === item })) else { return }
+                Log.shared.write("song played to its end")
+            }
             .store(in: &bag)
         // Gap logging: a stall, a wait to play, or a failed song each leave one short line (reasons and ms only).
         NotificationCenter.default.publisher(for: .AVPlayerItemPlaybackStalled)
@@ -194,9 +201,21 @@ final class PlayerModel: ObservableObject {
         // Signing out (or leaving the library) stops the music and clears the song files.
         app.$phase
             .sink { [weak self] phase in
-                guard let self = self, phase != .ready, self.hasSong else { return }
-                self.stopEverything(clearFiles: phase == .signedOut)
+                guard let self = self else { return }
+                if phase == .ready {
+                    self.restoreLastSession()
+                } else if self.hasSong {
+                    self.stopEverything(clearFiles: phase == .signedOut)
+                } else if phase == .signedOut {
+                    self.snapshotStore.clear()
+                }
             }
+            .store(in: &bag)
+
+        // The heart on the lock screen follows likes made anywhere in the app.
+        listening?.$likes.dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.publishNowPlaying() }
             .store(in: &bag)
     }
 
@@ -384,6 +403,13 @@ final class PlayerModel: ObservableObject {
     }
 
     func seek(to seconds: Double) {
+        // The paused song was given back in the background: just remember the new spot.
+        if player.currentItem == nil, hasSong, !isPlaying {
+            savedPosition = max(0, seconds)
+            publishNowPlaying()
+            objectWillChange.send()
+            return
+        }
         guard player.currentItem != nil else { return }
         // AutoMix: a seek past the blend's start, or back before the blend's incoming part, drops the blend.
         if let queued = queuedBlend, seconds >= queued.outgoingEnd - 0.5 {
@@ -1235,6 +1261,8 @@ final class PlayerModel: ObservableObject {
         animatedArtwork = [:]
         artworkKey = nil
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        snapshotStore.clear()
+        lastSnapshotSignature = ""
         WidgetSync.shared.stopped()
         cache.cancelDownloads(keeping: [])
         if clearFiles { cache.clear() }
@@ -1795,6 +1823,12 @@ final class PlayerModel: ObservableObject {
             let suspended = note.userInfo?[AVAudioSessionInterruptionWasSuspendedKey] as? Bool
             Log.shared.write("interruption began, reason=\(PlayerModel.name(ofInterruptionReason: reasonRaw)) "
                              + "wasSuspended=\(suspended.map { String($0) } ?? "n/a") playing=\(isPlaying)")
+            // An AirPod pulled out is reported as an interruption that never ends. It is not a call:
+            // it must not block play, or the music coming back when the headphones do.
+            guard InterruptionRules.isRealInterruption(reasonRaw: reasonRaw) else {
+                if isPlaying || fadeOutTask != nil { pause(soft: false) }
+                return
+            }
             inInterruption = true
             resumeAfterInterruption = isPlaying
             if isPlaying || fadeOutTask != nil { pause(soft: false) }
@@ -1878,6 +1912,32 @@ final class PlayerModel: ObservableObject {
         center.nextTrackCommand.isEnabled = false
         center.previousTrackCommand.isEnabled = false
         center.changePlaybackPositionCommand.isEnabled = true
+        center.likeCommand.isEnabled = true
+        center.likeCommand.localizedTitle = "Like"
+        center.changeShuffleModeCommand.isEnabled = true
+        center.changeRepeatModeCommand.isEnabled = true
+
+        center.likeCommand.addTarget { [weak model] _ in
+            Task { @MainActor in model?.remote("like"); model?.toggleLikeOfCurrent() }
+            return .success
+        }
+        center.changeShuffleModeCommand.addTarget { [weak model] event in
+            guard let change = event as? MPChangeShuffleModeCommandEvent else { return .commandFailed }
+            let on = change.shuffleType != .off
+            Task { @MainActor in model?.remote("shuffle"); model?.setShuffle(on) }
+            return .success
+        }
+        center.changeRepeatModeCommand.addTarget { [weak model] event in
+            guard let change = event as? MPChangeRepeatModeCommandEvent else { return .commandFailed }
+            let mode: RepeatMode
+            switch change.repeatType {
+            case .off: mode = .off
+            case .one: mode = .one
+            default: mode = .all
+            }
+            Task { @MainActor in model?.remote("repeat"); model?.setRepeat(mode) }
+            return .success
+        }
 
         center.playCommand.addTarget { [weak model] _ in
             Task { @MainActor in model?.remote("play"); model?.play() }
@@ -1907,6 +1967,23 @@ final class PlayerModel: ObservableObject {
         }
     }
 
+    // The heart on the lock screen or Control Center.
+    private func toggleLikeOfCurrent() {
+        guard let track = currentTrack else { return }
+        listening?.toggleLike(track)
+    }
+
+    func setShuffle(_ on: Bool) {
+        guard on != queue.isShuffled, hasSong else { return }
+        toggleShuffle()
+    }
+
+    func setRepeat(_ mode: RepeatMode) {
+        guard mode != queue.repeatMode, hasSong else { return }
+        queue.repeatMode = mode
+        queueEdited()
+    }
+
     // Log line for a lock screen / headphone button press.
     private func remote(_ name: String) {
         Log.shared.write("remote command \(name)")
@@ -1922,8 +1999,16 @@ final class PlayerModel: ObservableObject {
     // never on a timer: iOS works out the moving progress bar from the elapsed time and rate.
     private func publishNowPlaying() {
         let center = MPRemoteCommandCenter.shared()
-        center.nextTrackCommand.isEnabled = queue.canGoNext
-        center.previousTrackCommand.isEnabled = hasSong
+        let state = LockScreenState.make(queue: queue)
+        center.nextTrackCommand.isEnabled = state.canGoNext
+        center.previousTrackCommand.isEnabled = state.canGoPrevious
+        center.changeShuffleModeCommand.currentShuffleType = state.shuffle ? .items : .off
+        switch state.repeatMode {
+        case .off: center.changeRepeatModeCommand.currentRepeatType = .off
+        case .one: center.changeRepeatModeCommand.currentRepeatType = .one
+        case .all: center.changeRepeatModeCommand.currentRepeatType = .all
+        }
+        if let track = currentTrack { center.likeCommand.isActive = listening?.isLiked(track) ?? false }
 
         // Only `stopEverything` clears the lock screen info; pausing never does.
         guard let track = currentTrack else { return }
@@ -1936,15 +2021,76 @@ final class PlayerModel: ObservableObject {
         info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? 1.0 : 0.0
         info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = 1.0
         info[MPNowPlayingInfoPropertyMediaType] = MPNowPlayingInfoMediaType.audio.rawValue
+        info[MPNowPlayingInfoPropertyPlaybackQueueIndex] = state.queueIndex
+        info[MPNowPlayingInfoPropertyPlaybackQueueCount] = state.queueCount
         if artworkKey == coverKey(track), let artwork = artwork {
             info[MPMediaItemPropertyArtwork] = artwork
             for (key, value) in animatedArtwork { info[key] = value }
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
+        persistSession(track: track)
         // Widgets and the Live Activity: this does nothing unless the song or play/pause changed.
         WidgetSync.shared.nowPlaying(track: track, isPlaying: isPlaying, elapsed: elapsed(), duration: duration,
                                      server: app.server, isFake: app.isFake)
+    }
+
+    // MARK: remembering the session, and the background
+
+    // Saves the queue (only when it changed) and, while paused, the spot in the song, so a launch after
+    // iOS closed the app can bring them back. No timers: this runs when something else changed.
+    private func persistSession(track: Track) {
+        guard !app.isFake else { return }
+        let signature = PlaybackSnapshotRules.signature(of: queue)
+        if signature != lastSnapshotSignature, let snapshot = PlaybackSnapshotRules.make(from: queue) {
+            lastSnapshotSignature = signature
+            let store = snapshotStore
+            Task.detached(priority: .utility) { store.save(snapshot) }
+        }
+        if !isPlaying { snapshotStore.savePosition(elapsed(), trackKey: track.key) }
+    }
+
+    // After a launch: the last queue, song and spot are ready, paused. Play (app, lock screen, AirPods)
+    // then loads the song at that spot.
+    private func restoreLastSession() {
+        guard !app.isFake, !hasSong, let snapshot = snapshotStore.load(),
+              let restored = PlaybackSnapshotRules.queue(from: snapshot), let current = restored.current else { return }
+        let saved = snapshotStore.loadPosition()
+        queue = restored
+        savedPosition = PlaybackSnapshotRules.resumePosition(saved: saved.seconds, savedKey: saved.trackKey,
+                                                             trackKey: current.track.key,
+                                                             durationMs: current.track.durationMs)
+        lastSnapshotSignature = PlaybackSnapshotRules.signature(of: restored)
+        isPlaying = false
+        // Only the category (no activation): other apps' audio is not interrupted by a restore.
+        try? AVAudioSession.sharedInstance().setCategory(.playback)
+        Log.shared.write("restored last session songs=\(restored.items.count) at=\(Int(savedPosition))s paused")
+        publishNowPlaying()
+        loadArtwork()
+    }
+
+    // The app went to the background. Writes the spot, logs the memory use, and (when paused) gives the
+    // audio items back: the song, its spot and the lock screen stay, play loads the song again.
+    func appWentToBackground() {
+        let released = BackgroundRelease.shouldRelease(isPlaying: isPlaying, isFadingOut: fadeOutTask != nil,
+                                                       hasItem: player.currentItem != nil, hasSong: hasSong)
+        Log.shared.write("background memoryMB=\(MemoryUse.footprintMB()) playing=\(isPlaying) releasing=\(released)")
+        guard let track = currentTrack else { return }
+        snapshotStore.savePosition(elapsed(), trackKey: track.key)
+        guard released else { return }
+        savedPosition = elapsed()
+        resetBlend()
+        player.pause()
+        player.removeAllItems()
+        tokens.removeAll()
+        watchers.removeAll()
+        loaders.removeAll()
+        trackedItem = nil
+        forgetQueued()
+        prefetchTask?.cancel()
+        prefetchTask = nil
+        publishNowPlaying()
+        Log.shared.write("background released memoryMB=\(MemoryUse.footprintMB())")
     }
 
     // One cover per album picture: songs of the same album share it, so it is not loaded again.
