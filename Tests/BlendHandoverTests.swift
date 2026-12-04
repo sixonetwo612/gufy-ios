@@ -88,4 +88,43 @@ final class BlendHandoverTests: XCTestCase {
         XCTAssertFalse(BlendHandover.keepsTime(moved: 0.0, passed: 0.1))
         XCTAssertFalse(BlendHandover.keepsTime(moved: 0.3, passed: 0.1))
     }
+
+    // MARK: late join
+
+    func testLateJoinAimsTheJoinAHeadOfNow() throws {
+        // 0.2 s left to the splice: join 0.5 s into the blend, so the join is 0.7 s ahead of now.
+        let x = try XCTUnwrap(BlendHandover.lateJoin(stopAt: 100, position: 99.8, itemDuration: 200, blendSeconds: 30))
+        XCTAssertEqual(x, 0.5, accuracy: 1e-9)
+        // Already past the planned splice by 0.3 s: 1.0 s in.
+        let y = try XCTUnwrap(BlendHandover.lateJoin(stopAt: 100, position: 100.3, itemDuration: 200, blendSeconds: 30))
+        XCTAssertEqual(y, 1.0, accuracy: 1e-9)
+    }
+
+    func testLateJoinNotNeededWhenThereIsTimeToArm() {
+        XCTAssertNil(BlendHandover.lateJoin(stopAt: 100, position: 99.6, itemDuration: 200, blendSeconds: 30))
+    }
+
+    func testLateJoinGivesUpWhenTooFarIn() {
+        // 0.6 s past the splice would mean 1.3 s in: the new song is too loud by then.
+        XCTAssertNil(BlendHandover.lateJoin(stopAt: 100, position: 100.6, itemDuration: 200, blendSeconds: 30))
+        XCTAssertNil(BlendHandover.lateJoin(stopAt: 100, position: 101, itemDuration: 200, blendSeconds: 30))
+    }
+
+    func testLateJoinKeepsTheEndMarginAndNeedsBlendLeft() {
+        // The join (100.5) would sit closer than endMargin to the song's end.
+        XCTAssertNil(BlendHandover.lateJoin(stopAt: 100, position: 99.8, itemDuration: 100.8, blendSeconds: 30))
+        XCTAssertNotNil(BlendHandover.lateJoin(stopAt: 100, position: 99.8, itemDuration: 101.1, blendSeconds: 30))
+        // A blend with hardly anything left after the join is not worth it.
+        XCTAssertNil(BlendHandover.lateJoin(stopAt: 100, position: 99.8, itemDuration: 200, blendSeconds: 2.4))
+    }
+
+    func testLateJoinBadNumbersGiveNothing() {
+        XCTAssertNil(BlendHandover.lateJoin(stopAt: 100, position: .nan, itemDuration: 200, blendSeconds: 30))
+    }
+
+    func testHasRoom() {
+        XCTAssertTrue(BlendHandover.hasRoom(joinAt: 100.5, position: 100.2))
+        XCTAssertFalse(BlendHandover.hasRoom(joinAt: 100.5, position: 100.4))
+        XCTAssertFalse(BlendHandover.hasRoom(joinAt: 100.5, position: .nan))
+    }
 }
