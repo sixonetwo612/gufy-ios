@@ -15,7 +15,7 @@ final class AutoMixStyleTests: XCTestCase {
     }
 
     func testDJIgnoresTheLongerBlendsSwitch() {
-        let expected = "v7p10_44100_11_nokey_211110_free_auto"
+        let expected = "v7p10_44100_11_nokey_211111_free_auto"
         XCTAssertEqual(name(.dj, long: false), expected)
         XCTAssertEqual(name(.dj, long: true), expected)
         let o = AutoMixStyle.dj.options(longerBlends: false)
