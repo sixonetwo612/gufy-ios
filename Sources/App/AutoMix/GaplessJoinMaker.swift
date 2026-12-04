@@ -89,19 +89,30 @@ enum GaplessJoinMaker {
         return (MadeBlend(splice: splice, file: url, edges: nil), report)
     }
 
-    // Reads `count` frames from `from`, one array of samples per channel.
+    // Reads `count` frames from `from`, one array of samples per channel. One read can return fewer
+    // frames than asked, so it reads again until it has them all (or the file ends).
     private static func read(_ file: AVAudioFile, from: Int, count: Int) throws -> [[Float]] {
         guard count > 0, from >= 0 else { throw Failure.badRead }
+        let channels = Int(file.processingFormat.channelCount)
+        guard channels > 0 else { throw Failure.badRead }
         file.framePosition = AVAudioFramePosition(from)
-        guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(count)) else {
+        var out = [[Float]](repeating: [], count: channels)
+        for c in 0..<channels { out[c].reserveCapacity(count) }
+        let chunk = 65536
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(chunk)) else {
             throw Failure.badRead
         }
-        try file.read(into: buffer, frameCount: AVAudioFrameCount(count))
-        guard buffer.frameLength > 0, let data = buffer.floatChannelData else { throw Failure.badRead }
-        let got = Int(buffer.frameLength)
-        return (0..<Int(buffer.format.channelCount)).map { c in
-            Array(UnsafeBufferPointer(start: data[c], count: got))
+        var have = 0
+        while have < count {
+            buffer.frameLength = 0
+            try file.read(into: buffer, frameCount: AVAudioFrameCount(min(chunk, count - have)))
+            let got = Int(buffer.frameLength)
+            guard got > 0, let data = buffer.floatChannelData else { break }
+            for c in 0..<channels { out[c].append(contentsOf: UnsafeBufferPointer(start: data[c], count: got)) }
+            have += got
         }
+        guard have > 0 else { throw Failure.badRead }
+        return out
     }
 
     // The mean of the channels.
