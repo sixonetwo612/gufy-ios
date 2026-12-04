@@ -91,13 +91,19 @@ final class AutoMixUITests: XCTestCase {
         XCTAssertTrue(settings.waitForExistence(timeout: 20))
         settings.tap()
 
-        // Scroll until the last AutoMix option is on screen (the list only builds rows it shows).
+        // The list only builds rows it shows. Scroll until the AutoMix switch itself is on screen
+        // (scrolling only to the last option can push the switch off the top and drop it).
         let toggle = app.switches["automixToggle"]
         let longer = app.switches["automixLongToggle"]
         var swipes = 0
-        while !(longer.exists && longer.isHittable) && swipes < 10 { app.swipeUp(); swipes += 1 }
+        while !(toggle.exists && toggle.isHittable) && swipes < 10 { app.swipeUp(); swipes += 1 }
+        // If we went past it, come back up a little.
+        var back = 0
+        while !(toggle.exists && toggle.isHittable) && back < 10 { app.swipeDown(); back += 1 }
         XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        XCTAssertTrue(toggle.isHittable, "The AutoMix switch is not on screen")
         XCTAssertTrue(app.switches["automixGaplessToggle"].waitForExistence(timeout: 5))
+        XCTAssertTrue(longer.waitForExistence(timeout: 5))
         attachScreenshot(named: "automix-settings")
 
         // Switching AutoMix off hides its options. Tap the switch itself, at the row's right side.
