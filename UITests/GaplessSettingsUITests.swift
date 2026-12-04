@@ -15,7 +15,7 @@ final class GaplessSettingsUITests: XCTestCase {
 
     // The row's current text: its value, or else its label.
     private func shown(_ row: XCUIElement) -> String {
-        return (row.value as? String) ?? row.label
+        return row.label + " " + ((row.value as? String) ?? "")
     }
 
     // One test, so the settings are put back the way they were found.
@@ -48,7 +48,7 @@ final class GaplessSettingsUITests: XCTestCase {
         XCTAssertTrue(ten.waitForExistence(timeout: 10))
         ten.tap()
         sleep(2)
-        XCTAssertTrue(shown(element(app, "songsAheadPicker")).contains("10"))
+        XCTAssertTrue(shown(app.buttons["songsAheadPicker"]).contains("10"))
 
         // Gapless off: the silence switch is greyed out.
         tapSwitch(app.switches["gaplessToggle"])
@@ -61,7 +61,7 @@ final class GaplessSettingsUITests: XCTestCase {
         sleep(2)
         XCTAssertEqual(app.switches["gaplessToggle"].value as? String, "1")
         XCTAssertTrue(app.switches["skipSilenceToggle"].isEnabled)
-        element(app, "songsAheadPicker").tap()
+        app.buttons["songsAheadPicker"].tap()
         let five = app.buttons["5"].firstMatch
         XCTAssertTrue(five.waitForExistence(timeout: 10))
         five.tap()
