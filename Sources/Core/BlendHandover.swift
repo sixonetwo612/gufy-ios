@@ -8,7 +8,12 @@ import Foundation
 // and its player pauses. Nothing about the playing song is changed, so nothing can freeze it.
 enum BlendHandover {
     // The spare is told its start time this long before the splice.
-    static let armLead = 1.5
+    // (3 s, not 1.5: a long sleep on a real iPhone can wake up to a second late, so there is room for that.)
+    static let armLead = 3.0
+    // While waiting for the arming moment the app sleeps in naps and looks at the song's position after each:
+    // half of what is left, but never more than `longestNap` and never less than `shortestNap` (unless less is left).
+    static let longestNap = 10.0
+    static let shortestNap = 0.25
     // Closer than this to the splice there is no time left to arm safely: the blend is dropped.
     static let minArm = 0.35
     // The crossfade at the splice: volume steps, the pause between them, and how long before the splice it starts.
@@ -20,6 +25,19 @@ enum BlendHandover {
     static let endMargin = 0.5
     // The old song may be this far off the planned spot at the splice before the hand-over is abandoned.
     static let drift = 0.1
+
+    // Late join. When the app wakes up too late to arm for the planned splice, the blend can still be joined a
+    // little way in: the old song crossfades into the blend at (stopAt + x) in its own time, and the spare starts at
+    // x seconds into the blend. This works because the first moments of a blend still hold the old song at full
+    // level (the server's old-song layers only fade after about two bars) with the new song only just creeping in.
+    // The spare needs time to seek to x and get its audio ready, so the join is planned `lateLead` ahead.
+    static let lateLead = 0.7
+    // Later than this into the blend, the new song's layers are loud enough that joining there would be heard.
+    static let maxLate = 1.2
+    // A late join needs at least this much of the blend left to play.
+    static let minLateRest = 2.0
+    // After the spare is ready the join must still be at least this far ahead to be told its start.
+    static let minLateRoom = 0.2
 
     enum Plan: Equatable {
         case tooLate            // not enough time to arm: drop the blend
@@ -33,6 +51,30 @@ enum BlendHandover {
         if !left.isFinite || left < minArm { return .tooLate }
         if left <= armLead { return .armNow }
         return .armIn(left - armLead)
+    }
+
+    // How far into the blend to join (seconds) when the splice is too close to arm for; nil when there is no clean way
+    // (not too late at all, joining would be too far in, or the old song would be too near its own end).
+    static func lateJoin(stopAt: Double, position: Double, itemDuration: Double, blendSeconds: Double) -> Double? {
+        let left = stopAt - position
+        guard left.isFinite, left < minArm else { return nil }
+        let x = lateLead - left
+        guard x <= maxLate, blendSeconds - x >= minLateRest else { return nil }
+        guard isStopSafe(stopAt: stopAt + x, itemDuration: itemDuration) else { return nil }
+        return x
+    }
+
+    // True when a join that was prepared is still far enough ahead for the spare to be told its start.
+    static func hasRoom(joinAt: Double, position: Double) -> Bool {
+        let left = joinAt - position
+        return left.isFinite && left >= minLateRoom
+    }
+
+    // How long to sleep next (seconds) before looking at the song's position again. 0 = the arming moment has come.
+    static func nap(stopAt: Double, position: Double) -> Double {
+        let left = stopAt - position - armLead
+        if !left.isFinite || left <= 0 { return 0 }
+        return min(left, max(shortestNap, min(left / 2, longestNap)))
     }
 
     // True when the splice is far enough from the end of the outgoing item.

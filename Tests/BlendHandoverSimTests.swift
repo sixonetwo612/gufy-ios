@@ -144,6 +144,34 @@ final class BlendHandoverSimTests: XCTestCase {
         XCTAssertEqual(model.handoverReports.count, 1)
     }
 
+    // The app wakes up too late to arm (0.2 s before the splice): the blend is joined part way in instead of dropped.
+    func testLateWakeUpJoinsTheBlendPartWayIn() async throws {
+        model.testWakeLeft = 0.2
+        model.play(tracks: tracks, from: 0)
+        let lined = await wait(30) { self.model.blendIsLinedUp }
+        XCTAssertTrue(lined)
+        let first = model.currentTrack?.key
+        let handed = await wait(40) { self.model.handoverReports.count == 1 }
+        let handedAt = ProcessInfo.processInfo.systemUptime
+        XCTAssertTrue(handed, "the late blend was not joined")
+        guard let report = model.handoverReports.first else { return }
+        XCTAssertNotEqual(model.currentTrack?.key, first)
+        XCTAssertTrue(model.isPlaying)
+        XCTAssertGreaterThan(report.joinedAt, 0.3)
+        XCTAssertLessThanOrEqual(report.joinedAt, BlendHandover.maxLate)
+        XCTAssertLessThan(abs(report.startErrorMs), 80, "start error \(report.startErrorMs) ms")
+        // The blend is 4 s long and its shown time starts at -2 s: it sits at (joinedAt + time since the join) - 2.
+        try await Task.sleep(nanoseconds: 2_000_000_000)
+        let since = ProcessInfo.processInfo.systemUptime - handedAt
+        let expected = report.joinedAt + since - 2.0
+        XCTAssertEqual(model.elapsed(), expected, accuracy: 0.25, "the blend is not where a join \(report.joinedAt) s in puts it")
+        XCTAssertTrue(model.isPlaying)
+        XCTAssertLessThan(stalls.max() ?? 0, 0.25, "the sound stood still")
+        let lines = Log.shared.readAll()
+        XCTAssertTrue(lines.contains("automix handover joined late"))
+        print("LATEJOIN joinedAtMs=\(Int(report.joinedAt * 1000)) startErrMs=\(Int(report.startErrorMs)) shown=\(model.elapsed()) expected=\(expected)")
+    }
+
     // A blend given up close to the song's end must not disturb the song: its plain next song is already queued.
     func testDroppingABlendNearTheEndDoesNotFreezeTheSong() async throws {
         model.play(tracks: tracks, from: 0)

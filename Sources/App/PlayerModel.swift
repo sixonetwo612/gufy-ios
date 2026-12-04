@@ -122,6 +122,7 @@ final class PlayerModel: ObservableObject {
         let nextID: Int                // the queue place of the song the blend leads into
         let stopAt: Double             // where the outgoing song hands over, in its own item time
         let blendSeconds: Double       // how long the blend lasts (the edge visualizer sweeps its colour over it)
+        var joinedAt: Double = 0       // seconds into the blend where a late hand-over joined it (0 = from the start)
     }
     private var queuedBlend: AppliedBlend? { didSet { blendAhead = queuedBlend != nil; refreshBlendGuard() } }
     private var activeBlend: (token: Int, offset: Double, incomingFrom: Double, files: [URL])? {
@@ -620,16 +621,22 @@ final class PlayerModel: ObservableObject {
         return false
     }
 
+    // An item for a song file on disk. The precise-timing key makes the player place the song the way a plain
+    // read of the file does, even after a seek (without it a headerless VBR MP3 landed 140 ms early).
+    private func localItem(_ file: URL) -> AVPlayerItem {
+        return AVPlayerItem(asset: AVURLAsset(url: file, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true]))
+    }
+
     // The player item for the song to play now: its file when it is on disk, else the
     // song's one download, played while it arrives.
     private func makeCurrentItem(for track: Track) -> (item: AVPlayerItem, how: String)? {
         if let file = readyFile(for: track) {
-            return (register(AVPlayerItem(url: file)).item, "file")
+            return (register(localItem(file)).item, "file")
         }
         guard let source = source(for: track, variant: variant(for: track)) else { return nil }
         guard let download = cache.startDownload(source) else {
             // The file landed just now.
-            if let file = readyFile(for: track) { return (register(AVPlayerItem(url: file)).item, "file") }
+            if let file = readyFile(for: track) { return (register(localItem(file)).item, "file") }
             return nil
         }
         let loader = SongStreamLoader(download: download)
@@ -661,7 +668,7 @@ final class PlayerModel: ObservableObject {
     }
 
     private func makeItem(url: URL) -> (item: AVPlayerItem, token: Int) {
-        return register(AVPlayerItem(url: url))
+        return register(localItem(url))
     }
 
     // Keeps "the song after this one" in the AVQueuePlayer right. The replacement item is built (and
@@ -696,7 +703,7 @@ final class PlayerModel: ObservableObject {
         let item: AVPlayerItem
         var loader: SongStreamLoader?
         if let file = readyFile(for: upcoming.track) {
-            item = AVPlayerItem(url: file)
+            item = localItem(file)
         } else {
             let left = secondsLeftInCurrent()
             guard streamNow || AutoMixGap.shouldStreamNext(secondsLeft: left, fileReady: false,
@@ -872,7 +879,7 @@ final class PlayerModel: ObservableObject {
             activeBlend = (queued.token, queued.offset, queued.incomingFrom, queued.files)
             queuedBlend = nil
             if let now = queue.current {
-                blendWindow = EdgeBlendWindow(start: Date(), duration: queued.blendSeconds, incomingKey: now.track.key)
+                blendWindow = EdgeBlendWindow(start: Date(), duration: queued.blendSeconds - queued.joinedAt, incomingKey: now.track.key)
             }
             Log.shared.write("automix played")
         } else {
@@ -1447,7 +1454,7 @@ final class PlayerModel: ObservableObject {
             do {
                 let made = try await automix.make(out: outSong, in: inSong, position: position)
                 guard let self = self, !Task.isCancelled, run == self.blendRun else { return }
-                await self.applyBlend(made, incomingFile: inSong.file, outID: out.id, nextID: incoming.id, run: run)
+                await self.applyBlend(made, outgoingFile: outSong.file, incomingFile: inSong.file, outID: out.id, nextID: incoming.id, run: run)
             } catch {
                 guard let self = self, !Task.isCancelled, run == self.blendRun else { return }
                 var why = "failed"
@@ -1465,17 +1472,17 @@ final class PlayerModel: ObservableObject {
     // Puts a finished blend into the player: the current song ends early, the queued item becomes the blend.
     // The blend item is built completely (tracks loaded, playable, audio mix set) BEFORE it is queued,
     // and the playing item's audio mix is never touched. Timing lines go to the log (no names).
-    private func applyBlend(_ made: MadeBlend, incomingFile: URL, outID: Int, nextID: Int, run: Int) async {
+    private func applyBlend(_ made: MadeBlend, outgoingFile: URL, incomingFile: URL, outID: Int, nextID: Int, run: Int) async {
         let began = Date()
         func ms() -> Int { Int(Date().timeIntervalSince(began) * 1000) }
-        let splice = made.splice
+        let planned = made.splice
         func stale(_ item: AVPlayerItem?) -> String? {
             return BlendApplyCheck.staleReason(
                 runMatches: run == blendRun, cancelled: Task.isCancelled,
                 currentIsOutgoing: item != nil && player.currentItem === item,
                 outgoingIdMatches: queue.current?.id == outID, nextIdMatches: queue.itemAfterEnd()?.id == nextID,
                 alreadyQueued: queuedBlend != nil,
-                secondsLeft: splice.outgoingEnd - elapsed())
+                secondsLeft: planned.outgoingEnd - elapsed())
         }
         guard let outItem = player.currentItem, stale(outItem) == nil else {
             Log.shared.write("automix dropped reason=\(stale(player.currentItem) ?? "changed") (stale)")
@@ -1486,6 +1493,23 @@ final class PlayerModel: ObservableObject {
             Log.shared.write("automix skipped reason=file missing")
             return
         }
+        // Line both joins up with the way this phone decodes the two songs (off the main thread, tens of ms).
+        var alignedSplice = planned
+        if let edges = made.edges {
+            let measured = Date()
+            let outcome = try? await OffMain.run {
+                JoinMeasure.align(splice: made.splice, edges: edges, outgoing: outgoingFile, incoming: incomingFile)
+            }
+            if let outcome = outcome {
+                alignedSplice = outcome.splice
+                func text(_ frames: Int?) -> String {
+                    guard let frames = frames else { return "unclear" }
+                    return String(format: "%.2f", Double(frames) * 1000 / Double(edges.rate))
+                }
+                Log.shared.write("automix aligned outMs=\(text(outcome.outFrames)) inMs=\(text(outcome.inFrames)) took=\(Int(Date().timeIntervalSince(measured) * 1000))")
+            }
+        }
+        let splice = alignedSplice
         blendInFlight = [made.file]
         refreshBlendGuard()
         // Preferred: one flat file (blend, then the rest of the song) written off the main thread, played as a
@@ -1576,7 +1600,7 @@ final class PlayerModel: ObservableObject {
     // MARK: hand-over to a second player
     //
     // The blend never goes into the playing player: changing the playing item froze the sound for half a
-    // second, every time. Instead it waits ready on a spare player. About 1.5 s before the splice the spare is
+    // second, every time. Instead it waits ready on a spare player. About 3 s before the splice the spare is
     // told to start at an exact host time (taken from the playing item's own clock). At that moment the old song
     // crossfades into the spare over ~30 ms with the players' volumes (it acts when the sound is made, needs no undoing if the
     // blend is dropped, and does not depend on how far ahead the audio tap runs), the old player pauses, and the
@@ -1597,8 +1621,11 @@ final class PlayerModel: ObservableObject {
         let startErrorMs: Double      // how late the new player started (negative = early)
         let plannedInMs: Double       // how long before the splice the start was planned
         let fadeMs: Double            // old song's fade, from its first step to the pause
+        var joinedAt: Double = 0      // seconds into the blend where a late hand-over joined it
     }
     private(set) var handoverReports: [HandoverReport] = []
+    // For tests: makes the hand-over wake up late, this many seconds before the splice.
+    var testWakeLeft: Double?
     // For tests: a blend is ready and waiting for its hand-over.
     var blendIsLinedUp: Bool { queuedBlend != nil }
 
@@ -1621,9 +1648,11 @@ final class PlayerModel: ObservableObject {
     }
 
     // After a start was called off: back to the blend's first sample, with its audio ready.
-    private func prerollAgain(_ spare: AVQueuePlayer) async {
-        if abs(spare.currentTime().seconds) > 0.001 {
-            _ = await spare.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
+    // `at` is where in the blend it should start (0 = the first sample; later for a late join).
+    private func prerollAgain(_ spare: AVQueuePlayer, at: Double = 0) async {
+        if abs(spare.currentTime().seconds - at) > 0.001 {
+            let target = CMTime(seconds: at, preferredTimescale: 48000)
+            _ = await spare.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
         }
         _ = await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
             let once = OnceFlag()
@@ -1644,17 +1673,16 @@ final class PlayerModel: ObservableObject {
         guard let queued = queuedBlend, var state = armed, isPlaying,
               let item = player.currentItem, item === queued.outgoing else { return }
         state.task?.cancel()
-        let wait: Double
-        switch BlendHandover.plan(stopAt: queued.stopAt, position: item.currentTime().seconds) {
-        case .tooLate:
+        let position = item.currentTime().seconds
+        if BlendHandover.plan(stopAt: queued.stopAt, position: position) == .tooLate,
+           BlendHandover.lateJoin(stopAt: queued.stopAt, position: position, itemDuration: item.duration.seconds,
+                                  blendSeconds: queued.blendSeconds) == nil {
             armed = state
             dropQueuedBlend(reason: "late")
             return
-        case .armNow: wait = 0
-        case .armIn(let seconds): wait = seconds
         }
         let token = queued.token
-        state.task = Task { [weak self] in await self?.runHandover(token: token, wait: wait) }
+        state.task = Task { [weak self] in await self?.runHandover(token: token) }
         armed = state
     }
 
@@ -1675,11 +1703,27 @@ final class PlayerModel: ObservableObject {
     // The whole wait, start, fade and swap. Every step checks that nothing cancelled it meanwhile.
     // If the old song is not where the plan expects it (it stalled, or has only just resumed), the spare is told
     // not to start and the plan is made again from where the song really is (a few tries, while there is time).
-    private func runHandover(token: Int, wait: Double) async {
+    private func runHandover(token: Int) async {
         func alive() -> Bool { !Task.isCancelled && queuedBlend?.token == token && armed != nil }
-        if wait > 0 {
-            try? await Task.sleep(for: .seconds(wait))
-            guard alive() else { return }
+        // Waits for the arming moment in naps, looking at the song's real position after each one (a single long
+        // sleep can wake up late on a real phone). `overslept` is the worst wake-up delay seen, for the log.
+        var overslept = 0.0
+        while true {
+            guard alive(), let queued = queuedBlend, let out = player.currentItem,
+                  out === queued.outgoing, isPlaying else { return }
+            let position = out.currentTime().seconds
+            if !position.isFinite { try? await Task.sleep(for: .milliseconds(50), tolerance: .zero); continue }
+            let nap = BlendHandover.nap(stopAt: queued.stopAt, position: position)
+            if nap <= 0 { break }
+            let began = hostNow()
+            try? await Task.sleep(for: .seconds(nap), tolerance: .zero)
+            overslept = max(overslept, (hostNow() - began) - nap)
+        }
+        // For tests: wake up late, only this many seconds before the splice.
+        if let left = testWakeLeft {
+            while alive(), let o = player.currentItem, let stop = queuedBlend?.stopAt, o.currentTime().seconds < stop - left {
+                try? await Task.sleep(for: .milliseconds(20), tolerance: .zero)
+            }
         }
         for attempt in 1...3 {
             if let state = armed, state.needsPreroll {
@@ -1700,44 +1744,65 @@ final class PlayerModel: ObservableObject {
                     return
                 }
                 if player.rate == 0 || player.timeControlStatus != .playing {
-                    try? await Task.sleep(for: .milliseconds(50))
+                    try? await Task.sleep(for: .milliseconds(50), tolerance: .zero)
                     continue
                 }
                 let pos0 = out.currentTime().seconds
                 let host0 = hostNow()
-                try? await Task.sleep(for: .milliseconds(100))
+                try? await Task.sleep(for: .milliseconds(100), tolerance: .zero)
                 guard alive() else { return }
                 let moved = out.currentTime().seconds - pos0
                 let passed = hostNow() - host0
                 settled = BlendHandover.keepsTime(moved: moved, passed: passed)
             }
             // 1. Where does the splice fall on the host clock?
-            let position = out.currentTime().seconds
-            let now = hostNow()
+            var position = out.currentTime().seconds
+            var now = hostNow()
+            // Too late to arm for the planned splice: join the blend a little way in, if that can be done cleanly.
+            var join = 0.0
             if BlendHandover.plan(stopAt: queued.stopAt, position: position) == .tooLate {
-                dropQueuedBlend(reason: "late")
-                return
+                guard let x = BlendHandover.lateJoin(stopAt: queued.stopAt, position: position, itemDuration: out.duration.seconds,
+                                                     blendSeconds: queued.blendSeconds) else {
+                    Log.shared.write("automix handover late leftMs=\(Int((queued.stopAt - position) * 1000)) oversleptMs=\(Int(overslept * 1000)) background=\(appInBackground)")
+                    dropQueuedBlend(reason: "late")
+                    return
+                }
+                join = x
+                // The spare goes to that spot in the blend and gets its first audio ready (it is back at 0 if called off).
+                armed?.needsPreroll = true
+                await prerollAgain(state.spare, at: join)
+                guard alive() else { return }
+                position = out.currentTime().seconds
+                now = hostNow()
+                if !BlendHandover.hasRoom(joinAt: queued.stopAt + join, position: position) {
+                    Log.shared.write("automix handover replanned attempt=\(attempt) (late join came too close)")
+                    if attempt == 3 { dropQueuedBlend(reason: "late"); return }
+                    continue
+                }
             }
+            let target = queued.stopAt + join      // the old song's own time at the join
             var converted: Double?
             if let timebase = out.timebase {
-                let t = CMSyncConvertTime(CMTime(seconds: queued.stopAt, preferredTimescale: 48000),
+                let t = CMSyncConvertTime(CMTime(seconds: target, preferredTimescale: 48000),
                                           from: timebase, to: CMClockGetHostTimeClock())
                 if t.isValid, !t.isIndefinite { converted = t.seconds }
             }
-            let planned = BlendHandover.plannedHost(converted: converted, now: now, stopAt: queued.stopAt, position: position)
+            let planned = BlendHandover.plannedHost(converted: converted, now: now, stopAt: target, position: position)
             // 2. Tell the spare when to start.
             // It starts silent: the crossfade below brings it up as the old song goes down.
             state.spare.volume = 0
-            state.spare.setRate(1.0, time: .zero, atHostTime: CMTime(seconds: planned, preferredTimescale: 1_000_000_000))
+            state.spare.setRate(1.0, time: CMTime(seconds: join, preferredTimescale: 48000),
+                                atHostTime: CMTime(seconds: planned, preferredTimescale: 1_000_000_000))
             armed?.plannedHost = planned
             let plannedInMs = (planned - now) * 1000
-            Log.shared.write("automix handover planned inMs=\(Int(plannedInMs))")
+            Log.shared.write("automix handover planned inMs=\(Int(plannedInMs)) oversleptMs=\(Int(overslept * 1000))")
+            if join > 0 { Log.shared.write("automix handover joined late byMs=\(Int(join * 1000))") }
             // 3. Wait until just before the splice.
             try? await Task.sleep(for: .seconds(BlendHandover.fadeWait(plannedHost: planned, now: hostNow())), tolerance: .zero)
             guard alive() else { return }
             // 4. Still where the plan expects it, and the blend still fine?
             let onPlan = player.currentItem === out && isPlaying && state.item.status == .readyToPlay
-                && BlendHandover.onPlan(stopAt: queued.stopAt, position: out.currentTime().seconds)
+                && BlendHandover.onPlan(stopAt: target, position: out.currentTime().seconds)
             if !onPlan {
                 // Call the start off and plan again from where the old song really is.
                 state.spare.pause()
@@ -1761,26 +1826,29 @@ final class PlayerModel: ObservableObject {
                 let volumes = BlendHandover.crossfade(fraction)
                 player.volume = volumes.old
                 state.spare.volume = volumes.new
-                try? await Task.sleep(for: .seconds(BlendHandover.fadeStepSeconds))
+                try? await Task.sleep(for: .seconds(BlendHandover.fadeStepSeconds), tolerance: .zero)
                 guard alive() else { return }
             }
             state.spare.volume = 1
             player.volume = 0
             guard let current = armed else { return }
-            completeHandover(queued, current, plannedInMs: plannedInMs, fadeMs: (hostNow() - fadeBegan) * 1000)
+            completeHandover(queued, current, plannedInMs: plannedInMs, fadeMs: (hostNow() - fadeBegan) * 1000, joinedAt: join)
             return
         }
     }
 
+    // True when the app is not on screen (for the log only).
+    private var appInBackground: Bool { !app.isFake && UIApplication.shared.applicationState != .active }
+
     // The swap. One synchronous step on the main thread, so nothing else can run in the middle.
-    private func completeHandover(_ queued: AppliedBlend, _ state: Armed, plannedInMs: Double, fadeMs: Double) {
+    private func completeHandover(_ queued: AppliedBlend, _ state: Armed, plannedInMs: Double, fadeMs: Double, joinedAt: Double) {
         let old = player
         let spare = state.spare
         spare.volume = 1
         old.pause()
         let planned = state.plannedHost ?? hostNow()
         let startError = BlendHandover.startErrorMs(hostNow: hostNow(), plannedHost: planned,
-                                                    spareSeconds: spare.currentTime().seconds)
+                                                    spareSeconds: spare.currentTime().seconds - joinedAt)
         // Let go of the old player first: its marks and subscriptions, so it going quiet is not read as a song change.
         removeMark(&streamBoundary)
         removeMark(&stemMark)
@@ -1794,6 +1862,7 @@ final class PlayerModel: ObservableObject {
         armed = nil
         watchPlayer(skipFirst: true)
         // The usual "the next song started" bookkeeping, once.
+        queuedBlend?.joinedAt = joinedAt         // the edge visualizer sweeps over what is left of the blend
         tokens[ObjectIdentifier(state.item)] = queued.token
         nextToken = queued.token
         nextQueueID = queued.nextID
@@ -1801,13 +1870,13 @@ final class PlayerModel: ObservableObject {
         old.removeAllItems()
         old.volume = 1
         tidyTokens()
-        handoverReports.append(HandoverReport(startErrorMs: startError, plannedInMs: plannedInMs, fadeMs: fadeMs))
+        handoverReports.append(HandoverReport(startErrorMs: startError, plannedInMs: plannedInMs, fadeMs: fadeMs, joinedAt: joinedAt))
         Log.shared.write("automix handover done startErrMs=\(Int(startError)) fadeMs=\(Int(fadeMs))")
         // Safety net: the new player must really be playing a moment from now.
         Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(400))
             guard let self = self, self.player === spare, self.isPlaying else { return }
-            if spare.rate == 0 || spare.currentTime().seconds < 0.1 {
+            if spare.rate == 0 || spare.currentTime().seconds < joinedAt + 0.1 {
                 Log.shared.write("automix handover recover rate=\(spare.rate)")
                 spare.play()
             }

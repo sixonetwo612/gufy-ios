@@ -193,7 +193,8 @@ final class ServerBlendMaker: BlendMaker, @unchecked Sendable {
             }
             let wav = BlendWAV.make(pcm: pcm, rate: rate, fromFrame: splice.fromFrame, toFrame: splice.toFrame)
             let file = try BlendFiles.write(wav)
-            return MadeBlend(splice: splice, file: file)
+            let edges = BlendEdges.make(pcm: pcm, rate: rate, entry: entry, splice: splice)
+            return MadeBlend(splice: splice, file: file, edges: edges)
         }
         Log.shared.write("automix post-process ms=\(Int(Date().timeIntervalSince(started) * 1000))")
         return made
