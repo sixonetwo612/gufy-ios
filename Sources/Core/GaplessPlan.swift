@@ -17,8 +17,12 @@ enum GaplessPlan {
     // trim false -> 0. All quiet -> 0. Else max(0, firstSound - round(leadMargin * rate)).
     // Example at 44100 Hz: 1.0 s of zeros then a tone, trim true -> 44100 - 882 = 43218. Sound at frame 100 -> 0.
     static func startFrame(head: [Float], rate: Double, trim: Bool) -> Int {
-        // TODO(W1)
-        return 0
+        guard trim else { return 0 }
+        // Look only at the first scanSeconds.
+        let limit = Int((scanSeconds * rate).rounded())
+        let part = head.count > limit ? Array(head[0..<limit]) : head
+        guard let first = SilenceFinder.firstSound(part, rate: rate) else { return 0 }
+        return max(0, first - Int((leadMargin * rate).rounded()))
     }
 
     // Where the outgoing song ends, as a frame in that song. `tail` is its last samples (mono); `tailStart` is the
@@ -27,8 +31,18 @@ enum GaplessPlan {
     // Example at 44100 Hz: the whole 4.5 s song (1.0 s zeros + 2.0 s tone + 1.5 s zeros), tailStart 0,
     // total 198450, trim true -> 132300 + 4410 = 136710.
     static func endFrame(tail: [Float], tailStart: Int, total: Int, rate: Double, trim: Bool) -> Int {
-        // TODO(W1)
-        return total
+        guard trim else { return total }
+        // Look only at the last scanSeconds.
+        let limit = Int((scanSeconds * rate).rounded())
+        var part = tail
+        var start = tailStart
+        if tail.count > limit {
+            let drop = tail.count - limit
+            part = Array(tail[drop...])
+            start += drop
+        }
+        guard let last = SilenceFinder.lastSound(part, rate: rate) else { return total }
+        return min(total, start + last + Int((trailMargin * rate).rounded()))
     }
 
     // The cut numbers for the hand-over. The join file is `tailSeconds` long at the incoming song's rate.
@@ -37,8 +51,12 @@ enum GaplessPlan {
     // Example: splice(endA: 441000, rateA: 44100, startB: 0, rateB: 44100) -> outgoingEnd 9.0, toFrame 44100,
     // incomingFrom 0, blendSeconds 1.0, incomingOffset -1.0.
     static func splice(endA: Int, rateA: Double, startB: Int, rateB: Double) -> BlendSplice {
-        // TODO(W1)
-        return BlendSplice(outgoingEnd: 0, fromFrame: 0, toFrame: 0, incomingFrom: 0, rate: Int(rateB))
+        let end = max(0, Double(endA) / rateA - tailSeconds)
+        return BlendSplice(outgoingEnd: end,
+                           fromFrame: 0,
+                           toFrame: Int((tailSeconds * rateB).rounded()),
+                           incomingFrom: Double(startB) / rateB,
+                           rate: Int(rateB))
     }
 }
 
@@ -72,14 +90,19 @@ enum GaplessRules {
     // Example: inSeconds 1200 at 48000 Hz (460.8 MB) -> "too long".
     static func fallbackReason(currentHow: String, nextOnDisk: Bool, outSeconds: Double, inSeconds: Double,
                                inRate: Double, repeatOne: Bool, freeBytes: Int64, secondsLeft: Double) -> String? {
-        // TODO(W1)
-        return "late"
+        if repeatOne { return "repeat one" }
+        if currentHow == "streaming mp3" { return "streaming" }
+        if !nextOnDisk { return "file not on disk" }
+        if outSeconds < minSongSeconds || inSeconds < minSongSeconds { return "short" }
+        if inSeconds * inRate * 8 > Double(maxFlatBytes) { return "too long" }
+        if freeBytes < minFreeBytes { return "disk low" }
+        if secondsLeft < minSecondsLeft { return "late" }
+        return nil
     }
 
     // Whether silence is cut at this change: only with the switch on, and never between album neighbours.
     static func trims(skipSilence: Bool, albumNeighbours: Bool) -> Bool {
-        // TODO(W1)
-        return false
+        return skipSilence && !albumNeighbours
     }
 
     // Album neighbours: both songs are on the same album and the incoming one is the very next track
@@ -90,7 +113,9 @@ enum GaplessRules {
     // ("", 1, 3, "", 1, 4) -> false.
     static func albumNeighbours(outAlbum: String?, outDisc: Int?, outTrack: Int?,
                                 inAlbum: String?, inDisc: Int?, inTrack: Int?) -> Bool {
-        // TODO(W1)
-        return false
+        guard let outAlbum = outAlbum, let inAlbum = inAlbum,
+              !outAlbum.isEmpty, outAlbum == inAlbum,
+              let outTrack = outTrack, let inTrack = inTrack else { return false }
+        return (outDisc ?? 1) == (inDisc ?? 1) && inTrack == outTrack + 1
     }
 }
