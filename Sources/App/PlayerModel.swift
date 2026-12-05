@@ -556,8 +556,11 @@ final class PlayerModel: ObservableObject {
         player.insert(made.item, after: nil)
         trackedItem = made.item
         if startAt > 1 {
-            player.seek(to: CMTime(seconds: startAt, preferredTimescale: 600)) { _ in
-                Task { @MainActor in AppServices.stem?.positionChanged() }
+            player.seek(to: CMTime(seconds: startAt, preferredTimescale: 600)) { [weak self] _ in
+                Task { @MainActor in
+                    self?.scheduleAutoMix()     // the jump may have passed the mark set below
+                    AppServices.stem?.positionChanged()
+                }
             }
         }
         if shouldPlay {
@@ -1479,7 +1482,7 @@ final class PlayerModel: ObservableObject {
         scheduleGapless()
         guard let automix = automix else { return }
         guard blendTask == nil, queuedBlend == nil, !waitingForRetry else { return }
-        guard let item = player.currentItem, let current = queue.current,
+        guard player.currentItem != nil, let current = queue.current,
               let upcoming = upcomingForPlayer() else { return }
         if let reason = AutoMixRules.skipReason(out: current.track, incoming: upcoming.track,
                                                 repeatOne: queue.repeatMode == .one,
@@ -1511,11 +1514,9 @@ final class PlayerModel: ObservableObject {
             beginBlend(out: current, incoming: upcoming, pair: pair)
             return
         }
-        // Not yet: wake up when the song has `window` seconds left (in the item's own time).
-        let itemDuration = item.duration.seconds
-        guard itemDuration.isFinite, itemDuration > 0 else { return }
-        let lead = AutoMixGap.askLead(duration: itemDuration, window: automix.window)
-        let at = max(0.1, itemDuration - automix.window - lead - shownOffset)
+        // Not yet: wake up at the ask point (in the item's own time). The length comes from the library: a song
+        // that was just tapped or skipped to does not know its own length yet, and nothing would ask again later.
+        let at = max(0.1, AutoMixGap.askAt(duration: total, window: automix.window) - shownOffset)
         let mark = CMTime(seconds: at, preferredTimescale: 600)
         blendBoundary = addMark(mark) { [weak self] in
             Task { @MainActor in self?.scheduleAutoMix(windowReached: true) }
