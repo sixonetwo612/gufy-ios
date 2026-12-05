@@ -11,7 +11,7 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
 - Job limit is 75 minutes: a full run plus one rerun went over 45.
 
 ## For Zima
-Phone checks for the gapless build (2026-12-04; then Share log and send it):
+Phone checks for the gapless build (build 330, published 2026-12-05, commit 3480eec; then Share log and send it):
 - A playlist of songs with quiet endings, AutoMix off: no silence between songs. The log line `gapless join cutOutMs=.. cutInMs=..` says how much quiet was cut at the end of one song and the start of the next; `makeMs` and `flatMs` say how long the phone needed.
 - An album that flows (live album, DJ mix, classical): the join should not be heard and nothing should be cut (cuts of 0).
 - AutoMix on: mixes still play as before; a change with no mix is gapless instead of plain.
