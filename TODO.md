@@ -8,6 +8,7 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
 
 - testAutoMixSettings failed in publish run 47284292937 (2026-12-04): it scrolled to the last AutoMix option, which pushed the AutoMix switch off the top and the list dropped it. The first fix attempt (scroll to the switch) then lost the last option, because the switch and the last option do not fit on screen together. Now the test checks the last option first, scrolls back, then taps the switch.
 - The stack-sample watcher was removed from the test step (2026-12-02): it was mid-sample or stuck in all five timed-out runs. The next run (47042020747) passed, but one test still stalled for 2 minutes and needed the retry, so the watcher was at most part of the cause; the CI simulator itself stalls too.
+- Looks batch (2026-12-05): `testThemeSurvivesRelaunch` needed its retry once (run 47520107207), and `BlendHandoverSimTests.testThreeBlendsInARow` failed once in a slow full run (47515011781, UI tests took 38 min) and passed when run again. Watch both.
 - Job limit is 75 minutes: a full run plus one rerun went over 45.
 
 ## For Zima
