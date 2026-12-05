@@ -130,6 +130,14 @@ Goal: the lock screen looks like Apple Music on iOS 26: tap the cover and it fil
 ## Search in Settings (phase 12)
 - A magnifying glass in the Settings bar opens a search page (`SettingsSearchView`); tapping a result goes back and scrolls to that setting. A new setting needs an entry in `Sources/Core/SettingsIndex.swift` to be found.
 
+## Looks (phase 12 batch 3)
+- Settings > Looks: theme (Velvet, Midnight, Black, Forest, Ember, Slate), font (Velvet = Manrope + Newsreader, System, Rounded, Classic = SF + New York), flat look, tint the app to the playing cover (off by default), app icon, turn Now Playing sideways (on by default). Settings > Lyrics: lyric text size, font and alignment.
+- Rules and keys: `Sources/Core/Looks.swift` (pure, pinned by `LooksTests`). Store: `LookStore.shared` (`@Observable`). `Velvet.Color.*` and `Velvet.Font.*` are computed and read the store, so every view that uses them redraws on a change with no change at the call site. Velvet's theme values are exactly the original look.
+- Cover tint: the root view hands the playing cover's colour to the store; the app takes it only when it is colourful and not near black (`CoverTintRule`), else the theme stays. It changes when the album changes, never on a timer.
+- System fonts (System, Rounded, Classic) have no `relativeTo:` for a custom size, so they are scaled with `UIFontMetrics`, and the store's `textSizeRevision` redraws them when the phone's text size changes.
+- Flat: no glow shadows, gradients, blur or glass (`Velvet.isFlat`).
+- Sideways: Info.plist allows landscape, but `GufyAppDelegate` returns `OrientationLock.mask`, which is portrait except while Now Playing is on screen with the setting on; closing it turns the app upright again.
+
 ## Cover gestures (phase 12)
 - `CoverTouchLayer` is an invisible layer over the Now Playing cover: double-tap likes (never unlikes), hold opens a menu, pinch opens `CoverViewer` (cover only, zoom up to 4x; a 3000 px picture on the first zoom, not in Low Data Mode, never saved).
 - `PullDownToClose` is told when a pinch is on (`blocked`, checked on every move) and resets itself when iOS cancels the drag, as it does when the menu opens.

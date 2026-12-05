@@ -205,7 +205,7 @@ enum LyricsTextSize: String, CaseIterable, Identifiable {
 // Settings > Lyrics > Font.
 enum LyricsTextFont: String, CaseIterable, Identifiable {
     case serif     // Newsreader (default, the original look)
-    case sans      // Manrope
+    case sans      // the app's text font (Manrope in the Velvet font)
     case rounded   // San Francisco Rounded, bold
 
     var id: String { rawValue }
