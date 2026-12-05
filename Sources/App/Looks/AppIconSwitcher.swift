@@ -10,7 +10,14 @@ enum AppIconSwitcher {
     // Asks iOS to change the icon (iOS shows its own "You have changed the icon" alert).
     // Returns true when the icon changed, false when iOS refused or alternate icons are unsupported.
     @MainActor static func set(_ choice: AppIconChoice) async -> Bool {
-        // TODO(icons): call UIApplication.shared.setAlternateIconName(choice.iconName).
-        return false
+        guard UIApplication.shared.supportsAlternateIcons else { return false }
+        // Already showing this icon: nothing to do.
+        if current == choice { return true }
+        do {
+            try await UIApplication.shared.setAlternateIconName(choice.iconName)
+            return true
+        } catch {
+            return false
+        }
     }
 }

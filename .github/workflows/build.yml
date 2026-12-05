@@ -216,6 +216,15 @@ jobs:
           /usr/libexec/PlistBuddy -c "Print :CFBundleIcons" "$APP/Info.plist" || echo "NO CFBundleIcons"
           xcrun assetutil --info "$APP/Assets.car" 2>&1 | grep -iE "AppIcon|icon" | head -n 10 || echo "NO icon in Assets.car"
 
+      - name: Check the five alternate icons are listed
+        if: ${{ !inputs.quick }}
+        run: |
+          APP=build/GufyPlayer.xcarchive/Products/Applications/GufyPlayer.app
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIcons:CFBundleAlternateIcons" "$APP/Info.plist"
+          for n in Midnight Black Forest Ember Slate; do
+            /usr/libexec/PlistBuddy -c "Print :CFBundleIcons:CFBundleAlternateIcons:AppIcon-$n" "$APP/Info.plist" >/dev/null || { echo "::error::Alternate icon AppIcon-$n is missing from Info.plist"; exit 1; }
+          done
+
       - name: Build IPA
         if: ${{ !inputs.quick }}
         run: |

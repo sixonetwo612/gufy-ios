@@ -21,6 +21,21 @@ targets:
       - path: Resources/AppIcon.icon
         type: file
         buildPhase: resources
+      - path: Resources/AppIcon-Midnight.icon
+        type: file
+        buildPhase: resources
+      - path: Resources/AppIcon-Black.icon
+        type: file
+        buildPhase: resources
+      - path: Resources/AppIcon-Forest.icon
+        type: file
+        buildPhase: resources
+      - path: Resources/AppIcon-Ember.icon
+        type: file
+        buildPhase: resources
+      - path: Resources/AppIcon-Slate.icon
+        type: file
+        buildPhase: resources
     dependencies:
       # The one widget extension (widgets, Live Activity and controls). AltStore allows only
       # three App IDs on a free account, so there must never be a second extension.
@@ -63,6 +78,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: xyz.gufy.player
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIcon-Midnight AppIcon-Black AppIcon-Forest AppIcon-Ember AppIcon-Slate"
         TARGETED_DEVICE_FAMILY: "1"
   GufyWidgets:
     type: app-extension
