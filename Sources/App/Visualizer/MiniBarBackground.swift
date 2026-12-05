@@ -6,7 +6,12 @@ struct MiniBarBackground: View {
     @EnvironmentObject private var edgeViz: EdgeVizModel
 
     var body: some View {
-        if edgeViz.settings.barLook == .black {
+        if Velvet.isFlat {
+            // Flat look: a plain bar with a thin line, no blur.
+            Capsule()
+                .fill(Velvet.Color.bar)
+                .overlay(Capsule().stroke(Velvet.Color.rule, lineWidth: 1))
+        } else if edgeViz.settings.barLook == .black {
             Capsule()
                 .fill(Color.black)
                 .overlay(Capsule().stroke(Velvet.Color.rule, lineWidth: 1))

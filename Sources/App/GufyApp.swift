@@ -108,7 +108,6 @@ struct GufyApp: App {
         let saving: DownloadsModel = downloads
         return WindowGroup {
             RootView()
-                .font(Velvet.Font.body)
                 .preferredColorScheme(.dark)
                 .environmentObject(model)
                 .environmentObject(player)
@@ -153,16 +152,51 @@ struct GufyApp: App {
         }
     }
 
-    // Navigation titles use the Velvet fonts too (they scale with Dynamic Type).
-    private static func setUpNavigationBarFonts() {
-        let small = UIFont(name: "Manrope-Bold", size: 17)
-        let large = UIFont(name: "Newsreader16pt-Medium", size: 34)
+    // Navigation titles use the chosen look's fonts and text colour (they scale with Dynamic Type).
+    static func setUpNavigationBarFonts() {
+        let store = LookStore.shared
+        let colour = UIColor(Velvet.Color.text)
+        let small = navFont(store.font.text, size: 17, weight: .bold, bundled: "Manrope-Bold")
+        let large = navFont(store.font.titles, size: 34, weight: .semibold, bundled: "Newsreader16pt-Medium")
+        let smallAttributes: [NSAttributedString.Key: Any] = [
+            .font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: small), .foregroundColor: colour]
+        let largeAttributes: [NSAttributedString.Key: Any] = [
+            .font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: large), .foregroundColor: colour]
+        // New bars.
         let bar = UINavigationBar.appearance()
-        if let small = small {
-            bar.titleTextAttributes = [.font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: small)]
+        bar.titleTextAttributes = smallAttributes
+        bar.largeTitleTextAttributes = largeAttributes
+        // Bars already on screen: walk every window's screens and set them directly.
+        for scene in UIApplication.shared.connectedScenes {
+            guard let windowScene = scene as? UIWindowScene else { continue }
+            for window in windowScene.windows {
+                restyleBars(in: window.rootViewController, small: smallAttributes, large: largeAttributes)
+            }
         }
-        if let large = large {
-            bar.largeTitleTextAttributes = [.font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: large)]
+    }
+
+    private static func navFont(_ family: LookFamily, size: CGFloat, weight: UIFont.Weight, bundled: String) -> UIFont {
+        let system = UIFont.systemFont(ofSize: size, weight: weight)
+        switch family {
+        case .manrope, .newsreader:
+            return UIFont(name: bundled, size: size) ?? system
+        case .sf:
+            return system
+        case .sfRounded:
+            return system.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: size) } ?? system
+        case .newYork:
+            return system.fontDescriptor.withDesign(.serif).map { UIFont(descriptor: $0, size: size) } ?? system
         }
+    }
+
+    private static func restyleBars(in controller: UIViewController?, small: [NSAttributedString.Key: Any],
+                                    large: [NSAttributedString.Key: Any]) {
+        guard let controller = controller else { return }
+        if let navigation = controller as? UINavigationController {
+            navigation.navigationBar.titleTextAttributes = small
+            navigation.navigationBar.largeTitleTextAttributes = large
+        }
+        for child in controller.children { restyleBars(in: child, small: small, large: large) }
+        restyleBars(in: controller.presentedViewController, small: small, large: large)
     }
 }
