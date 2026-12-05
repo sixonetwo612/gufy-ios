@@ -129,6 +129,10 @@ struct LyricsView: View {
     @State private var current: Int?
     @State private var translate = false
     @State private var showShare = false
+    // Look settings: text size, font and alignment (see Settings > Lyrics).
+    @AppStorage(LookKeys.lyricsSize) private var sizeRaw = LyricsTextSize.standard.rawValue
+    @AppStorage(LookKeys.lyricsFont) private var fontRaw = LyricsTextFont.serif.rawValue
+    @AppStorage(LookKeys.lyricsAlign) private var alignRaw = LyricsTextAlign.leading.rawValue
 
     var body: some View {
         let track = player.currentTrack
@@ -246,25 +250,44 @@ struct LyricsView: View {
         }
     }
 
+    // The font of a lyric line. Serif and sans keep today's look; rounded is bold San Francisco Rounded.
+    private func lineFont(size: Double) -> Font {
+        switch LyricsTextFont.resolve(fontRaw) {
+        case .serif: return Velvet.Font.make(.medium, size, .title, .newsreader)
+        case .sans: return Velvet.Font.make(.semibold, size, .title, LookStore.shared.font.text)
+        case .rounded: return Velvet.Font.make(.bold, size, .title, .sfRounded)
+        }
+    }
+
+    // The font of the small second line.
+    private func subFont(size: Double) -> Font {
+        if LyricsTextFont.resolve(fontRaw) == .rounded {
+            return Velvet.Font.make(.medium, size, .callout, .sfRounded)
+        }
+        return Velvet.Font.make(.medium, size, .callout, LookStore.shared.font.text)
+    }
+
     @ViewBuilder
     private func lineRow(number: Int, line: LyricLine, synced: Bool) -> some View {
         if line.text.isEmpty {
             Color.clear.frame(height: 14)
         } else {
             let isCurrent = synced && current == number
-            let row = VStack(alignment: .leading, spacing: 4) {
+            let size = LyricsTextSize.resolve(sizeRaw)
+            let centred = LyricsTextAlign.resolve(alignRaw) == .centre
+            let row = VStack(alignment: centred ? .center : .leading, spacing: 4) {
                 Text(line.text)
-                    .font(Velvet.Font.serif(isCurrent ? 30 : 26, relativeTo: .title))
+                    .font(lineFont(size: isCurrent ? size.currentLine : size.otherLine))
                     .foregroundColor(isCurrent || !synced ? Velvet.Color.text : Velvet.Color.muted.opacity(0.65))
-                    .multilineTextAlignment(.leading)
+                    .multilineTextAlignment(centred ? .center : .leading)
                 if translate, let text = lyrics.translated[number] {
                     Text(text)
-                        .font(Velvet.Font.medium(16, relativeTo: .callout))
+                        .font(subFont(size: size.subLine))
                         .foregroundColor(Velvet.Color.muted)
-                        .multilineTextAlignment(.leading)
+                        .multilineTextAlignment(centred ? .center : .leading)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: centred ? .center : .leading)
             if synced, let time = line.time {
                 // Tap a line to jump the song to it.
                 Button(action: { player.seek(to: time); current = number }) { row }
