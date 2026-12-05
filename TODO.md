@@ -34,6 +34,15 @@ Phone checks for the seamless AutoMix + integration build (2026-12-04; then Shar
 - Lock screen like/shuffle/repeat; AirPlay button on Now Playing; long-press the app icon (continue, shuffle, search, top mix); Siri "like this song", add to queue, sleep timer; large home screen widget; share a song or album.
 - Precise-timing key (local files) and song start: measured on the CI simulator only (run 47390192604, `SongStartTimingTests`). Typical start about the same with and without; the worst case for a 4-minute MP3 without a header was 2.2 s and 3.4 s with the key against 0.15 s and 1.1 s without. Too noisy to act on, and the test's `wav precise=false` case never became ready (a fault in the test). Not measured on a phone.
 
+Phone checks for the looks (branch next; Settings > Looks and Settings > Lyrics):
+- Each theme (Velvet, Midnight, Black, Forest, Ember, Slate) and each font (Velvet, System, Rounded, Classic) applies everywhere at once, including the title bars of pages already open.
+- Flat mode: plain backgrounds, no glow, plain mini player and Now Playing.
+- "Tint the app to the playing cover": the app takes the cover's colour, and grey or very dark covers keep the theme's colours.
+- Lyrics text size, font and alignment; check that the Rounded lyric font really looks rounded.
+- App icons: each of the five alternate icons can be picked and shows on the home screen with AltStore free signing (never tested on a device; the icons were never seen drawn).
+- Sideways Now Playing: turn the phone with Now Playing open (cover left, controls right), close it while sideways (the app goes back upright), and the setting off keeps it upright.
+- Sideways lyrics: the lyrics button shows them in place of the cover; pulling down on them closes only the lyrics (not Now Playing); no full-screen lyrics flash while turning the phone.
+
 Phone checks for the last quick wins (branch next; needs Settings > Widgets > "Gufy player on lock screen and Dynamic Island" for the first two):
 - Big Dynamic Island and lock screen player: the heart likes and unlikes the playing song, and never shows the last song's heart.
 - The thin glow around the island matches the cover.
@@ -244,7 +253,7 @@ Wanted, in build batches (S small, M medium, L large):
 - [x] Batch 2, cover gestures (all built on `next`, not released; phone checks are under "For Zima"): double-tap the cover to like (S), hold the cover for a menu (S),
       pinch to see the cover full size (S), about this album card (S), feel the beat haptics (S), song share card (S),
       lyric share cards (S)
-- [ ] Batch 3, looks: theme picker (M), whole app tints to the playing cover (M), font choices (S), flat mode (S), alternate
+- [x] Batch 3, looks (built on `next` 2026-12-05, not released; phone checks are under "For Zima"): theme picker (M), whole app tints to the playing cover (M), font choices (S), flat mode (S), alternate
       app icons (S), lyrics text choices (S), sideways Now Playing (M)
 - [ ] Batch 4, playback and queue: simple crossfade when AutoMix is off (M), slowed and sped-up modes (M), save the queue as a
       playlist (S), earlier queues (M), make and edit playlists (M), sort and filter the library (M)

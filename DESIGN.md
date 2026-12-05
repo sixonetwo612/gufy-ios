@@ -137,6 +137,8 @@ Goal: the lock screen looks like Apple Music on iOS 26: tap the cover and it fil
 - System fonts (System, Rounded, Classic) have no `relativeTo:` for a custom size, so they are scaled with `UIFontMetrics`, and the store's `textSizeRevision` redraws them when the phone's text size changes.
 - Flat: no glow shadows, gradients, blur or glass (`Velvet.isFlat`).
 - Sideways: Info.plist allows landscape, but `GufyAppDelegate` returns `OrientationLock.mask`, which is portrait except while Now Playing is on screen with the setting on; closing it turns the app upright again.
+- Sideways layout: cover (or the lyrics, shown in its place) on the left, song and controls on the right; the upright layout is unchanged. Inline lyrics get a `close` closure so pulling down closes them.
+- App icons: five Icon Composer bundles `Resources/AppIcon-<Theme>.icon` (copies of `AppIcon.icon` with a theme-coloured fill; the vinyl label stays pink), added as resources and named in `ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES`. CI checks the built Info.plist lists all five. There is no runtime test: changing the icon in the simulator waits on iOS's alert and hung the test run.
 
 ## Cover gestures (phase 12)
 - `CoverTouchLayer` is an invisible layer over the Now Playing cover: double-tap likes (never unlikes), hold opens a menu, pinch opens `CoverViewer` (cover only, zoom up to 4x; a 3000 px picture on the first zoom, not in Low Data Mode, never saved).
