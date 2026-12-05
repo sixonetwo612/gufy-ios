@@ -17,6 +17,8 @@ struct NowPlayingView: View {
     @EnvironmentObject private var equalizer: EqualizerModel
     @AppStorage(NowPlayingBackground.key) private var backgroundSetting = NowPlayingBackground.blur.rawValue
     @AppStorage(NowPlayingLyricLine.key) private var showLyricLine = false
+    @AppStorage(NowPlayingSideways.key) private var sideways = true
+    @State private var layoutSideways = false   // the layout in use now (the sheets need to know)
 
     // Closes the page (the owner of the page removes it).
     let close: () -> Void
@@ -53,14 +55,105 @@ struct NowPlayingView: View {
         return GeometryReader { geo in
             let width = geo.size.width
             let height = geo.size.height
-            let bottomInset = Self.safeInsets.bottom
-            // The cover is as wide as the screen; on a short phone it is cropped so the controls still fit.
-            let artHeight = min(width, max(height - 400, width * 0.6))
-            ZStack(alignment: .top) {
-                background(track: track)
-                if let track = track {
-                    art(track: track, tint: tint, width: width, height: artHeight)
+            let isSide = NowPlayingSideways.isSideways(width: width, height: height)
+            Group {
+                if isSide {
+                    sidewaysLayout(track: track, tint: tint, accent: accent, width: width, height: height)
+                } else {
+                    portraitLayout(track: track, tint: tint, accent: accent, width: width, height: height)
+                }
+            }
+            .onChange(of: isSide, initial: true) { _, now in layoutSideways = now }
+        }
+        .ignoresSafeArea()
+        .background(Color.black)
+        .pullDownToClose(blocked: Binding(get: { scrubbing || coverBusy }, set: { _ in }), close: close)
+        .modifier(BeatTaps(on: $feelBeat))
+        .accessibilityAddTraits(.isModal)
+        .onAppear { OrientationLock.allowSideways(sideways) }
+        .onDisappear { OrientationLock.allowSideways(false) }
+        .onChange(of: sideways) { _, newValue in OrientationLock.allowSideways(newValue) }
+        .tint(accent)
+        .modifier(NowPlayingSheets(
+            showQueue: $showQueue, showSongInfo: $showSongInfo, showKaraoke: $showKaraoke,
+            showStemMixer: $showStemMixer, showMilk: $showMilk,
+            showLyrics: Binding(get: { showLyrics && !layoutSideways }, set: { showLyrics = $0 }),
+            showMore: $showMore, afterMore: $afterMore))
+        .fullScreenCover(item: $viewing) { track in
+            CoverViewer(track: track, close: { viewing = nil })
+                .environmentObject(model)
+        }
+        .sheet(item: $sharing) { track in
+            SongShareSheet(track: track)
+                .environmentObject(model)
+        }
+    }
+
+    // The upright layout, exactly as it always was.
+    private func portraitLayout(track: Track?, tint: RGBColor?, accent: Color,
+                                width: CGFloat, height: CGFloat) -> some View {
+        let bottomInset = Self.safeInsets.bottom
+        // The cover is as wide as the screen; on a short phone it is cropped so the controls still fit.
+        let artHeight = min(width, max(height - 400, width * 0.6))
+        return ZStack(alignment: .top) {
+            background(track: track)
+            if let track = track {
+                art(track: track, tint: tint, width: width, height: artHeight)
+                VStack(spacing: 0) {
+                    titleBlock(track: track, accent: accent)
+                    Spacer(minLength: 8)
+                    SongShapeBar(scrubbing: $scrubbing, accent: accent)
+                    Spacer(minLength: 8)
+                    transport
+                    if let message = player.errorMessage {
+                        Text(message)
+                            .font(Velvet.Font.medium(13, relativeTo: .footnote))
+                            .foregroundColor(.red)
+                            .padding(.top, 6)
+                    }
+                    Spacer(minLength: 8)
+                    iconRow(accent: accent)
+                }
+                .padding(.horizontal, 28)
+                .padding(.top, artHeight - 28)
+                .padding(.bottom, bottomInset + 6)
+                .frame(width: width, height: height, alignment: .top)
+            } else {
+                Text("Nothing is playing.")
+                    .foregroundColor(Velvet.Color.muted)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            closeButtons
+        }
+        .frame(width: width, height: height, alignment: .top)
+    }
+
+    // The sideways layout: cover (or lyrics) on the left; song, scrubber and controls on the right.
+    private func sidewaysLayout(track: Track?, tint: RGBColor?, accent: Color,
+                                width: CGFloat, height: CGFloat) -> some View {
+        let insets = Self.safeInsets
+        let edge: CGFloat = 16
+        let leftPad = max(insets.left, edge)
+        let rightPad = max(insets.right, edge)
+        let vPad = max(insets.bottom, edge) + 4
+        let side = max(min(height - 2 * vPad, width * 0.5), 0)
+        let rightWidth = max(width - leftPad - side - 24 - rightPad, 0)
+        return ZStack(alignment: .topLeading) {
+            background(track: track)
+            if let track = track {
+                HStack(spacing: 24) {
+                    Group {
+                        if showLyrics {
+                            // Lyrics take the cover's place.
+                            LyricsView()
+                                .clipShape(RoundedRectangle(cornerRadius: Velvet.Shape.cover, style: .continuous))
+                        } else {
+                            sidewaysCover(track: track, tint: tint, side: side)
+                        }
+                    }
+                    .frame(width: side, height: side)
                     VStack(spacing: 0) {
+                        Spacer(minLength: 0)
                         titleBlock(track: track, accent: accent)
                         Spacer(minLength: 8)
                         SongShapeBar(scrubbing: $scrubbing, accent: accent)
@@ -74,38 +167,37 @@ struct NowPlayingView: View {
                         }
                         Spacer(minLength: 8)
                         iconRow(accent: accent)
+                        Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, 28)
-                    .padding(.top, artHeight - 28)
-                    .padding(.bottom, bottomInset + 6)
-                    .frame(width: width, height: height, alignment: .top)
-                } else {
-                    Text("Nothing is playing.")
-                        .foregroundColor(Velvet.Color.muted)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(width: rightWidth)
                 }
-                closeButtons
+                .padding(.leading, leftPad)
+                .padding(.trailing, rightPad)
+                .padding(.vertical, vPad)
+                .frame(width: width, height: height, alignment: .leading)
+            } else {
+                Text("Nothing is playing.")
+                    .foregroundColor(Velvet.Color.muted)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(width: width, height: height, alignment: .top)
+            closeButtons
         }
-        .ignoresSafeArea()
-        .background(Color.black)
-        .pullDownToClose(blocked: Binding(get: { scrubbing || coverBusy }, set: { _ in }), close: close)
-        .modifier(BeatTaps(on: $feelBeat))
-        .accessibilityAddTraits(.isModal)
-        .tint(accent)
-        .modifier(NowPlayingSheets(
-            showQueue: $showQueue, showSongInfo: $showSongInfo, showKaraoke: $showKaraoke,
-            showStemMixer: $showStemMixer, showMilk: $showMilk, showLyrics: $showLyrics,
-            showMore: $showMore, afterMore: $afterMore))
-        .fullScreenCover(item: $viewing) { track in
-            CoverViewer(track: track, close: { viewing = nil })
-                .environmentObject(model)
-        }
-        .sheet(item: $sharing) { track in
-            SongShareSheet(track: track)
-                .environmentObject(model)
-        }
+        .frame(width: width, height: height, alignment: .topLeading)
+    }
+
+    // The square cover for the sideways layout: rounded, glowing, same moving cover and touches.
+    private func sidewaysCover(track: Track, tint: RGBColor?, side: CGFloat) -> some View {
+        CoverView(thumb: track.thumb, title: track.album, pixels: 600, corner: Velvet.Shape.cover,
+                  motion: MotionAlbum(track: track))
+            .frame(width: side, height: side)
+            .shadow(color: Velvet.Color.glowShadow(tint), radius: 13, x: 0, y: 12)
+            .scaleEffect(player.isPlaying ? 1 : 0.94)
+            .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.62), value: player.isPlaying)
+            .accessibilityHidden(true)
+            .overlay {
+                CoverTouchLayer(track: track, accent: Velvet.Color.accent(tint), busy: $coverBusy,
+                                feelBeat: $feelBeat, open: { openFromCover($0, track: track) })
+            }
     }
 
     // Something was picked on the cover (its menu, or a pinch).
@@ -129,6 +221,9 @@ struct NowPlayingView: View {
     private func background(track: Track?) -> some View {
         if NowPlayingBackground.resolve(backgroundSetting) == .black {
             Color.black
+        } else if Velvet.isFlat {
+            // Flat look: plain colour, no blurred cover, no drift.
+            Velvet.Color.groundTop
         } else {
             BlurredCoverBackground(track: track)
         }
@@ -231,7 +326,7 @@ struct NowPlayingView: View {
     // One row of small icons along the bottom.
     private func iconRow(accent: Color) -> some View {
         HStack(spacing: 0) {
-            iconButton("quote.bubble", label: "Lyrics", id: "lyricsButton") { showLyrics = true }
+            iconButton("quote.bubble", label: "Lyrics", id: "lyricsButton") { showLyrics = layoutSideways ? !showLyrics : true }
             iconButton("list.bullet", label: "Queue", id: "queueButton") { showQueue = true }
             // The system output picker; it turns the accent colour when the sound is not on the phone.
             AirPlayButton(active: UIColor(accent))
