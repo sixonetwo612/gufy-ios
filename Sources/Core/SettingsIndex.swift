@@ -32,6 +32,8 @@ enum SettingsIndex {
         SettingsEntry(id: "covers.moving", title: "Moving covers", section: "Covers", words: "animated apple music video"),
         SettingsEntry(id: "covers.fillLock", title: "Fill the lock screen", section: "Covers", words: "wallpaper full cover artwork"),
         SettingsEntry(id: "covers.background", title: "Now Playing background", section: "Covers", words: "blur black oled dark"),
+        // Looks
+        SettingsEntry(id: "looks.open", title: "Looks", section: "Looks", words: "theme colour color dark black oled font text flat plain icon app icon tint cover sideways landscape rotate turn"),
         // Shuffle
         SettingsEntry(id: "shuffle.smart", title: "Smart shuffle", section: "Shuffle", words: "random order repeat artist"),
         // Siri and Shortcuts
@@ -43,6 +45,9 @@ enum SettingsIndex {
         // Lyrics
         SettingsEntry(id: "lyrics.online", title: "Find lyrics online", section: "Lyrics", words: "words songs lrclib internet"),
         SettingsEntry(id: "lyrics.line", title: "Lyric line under the song", section: "Lyrics", words: "words now playing karaoke"),
+        SettingsEntry(id: "lyrics.size", title: "Lyric text size", section: "Lyrics", words: "words bigger smaller large huge font size"),
+        SettingsEntry(id: "lyrics.font", title: "Lyric font", section: "Lyrics", words: "words serif sans rounded typeface"),
+        SettingsEntry(id: "lyrics.align", title: "Lyric alignment", section: "Lyrics", words: "words centre center left align"),
         // Test tone
         SettingsEntry(id: "tone.play", title: "Play test tone", section: "Test tone", words: "sound check beep speaker"),
         // About

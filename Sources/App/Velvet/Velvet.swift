@@ -1,21 +1,33 @@
 import SwiftUI
+import UIKit
 
 // The Velvet look: deep plum ground, soft glass cards, Manrope + Newsreader type,
 // and covers that glow in their own colour. Colours and sizes follow the desktop player.
 enum Velvet {
-    // MARK: colours
+    // Flat mode (Settings > Looks): no gradients, glows or glass; plain colours only.
+    static var isFlat: Bool { LookStore.shared.flat }
+
+    // MARK: colours (from the theme picked in Settings > Looks; Velvet's are the original values)
     enum Color {
-        static let groundTop = SwiftUI.Color(hex: 0x1A1420)
-        static let groundFoot = SwiftUI.Color(hex: 0x0E0B12)
-        static let bar = SwiftUI.Color(hex: 0x1E1A24)
-        static let text = SwiftUI.Color(hex: 0xF4F1F8)
-        static let muted = SwiftUI.Color(hex: 0xB2ACBD)
-        static let faint = SwiftUI.Color(hex: 0x6F677D)
-        static let primary = SwiftUI.Color(hex: 0xFF5266)
-        static let ink = SwiftUI.Color(hex: 0x120F16)
-        static let card = SwiftUI.Color.white.opacity(0.045)
-        static let cardRaised = SwiftUI.Color.white.opacity(0.10)
-        static let rule = SwiftUI.Color.white.opacity(0.07)
+        private static var palette: LookPalette { LookStore.shared.palette }
+
+        static var groundTop: SwiftUI.Color { SwiftUI.Color(hex: palette.groundTop) }
+        static var groundFoot: SwiftUI.Color { SwiftUI.Color(hex: palette.groundFoot) }
+        static var bar: SwiftUI.Color { SwiftUI.Color(hex: palette.bar) }
+        static var text: SwiftUI.Color { SwiftUI.Color(hex: palette.text) }
+        static var muted: SwiftUI.Color { SwiftUI.Color(hex: palette.muted) }
+        static var faint: SwiftUI.Color { SwiftUI.Color(hex: palette.faint) }
+        // The theme's accent, or the playing cover's accent when "Tint the app" is on (LookStore.appTint).
+        static var primary: SwiftUI.Color {
+            if let tint = LookStore.shared.appTint {
+                return from(CoverColorMath.towardWhite(tint, amount: 0.25))
+            }
+            return SwiftUI.Color(hex: palette.primary)
+        }
+        static var ink: SwiftUI.Color { SwiftUI.Color(hex: palette.ink) }
+        static var card: SwiftUI.Color { SwiftUI.Color.white.opacity(palette.card) }
+        static var cardRaised: SwiftUI.Color { SwiftUI.Color.white.opacity(palette.cardRaised) }
+        static var rule: SwiftUI.Color { SwiftUI.Color.white.opacity(palette.rule) }
 
         // How strongly the cover colour washes the top of the screen.
         static let glow = 0.35
@@ -30,39 +42,103 @@ enum Velvet {
             return from(CoverColorMath.towardWhite(tint, amount: 0.25))
         }
 
-        // The glowing shadow under a cover: the colour 15% toward white.
+        // The glowing shadow under a cover: the colour 15% toward white. None in flat mode.
         static func glowShadow(_ tint: RGBColor?) -> SwiftUI.Color {
-            guard let tint = tint else { return .clear }
+            guard let tint = tint, !Velvet.isFlat else { return .clear }
             return from(CoverColorMath.towardWhite(tint, amount: 0.15)).opacity(0.39)
         }
     }
 
-    // MARK: type (all scale with Dynamic Type through relativeTo)
+    // MARK: type (from the font picked in Settings > Looks; all scale with Dynamic Type)
     enum Font {
         static func medium(_ size: CGFloat, relativeTo style: SwiftUI.Font.TextStyle = .body) -> SwiftUI.Font {
-            .custom("Manrope-Medium", size: size, relativeTo: style)
+            make(.medium, size, style, LookStore.shared.font.text)
         }
         static func semibold(_ size: CGFloat, relativeTo style: SwiftUI.Font.TextStyle = .body) -> SwiftUI.Font {
-            .custom("Manrope-SemiBold", size: size, relativeTo: style)
+            make(.semibold, size, style, LookStore.shared.font.text)
         }
         static func bold(_ size: CGFloat, relativeTo style: SwiftUI.Font.TextStyle = .body) -> SwiftUI.Font {
-            .custom("Manrope-Bold", size: size, relativeTo: style)
+            make(.bold, size, style, LookStore.shared.font.text)
         }
         static func extraBold(_ size: CGFloat, relativeTo style: SwiftUI.Font.TextStyle = .body) -> SwiftUI.Font {
-            .custom("Manrope-ExtraBold", size: size, relativeTo: style)
+            make(.extraBold, size, style, LookStore.shared.font.text)
         }
-        // Serif titles.
+        // Serif titles (Newsreader in the Velvet font; the title family of the picked font otherwise).
         static func serif(_ size: CGFloat, relativeTo style: SwiftUI.Font.TextStyle = .title) -> SwiftUI.Font {
-            .custom("Newsreader16pt-Medium", size: size, relativeTo: style)
+            make(.medium, size, style, LookStore.shared.font.titles)
         }
 
-        static let body = medium(17, relativeTo: .body)
-        static let pageTitle = serif(34, relativeTo: .largeTitle)
-        static let albumTitle = serif(32, relativeTo: .title)
-        static let nowPlayingTitle = serif(28, relativeTo: .title2)
-        static let shelfTitle = serif(24, relativeTo: .title2)
+        static var body: SwiftUI.Font { medium(17, relativeTo: .body) }
+        static var pageTitle: SwiftUI.Font { serif(34, relativeTo: .largeTitle) }
+        static var albumTitle: SwiftUI.Font { serif(32, relativeTo: .title) }
+        static var nowPlayingTitle: SwiftUI.Font { serif(28, relativeTo: .title2) }
+        static var shelfTitle: SwiftUI.Font { serif(24, relativeTo: .title2) }
         // Small caps-style labels: 11 bold, uppercase (call .uppercased() on the text).
-        static let caps = bold(11, relativeTo: .caption2)
+        static var caps: SwiftUI.Font { bold(11, relativeTo: .caption2) }
+
+        enum Weight {
+            case medium, semibold, bold, extraBold
+
+            var manrope: String {
+                switch self {
+                case .medium: return "Manrope-Medium"
+                case .semibold: return "Manrope-SemiBold"
+                case .bold: return "Manrope-Bold"
+                case .extraBold: return "Manrope-ExtraBold"
+                }
+            }
+
+            var system: SwiftUI.Font.Weight {
+                switch self {
+                case .medium: return .medium
+                case .semibold: return .semibold
+                case .bold: return .bold
+                case .extraBold: return .heavy
+                }
+            }
+        }
+
+        // One font in a family. Bundled fonts scale through relativeTo. System fonts have no
+        // relativeTo for a custom size, so the size is scaled by UIFontMetrics here, and reading
+        // LookStore.textSizeRevision redraws the view when the system text size changes.
+        static func make(_ weight: Weight, _ size: CGFloat, _ style: SwiftUI.Font.TextStyle,
+                         _ family: LookFamily) -> SwiftUI.Font {
+            switch family {
+            case .manrope:
+                return .custom(weight.manrope, size: size, relativeTo: style)
+            case .newsreader:
+                return .custom("Newsreader16pt-Medium", size: size, relativeTo: style)
+            case .sf:
+                return system(weight, size, style, .default)
+            case .sfRounded:
+                return system(weight, size, style, .rounded)
+            case .newYork:
+                return system(weight, size, style, .serif)
+            }
+        }
+
+        private static func system(_ weight: Weight, _ size: CGFloat, _ style: SwiftUI.Font.TextStyle,
+                                   _ design: SwiftUI.Font.Design) -> SwiftUI.Font {
+            _ = LookStore.shared.textSizeRevision
+            let scaled = UIFontMetrics(forTextStyle: uiStyle(style)).scaledValue(for: size)
+            return .system(size: scaled, weight: weight.system, design: design)
+        }
+
+        private static func uiStyle(_ style: SwiftUI.Font.TextStyle) -> UIFont.TextStyle {
+            switch style {
+            case .largeTitle: return .largeTitle
+            case .title: return .title1
+            case .title2: return .title2
+            case .title3: return .title3
+            case .headline: return .headline
+            case .subheadline: return .subheadline
+            case .callout: return .callout
+            case .footnote: return .footnote
+            case .caption: return .caption1
+            case .caption2: return .caption2
+            default: return .body
+            }
+        }
     }
 
     // Sizes from the desktop spec.
@@ -90,16 +166,22 @@ struct VelvetBackground: View {
     var glow = Velvet.Color.glow          // how strong the wash is at the top
     var reach: CGFloat = 1.0 / 3.0        // how far down it fades out (0...1 of the height)
 
+    // With no tint of its own, a screen takes the playing cover's colour when "Tint the app" is on.
+    // Flat mode: one plain ground colour, no wash.
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Velvet.Color.groundTop, Velvet.Color.groundFoot],
-                           startPoint: .top, endPoint: .bottom)
-            if let tint = tint {
-                let colour = Velvet.Color.from(tint)
-                LinearGradient(stops: [
-                    .init(color: colour.opacity(glow), location: 0),
-                    .init(color: colour.opacity(0), location: reach)
-                ], startPoint: .top, endPoint: .bottom)
+            if Velvet.isFlat {
+                Velvet.Color.groundTop
+            } else {
+                LinearGradient(colors: [Velvet.Color.groundTop, Velvet.Color.groundFoot],
+                               startPoint: .top, endPoint: .bottom)
+                if let wash = tint ?? LookStore.shared.appTint {
+                    let colour = Velvet.Color.from(wash)
+                    LinearGradient(stops: [
+                        .init(color: colour.opacity(glow), location: 0),
+                        .init(color: colour.opacity(0), location: reach)
+                    ], startPoint: .top, endPoint: .bottom)
+                }
             }
         }
         .ignoresSafeArea()
@@ -173,8 +255,19 @@ private struct PlayerWash: ViewModifier {
 // MARK: Liquid Glass (iOS 26) with a material fallback
 
 // A round glass button background. Real Liquid Glass on iOS 26, a soft material before that.
+// Flat mode: a plain raised circle instead.
 struct VelvetGlassCircle: ViewModifier {
     func body(content: Content) -> some View {
+        if Velvet.isFlat {
+            content
+                .background(Velvet.Color.cardRaised, in: Circle())
+                .overlay(Circle().stroke(Velvet.Color.rule, lineWidth: 1))
+        } else {
+            glass(content)
+        }
+    }
+
+    @ViewBuilder private func glass(_ content: Content) -> some View {
         if #available(iOS 26, *) {
             content.glassEffect(.regular.interactive(), in: .circle)
         } else {

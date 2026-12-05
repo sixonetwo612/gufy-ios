@@ -82,6 +82,12 @@ final class GufyAppDelegate: NSObject, UIApplicationDelegate {
         config.delegateClass = GufySceneDelegate.self
         return config
     }
+
+    // Portrait everywhere; sideways only while Now Playing allows it (OrientationLock).
+    func application(_ application: UIApplication,
+                     supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        OrientationLock.mask
+    }
 }
 
 final class GufySceneDelegate: NSObject, UIWindowSceneDelegate {

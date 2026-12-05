@@ -204,6 +204,16 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    NavigationLink("Looks") { LooksSettingsView() }
+                        .accessibilityIdentifier("looksLink")
+                        .id("looks.open")
+                } header: {
+                    Text("Looks")
+                } footer: {
+                    Text("Theme colours, font, flat mode, the app icon, an app that takes the playing cover's colour, and sideways Now Playing.")
+                }
+
+                Section {
                     Toggle("Smart shuffle", isOn: $smartShuffle)
                         .accessibilityIdentifier("smartShuffleToggle")
                         .id("shuffle.smart")
@@ -254,6 +264,7 @@ struct SettingsView: View {
                     Toggle("Lyric line under the song", isOn: $npLyricLine)
                         .accessibilityIdentifier("lyricLineToggle")
                         .id("lyrics.line")
+                    LyricsTextSettingsRows()
                 } header: {
                     Text("Lyrics")
                 } footer: {
