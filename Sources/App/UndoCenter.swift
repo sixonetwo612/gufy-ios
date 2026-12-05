@@ -56,7 +56,7 @@ private struct UndoBannerModifier: ViewModifier {
                     }
                     .padding(.horizontal, 18)
                     .frame(minHeight: 44)
-                    .background(Capsule().fill(.regularMaterial))
+                    .background(Capsule().fill(Velvet.isFlat ? AnyShapeStyle(Velvet.Color.bar) : AnyShapeStyle(.regularMaterial)))
                     .overlay(Capsule().stroke(Velvet.Color.rule, lineWidth: 1))
                     .padding(.bottom, 12)
                     .transition(.move(edge: .bottom).combined(with: .opacity))

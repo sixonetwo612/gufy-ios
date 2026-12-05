@@ -7,6 +7,10 @@ struct RootView: View {
 
     var body: some View {
         screen
+            .font(Velvet.Font.body)
+            // Navigation bar titles follow the font and theme (the bars already on screen too).
+            .onChange(of: LookStore.shared.font) { _, _ in GufyApp.setUpNavigationBarFonts() }
+            .onChange(of: LookStore.shared.theme) { _, _ in GufyApp.setUpNavigationBarFonts() }
             // Back from another app (or the Plex page): ask plex.tv about the PIN at once.
             .onChange(of: scenePhase) { _, newPhase in
                 if newPhase == .active { model.appBecameActive() }
@@ -224,10 +228,24 @@ struct MainTabView: View {
     @State private var playlistsPath: [PageRoute] = []
     @Namespace private var zoom
 
+    // Changes when the playing cover changes or the tint setting is switched.
+    private var tintKey: String {
+        "\(player.currentTrack?.thumb ?? "-")|\(player.currentTrack?.album ?? "-")|\(LookStore.shared.coverTint)"
+    }
+
     var body: some View {
         content
             .overlay { EdgeLiquidLayer(hidden: showNowPlaying) }     // the liquid edge above the mini player
             .tint(Velvet.Color.primary)
+            // "Tint the app to the playing cover": work out the playing cover's colour and give it to the look store.
+            .task(id: tintKey) {
+                let store = LookStore.shared
+                if let track = player.currentTrack, store.coverTint {
+                    store.setPlayingTint(await CoverTint.tint(thumb: track.thumb, title: track.album, model: model))
+                } else {
+                    store.setPlayingTint(nil)
+                }
+            }
             // A page was asked for (a tapped Spotlight result): go there.
             .onAppear {
                 LaunchPage.applyOnce(to: router, isFake: model.isFake)
