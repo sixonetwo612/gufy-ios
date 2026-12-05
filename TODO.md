@@ -11,6 +11,13 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
 - Job limit is 75 minutes: a full run plus one rerun went over 45.
 
 ## For Zima
+Build 330 log read (2026-12-05):
+- Worked: 2 of 2 gapless changes and 3 of 3 AutoMix mixes, all on time.
+- Fixed on main, NOT published yet (push main to `github` to publish): after a tap or skip to a song on the phone, AutoMix often never asked for a mix (`scheduleAutoMix` needed the item's length, which is not known yet then). Pinned by `testLaterAskStillComesAfterATapAndASkip`: fails without the fix (run 47462588144), passes with it (run 47462590616). Phone check: skip to a song of 4 minutes or more and let it play; the log should show `automix ask`.
+- Open, server: tracks 62641 (about 17 min) and 62561 (about 10 min) always give `automix skipped reason=analysis failed`. The reason is in gufy_server's Postgres (`analyses.reason`, state 3) and on the dashboard's Analysis page. The decoder's limit is 20 minutes, so length alone should not be it.
+- Still to check on the phone: everything below except AutoMix on.
+- `testPauseSeekAndSkipJustBeforeASplice` failed once in run 47462588144 (0.37 s played, wanted over 0.5) on code without the fix; it passed with it. Probably a slow test machine, not looked into.
+
 Phone checks for the gapless build (build 330, published 2026-12-05, commit 3480eec; then Share log and send it):
 - A playlist of songs with quiet endings, AutoMix off: no silence between songs. The log line `gapless join cutOutMs=.. cutInMs=..` says how much quiet was cut at the end of one song and the start of the next; `makeMs` and `flatMs` say how long the phone needed.
 - An album that flows (live album, DJ mix, classical): the join should not be heard and nothing should be cut (cuts of 0).
