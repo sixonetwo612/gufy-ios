@@ -206,6 +206,27 @@ final class BlendHandoverSimTests: XCTestCase {
         XCTAssertEqual(model.handoverReports.count, 0)
     }
 
+    // The ask comes later in the song (about 15 s in), not at its start: it must still come after a tap and after a
+    // skip, when the player does not know the new song's length yet. (Build 330 never asked then.)
+    func testLaterAskStillComesAfterATapAndASkip() async throws {
+        model.automix?.testWindow = 15
+        model.play(tracks: tracks, from: 0)
+        let playing = await wait(10) { self.model.elapsed() > 2 }
+        XCTAssertTrue(playing)
+        XCTAssertFalse(model.blendIsLinedUp, "asked too early")
+        let tapped = await wait(24) { self.model.blendIsLinedUp }
+        XCTAssertTrue(tapped, "no blend after a tap")
+        let first = model.currentTrack?.key
+        model.next()
+        let skipped = await wait(10) { self.model.currentTrack?.key != first && self.model.elapsed() > 2 && self.model.elapsed() < 10 }
+        XCTAssertTrue(skipped)
+        XCTAssertFalse(model.blendIsLinedUp, "asked too early")
+        let second = model.currentTrack?.key
+        let lined = await wait(24) { self.model.blendIsLinedUp }
+        XCTAssertTrue(lined, "no blend after a skip")
+        XCTAssertEqual(model.currentTrack?.key, second)
+    }
+
     private func secondsUntilHalfASecondPlayed() async -> Double {
         let from = ProcessInfo.processInfo.systemUptime
         let played = await wait(6) { self.model.elapsed() > 0.5 && self.model.elapsed() < 10 }
