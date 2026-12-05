@@ -53,7 +53,9 @@ final class AutoMixModel: ObservableObject {
     }
 
     // A blend is asked for once the song has this many seconds left. The demo asks at once.
+    var testWindow: Double?      // tests: a normal window (the demo's is endless)
     var window: Double {
+        if let test = testWindow { return test }
         return isFake ? 1_000_000 : AutoMixRules.windowSeconds
     }
 
