@@ -241,7 +241,9 @@ struct MainTabView: View {
             .task(id: tintKey) {
                 let store = LookStore.shared
                 if let track = player.currentTrack, store.coverTint {
-                    store.setPlayingTint(await CoverTint.tint(thumb: track.thumb, title: track.album, model: model))
+                    let tint = await CoverTint.tint(thumb: track.thumb, title: track.album, model: model)
+                    // A newer song may have started meanwhile; its own task sets the tint.
+                    if !Task.isCancelled { store.setPlayingTint(tint) }
                 } else {
                     store.setPlayingTint(nil)
                 }
