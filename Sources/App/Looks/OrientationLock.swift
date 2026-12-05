@@ -11,7 +11,20 @@ enum OrientationLock {
 
     // Now Playing calls this when it appears (true if the setting is on) and when it goes away (false).
     @MainActor static func allowSideways(_ allowed: Bool) {
-        // TODO(sideways): set mask, tell the window scene to update its orientations,
-        // and request portrait when going back.
+        mask = allowed ? [.portrait, .landscapeLeft, .landscapeRight] : .portrait
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        for scene in scenes {
+            // Ask the top screen and the root screen to read the mask again.
+            if let root = scene.keyWindow?.rootViewController {
+                var top = root
+                while let next = top.presentedViewController { top = next }
+                root.setNeedsUpdateOfSupportedInterfaceOrientations()
+                top.setNeedsUpdateOfSupportedInterfaceOrientations()
+            }
+            // Going back: turn the screen upright at once.
+            if !allowed {
+                scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) { _ in }
+            }
+        }
     }
 }
