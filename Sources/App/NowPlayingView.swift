@@ -145,7 +145,7 @@ struct NowPlayingView: View {
                     Group {
                         if showLyrics {
                             // Lyrics take the cover's place.
-                            LyricsView()
+                            LyricsView(close: { showLyrics = false })
                                 .clipShape(RoundedRectangle(cornerRadius: Velvet.Shape.cover, style: .continuous))
                         } else {
                             sidewaysCover(track: track, tint: tint, side: side)

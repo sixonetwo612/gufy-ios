@@ -133,6 +133,10 @@ struct LyricsView: View {
     @AppStorage(LookKeys.lyricsSize) private var sizeRaw = LyricsTextSize.standard.rawValue
     @AppStorage(LookKeys.lyricsFont) private var fontRaw = LyricsTextFont.serif.rawValue
     @AppStorage(LookKeys.lyricsAlign) private var alignRaw = LyricsTextAlign.leading.rawValue
+    // Set when the lyrics sit inside sideways Now Playing instead of being presented: pull-down calls it.
+    private let close: (() -> Void)?
+
+    init(close: (() -> Void)? = nil) { self.close = close }
 
     var body: some View {
         let track = player.currentTrack
@@ -167,7 +171,7 @@ struct LyricsView: View {
             .tint(Velvet.Color.accent(tint))
         }
         // Pull down from the top to close (the list below scrolls, so only the top part counts).
-        .pullDownToClose(startZone: 170) { dismiss() }
+        .pullDownToClose(startZone: 170) { if let close { close() } else { dismiss() } }
         // Runs when the page opens and again when the song changes; never in the background.
         .task(id: track?.key) {
             current = nil
