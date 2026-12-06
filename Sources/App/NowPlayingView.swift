@@ -773,11 +773,11 @@ private struct SongShapeBar: View {
 }
 
 // The list of speeds, as a menu with a check on the current one. Choosing stores it and tells the player.
-struct SpeedMenu<Label: View>: View {
+struct SpeedMenu<Content: View>: View {
     @EnvironmentObject private var player: PlayerModel
     @AppStorage(PlaybackSpeed.key) private var stored = PlaybackSpeed.normal
     let id: String
-    @ViewBuilder let label: () -> Label
+    @ViewBuilder let label: () -> Content
 
     var body: some View {
         let current = PlaybackSpeed.choices.contains(stored) ? stored : PlaybackSpeed.normal
