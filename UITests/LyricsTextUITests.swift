@@ -51,7 +51,7 @@ final class LyricsTextUITests: XCTestCase {
         settings.tap()
         let sizePicker = element(app, "lyricsSizePicker")
         var swipes = 0
-        while !sizePicker.isHittable && swipes < 8 { app.swipeUp(); swipes += 1 }
+        while !sizePicker.isHittable && swipes < 14 { app.swipeUp(); swipes += 1 }
         XCTAssertTrue(sizePicker.waitForExistence(timeout: 10))
         XCTAssertTrue(element(app, "lyricsFontPicker").exists)
         XCTAssertTrue(element(app, "lyricsAlignPicker").exists)
