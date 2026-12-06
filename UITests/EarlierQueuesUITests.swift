@@ -24,19 +24,17 @@ final class EarlierQueuesUITests: XCTestCase {
 
     func testEarlierQueueComesBack() {
         let app = XCUIApplication()
-        app.launchArguments = ["-FakePlex", "-OpenPage", "album:album-0"]
+        app.launchArguments = ["-FakePlex"]
         app.launch()
+        XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 60))
 
-        // First album: from the opened page.
-        let play = element(app, "albumPlay")
-        XCTAssertTrue(play.waitForExistence(timeout: 60))
-        play.tap()
+        // First album.
+        playAlbum(app, cellIndex: 0)
         let mini = element(app, "miniPlayerTitle")
         XCTAssertTrue(mini.waitForExistence(timeout: 30))
         let firstSong = mini.label
 
-        // Second album: go back to the album list and play another one.
-        app.navigationBars.buttons.firstMatch.tap()
+        // Second album: the Albums tab again (back to the list), then play another one.
         playAlbum(app, cellIndex: 1)
         let changed = NSPredicate(format: "label != %@", firstSong)
         expectation(for: changed, evaluatedWith: element(app, "miniPlayerTitle"))

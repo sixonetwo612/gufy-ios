@@ -26,7 +26,7 @@ final class QueueHistory: ObservableObject {
     @Published private(set) var entries: [EarlierQueue] = []
     private let file: URL?
     // All file writes happen one after another on this background queue.
-    private let writer = DispatchQueue(label: "queue-history.write", qos: .utility)
+    private let writer = DispatchQueue(label: "queue-history.write", qos: .userInitiated)
 
     // Application Support/earlier-queues.json.
     static func defaultFile() -> URL? {
@@ -38,9 +38,12 @@ final class QueueHistory: ObservableObject {
 
     init(file: URL?) {
         self.file = file
-        guard let file = file, let data = try? Data(contentsOf: file),
-              let loaded = try? Self.decoder.decode([EarlierQueue].self, from: data) else { return }
-        entries = Array(loaded.prefix(Self.limit))
+        guard let file = file else { return }
+        do {
+            let data = try Data(contentsOf: file)
+            entries = Array(try Self.decoder.decode([EarlierQueue].self, from: data).prefix(Self.limit))
+        } catch { NSLog("QHDEBUG load failed: \(error)") }
+        return
     }
 
     private static var decoder: JSONDecoder {
@@ -89,8 +92,10 @@ final class QueueHistory: ObservableObject {
         writer.async {
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .secondsSince1970
-            guard let data = try? encoder.encode(snapshot) else { return }
-            try? data.write(to: file, options: .atomic)
+            do {
+                let data = try encoder.encode(snapshot)
+                try data.write(to: file, options: .atomic)
+            } catch { NSLog("QHDEBUG save failed: \(error)") }
         }
     }
 
