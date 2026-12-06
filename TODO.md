@@ -13,6 +13,14 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
 - Job limit is 75 minutes: a full run plus one rerun went over 45.
 
 ## For Zima
+Phone checks for Batch 5a (2026-12-06, branch `b5` merged into `next`; then Share log and send it):
+- Sign in to the Gufy server on Wi-Fi, wait for the library: the log shows `traits` counts. Search: Tempo / Key / Mood chips list songs with a "8A · 124 BPM · Chill" line; "Fits now playing" follows the playing song.
+- Open lyrics of a few songs, then search a word from them: the Lyrics section finds the song with the line.
+- Queue > ... > Smooth order on a long queue (100+ songs): quick, undo works. Home > Build a set: Play and Save as playlist. Song menu > More like this: sensible songs.
+- Live Activity on, AutoMix on: when a blend is lined up the island and lock screen show "Mix in 0:12" counting down; pause hides it; at 1.25× it still lands on time.
+- Song menu or swipe > Mix into this now: the Mix pill shows and the blend starts about 12-25 s later (log `automix now ready`), or it skips cleanly (log `automix now fallback reason=`). Note how often it falls back as "late" on the real server.
+- Settings > Sound > Style: Quick and Long sound different; Now Playing > More > Next mix style changes only the next blend.
+
 Phone checks for Batch 4 (2026-12-06, branch `queue` merged into `next`; then Share log and send it):
 - Settings > Playback > Crossfade 6 s, AutoMix off: songs from different albums blend over about 6 s (log `gapless join ... fadeMs=6000`); songs on one album still join with no fade.
 - Speed 0.8× and 1.25× (Now Playing > More > Speed, or Settings): the pill shows the speed, the lock screen clock and the Live Activity keep pace, and a gapless or AutoMix change still lands on time (log `handover` lines). Try Keep pitch on and off.
@@ -269,8 +277,14 @@ Wanted, in build batches (S small, M medium, L large):
       make and edit playlists (M), sort and filter the library (M)
       Left over: Most played sort only re-sorts when the library's song/album counts change (a play-count-only refresh keeps the
       old order); karaoke stems at a speed other than 1× are not wired; reorder/remove/save-queue have no UI test.
-- [ ] Batch 5, AutoMix and server: AutoMix countdown in the island (M), AutoMix styles (M), mix into this song now (M), smooth
-      order (M), build a set (M), party queue (L), more like this (L), search by tempo, key or mood (M), search inside lyrics (M)
+- [x] Batch 5a, AutoMix and sound (built 2026-12-06 on branch `b5`, merged into `next`, not released; phone checks under "For Zima"):
+      AutoMix countdown in the island, AutoMix styles (Quick, Long, Next mix style), mix into this song now, smooth order,
+      build a set, more like this, search by tempo/key/mood, search inside lyrics (lyrics already on the phone only).
+      The wishlist page could not be read, so these were built from the item names; say if a style or behaviour should differ.
+      Left over: Smooth order moves songs one by one (`PlayerModel+Sets.swift`); give PlayerModel one "set upcoming order"
+      call. After Play in More like this the More sheet stays open behind it.
+- [ ] Batch 5b: party queue (L) - guests add and vote on songs, build on the server's `/api/together` sessions (suggestions,
+      votes); work out the guest side first (mockup pick page). Library-wide lyric search on the Gufy server (M).
 - [ ] Batch 6, visualizers and lyrics: favourite looks (S), change look on the drop (S), visualizer made from the cover (M),
       screensaver mode (M), send the visualizer to a TV (M), fix out-of-sync lyrics (S), word-by-word highlight (M)
 - [ ] Batch 7, offline, stats and care: storage page (S), separate download quality (S), year in review (L), first heard (S),
