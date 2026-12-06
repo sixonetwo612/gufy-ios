@@ -12,6 +12,13 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
 - Job limit is 75 minutes: a full run plus one rerun went over 45.
 
 ## For Zima
+Phone checks for Batch 4 (2026-12-06, branch `queue` merged into `next`; then Share log and send it):
+- Settings > Playback > Crossfade 6 s, AutoMix off: songs from different albums blend over about 6 s (log `gapless join ... fadeMs=6000`); songs on one album still join with no fade.
+- Speed 0.8× and 1.25× (Now Playing > More > Speed, or Settings): the pill shows the speed, the lock screen clock and the Live Activity keep pace, and a gapless or AutoMix change still lands on time (log `handover` lines). Try Keep pitch on and off.
+- Playlists: make one with + (some Plex versions may refuse an empty playlist: an alert would say so), rename, reorder, remove a song, delete; Queue > ... > Save as playlist; swipe a song > Add to playlist. Check the changes show in Plex too.
+- Queue > ... > Earlier queues: play an album, then another; the first one is listed and brings it back.
+- Albums: sort by Year, Recently added, Most played; filter by genre, decade, downloaded only; the choice stays after a relaunch.
+
 Build 330 log read (2026-12-05):
 - Worked: 2 of 2 gapless changes and 3 of 3 AutoMix mixes, all on time.
 - Fixed and published as build 334 (2026-12-05, commit 79d6c4e, run 47469276190, all tests passed): after a tap or skip to a song on the phone, AutoMix often never asked for a mix (`scheduleAutoMix` needed the item's length, which is not known yet then). Pinned by `testLaterAskStillComesAfterATapAndASkip`: fails without the fix (run 47462588144), passes with it (run 47462590616). Phone check: skip to a song of 4 minutes or more and let it play; the log should show `automix ask`.
@@ -256,8 +263,11 @@ Wanted, in build batches (S small, M medium, L large):
       lyric share cards (S)
 - [x] Batch 3, looks (built on `next` 2026-12-05, not released; phone checks are under "For Zima"): theme picker (M), whole app tints to the playing cover (M), font choices (S), flat mode (S), alternate
       app icons (S), lyrics text choices (S), sideways Now Playing (M)
-- [ ] Batch 4, playback and queue: simple crossfade when AutoMix is off (M), slowed and sped-up modes (M), save the queue as a
-      playlist (S), earlier queues (M), make and edit playlists (M), sort and filter the library (M)
+- [x] Batch 4, playback and queue (built 2026-12-06 on branch `queue`, merged into `next`, not released; phone checks under "For Zima"):
+      simple crossfade when AutoMix is off (M), slowed and sped-up modes (M), save the queue as a playlist (S), earlier queues (M),
+      make and edit playlists (M), sort and filter the library (M)
+      Left over: Most played sort only re-sorts when the library's song/album counts change (a play-count-only refresh keeps the
+      old order); karaoke stems at a speed other than 1× are not wired; reorder/remove/save-queue have no UI test.
 - [ ] Batch 5, AutoMix and server: AutoMix countdown in the island (M), AutoMix styles (M), mix into this song now (M), smooth
       order (M), build a set (M), party queue (L), more like this (L), search by tempo, key or mood (M), search inside lyrics (M)
 - [ ] Batch 6, visualizers and lyrics: favourite looks (S), change look on the drop (S), visualizer made from the cover (M),
