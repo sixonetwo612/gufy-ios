@@ -25,8 +25,9 @@ final class QueueHistory: ObservableObject {
 
     @Published private(set) var entries: [EarlierQueue] = []
     private let file: URL?
-    // All file writes happen one after another on this background queue.
-    private let writer = DispatchQueue(label: "queue-history.write", qos: .userInitiated)
+    // All file writes happen one after another on this background queue, shared by every history so a new one
+    // loading the same file waits for pending saves first.
+    private static let writer = DispatchQueue(label: "queue-history.write", qos: .utility)
 
     // Application Support/earlier-queues.json.
     static func defaultFile() -> URL? {
@@ -39,8 +40,9 @@ final class QueueHistory: ObservableObject {
     init(file: URL?) {
         self.file = file
         guard let file = file else { return }
+        let data = Self.writer.sync { try? Data(contentsOf: file) }
         do {
-            let data = try Data(contentsOf: file)
+            guard let data = data else { return }
             entries = Array(try Self.decoder.decode([EarlierQueue].self, from: data).prefix(Self.limit))
         } catch {}   // missing or broken file: start empty
     }
@@ -88,7 +90,7 @@ final class QueueHistory: ObservableObject {
     private func save() {
         guard let file = file else { return }
         let snapshot = entries
-        writer.async {
+        Self.writer.async {
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .secondsSince1970
             do {
