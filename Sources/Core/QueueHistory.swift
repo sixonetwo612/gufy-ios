@@ -17,44 +17,95 @@ struct EarlierQueue: Codable, Identifiable, Equatable {
 //   instead of adding a second one.
 // - At most `maxTracks` songs are kept per entry: the ones around `index` (index moves with the cut).
 // - A missing or broken file gives an empty history, never a crash. file nil = memory only (tests, -FakePlex).
-final class QueueHistory {
+final class QueueHistory: ObservableObject {
     // Replaced by a memory-only history in fake mode (AppModel).
     static var shared = QueueHistory(file: QueueHistory.defaultFile())
     static let limit = 20
     static let maxTracks = 300
 
-    private(set) var entries: [EarlierQueue] = []
+    @Published private(set) var entries: [EarlierQueue] = []
     private let file: URL?
+    // All file writes happen one after another on this background queue.
+    private let writer = DispatchQueue(label: "queue-history.write", qos: .utility)
 
     // Application Support/earlier-queues.json.
     static func defaultFile() -> URL? {
-        // TODO(queue-history builder)
-        return nil
+        let fm = FileManager.default
+        guard let base = try? fm.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                     appropriateFor: nil, create: true) else { return nil }
+        return base.appendingPathComponent("earlier-queues.json")
     }
 
     init(file: URL?) {
         self.file = file
-        // TODO(queue-history builder): load from file.
+        guard let file = file, let data = try? Data(contentsOf: file),
+              let loaded = try? Self.decoder.decode([EarlierQueue].self, from: data) else { return }
+        entries = Array(loaded.prefix(Self.limit))
+    }
+
+    private static var decoder: JSONDecoder {
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .secondsSince1970
+        return d
     }
 
     // Called by PlayerModel just before a new queue replaces this one.
     func record(tracks: [Track], index: Int, now: Date = Date()) {
-        // TODO(queue-history builder)
+        guard tracks.count >= 2 else { return }
+        var kept = tracks
+        var keptIndex = min(max(index, 0), tracks.count - 1)
+        // Too long: keep a window of songs around the playing one.
+        if tracks.count > Self.maxTracks {
+            let start = min(max(keptIndex - Self.maxTracks / 2, 0), tracks.count - Self.maxTracks)
+            kept = Array(tracks[start..<(start + Self.maxTracks)])
+            keptIndex -= start
+        }
+        let entry = EarlierQueue(id: UUID(), savedAt: now, title: Self.title(for: kept), tracks: kept, index: keptIndex)
+        var list = entries
+        // Same songs in the same order as the newest entry: replace it.
+        if let newest = list.first, newest.tracks.map({ $0.key }) == kept.map({ $0.key }) {
+            list.removeFirst()
+        }
+        list.insert(entry, at: 0)
+        entries = Array(list.prefix(Self.limit))
+        save()
     }
 
     func remove(id: UUID) {
-        // TODO(queue-history builder)
+        guard entries.contains(where: { $0.id == id }) else { return }
+        entries.removeAll { $0.id == id }
+        save()
     }
 
     func clear() {
-        // TODO(queue-history builder)
+        entries = []
+        save()
+    }
+
+    // Write the current list to the file on the background queue (atomic, so a crash can't leave half a file).
+    private func save() {
+        guard let file = file else { return }
+        let snapshot = entries
+        writer.async {
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .secondsSince1970
+            guard let data = try? encoder.encode(snapshot) else { return }
+            try? data.write(to: file, options: .atomic)
+        }
     }
 
     // The name shown for a queue. All songs on one album (same albumKey) -> that album's name.
     // Else the distinct artists (shownArtist) in queue order: one -> "A", two -> "A and B",
     // more -> "A, B and more". No songs -> "Queue".
     static func title(for tracks: [Track]) -> String {
-        // TODO(queue-history builder)
-        return "Queue"
+        guard let first = tracks.first else { return "Queue" }
+        if tracks.allSatisfy({ $0.albumKey == first.albumKey }) && !first.album.isEmpty { return first.album }
+        var artists: [String] = []
+        for t in tracks where !artists.contains(t.shownArtist) { artists.append(t.shownArtist) }
+        switch artists.count {
+        case 1: return artists[0]
+        case 2: return "\(artists[0]) and \(artists[1])"
+        default: return "\(artists[0]), \(artists[1]) and more"
+        }
     }
 }
