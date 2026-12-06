@@ -168,6 +168,7 @@ final class WidgetSync {
     private var lastDuration = 0.0
     private var lastSong: WidgetSong?
     private var lastLiked: Bool?
+    private var lastMixAt: Date?       // when the lined-up AutoMix blend starts (nil = none)
     private var lastFake = false
 
     private var activity: Activity<GufyActivityAttributes>?
@@ -278,6 +279,17 @@ final class WidgetSync {
         pushActivity(isFake: lastFake)
     }
 
+    // The AutoMix blend was lined up, dropped or started, or play/pause or a seek moved its start.
+    // Only these events reach here (never a tick). Does nothing visible while the Live Activity is
+    // off or the music is paused (the next play/pause update carries it).
+    func mixCountdownChanged(_ mixAt: Date?) {
+        if let old = lastMixAt, let new = mixAt, abs(old.timeIntervalSince(new)) < 1 { return }
+        if lastMixAt == nil && mixAt == nil { return }
+        lastMixAt = mixAt
+        guard WidgetSync.liveActivityEnabled, lastSong != nil, lastPlaying == true else { return }
+        pushActivity(isFake: lastFake)
+    }
+
     func mixesChanged(id: String?, name: String?) {
         Task { await writer.mixChanged(id: id, name: name) }
     }
@@ -326,7 +338,8 @@ final class WidgetSync {
         let state = GufyActivityAttributes.ContentState(
             title: song.title, artist: song.artist, coverFile: song.coverFile, tint: song.tint,
             isPlaying: lastPlaying ?? false, elapsed: lastElapsed, duration: lastDuration,
-            start: lastStart ?? Date(), liked: lastLiked, speed: lastSpeed)
+            start: lastStart ?? Date(), liked: lastLiked, speed: lastSpeed,
+            mixAt: (lastPlaying ?? false) ? lastMixAt : nil)
         if !state.isPlaying && WidgetSync.liveActivityClosesOnPause {
             submit(.endAfterPause(state))
         } else {

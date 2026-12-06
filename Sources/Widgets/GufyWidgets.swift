@@ -136,6 +136,7 @@ struct GufyLiveActivityWidget: Widget {
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: 8) {
+                        MixInLabel(state: context.state)
                         ActivityProgress(state: context.state)
                         ActivityButtons(state: context.state)
                     }
@@ -143,7 +144,16 @@ struct GufyLiveActivityWidget: Widget {
             } compactLeading: {
                 WidgetCover(song: song, folder: folder, corner: 5).frame(width: 22)
             } compactTrailing: {
-                Image(systemName: "waveform").foregroundColor(WidgetStyle.accent(context.state.tint))
+                // While a blend is lined up the compact island counts down to it; otherwise the usual icon.
+                if context.state.isPlaying, let at = context.state.mixAt, at > Date() {
+                    Text(timerInterval: Date()...at, countsDown: true, showsHours: false)
+                        .font(WidgetStyle.medium(12))
+                        .monospacedDigit()
+                        .foregroundColor(accent)
+                        .frame(width: 36)
+                } else {
+                    Image(systemName: "waveform").foregroundColor(accent)
+                }
             } minimal: {
                 Image(systemName: "waveform").foregroundColor(WidgetStyle.accent(context.state.tint))
             }

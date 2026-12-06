@@ -12,6 +12,9 @@ final class AutoMixModel: ObservableObject {
     @Published var gapless: Bool { didSet { if gapless != oldValue { save(gapless, Self.gaplessKey) } } }
     @Published var longBlends: Bool { didSet { if longBlends != oldValue { save(longBlends, Self.longKey) } } }
     @Published var style: AutoMixStyle { didSet { if style != oldValue { defaultsSave(style.rawValue, Self.styleKey) } } }
+    // "Next mix style" (Now Playing > More): a style for the next blend only. nil = Default (the Settings style).
+    // The player puts it back to nil once that blend has played or a song change dropped it.
+    @Published var nextMixStyle: AutoMixStyle? = nil
     @Published var mobileData: Bool { didSet { if mobileData != oldValue { save(mobileData, Self.mobileDataKey) } } }
 
     static let enabledKey = "automix.enabled"
@@ -85,9 +88,12 @@ final class AutoMixModel: ObservableObject {
     }
 
     // Makes one blend. A 403 is remembered (until the next sign-in) and thrown again.
-    func make(out: BlendSong, in incoming: BlendSong, position: Double) async throws -> MadeBlend {
+    // `earliest` (optional) is the earliest second the blend may start ("Mix into this now"); `oneOff` is the Next mix style.
+    func make(out: BlendSong, in incoming: BlendSong, position: Double, earliest: Double? = nil,
+              oneOff: AutoMixStyle? = nil) async throws -> MadeBlend {
         do {
-            return try await maker.make(out: out, in: incoming, position: position, options: options)
+            return try await maker.make(out: out, in: incoming, position: position, earliest: earliest,
+                                        options: options(oneOff: oneOff))
         } catch GufyError.notAllowed {
             notAllowed = true
             throw GufyError.notAllowed
@@ -96,6 +102,11 @@ final class AutoMixModel: ObservableObject {
 
     // The blend options for the style chosen now ("Longer blends" counts for Smooth and Natural).
     var options: AutoMixOptions { style.options(longerBlends: longBlends) }
+
+    // The options for one blend: the one-off style when there is one, else the Settings style.
+    func options(oneOff: AutoMixStyle?) -> AutoMixOptions {
+        return (oneOff ?? style).options(longerBlends: longBlends)
+    }
 
     private func defaultsSave(_ value: String, _ key: String) {
         guard persists else { return }

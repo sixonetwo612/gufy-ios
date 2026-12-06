@@ -378,6 +378,27 @@ struct ActivityProgress: View {
     }
 }
 
+// "Mix in 0:12": the system counts down to the AutoMix blend (the app is not woken for it).
+// Shows nothing when no blend is lined up, the music is paused or the moment has passed.
+struct MixInLabel: View {
+    let state: GufyActivityAttributes.ContentState
+
+    var body: some View {
+        if state.isPlaying, let at = state.mixAt, at > Date() {
+            HStack(spacing: 4) {
+                Image(systemName: "wand.and.stars").font(.system(size: 11))
+                Text("Mix in").font(WidgetStyle.medium(12))
+                Text(timerInterval: Date()...at, countsDown: true, showsHours: false)
+                    .font(WidgetStyle.medium(12))
+                    .monospacedDigit()
+                    .frame(width: 38, alignment: .leading)
+            }
+            .foregroundColor(WidgetStyle.accent(state.tint))
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
 // The heart: iOS flips it the moment it is tapped, like the play button.
 struct LikeToggleStyle: ToggleStyle {
     var tint: WidgetTint?
@@ -434,6 +455,7 @@ struct LiveActivityBannerView: View {
                 }
                 Spacer(minLength: 0)
             }
+            MixInLabel(state: state)
             ActivityProgress(state: state)
             ActivityButtons(state: state)
         }
