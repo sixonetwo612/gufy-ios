@@ -170,7 +170,7 @@ final class MilkEngineTests: XCTestCase {
         e.select(3)
         XCTAssertFalse(e.isCutting)
         e.select(500)
-        XCTAssertEqual(e.selected, 69)
+        XCTAssertEqual(e.selected, 71)
         e.select(-4)
         XCTAssertEqual(e.selected, 0)
     }
