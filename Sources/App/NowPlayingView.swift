@@ -288,6 +288,7 @@ private struct NowPlayingSheets: ViewModifier {
     @EnvironmentObject private var stemMixer: StemMixerModel
     @EnvironmentObject private var songInfo: SongInfoModel
     @EnvironmentObject private var equalizer: EqualizerModel
+    @EnvironmentObject private var automix: AutoMixModel
     @Binding var showQueue: Bool
     @Binding var showSongInfo: Bool
     @Binding var showKaraoke: Bool
@@ -310,6 +311,7 @@ private struct NowPlayingSheets: ViewModifier {
                 .environmentObject(karaoke)
                 .environmentObject(stemMixer)
                 .environmentObject(model)
+                .environmentObject(automix)
                 .presentationDetents([.medium, .large])
             }
             .sheet(isPresented: $showSongInfo) {
@@ -366,6 +368,7 @@ private struct NowPlayingMoreSheet: View {
     @EnvironmentObject private var mixes: MixesModel
     @EnvironmentObject private var karaoke: KaraokeModel
     @EnvironmentObject private var stemMixer: StemMixerModel
+    @EnvironmentObject private var automix: AutoMixModel
     let choose: (NowPlayingView.MoreChoice) -> Void
 
     var body: some View {
@@ -413,6 +416,7 @@ private struct NowPlayingMoreSheet: View {
                             on: karaoke.mode != .normal, accent: accent) { choose(.karaoke) }
                         row("slider.vertical.3", stemMixer.levels.isFlat ? "Mixer" : "Mixer on", id: "stemMixerButton",
                             on: !stemMixer.levels.isFlat, accent: accent) { choose(.mixer) }
+                        if automix.enabled { nextMixStyleRow(accent: accent) }
                     }
                     if let track = track {
                         AboutAlbumCard(track: track, accent: accent)
@@ -450,6 +454,41 @@ private struct NowPlayingMoreSheet: View {
         .buttonStyle(.plain)
         .accessibilityLabel(title)
         .accessibilityIdentifier(id)
+    }
+
+    // "Next mix style": a style for the next blend only. Default = the style chosen in Settings.
+    private func nextMixStyleRow(accent: Color) -> some View {
+        let current = automix.nextMixStyle?.title ?? "Default"
+        return Menu {
+            Picker("Next mix style", selection: $automix.nextMixStyle) {
+                Text("Default").tag(AutoMixStyle?.none)
+                ForEach(AutoMixStyle.allCases) { style in
+                    Text(style.title).tag(AutoMixStyle?.some(style))
+                }
+            }
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "wand.and.stars")
+                    .frame(width: 28)
+                    .foregroundColor(automix.nextMixStyle == nil ? Velvet.Color.muted : accent)
+                Text("Next mix style")
+                    .font(Velvet.Font.semibold(16, relativeTo: .body))
+                    .foregroundColor(Velvet.Color.text)
+                Spacer()
+                Text(current)
+                    .font(Velvet.Font.medium(14, relativeTo: .body))
+                    .foregroundColor(Velvet.Color.muted)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.footnote)
+                    .foregroundColor(Velvet.Color.faint)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .velvetCard()
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Next mix style, \(current)")
+        .accessibilityIdentifier("nextMixStyleButton")
     }
 
     private var repeatWord: String {
@@ -662,7 +701,7 @@ struct StatePills: View {
             case .one: VelvetTag(text: "Repeat one", icon: "repeat.1", highlighted: true)
             }
             // A blend into the next song is lined up.
-            if player.blendAhead {
+            if player.blendAhead || player.mixNowWaiting {
                 VelvetTag(text: "Mix", icon: "wand.and.stars", highlighted: true)
             }
         }

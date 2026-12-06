@@ -23,11 +23,18 @@ import UIKit
 final class PlayerModel: ObservableObject {
     @Published private(set) var queue = PlayQueue()
     @Published private(set) var isPlaying = false {
-        didSet { if isPlaying != oldValue { listening?.setPlaying(isPlaying) } }
+        didSet {
+            if isPlaying != oldValue {
+                listening?.setPlaying(isPlaying)
+                refreshMixCountdown()      // play/pause moves (or hides) "Mix in ..." in the island
+            }
+        }
     }
     @Published private(set) var errorMessage: String?
     // True while an AutoMix blend is lined up for the next change of song (shows the "Mix" pill).
     @Published private(set) var blendAhead = false
+    // True while "Mix into this now" waits for its blend (the "Mix" pill shows then too).
+    @Published private(set) var mixNowWaiting = false
 
     // "Stop after this song / album": when it is reached the music stops, paused, with the next song ready.
     // Clears itself after it fires, or when a new queue is started.
@@ -50,6 +57,10 @@ final class PlayerModel: ObservableObject {
             // A new style drops a blend lined up under the old one, as the switch above does.
             automix.$style.dropFirst().sink { [weak self] _ in
                 Task { @MainActor in self?.automixSettingsChanged() }
+            }.store(in: &automixBag)
+            // "Next mix style": a blend already asked for under another style is dropped and asked again.
+            automix.$nextMixStyle.dropFirst().sink { [weak self] style in
+                Task { @MainActor in self?.nextMixStyleChanged(to: style) }
             }.store(in: &automixBag)
         }
     }
@@ -131,7 +142,9 @@ final class PlayerModel: ObservableObject {
         didSet {
             // A gapless join is not an AutoMix blend, so the UI must not show the badge for it.
             blendAhead = queuedBlend != nil && queuedBlend?.gapless == false
+            if blendAhead { mixNowLinedUp() }
             refreshBlendGuard()
+            refreshMixCountdown()
         }
     }
     private var activeBlend: (token: Int, offset: Double, incomingFrom: Double, files: [URL])? {
@@ -157,6 +170,12 @@ final class PlayerModel: ObservableObject {
     private var lastNetwork: NetworkState?          // the network as of the last time we looked (for restarting downloads)
     private var blendLoggedSkip = ""
     private var automixBag = Set<AnyCancellable>()
+    // "Mix into this now": the queue place waited for, and when the tap was. The deadline is one wait (no polling).
+    private var mixNow: (queueID: Int, askedAt: Date)?
+    private var mixNowTask: Task<Void, Never>?
+    // What the blend asked for now was asked with, so a changed "Next mix style" can tell it must ask again.
+    private var blendAsked = false
+    private var blendAskedStyle: AutoMixStyle?
 
     // True for a few seconds after a song was started: background work waits for this to pass.
     var isStartingSong: Bool { Date().timeIntervalSince(lastLoad) < 4 }
@@ -474,6 +493,7 @@ final class PlayerModel: ObservableObject {
         player.seek(to: target) { [weak self] _ in
             Task { @MainActor in
                 self?.scheduleHandover()
+                self?.refreshMixCountdown()     // the blend is now a different time away
                 self?.publishNowPlaying()
                 self?.objectWillChange.send()   // lets the progress bar show the new spot
                 self?.scheduleAutoMix()
@@ -916,6 +936,8 @@ final class PlayerModel: ObservableObject {
         queue.advanceAfterEnd()
         forgetQueued()
         cancelBlendWork()
+        clearMixNow()
+        resetNextMixStyle()      // "Next mix style" was for the blend that has just played (or been dropped)
         if wasBlend, let queued = queuedBlend {
             activeBlend = (queued.token, queued.offset, queued.incomingFrom, queued.files)
             queuedBlend = nil
@@ -1451,6 +1473,8 @@ final class PlayerModel: ObservableObject {
 
     private func resetBlend() {
         cancelBlendWork()
+        clearMixNow()
+        resetNextMixStyle()
         clearQueuedBlend(reason: "reload")
         activeBlend = nil
     }
@@ -1484,9 +1508,13 @@ final class PlayerModel: ObservableObject {
         guard blendTask == nil, queuedBlend == nil, !waitingForRetry else { return }
         guard player.currentItem != nil, let current = queue.current,
               let upcoming = upcomingForPlayer() else { return }
+        // "Mix into this now" waits for the song it was asked for; if that is no longer the next song it is forgotten.
+        if let waiting = mixNow, waiting.queueID != upcoming.id { clearMixNow() }
+        let mixingNow = mixNow != nil
         if let reason = AutoMixRules.skipReason(out: current.track, incoming: upcoming.track,
                                                 repeatOne: queue.repeatMode == .one,
                                                 gapless: automix.gapless, enabled: automix.enabled) {
+            if mixingNow { mixNowFallback(reason: reason); return }
             let memo = "\(current.id):\(upcoming.id):\(reason)"
             if reason != "off", memo != blendLoggedSkip {
                 blendLoggedSkip = memo
@@ -1495,6 +1523,7 @@ final class PlayerModel: ObservableObject {
             return
         }
         if let reason = automix.blockReason(network: app.network.state) {
+            if mixingNow { mixNowFallback(reason: reason); return }
             let memo = "\(current.id):\(upcoming.id):\(reason)"
             if memo != blendLoggedSkip {
                 blendLoggedSkip = memo
@@ -1507,10 +1536,12 @@ final class PlayerModel: ObservableObject {
         automix.warm([blendSong(for: current.track), blendSong(for: upcoming.track)].compactMap { $0 },
                      network: app.network.state)
         let pair = "\(current.id):\(upcoming.id)"
+        if mixingNow { blendTried.remove(pair) }       // asked for by the person: try again
         guard !blendTried.contains(pair) else { return }
         let total = Double(current.track.durationMs ?? 0) / 1000.0
         // Ask a little BEFORE the window opens, so the blend is queued well before the splice.
-        if windowReached || AutoMixGap.shouldAsk(position: elapsed(), duration: total, window: automix.window) {
+        // "Mix into this now" skips the window altogether.
+        if windowReached || mixingNow || AutoMixGap.shouldAsk(position: elapsed(), duration: total, window: automix.window) {
             beginBlend(out: current, incoming: upcoming, pair: pair)
             return
         }
@@ -1521,6 +1552,99 @@ final class PlayerModel: ObservableObject {
         blendBoundary = addMark(mark) { [weak self] in
             Task { @MainActor in self?.scheduleAutoMix(windowReached: true) }
         }
+    }
+
+    // MARK: Next mix style, "Mix into this now", and the island countdown
+
+    // The one-off style goes back to Default. Quietly: nothing is asked again.
+    private func resetNextMixStyle() {
+        blendAsked = false
+        blendAskedStyle = nil
+        if let automix = automix, automix.nextMixStyle != nil { automix.nextMixStyle = nil }
+    }
+
+    // The person picked another "Next mix style". A blend already asked for (or lined up) under a different
+    // style is dropped and asked again, the same way as when an AutoMix setting changes.
+    private func nextMixStyleChanged(to style: AutoMixStyle?) {
+        guard blendAsked, style != blendAskedStyle else { return }
+        Log.shared.write("automix next style changed, asking again")
+        blendAsked = false
+        automixSettingsChanged()
+    }
+
+    // True when "Mix into this now" may be offered: AutoMix is on, a song is playing and the network rules allow a blend.
+    var canMixIntoNow: Bool {
+        guard let automix = automix, automix.enabled, hasSong, isPlaying else { return false }
+        return automix.blockReason(network: app.network.state) == nil
+    }
+
+    // "Mix into this now": the song becomes the next one, is fetched now, and a blend is asked for at once
+    // (no 150 s wait; it may start 12 s from now). If no blend is lined up within 25 s, or it cannot be made,
+    // the player simply skips to that song with the normal change.
+    func mixIntoNow(_ track: Track) {
+        guard canMixIntoNow, let current = queue.current else {
+            QueueActions.playNext(track, player: self)
+            return
+        }
+        // The song goes next; adding it already starts fetching it (the usual prefetch).
+        let ids = playNext([track])
+        guard let id = ids.first else { return }
+        Log.shared.write("automix now ask")
+        clearMixNow()
+        let total = Double(current.track.durationMs ?? 0) / 1000.0
+        let reason = MixNowRules.fallbackReason(position: elapsed(), outgoingDuration: total,
+                                                incomingDuration: Double(track.durationMs ?? 0) / 1000.0,
+                                                repeatOne: queue.repeatMode == .one)
+        mixNow = (id, Date())
+        if let reason = reason {
+            mixNowFallback(reason: reason)
+            return
+        }
+        mixNowWaiting = true
+        // One wait for the deadline (not polling): if no blend is lined up by then, skip to the song.
+        mixNowTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(MixNowRules.waitSeconds))
+            guard !Task.isCancelled else { return }
+            self?.mixNowFallback(reason: "no blend in time")
+        }
+        // Whatever was being made for the old next song is not wanted; ask for the new pair at once.
+        cancelBlendWork()
+        if queuedBlend != nil { dropQueuedBlend(reason: "mix now") }
+        scheduleAutoMix(windowReached: true)
+    }
+
+    private func clearMixNow() {
+        mixNow = nil
+        mixNowTask?.cancel()
+        mixNowTask = nil
+        if mixNowWaiting { mixNowWaiting = false }
+    }
+
+    // The blend for "Mix into this now" is lined up.
+    private func mixNowLinedUp() {
+        guard mixNow != nil else { return }
+        Log.shared.write("automix now ready")
+        clearMixNow()
+    }
+
+    // No blend: skip to the song the person asked for, with the normal gapless or crossfade change.
+    private func mixNowFallback(reason: String) {
+        guard let waiting = mixNow else { return }
+        clearMixNow()
+        Log.shared.write("automix now fallback reason=\(reason)")
+        cancelBlendWork()
+        jump(toQueueID: waiting.queueID)
+    }
+
+    // Tells the lock screen / Dynamic Island when the lined-up blend starts. Called only when something
+    // changes (lined up, dropped, started, pause/resume, seek); the system counts down by itself.
+    // There is no playback speed setting yet, so the speed is 1; MixCountdown already divides by it.
+    private func refreshMixCountdown() {
+        var at: Date?
+        if isPlaying, let queued = queuedBlend, !queued.gapless, player.currentItem != nil {
+            at = MixCountdown.mixAt(join: queued.outgoingEnd, position: elapsed(), speed: 1, now: Date())
+        }
+        WidgetSync.shared.mixCountdownChanged(at)
     }
 
     // MARK: gapless joins
@@ -1641,11 +1765,19 @@ final class PlayerModel: ObservableObject {
         blendIsGapless = false
         // Asking early must not move the blend earlier: the server sees the playhead no earlier than the window start.
         let total = Double(out.track.durationMs ?? 0) / 1000.0
-        let position = AutoMixGap.serverPosition(position: elapsed(), duration: total, window: automix.window)
+        // "Mix into this now": the real playhead, and the blend may start 12 s from now (not the usual rule).
+        let mixingNow = mixNow?.queueID == incoming.id
+        let position = mixingNow ? elapsed()
+            : AutoMixGap.serverPosition(position: elapsed(), duration: total, window: automix.window)
+        let earliest: Double? = mixingNow ? MixNowRules.earliest(position: position) : nil
+        // The one-off "Next mix style" (nil = the Settings style), remembered so a change of it asks again.
+        let oneOff = automix.nextMixStyle
+        blendAsked = true
+        blendAskedStyle = oneOff
         Log.shared.write("automix ask leftMs=\(Int(max(0, total - elapsed()) * 1000))")
         blendTask = Task { [weak self] in
             do {
-                let made = try await automix.make(out: outSong, in: inSong, position: position)
+                let made = try await automix.make(out: outSong, in: inSong, position: position, earliest: earliest, oneOff: oneOff)
                 guard let self = self, !Task.isCancelled, run == self.blendRun else { return }
                 await self.applyBlend(made, outgoingFile: outSong.file, incomingFile: inSong.file, outID: out.id, nextID: incoming.id, run: run)
             } catch {
@@ -1657,6 +1789,7 @@ final class PlayerModel: ObservableObject {
                     why = "not allowed"
                 }
                 Log.shared.write("automix skipped reason=\(why)")
+                if self.mixNow != nil { self.mixNowFallback(reason: why) }
             }
             if let self = self, run == self.blendRun { self.blendTask = nil }
         }
@@ -1688,7 +1821,9 @@ final class PlayerModel: ObservableObject {
                 secondsLeft: planned.outgoingEnd - elapsed())
         }
         guard let outItem = player.currentItem, stale(outItem) == nil else {
-            Log.shared.write("\(tag) dropped reason=\(stale(player.currentItem) ?? "changed") (stale)")
+            let why = stale(player.currentItem) ?? "changed"
+            Log.shared.write("\(tag) dropped reason=\(why) (stale)")
+            if why == "late", !gapless, mixNow != nil { mixNowFallback(reason: "late") }
             return
         }
         Log.shared.write("\(tag) arrival start")
@@ -1801,6 +1936,7 @@ final class PlayerModel: ObservableObject {
             blendInFlight = []
             refreshBlendGuard()
             Log.shared.write("\(tag) dropped reason=\(reason) (stale)")
+            if reason == "late", !gapless, mixNow != nil { mixNowFallback(reason: "late") }
             return
         }
         queuedBlend = AppliedBlend(token: registered.token, outgoing: outItem, offset: splice.incomingOffset,

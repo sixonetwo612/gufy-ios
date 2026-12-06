@@ -28,6 +28,12 @@ private struct TrackMenu: ViewModifier {
             Button(action: { QueueActions.playNext(track, player: player) }) {
                 Label("Play next", systemImage: "text.line.first.and.arrowtriangle.forward")
             }
+            if player.canMixIntoNow {
+                Button(action: { player.mixIntoNow(track) }) {
+                    Label("Mix into this now", systemImage: "wand.and.stars")
+                }
+                .accessibilityIdentifier("mixIntoNowMenuItem")
+            }
             Button(action: { QueueActions.playLast(track, player: player) }) {
                 Label("Play last", systemImage: "text.line.last.and.arrowtriangle.forward")
             }
@@ -59,6 +65,13 @@ private struct ListQueueSwipe: ViewModifier {
             }
             .tint(.indigo)
             .accessibilityIdentifier("playNextButton")
+            if player.canMixIntoNow {
+                Button(action: { player.mixIntoNow(track) }) {
+                    Label("Mix into this now", systemImage: "wand.and.stars")
+                }
+                .tint(.purple)
+                .accessibilityIdentifier("mixIntoNowButton")
+            }
             Button(action: { QueueActions.playLast(track, player: player) }) {
                 Label("Play last", systemImage: "text.line.last.and.arrowtriangle.forward")
             }
@@ -77,11 +90,12 @@ private struct DragQueueSwipe: ViewModifier {
     @State private var startOffset: CGFloat = 0
     @State private var isOpen = false
 
-    private let openWidth: CGFloat = 176
-    private let fullSwipe: CGFloat = 260
+    // Two buttons, or three when "Mix into this now" is offered.
+    private var openWidth: CGFloat { player.canMixIntoNow ? 264 : 176 }
+    private var fullSwipe: CGFloat { openWidth + 84 }
 
     private func clamp(_ value: CGFloat) -> CGFloat {
-        min(max(value, 0), 320)
+        min(max(value, 0), fullSwipe + 60)
     }
 
     private func close() {
@@ -102,7 +116,7 @@ private struct DragQueueSwipe: ViewModifier {
                 Text(title).font(Velvet.Font.medium(11, relativeTo: .caption)).lineLimit(1)
             }
             .foregroundColor(.white)
-            .frame(width: openWidth / 2, height: 56)
+            .frame(width: openWidth / (player.canMixIntoNow ? 3 : 2), height: 56)
             .frame(maxHeight: .infinity)
             .background(colour)
         }
@@ -116,6 +130,11 @@ private struct DragQueueSwipe: ViewModifier {
                 HStack(spacing: 0) {
                     actionButton("Play next", "text.line.first.and.arrowtriangle.forward", "playNextButton", .indigo) {
                         QueueActions.playNext(track, player: player)
+                    }
+                    if player.canMixIntoNow {
+                        actionButton("Mix now", "wand.and.stars", "mixIntoNowButton", .purple) {
+                            player.mixIntoNow(track)
+                        }
                     }
                     actionButton("Play last", "text.line.last.and.arrowtriangle.forward", "playLastButton", .teal) {
                         QueueActions.playLast(track, player: player)

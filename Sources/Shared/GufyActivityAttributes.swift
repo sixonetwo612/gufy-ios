@@ -15,6 +15,7 @@ struct GufyActivityAttributes: ActivityAttributes {
         var duration: Double         // length of the song in seconds (0 = unknown)
         var start: Date              // when the song began, assuming it plays on: now - elapsed
         var liked: Bool?             // the heart; nil = not known (or an activity from an older version)
+        var mixAt: Date? = nil       // when the lined-up AutoMix blend starts (the island counts down to it); nil = none, or an older version
     }
 }
 

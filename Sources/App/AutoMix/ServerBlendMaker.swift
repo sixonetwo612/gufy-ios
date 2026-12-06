@@ -45,6 +45,10 @@ final class ServerBlendMaker: BlendMaker, @unchecked Sendable {
     }
 
     func make(out: BlendSong, in incoming: BlendSong, position: Double, options: AutoMixOptions) async throws -> MadeBlend {
+        return try await make(out: out, in: incoming, position: position, earliest: nil, options: options)
+    }
+
+    func make(out: BlendSong, in incoming: BlendSong, position: Double, earliest: Double?, options: AutoMixOptions) async throws -> MadeBlend {
         // 1. The songs' names. Only a cached Original can be hashed (or one hashed earlier).
         guard let outHash = await songHash(of: out),
               let inHash = await songHash(of: incoming) else {
@@ -60,7 +64,7 @@ final class ServerBlendMaker: BlendMaker, @unchecked Sendable {
         let ownKey = AutoMixKey.make(outHash: outHash, inHash: inHash, rate: rate, options: options)
         var key = learned(for: ownKey) ?? ownKey
         var ask = AutoMixAsk(key: key, rate: rate,
-                             earliest: AutoMixRules.earliest(position: position, outgoingDuration: out.duration),
+                             earliest: earliest ?? AutoMixRules.earliest(position: position, outgoingDuration: out.duration),
                              position: position, inDuration: incoming.duration > 0 ? incoming.duration : nil,
                              options: options)
         var retriedName = false

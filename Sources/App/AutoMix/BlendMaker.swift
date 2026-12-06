@@ -29,9 +29,18 @@ struct MadeBlend {
 protocol BlendMaker {
     // `options` are the blend options for the chosen style. `position` is the playhead in the outgoing song now, in seconds.
     func make(out: BlendSong, in incoming: BlendSong, position: Double, options: AutoMixOptions) async throws -> MadeBlend
+    // The same, with an explicit "earliest second the blend may start" ("Mix into this now").
+    // nil = the usual rule (AutoMixRules.earliest). Makers that do not care can leave the default.
+    func make(out: BlendSong, in incoming: BlendSong, position: Double, earliest: Double?, options: AutoMixOptions) async throws -> MadeBlend
     // Asks the server to start analysing these songs now. Never throws and never waits for the
     // analysis to finish, so a blend asked for later finds the songs already done.
     func warm(_ songs: [BlendSong]) async
+}
+
+extension BlendMaker {
+    func make(out: BlendSong, in incoming: BlendSong, position: Double, earliest: Double?, options: AutoMixOptions) async throws -> MadeBlend {
+        return try await make(out: out, in: incoming, position: position, options: options)
+    }
 }
 
 // Why a blend could not be made. The names go to the log (never a hash, song or address).
