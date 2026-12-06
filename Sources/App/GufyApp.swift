@@ -61,6 +61,8 @@ struct GufyApp: App {
         _edgeViz = StateObject(wrappedValue: edge)
         // AutoMix: blends made by the Gufy server (the demo uses a fake maker with -FakeAutoMix).
         let demo = ProcessInfo.processInfo.arguments.contains("-FakePlex")
+        // Fake mode and UI tests never touch the real earlier-queues file.
+        if demo { QueueHistory.shared = QueueHistory(file: nil) }
         // One book of song hashes for everything that names songs to the server.
         let hashes = HashBook()
         let maker: BlendMaker

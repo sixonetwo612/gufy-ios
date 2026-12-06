@@ -2,16 +2,12 @@ import XCTest
 @testable import GufyPlayer
 
 // Earlier queues (Sources/Core/QueueHistory.swift). Pins the rules at the top of QueueHistory.
-// Skipped until the queue-history piece is built: the builder removes the `try skipUntilBuilt()` lines.
 final class QueueHistoryTests: XCTestCase {
-    private func skipUntilBuilt() throws { throw XCTSkip("QueueHistory not built yet") }
-
     private func songs(_ n: Int, album: String = "", artist: String = "A") -> [Track] {
         (0..<n).map { Track(key: "\(album)\($0)", title: "Song \($0)", artist: artist, album: album, albumKey: album) }
     }
 
     func testNewestFirstAndLimit() throws {
-        try skipUntilBuilt()
         let history = QueueHistory(file: nil)
         for i in 0..<(QueueHistory.limit + 5) {
             history.record(tracks: songs(3, album: "al\(i)"), index: 0, now: Date(timeIntervalSince1970: Double(i)))
@@ -21,7 +17,6 @@ final class QueueHistoryTests: XCTestCase {
     }
 
     func testShortQueueNotKept() throws {
-        try skipUntilBuilt()
         let history = QueueHistory(file: nil)
         history.record(tracks: songs(1), index: 0)
         history.record(tracks: [], index: 0)
@@ -29,7 +24,6 @@ final class QueueHistoryTests: XCTestCase {
     }
 
     func testSameSongsReplaceNewest() throws {
-        try skipUntilBuilt()
         let history = QueueHistory(file: nil)
         history.record(tracks: songs(4, album: "x"), index: 0, now: Date(timeIntervalSince1970: 1))
         history.record(tracks: songs(4, album: "x"), index: 2, now: Date(timeIntervalSince1970: 2))
@@ -39,7 +33,6 @@ final class QueueHistoryTests: XCTestCase {
     }
 
     func testLongQueueKeepsSongsAroundIndex() throws {
-        try skipUntilBuilt()
         let history = QueueHistory(file: nil)
         history.record(tracks: songs(1000), index: 700)
         let entry = try XCTUnwrap(history.entries.first)
@@ -48,7 +41,6 @@ final class QueueHistoryTests: XCTestCase {
     }
 
     func testFileRoundTripAndBrokenFile() throws {
-        try skipUntilBuilt()
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("qh-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }
         let history = QueueHistory(file: url)
@@ -64,7 +56,6 @@ final class QueueHistoryTests: XCTestCase {
     }
 
     func testRemoveAndClear() throws {
-        try skipUntilBuilt()
         let history = QueueHistory(file: nil)
         history.record(tracks: songs(3, album: "a"), index: 0)
         history.record(tracks: songs(3, album: "b"), index: 0)
@@ -75,7 +66,6 @@ final class QueueHistoryTests: XCTestCase {
     }
 
     func testTitle() throws {
-        try skipUntilBuilt()
         XCTAssertEqual(QueueHistory.title(for: []), "Queue")
         XCTAssertEqual(QueueHistory.title(for: [Track(key: "1", title: "t", artist: "X", album: "Blue", albumKey: "b"),
                                                 Track(key: "2", title: "u", artist: "X", album: "Blue", albumKey: "b")]),
