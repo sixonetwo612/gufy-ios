@@ -21,7 +21,7 @@ enum GaplessJoinMaker {
     // BlendFiles.write. The returned blend has `edges` nil (no alignment is needed: the audio is the song's own).
     // Throws when a file cannot be read or the outgoing song is shorter than the tail.
     // `fade` (seconds, from CrossfadeRules.seconds) > 0 makes a crossfaded join (CrossfadePlan); 0 = gapless.
-    // TODO(crossfade builder): `fade` is not used yet.
+    // If the fade cannot be made (songs too short, incoming read fails), it falls back to the gapless join.
     static func make(out: URL, incoming: URL, trim: Bool, fade: Double = 0) throws -> (blend: MadeBlend, report: Report) {
         let started = Date()
         let fileA: AVAudioFile
@@ -51,18 +51,40 @@ enum GaplessJoinMaker {
         // The join: A's frames just before its end, as stereo.
         let tailFramesA = Int((GaplessPlan.tailSeconds * rateA).rounded())
         guard endA >= tailFramesA, endA <= totalA else { throw Failure.tooShort }
-        let wantFrames = Int((GaplessPlan.tailSeconds * rateB).rounded())
+
+        // Crossfade: the incoming song's first frames (at rateB) to mix into the end of the join.
+        // Any problem here means no fade: the plain gapless join is made instead.
+        let fadeFramesA = fade > 0 ? Int((fade * rateA).rounded()) : 0
+        let fadeFramesB = fade > 0 ? Int((fade * rateB).rounded()) : 0
+        var incomingLeft: [Float] = []
+        var incomingRight: [Float] = []
+        var fading = false
+        if fadeFramesB > 0, endA >= tailFramesA + fadeFramesA, startB + fadeFramesB <= totalB {
+            let part: [[Float]]?
+            if startB + fadeFramesB <= headChannels[0].count {
+                part = headChannels.map { Array($0[startB..<(startB + fadeFramesB)]) }
+            } else {
+                part = try? read(fileB, from: startB, count: fadeFramesB)
+            }
+            if let part, let first = part.first, first.count == fadeFramesB {
+                incomingLeft = first
+                incomingRight = part.count > 1 ? part[1] : first
+                fading = true
+            }
+        }
+        let pieceFrames = tailFramesA + (fading ? fadeFramesA : 0)
+        let wantFrames = Int((GaplessPlan.tailSeconds * rateB).rounded()) + (fading ? fadeFramesB : 0)
         var left: [Float]
         var right: [Float]
-        // endA is inside the scanned part unless the song is very odd; read more if needed.
-        let first = endA - tailFramesA
+        // The piece is inside the scanned part unless the song is very odd; read more if needed.
+        let first = endA - pieceFrames
         let piece: [[Float]]
         if first >= tailStart && endA - tailStart <= tailChannels[0].count {
             piece = tailChannels.map { Array($0[(first - tailStart)..<(endA - tailStart)]) }
         } else {
-            piece = try read(fileA, from: first, count: tailFramesA)
+            piece = try read(fileA, from: first, count: pieceFrames)
         }
-        guard let pieceLeft = piece.first, pieceLeft.count == tailFramesA else { throw Failure.badPiece }
+        guard let pieceLeft = piece.first, pieceLeft.count == pieceFrames else { throw Failure.badPiece }
         left = pieceLeft
         right = piece.count > 1 ? piece[1] : pieceLeft
         if rateA != rateB {
@@ -73,6 +95,15 @@ enum GaplessJoinMaker {
         if right.count > wantFrames { right.removeLast(right.count - wantFrames) }
         if left.count < wantFrames { left += [Float](repeating: 0, count: wantFrames - left.count) }
         if right.count < wantFrames { right += [Float](repeating: 0, count: wantFrames - right.count) }
+
+        // The crossfade: mix the last fadeFramesB frames with the incoming song's first frames.
+        if fading {
+            let at = wantFrames - fadeFramesB
+            let mixedLeft = CrossfadePlan.mix(out: Array(left[at...]), incoming: incomingLeft)
+            let mixedRight = CrossfadePlan.mix(out: Array(right[at...]), incoming: incomingRight)
+            left.replaceSubrange(at..., with: mixedLeft)
+            right.replaceSubrange(at..., with: mixedRight)
+        }
 
         // Interleave as 32-bit float little-endian, then wrap as a WAV.
         var samples = [UInt32]()
@@ -85,10 +116,13 @@ enum GaplessJoinMaker {
         let wav = BlendWAV.make(pcm: pcm, rate: Int(rateB), fromFrame: 0, toFrame: wantFrames)
         let url = try BlendFiles.write(wav)
 
-        let splice = GaplessPlan.splice(endA: endA, rateA: rateA, startB: startB, rateB: rateB)
+        let splice = fading
+            ? CrossfadePlan.splice(endA: endA, rateA: rateA, startB: startB, rateB: rateB, fade: fade)
+            : GaplessPlan.splice(endA: endA, rateA: rateA, startB: startB, rateB: rateB)
         let report = Report(cutOutMs: Int((Double(totalA - endA) / rateA * 1000).rounded()),
                             cutInMs: Int((Double(startB) / rateB * 1000).rounded()),
-                            makeMs: Int((Date().timeIntervalSince(started) * 1000).rounded()))
+                            makeMs: Int((Date().timeIntervalSince(started) * 1000).rounded()),
+                            fadeMs: fading ? Int((fade * 1000).rounded()) : 0)
         return (MadeBlend(splice: splice, file: url, edges: nil), report)
     }
 
