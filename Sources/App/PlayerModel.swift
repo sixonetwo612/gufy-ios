@@ -339,11 +339,9 @@ final class PlayerModel: ObservableObject {
 
     // The pitch setting for an item: follows the speed like a record, or keeps the pitch (tempo only).
     private func applyPitch(to item: AVPlayerItem) {
-        if PlaybackSpeed.chosen() == PlaybackSpeed.normal {
-            // Normal speed: the player's usual setting, so nothing changes from before this feature.
-            if item.audioTimePitchAlgorithm != .spectral { item.audioTimePitchAlgorithm = .spectral }
-            return
-        }
+        // Normal speed: leave new items on the system default, exactly as before this feature. An item already set
+        // for another speed keeps its setting; at rate 1.0 it plays unchanged either way.
+        if PlaybackSpeed.chosen() == PlaybackSpeed.normal { return }
         item.audioTimePitchAlgorithm = PlaybackSpeed.keepsPitch() ? .timeDomain : .varispeed
     }
 
