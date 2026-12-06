@@ -13,6 +13,16 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
 - Job limit is 75 minutes: a full run plus one rerun went over 45.
 
 ## For Zima
+Phone checks for Batch 6 (2026-12-06, branch `b6` merged into `next`; then Share log and send it):
+- Milk (wave button on Now Playing): tap, star a few looks; Settings > Full-screen visualizer > Preset > Shuffle favourites only
+  shows starred looks. "Change look on the drop" on, a song with a clear drop and the Gufy server signed in: the look cuts at the drop.
+- Pick Cover Pulse and Cover Kaleido with a real cover: the cover shows square, pulses / folds, not stretched or upside down.
+- Settings > Screensaver on, "Only while charging" off, Start after 1 min, play music and leave the phone: Milk with the song
+  caption appears; a tap closes it. With "Only while charging" on it waits for the charger.
+- AirPlay or a cable to a TV: the TV shows Milk while the phone keeps its own screen. Turn "Visualizer on TV" off and on.
+- Lyrics of a song with timed lyrics: the current line lights word by word. Sync button: + / - move the lines, "Tap the line
+  being sung" fixes it in one tap, Reset; the offset stays for that song after closing and also moves the line under the song.
+
 Phone checks for Batch 5a (2026-12-06, branch `b5` merged into `next`; then Share log and send it):
 - Sign in to the Gufy server on Wi-Fi, wait for the library: the log shows `traits` counts. Search: Tempo / Key / Mood chips list songs with a "8A · 124 BPM · Chill" line; "Fits now playing" follows the playing song.
 - Open lyrics of a few songs, then search a word from them: the Lyrics section finds the song with the line.
@@ -285,8 +295,12 @@ Wanted, in build batches (S small, M medium, L large):
       call. After Play in More like this the More sheet stays open behind it.
 - [ ] Batch 5b: party queue (L) - guests add and vote on songs, build on the server's `/api/together` sessions (suggestions,
       votes); work out the guest side first (mockup pick page). Library-wide lyric search on the Gufy server (M).
-- [ ] Batch 6, visualizers and lyrics: favourite looks (S), change look on the drop (S), visualizer made from the cover (M),
-      screensaver mode (M), send the visualizer to a TV (M), fix out-of-sync lyrics (S), word-by-word highlight (M)
+- [x] Batch 6, visualizers and lyrics (built 2026-12-06 on branch `b6`, merged into `next`, not released; phone checks under
+      "For Zima"): favourite looks (star + Shuffle favourites), change look on the drop (song map), Cover Pulse / Cover Kaleido
+      looks, screensaver, visualizer on a TV, per-song lyric sync, word-by-word highlight.
+      Left over: turning "Visualizer on TV" back on may need the TV reconnected; the screensaver briefly shows Milk's look-name
+      pill; over AirPlay the TV shows pretend motion (no levels); the cover looks' sizes are a first guess (tune on a phone);
+      Milk frame time not measured; the lyric line under the song has no word highlight.
 - [ ] Batch 7, offline, stats and care: storage page (S), separate download quality (S), year in review (L), first heard (S),
       streaks and milestones (S), artist stats (S), back up settings to the Gufy server (M)
 Maybe later (21): island sleep timer, up next in the big island, lyric line in the island, big home screen widget, lock screen
