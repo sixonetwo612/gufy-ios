@@ -150,7 +150,9 @@ enum LRC {
         let first = words[0]
         words[0] = LyricWord(time: first.time, text: String(first.text.drop(while: isSpace)))
         let last = words[words.count - 1]
-        words[words.count - 1] = LyricWord(time: last.time, text: last.text.trimmingCharacters(in: .whitespaces))
+        var lastText = last.text           // trailing spaces only: the spaces before it belong to the line
+        while let c = lastText.last, isSpace(c) { lastText.removeLast() }
+        words[words.count - 1] = LyricWord(time: last.time, text: lastText)
         return words
     }
 
