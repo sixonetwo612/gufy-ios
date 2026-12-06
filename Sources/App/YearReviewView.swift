@@ -151,7 +151,7 @@ struct YearReviewView: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func rankList(_ items: [RankedItem], name: (String) -> String) -> some View {
+    private func rankList(_ items: [RankedItem], name: @escaping (String) -> String) -> some View {
         VStack(spacing: 0) {
             ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                 HStack(spacing: 12) {
