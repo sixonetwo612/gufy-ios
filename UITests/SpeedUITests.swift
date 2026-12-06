@@ -43,8 +43,15 @@ final class SpeedUITests: XCTestCase {
         attachScreenshot(named: "40-speed-menu")
         slowed.tap()
 
-        // Close the sheet; the pill shows the speed.
-        app.swipeDown()
+        // Close the sheet by pulling it down from just above the Speed row (inside the sheet, over its top
+        // rows); a plain swipe from the screen centre only scrolled it, and the next tap then hit the sheet.
+        let menuRow = speedMenu.frame
+        let origin = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
+        let grab = origin.withOffset(CGVector(dx: menuRow.midX, dy: max(menuRow.minY - 100, 120)))
+        grab.press(forDuration: 0.1, thenDragTo: origin.withOffset(CGVector(dx: menuRow.midX, dy: app.frame.height - 20)))
+        let sheetGone = NSPredicate(format: "exists == false")
+        expectation(for: sheetGone, evaluatedWith: speedMenu)
+        waitForExpectations(timeout: 15)
         let pill = element(app, "speedPill")
         XCTAssertTrue(pill.waitForExistence(timeout: 15))
         attachScreenshot(named: "41-speed-pill")
@@ -53,7 +60,7 @@ final class SpeedUITests: XCTestCase {
         // Pick Normal from the pill's own menu: the pill goes away.
         sleep(2)
         pill.tap()
-        let normal = element(app, "Normal")
+        let normal = app.buttons["Normal"].firstMatch
         XCTAssertTrue(normal.waitForExistence(timeout: 10))
         normal.tap()
         let gone = NSPredicate(format: "exists == false")
