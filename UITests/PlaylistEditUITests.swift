@@ -34,9 +34,8 @@ final class PlaylistEditUITests: XCTestCase {
         element(app, "renamePlaylist").tap()
         let renameField = app.alerts.textFields.firstMatch
         XCTAssertTrue(renameField.waitForExistence(timeout: 10))
-        renameField.tap()
-        renameField.press(forDuration: 1.0)
-        if app.menuItems["Select All"].waitForExistence(timeout: 2) { app.menuItems["Select All"].tap() }
+        // The field starts with the old name: delete it letter by letter.
+        renameField.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 12))
         renameField.typeText("Renamed Mix")
         app.alerts.buttons["Rename"].tap()
         XCTAssertTrue(app.navigationBars["Renamed Mix"].waitForExistence(timeout: 10))
