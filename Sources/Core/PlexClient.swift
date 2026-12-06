@@ -226,9 +226,92 @@ final class PlexClient: @unchecked Sendable {
         for entry in PlexParse.playlistList(json) {
             let address = server.uri + "/playlists/\(PlexClient.encode(entry.key))/items"
             guard let items = try? await getJSON(try url(address), token: server.token, timeout: 60) else { continue }
-            result.append(Playlist(key: entry.key, title: entry.title, tracks: PlexParse.playlistItems(items)))
+            let found = PlexParse.playlistEntries(items)
+            result.append(Playlist(key: entry.key, title: entry.title, tracks: found.tracks, itemIDs: found.itemIDs))
         }
         return result
+    }
+
+    // MARK: playlist writes
+
+    // How many song ids go in one request.
+    static let playlistChunk = 200
+
+    // The "uri" Plex wants for adding songs (not yet percent-encoded).
+    static func playlistURI(server: PlexServer, ids: [String]) -> String {
+        return "server://\(server.machine)/\(PlexClient.libraryIdentifier)/library/metadata/" + ids.joined(separator: ",")
+    }
+
+    // Makes a playlist (the first chunk of songs with it, the rest added after) and returns its key.
+    func createPlaylist(server: PlexServer, title: String, trackKeys: [String]) async throws -> String {
+        let chunks = PlexClient.chunks(trackKeys)
+        var address = server.uri + "/playlists?type=audio&title=\(PlexClient.encode(title))&smart=0"
+        if let first = chunks.first {
+            address += "&uri=" + PlexClient.encode(PlexClient.playlistURI(server: server, ids: first))
+        }
+        let data = try await write(address, token: server.token, method: "POST")
+        guard let json = try? PlexParse.object(from: data),
+              let key = PlexParse.playlistList(json).first?.key else {
+            throw PlexError("Plex did not say which playlist it made")
+        }
+        if chunks.count > 1 {
+            try await addToPlaylist(server: server, key: key, trackKeys: Array(trackKeys.dropFirst(chunks[0].count)))
+        }
+        return key
+    }
+
+    // Adds songs to the end of a playlist.
+    func addToPlaylist(server: PlexServer, key: String, trackKeys: [String]) async throws {
+        for chunk in PlexClient.chunks(trackKeys) {
+            let uri = PlexClient.encode(PlexClient.playlistURI(server: server, ids: chunk))
+            _ = try await write(server.uri + "/playlists/\(PlexClient.encode(key))/items?uri=\(uri)",
+                                token: server.token, method: "PUT")
+        }
+    }
+
+    // Takes one entry out of a playlist.
+    func removeFromPlaylist(server: PlexServer, key: String, itemID: String) async throws {
+        _ = try await write(server.uri + "/playlists/\(PlexClient.encode(key))/items/\(PlexClient.encode(itemID))",
+                            token: server.token, method: "DELETE")
+    }
+
+    // Moves one entry to sit after another (`after` nil = to the top).
+    func movePlaylistItem(server: PlexServer, key: String, itemID: String, after: String?) async throws {
+        var address = server.uri + "/playlists/\(PlexClient.encode(key))/items/\(PlexClient.encode(itemID))/move"
+        if let after = after { address += "?after=\(PlexClient.encode(after))" }
+        _ = try await write(address, token: server.token, method: "PUT")
+    }
+
+    func renamePlaylist(server: PlexServer, key: String, title: String) async throws {
+        _ = try await write(server.uri + "/playlists/\(PlexClient.encode(key))?title=\(PlexClient.encode(title))",
+                            token: server.token, method: "PUT")
+    }
+
+    func deletePlaylist(server: PlexServer, key: String) async throws {
+        _ = try await write(server.uri + "/playlists/\(PlexClient.encode(key))", token: server.token, method: "DELETE")
+    }
+
+    // Song ids split into requests of at most `playlistChunk`.
+    static func chunks(_ ids: [String]) -> [[String]] {
+        return stride(from: 0, to: ids.count, by: playlistChunk).map {
+            Array(ids[$0..<min($0 + playlistChunk, ids.count)])
+        }
+    }
+
+    // One write to the server. It is tried once only: a repeat could add songs twice.
+    private func write(_ address: String, token: String, method: String) async throws -> Data {
+        guard let url = URL(string: address) else { throw PlexError("bad address") }
+        let request = makeRequest(url, token: token, timeout: 30, method: method)
+        let result: (Data, URLResponse)
+        do {
+            result = try await session.data(for: request)
+        } catch {
+            throw PlexError("\(url.path): \(error.localizedDescription)")
+        }
+        if let http = result.1 as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw PlexError("\(url.path) answered \(http.statusCode)", status: http.statusCode)
+        }
+        return result.0
     }
 
     // The whole library: every music section, then the playlists.

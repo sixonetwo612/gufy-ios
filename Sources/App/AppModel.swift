@@ -53,6 +53,7 @@ final class AppModel: ObservableObject {
     // Wi-Fi or mobile data; the player and the server-address check both read it.
     let network = NetworkWatcher()
     private var repickTask: Task<Void, Never>?
+    private var fakeSerial = 0        // hands out ids for playlists made in -FakePlex mode
     // This install's id for Plex (also used in song addresses).
     var plexClientID: String { client.clientID }
     private var signInTask: Task<Void, Never>?
@@ -460,4 +461,128 @@ final class AppModel: ObservableObject {
         phase = .signedOut
         Log.shared.write("signed out")
     }
+}
+
+// MARK: playlist editing
+
+// Each method does the change (on Plex, or in memory with -FakePlex), then refreshes the playlists.
+// They throw a PlexError whose text is safe to show; use `PlaylistFailure.text` for the alert.
+enum PlaylistFailure {
+    static func text(_ error: Error) -> String {
+        let detail = (error as? PlexError)?.message ?? error.localizedDescription
+        return "Plex could not make that change. Check the connection and try again. (\(detail))"
+    }
+}
+
+extension AppModel {
+    // Makes a playlist of `tracks` (may be empty) and returns its key.
+    @discardableResult
+    func createPlaylist(title: String, tracks: [Track]) async throws -> String {
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if isFake {
+            let key = "fp\(fakeCounter())"
+            edit { PlaylistEdit.create(&$0, key: key, title: name, tracks: tracks, nextID: self.fakeItemID) }
+            return key
+        }
+        guard let server = server else { throw PlexError("No server is chosen") }
+        let key = try await client.createPlaylist(server: server, title: name, trackKeys: tracks.map { $0.key })
+        await reloadPlaylists()
+        return key
+    }
+
+    func addToPlaylist(key: String, tracks: [Track]) async throws {
+        if isFake {
+            edit { PlaylistEdit.add(&$0, key: key, tracks: tracks, nextID: self.fakeItemID) }
+            return
+        }
+        guard let server = server else { throw PlexError("No server is chosen") }
+        do {
+            try await client.addToPlaylist(server: server, key: key, trackKeys: tracks.map { $0.key })
+        } catch {
+            await reloadPlaylists()   // some songs may have gone in before it failed
+            throw error
+        }
+        await reloadPlaylists()
+    }
+
+    // Takes the entries at `offsets` out of the playlist.
+    func removeFromPlaylist(key: String, offsets: IndexSet) async throws {
+        guard let list = index.playlists.first(where: { $0.key == key }), list.isEditable else { return }
+        let ids = offsets.compactMap { list.itemIDs.indices.contains($0) ? list.itemIDs[$0] : nil }
+        edit { lists in ids.forEach { PlaylistEdit.remove(&lists, key: key, itemID: $0) } }
+        if isFake { return }
+        guard let server = server else { throw PlexError("No server is chosen") }
+        do {
+            for id in ids { try await client.removeFromPlaylist(server: server, key: key, itemID: id) }
+        } catch {
+            await reloadPlaylists()
+            throw error
+        }
+        await reloadPlaylists()
+    }
+
+    // A drag in the playlist list: shows the new order at once, then tells Plex one entry at a time.
+    func movePlaylistItems(key: String, from source: IndexSet, to destination: Int) async throws {
+        guard let list = index.playlists.first(where: { $0.key == key }), list.isEditable else { return }
+        let steps = PlaylistEdit.moves(ids: list.itemIDs, source: source, destination: destination)
+        edit { lists in steps.forEach { PlaylistEdit.move(&lists, key: key, itemID: $0.itemID, after: $0.after) } }
+        if isFake { return }
+        guard let server = server else { throw PlexError("No server is chosen") }
+        do {
+            for step in steps {
+                try await client.movePlaylistItem(server: server, key: key, itemID: step.itemID, after: step.after)
+            }
+        } catch {
+            await reloadPlaylists()
+            throw error
+        }
+        await reloadPlaylists()
+    }
+
+    func renamePlaylist(key: String, to title: String) async throws {
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if isFake {
+            edit { PlaylistEdit.rename(&$0, key: key, title: name) }
+            return
+        }
+        guard let server = server else { throw PlexError("No server is chosen") }
+        try await client.renamePlaylist(server: server, key: key, title: name)
+        await reloadPlaylists()
+    }
+
+    func deletePlaylist(key: String) async throws {
+        if isFake {
+            edit { PlaylistEdit.delete(&$0, key: key) }
+            return
+        }
+        guard let server = server else { throw PlexError("No server is chosen") }
+        try await client.deletePlaylist(server: server, key: key)
+        await reloadPlaylists()
+    }
+
+    // Swaps in a changed playlists list (songs stay as they are).
+    private func edit(_ change: (inout [Playlist]) -> Void) {
+        var lists = index.playlists
+        change(&lists)
+        setPlaylists(lists)
+    }
+
+    private func setPlaylists(_ lists: [Playlist]) {
+        let library = MusicLibrary(tracks: index.tracks, playlists: lists, fetchedAt: index.library.fetchedAt)
+        index = LibraryIndex(library: library)
+        if !isFake { try? cache.saveLibrary(library) }
+    }
+
+    // Reads the playlists from Plex again.
+    func reloadPlaylists() async {
+        guard !isFake, let server = server, let lists = try? await client.playlists(server: server) else { return }
+        setPlaylists(lists)
+    }
+
+    private func fakeCounter() -> Int {
+        fakeSerial += 1
+        return fakeSerial
+    }
+
+    private func fakeItemID() -> String { "fi\(fakeCounter())" }
 }

@@ -57,10 +57,12 @@ enum FakeLibrary {
                 ))
             }
         }
-        let drive = Playlist(key: "p1", title: "Late Night Drive",
-                             tracks: stride(from: 0, to: tracks.count, by: 4).map { tracks[$0] })
-        let run = Playlist(key: "p2", title: "Morning Run",
-                           tracks: stride(from: 1, to: tracks.count, by: 5).map { tracks[$0] })
+        let driveSongs = stride(from: 0, to: tracks.count, by: 4).map { tracks[$0] }
+        let drive = Playlist(key: "p1", title: "Late Night Drive", tracks: driveSongs,
+                             itemIDs: driveSongs.indices.map { "f1-\($0)" })
+        let runSongs = stride(from: 1, to: tracks.count, by: 5).map { tracks[$0] }
+        let run = Playlist(key: "p2", title: "Morning Run", tracks: runSongs,
+                           itemIDs: runSongs.indices.map { "f2-\($0)" })
         return MusicLibrary(tracks: tracks, playlists: [drive, run], fetchedAt: Date())
     }
 }
