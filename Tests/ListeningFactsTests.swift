@@ -3,11 +3,6 @@ import XCTest
 
 // Pins the rules of Core/ListeningFacts.swift (batch 7). Expected values are worked out by hand; do not change them.
 final class ListeningFactsTests: XCTestCase {
-    // Remove the call to this from each test once ListeningFacts is built.
-    private func skipUntilBuilt() throws {
-        throw XCTSkip("batch 7 piece A (ListeningFacts) not built yet")
-    }
-
     private func calendar(_ zone: String) -> Calendar {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(identifier: zone)!
@@ -38,7 +33,6 @@ final class ListeningFactsTests: XCTestCase {
     // MARK: year in review
 
     func testYearReviewInUTC() throws {
-        try skipUntilBuilt()
         let review = try XCTUnwrap(ListeningFacts.yearReview(year: 2024, records: all, archive: HistoryArchive(),
                                                              calendar: calendar("UTC")))
         XCTAssertEqual(review.year, 2024)
@@ -59,7 +53,6 @@ final class ListeningFactsTests: XCTestCase {
     }
 
     func testYearReviewFollowsTheLocalYear() throws {
-        try skipUntilBuilt()
         let review = try XCTUnwrap(ListeningFacts.yearReview(year: 2024, records: all, archive: HistoryArchive(),
                                                              calendar: calendar("Asia/Tokyo")))
         XCTAssertEqual(review.plays, 5, "r1 is already 2024 in Tokyo, r6 is 2025 there too")
@@ -72,13 +65,11 @@ final class ListeningFactsTests: XCTestCase {
     }
 
     func testYearReviewOfAnEmptyYearIsNil() throws {
-        try skipUntilBuilt()
         XCTAssertNil(ListeningFacts.yearReview(year: 2022, records: all, archive: HistoryArchive(), calendar: calendar("UTC")))
         XCTAssertNil(ListeningFacts.yearReview(year: 2024, records: [], archive: HistoryArchive(), calendar: calendar("UTC")))
     }
 
     func testArchivedArtistsAreNotNew() throws {
-        try skipUntilBuilt()
         var archive = HistoryArchive()
         archive.rows = [.init(track: "s9", album: "a9", artist: "New", plays: 2, seconds: 400, first: nil)]
         let review = try XCTUnwrap(ListeningFacts.yearReview(year: 2024, records: all, archive: archive,
@@ -88,14 +79,12 @@ final class ListeningFactsTests: XCTestCase {
     }
 
     func testYearsWithPlays() throws {
-        try skipUntilBuilt()
         XCTAssertEqual(ListeningFacts.yearsWithPlays(records: all, calendar: calendar("UTC")), [2025, 2024, 2023])
         XCTAssertEqual(ListeningFacts.yearsWithPlays(records: all, calendar: calendar("Asia/Tokyo")), [2025, 2024])
         XCTAssertEqual(ListeningFacts.yearsWithPlays(records: [], calendar: calendar("UTC")), [])
     }
 
     func testReviewSeason() throws {
-        try skipUntilBuilt()
         let utc = calendar("UTC")
         XCTAssertEqual(ListeningFacts.reviewSeason(now: date(1_734_220_800), calendar: utc), 2024)   // 2024-12-15
         XCTAssertEqual(ListeningFacts.reviewSeason(now: date(1_737_331_200), calendar: utc), 2024)   // 2025-01-20
@@ -108,7 +97,6 @@ final class ListeningFactsTests: XCTestCase {
     // MARK: first heard
 
     func testFirstHeardTakesTheEarliestPlay() throws {
-        try skipUntilBuilt()
         var archive = HistoryArchive()
         archive.rows = [.init(track: "s9", album: "a9", artist: "Gone", plays: 3, seconds: 600, first: nil),
                         .init(track: "s1", album: "a1", artist: "Old", plays: 2, seconds: 200, first: 1_600_000_000)]
@@ -126,7 +114,6 @@ final class ListeningFactsTests: XCTestCase {
     }
 
     func testAnUndatedArchiveRowMakesItLongAgo() throws {
-        try skipUntilBuilt()
         var archive = HistoryArchive()
         archive.rows = [.init(track: "s8", album: "a2", artist: "New", plays: 1, seconds: 100, first: nil)]
         let index = ListeningFacts.firstHeard(records: all, archive: archive)
@@ -136,7 +123,6 @@ final class ListeningFactsTests: XCTestCase {
     }
 
     func testArtistCount() throws {
-        try skipUntilBuilt()
         var archive = HistoryArchive()
         archive.rows = [.init(track: "s9", album: "a9", artist: "Gone", plays: 3, seconds: 600, first: nil),
                         .init(track: "s0", album: "a0", artist: "", plays: 1, seconds: 10, first: nil)]
@@ -150,7 +136,6 @@ final class ListeningFactsTests: XCTestCase {
     private let march15 = 1_710_504_000
 
     func testArtistListening() throws {
-        try skipUntilBuilt()
         let records = [r1, r2, r3, r4, r5]
         let facts = ListeningFacts.artist("New", records: records, archive: HistoryArchive(), now: date(march15),
                                           calendar: calendar("UTC"))
@@ -164,7 +149,6 @@ final class ListeningFactsTests: XCTestCase {
     }
 
     func testArtistListeningCountsTheArchive() throws {
-        try skipUntilBuilt()
         var archive = HistoryArchive()
         archive.rows = [.init(track: "s1", album: "a1", artist: "Old", plays: 2, seconds: 200, first: 1_600_000_000)]
         let records = [r1, r2, r3, r4, r5]
@@ -183,7 +167,6 @@ final class ListeningFactsTests: XCTestCase {
     }
 
     func testUnknownArtist() throws {
-        try skipUntilBuilt()
         let facts = ListeningFacts.artist("Nobody", records: all, archive: HistoryArchive(), now: date(march15),
                                           calendar: calendar("UTC"))
         XCTAssertEqual(facts, ArtistListening())
@@ -211,7 +194,6 @@ final class ListeningFactsTests: XCTestCase {
     }
 
     func testMilestonesReachedAndNext() throws {
-        try skipUntilBuilt()
         let s = stats(plays: 523, seconds: 10 * 3600 + 59, best: 30)
         XCTAssertEqual(ListeningFacts.reached(stats: s, artistCount: 24).map { $0.id },
                        ["plays.100", "plays.500", "hours.10", "streak.7", "streak.30"])
@@ -223,7 +205,6 @@ final class ListeningFactsTests: XCTestCase {
     }
 
     func testTheTopRungHasNoNext() throws {
-        try skipUntilBuilt()
         let s = stats(plays: 30_000, seconds: 9 * 3600, best: 400)
         XCTAssertEqual(ListeningFacts.next(stats: s, artistCount: 25).map { $0.id }, ["hours.10", "artists.50"])
         XCTAssertEqual(ListeningFacts.reached(stats: s, artistCount: 25).filter { $0.kind == .plays }.count, 7)
