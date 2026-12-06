@@ -14,6 +14,7 @@ struct SettingsView: View {
     @EnvironmentObject private var downloads: DownloadsModel
     @AppStorage(DownloadQuality.storageKey) private var downloadQuality = DownloadQuality.original.rawValue
     @AppStorage(DownloadSettings.mobileDataKey) private var downloadMobileData = false
+    @AppStorage(MobileDownloadQuality.storageKey) private var downloadMobileQuality = MobileDownloadQuality.same.rawValue
     @AppStorage(DownloadSettings.offlineKey) private var offlineMode = false
     @AppStorage(PlaybackQuality.storageKey) private var quality = PlaybackQuality.automatic.rawValue
     @AppStorage(GaplessRules.gaplessKey) private var gapless = true
@@ -68,6 +69,8 @@ struct SettingsView: View {
             return wake.isSupported ? entry.id : nil
         case "plex.refresh":
             return (!model.isFake && model.phase == .ready) ? entry.id : "plex.songs"
+        case "downloads.mobileQuality":
+            return downloadMobileData ? entry.id : "downloads.mobileData"
         case "plex.signout":
             return (!model.isFake && model.phase != .signedOut) ? entry.id : "plex.songs"
         case "widgets.pause":
@@ -131,7 +134,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Picker("Quality", selection: $quality) {
+                    Picker("Streaming quality", selection: $quality) {
                         ForEach(PlaybackQuality.allCases, id: \.rawValue) { choice in
                             Text(choice.title).tag(choice.rawValue)
                         }
@@ -184,7 +187,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Picker("Quality", selection: $downloadQuality) {
+                    Picker("Download quality", selection: $downloadQuality) {
                         ForEach(DownloadQuality.allCases) { choice in
                             Text(choice.title).tag(choice.rawValue)
                         }
@@ -196,6 +199,16 @@ struct SettingsView: View {
                         .accessibilityIdentifier("downloadMobileDataToggle")
                         .id("downloads.mobileData")
                         .onChange(of: downloadMobileData) { _, _ in downloads.settingsChanged() }
+                    if downloadMobileData {
+                        Picker("Download quality on mobile data", selection: $downloadMobileQuality) {
+                            ForEach(MobileDownloadQuality.allCases) { choice in
+                                Text(choice.title).tag(choice.rawValue)
+                            }
+                        }
+                        .accessibilityIdentifier("downloadMobileQualityPicker")
+                        .id("downloads.mobileQuality")
+                        .onChange(of: downloadMobileQuality) { _, _ in downloads.settingsChanged() }
+                    }
                     Toggle("Offline mode", isOn: $offlineMode)
                         .accessibilityIdentifier("offlineToggle")
                         .id("downloads.offline")
@@ -207,6 +220,13 @@ struct SettingsView: View {
                     }
                     .accessibilityIdentifier("downloadedMusicLink")
                     .id("downloads.music")
+                    NavigationLink {
+                        StorageView()
+                    } label: {
+                        Text("Storage")
+                    }
+                    .accessibilityIdentifier("storageLink")
+                    .id("downloads.storage")
                 } header: {
                     Text("Downloads")
                 } footer: {
@@ -479,6 +499,13 @@ struct SettingsView: View {
                     }
                     .accessibilityIdentifier("gufyAccountLink")
                     .id("server.gufy")
+                    NavigationLink {
+                        SettingsBackupView()
+                    } label: {
+                        Text("Back up settings")
+                    }
+                    .accessibilityIdentifier("settingsBackupLink")
+                    .id("server.backup")
                 } header: {
                     Text("Your server")
                 } footer: {

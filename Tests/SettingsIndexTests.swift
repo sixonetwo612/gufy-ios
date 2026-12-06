@@ -39,8 +39,8 @@ final class SettingsIndexTests: XCTestCase {
         // "Wake-up alarm" has the word "alarm" in its title; "Alarm" is only a section for it.
         // "Quality" in the title beats the settings that only have it as an extra word.
         let found = SettingsIndex.search("quality")
-        XCTAssertEqual(found.first?.title, "Quality")
-        XCTAssertEqual(found.filter { $0.title == "Quality" }.count, 3)
+        XCTAssertEqual(Array(found.prefix(4)).map { $0.title },
+                       ["Streaming quality", "Download quality", "Download quality on mobile data", "Quality"])
     }
 
     func testIdsAreUnique() {

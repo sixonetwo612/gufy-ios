@@ -34,6 +34,37 @@ enum DownloadQuality: String, CaseIterable, Codable, Identifiable {
     }
 }
 
+// "Download quality on mobile data" (batch 7): the quality of songs that download without Wi-Fi. It never makes a
+// download bigger than Download quality: the smaller of the two wins (original > high > smaller).
+enum MobileDownloadQuality: String, CaseIterable, Identifiable {
+    case same, high, smaller
+    var id: String { rawValue }
+
+    static let storageKey = "downloads.mobileQuality"
+
+    var title: String {
+        switch self {
+        case .same: return "Same as on Wi-Fi"
+        case .high: return "High (320 kbps)"
+        case .smaller: return "Smaller (192 kbps)"
+        }
+    }
+
+    static func saved(_ defaults: UserDefaults = .standard) -> MobileDownloadQuality {
+        return defaults.string(forKey: storageKey).flatMap(MobileDownloadQuality.init(rawValue:)) ?? .same
+    }
+
+    // The quality to fetch a song in. On Wi-Fi or a cable always `base`.
+    static func effective(base: DownloadQuality, mobile: MobileDownloadQuality, onMobileData: Bool) -> DownloadQuality {
+        guard onMobileData else { return base }
+        switch mobile {
+        case .same: return base
+        case .high: return base == .smaller ? .smaller : .high
+        case .smaller: return .smaller
+        }
+    }
+}
+
 // The other download settings (UserDefaults keys, both false by default).
 enum DownloadSettings {
     // "Use mobile data": download when not on Wi-Fi too (never in Low Data Mode).

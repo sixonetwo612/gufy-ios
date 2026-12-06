@@ -9,6 +9,9 @@ struct HistoryArchive: Codable, Equatable {
         var artist: String
         var plays: Int
         var seconds: Int
+        // Earliest play of this song folded in (seconds since 1970). nil in rows written before batch 7: their first
+        // play is unknown ("over 2 years ago") and stays unknown, even when newer plays are folded in later.
+        var first: Int? = nil
     }
     var rows: [Row] = []
     var days: [String] = []      // "yyyy-MM-dd", sorted, no repeats
@@ -101,10 +104,11 @@ actor HistoryStore {
             if let at = index[record.track] {
                 result.rows[at].plays += 1
                 result.rows[at].seconds += record.seconds
+                if let first = result.rows[at].first { result.rows[at].first = min(first, record.time) }
             } else {
                 index[record.track] = result.rows.count
                 result.rows.append(.init(track: record.track, album: record.album, artist: record.artist,
-                                         plays: 1, seconds: record.seconds))
+                                         plays: 1, seconds: record.seconds, first: record.time))
             }
             days.insert(formatter.string(from: Date(timeIntervalSince1970: TimeInterval(record.time))))
         }

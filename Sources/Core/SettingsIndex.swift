@@ -19,7 +19,7 @@ enum SettingsIndex {
         SettingsEntry(id: "plex.refresh", title: "Refresh library", section: "Plex", words: "reload update sync rescan"),
         SettingsEntry(id: "plex.signout", title: "Sign out", section: "Plex", words: "log out logout account leave"),
         // Playback
-        SettingsEntry(id: "playback.quality", title: "Quality", section: "Playback", words: "streaming bitrate data wifi low data"),
+        SettingsEntry(id: "playback.quality", title: "Streaming quality", section: "Playback", words: "stream bitrate data wifi low data"),
         SettingsEntry(id: "playback.gapless", title: "Gapless playback", section: "Playback", words: "gap gapless next song seamless"),
         SettingsEntry(id: "playback.skipSilence", title: "Skip silence between songs", section: "Playback", words: "silence gap quiet trim end start"),
         SettingsEntry(id: "playback.crossfade", title: "Crossfade", section: "Playback", words: "fade blend overlap transition mix seconds"),
@@ -27,10 +27,12 @@ enum SettingsIndex {
         SettingsEntry(id: "playback.keepPitch", title: "Keep pitch", section: "Playback", words: "pitch tempo speed chipmunk time stretch"),
         SettingsEntry(id: "playback.songsAhead", title: "Songs kept ready", section: "Playback", words: "download ahead cache buffer preload storage songs"),
         // Downloads
-        SettingsEntry(id: "downloads.quality", title: "Quality", section: "Downloads", words: "download bitrate size"),
+        SettingsEntry(id: "downloads.quality", title: "Download quality", section: "Downloads", words: "bitrate size offline"),
         SettingsEntry(id: "downloads.mobileData", title: "Use mobile data", section: "Downloads", words: "cellular 4g 5g wifi"),
+        SettingsEntry(id: "downloads.mobileQuality", title: "Download quality on mobile data", section: "Downloads", words: "cellular 4g 5g bitrate smaller size"),
         SettingsEntry(id: "downloads.offline", title: "Offline mode", section: "Downloads", words: "airplane no internet only downloaded"),
         SettingsEntry(id: "downloads.music", title: "Downloaded music", section: "Downloads", words: "storage space delete saved offline"),
+        SettingsEntry(id: "downloads.storage", title: "Storage", section: "Downloads", words: "space cache clear free delete size covers lyrics full"),
         // Covers
         SettingsEntry(id: "covers.moving", title: "Moving covers", section: "Covers", words: "animated apple music video"),
         SettingsEntry(id: "covers.fillLock", title: "Fill the lock screen", section: "Covers", words: "wallpaper full cover artwork"),
@@ -90,6 +92,7 @@ enum SettingsIndex {
         SettingsEntry(id: "viz.changeOnDrop", title: "Change look on the drop", section: "Full-screen visualizer", words: "beat song map milkdrop shuffle switch"),
         // Your server
         SettingsEntry(id: "server.gufy", title: "Gufy server", section: "Your server", words: "account sign in history automix"),
+        SettingsEntry(id: "server.backup", title: "Back up settings", section: "Your server", words: "backup restore copy save new phone"),
     ]
 
     // Lower-case, no accents, split into words.
