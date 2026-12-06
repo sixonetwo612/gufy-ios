@@ -164,6 +164,7 @@ final class WidgetSync {
     private var lastPlaying: Bool?
     private var lastStart: Date?
     private var lastElapsed = 0.0
+    private var lastSpeed = 1.0
     private var lastDuration = 0.0
     private var lastSong: WidgetSong?
     private var lastLiked: Bool?
@@ -197,13 +198,16 @@ final class WidgetSync {
     // The player calls this from publishNowPlaying (song change, play/pause, seek, cover loaded).
     // Most calls change nothing and return at once.
     func nowPlaying(track: Track, isPlaying: Bool, elapsed: Double, duration: Double,
-                    server: PlexServer?, isFake: Bool) {
+                    server: PlexServer?, isFake: Bool, speed: Double = 1.0) {
         let songChanged = track.key != lastKey
         let playChanged = isPlaying != lastPlaying
-        let start = Date().addingTimeInterval(-elapsed)
+        // The timer runs on wall time: elapsed song seconds take elapsed / speed of wall clock.
+        let start = Date().addingTimeInterval(-PlaybackSpeed.wallSeconds(elapsed, speed: speed))
+        let speedChanged = abs(speed - lastSpeed) > 0.001
         let moved = !songChanged && !playChanged && isPlaying
             && abs(start.timeIntervalSince(lastStart ?? start)) > 2
-        guard songChanged || playChanged || moved else { return }
+        guard songChanged || playChanged || moved || speedChanged else { return }
+        lastSpeed = speed
         lastKey = track.key
         lastPlaying = isPlaying
         lastStart = start
@@ -322,7 +326,7 @@ final class WidgetSync {
         let state = GufyActivityAttributes.ContentState(
             title: song.title, artist: song.artist, coverFile: song.coverFile, tint: song.tint,
             isPlaying: lastPlaying ?? false, elapsed: lastElapsed, duration: lastDuration,
-            start: lastStart ?? Date(), liked: lastLiked)
+            start: lastStart ?? Date(), liked: lastLiked, speed: lastSpeed)
         if !state.isPlaying && WidgetSync.liveActivityClosesOnPause {
             submit(.endAfterPause(state))
         } else {

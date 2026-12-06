@@ -322,7 +322,30 @@ final class PlayerModel: ObservableObject {
 
     // Settings > Playback > Speed or Keep pitch changed (PlaybackSpeed): apply to the playing and spare players.
     func speedChanged() {
-        // TODO(speed builder)
+        let speed = PlaybackSpeed.chosen()
+        // Pitch setting on every item that is already made (the playing one, the queued ones, the spare's).
+        for item in player.items() { applyPitch(to: item) }
+        if let spare = armed?.spare { for item in spare.items() { applyPitch(to: item) } }
+        if let spare = preparingSpare { for item in spare.items() { applyPitch(to: item) } }
+        player.defaultRate = Float(speed)
+        armed?.spare.defaultRate = Float(speed)
+        // Playing now: change the rate (a paused player stays paused).
+        if isPlaying && player.rate > 0 { player.rate = Float(speed) }
+        // Re-plan a pending hand-over: its wait and its start were worked out at the old speed.
+        playbackSettingsChanged()
+        // Lock screen and the Live Activity.
+        publishNowPlaying()
+    }
+
+    // The pitch setting for an item: follows the speed like a record, or keeps the pitch (tempo only).
+    private func applyPitch(to item: AVPlayerItem) {
+        item.audioTimePitchAlgorithm = PlaybackSpeed.keepsPitch() ? .timeDomain : .varispeed
+    }
+
+    // Starts a player at the chosen speed.
+    private func startPlaying(_ p: AVQueuePlayer) {
+        p.defaultRate = Float(PlaybackSpeed.chosen())
+        p.play()
     }
 
     // Play `tracks` in a random order, starting from a random song.
@@ -368,7 +391,7 @@ final class PlayerModel: ObservableObject {
         fadeOutTask = nil
         activateSession()
         if !isPlaying || wasFadingOut { startSoundIn(wasFadingOut: wasFadingOut) }
-        player.play()
+        startPlaying(player)
         isPlaying = true
         // The extras were given up while paused: line up the next song, the prefetch and the blend again.
         if extrasFreed {
@@ -583,7 +606,7 @@ final class PlayerModel: ObservableObject {
         }
         if shouldPlay {
             activateSession()
-            player.play()
+            startPlaying(player)
         } else {
             player.pause()
         }
@@ -708,6 +731,7 @@ final class PlayerModel: ObservableObject {
             tokenCounter += 1
             AppServices.equalizer?.attach(to: item, token: tokenCounter)
         }
+        applyPitch(to: item)
         let key = ObjectIdentifier(item)
         tokens[key] = tokenCounter
         watchers[key] = item.publisher(for: \.status)
@@ -829,7 +853,9 @@ final class PlayerModel: ObservableObject {
         guard let source = source(for: track, variant: variant(for: track)),
               let download = cache.startDownload(source) else { return nil }
         let loader = SongStreamLoader(download: download)
-        return (AVPlayerItem(asset: loader.makeAsset()), loader)
+        let item = AVPlayerItem(asset: loader.makeAsset())
+        applyPitch(to: item)
+        return (item, loader)
     }
 
     // Seconds the playing song has left (infinite when its length is not known).
@@ -944,7 +970,7 @@ final class PlayerModel: ObservableObject {
                 Log.shared.write("gapless played")
             } else {
                 if let now = queue.current {
-                    blendWindow = EdgeBlendWindow(start: Date(), duration: queued.blendSeconds - queued.joinedAt, incomingKey: now.track.key)
+                    blendWindow = EdgeBlendWindow(start: Date(), duration: PlaybackSpeed.wallSeconds(queued.blendSeconds - queued.joinedAt, speed: PlaybackSpeed.chosen()), incomingKey: now.track.key)
                 }
                 Log.shared.write("automix played")
             }
@@ -1812,6 +1838,7 @@ final class PlayerModel: ObservableObject {
         // The blend waits on a spare player. The playing song, its audio mix and its player are not touched.
         let spare = AVQueuePlayer()
         spare.automaticallyWaitsToMinimizeStalling = false     // needed to start at an exact time
+        spare.defaultRate = Float(PlaybackSpeed.chosen())
         preparingSpare = spare
         defer { preparingSpare = nil }
         let registered = register(blendItem, presetToken: token)
@@ -1959,8 +1986,10 @@ final class PlayerModel: ObservableObject {
             let nap = BlendHandover.nap(stopAt: queued.stopAt, position: position)
             if nap <= 0 { break }
             let began = hostNow()
-            try? await Task.sleep(for: .seconds(nap), tolerance: .zero)
-            overslept = max(overslept, (hostNow() - began) - nap)
+            // The nap is song time: on the wall clock it is longer when slowed, shorter when sped up.
+            let wallNap = PlaybackSpeed.wallSeconds(nap, speed: PlaybackSpeed.chosen())
+            try? await Task.sleep(for: .seconds(wallNap), tolerance: .zero)
+            overslept = max(overslept, (hostNow() - began) - wallNap)
         }
         // For tests: wake up late, only this many seconds before the splice.
         if let left = testWakeLeft {
@@ -1996,7 +2025,8 @@ final class PlayerModel: ObservableObject {
                 guard alive() else { return }
                 let moved = out.currentTime().seconds - pos0
                 let passed = hostNow() - host0
-                settled = BlendHandover.keepsTime(moved: moved, passed: passed)
+                // The song moves `speed` song seconds per wall second.
+                settled = BlendHandover.keepsTime(moved: moved, passed: passed * PlaybackSpeed.chosen())
             }
             // 1. Where does the splice fall on the host clock?
             var position = out.currentTime().seconds
@@ -2030,11 +2060,12 @@ final class PlayerModel: ObservableObject {
                                           from: timebase, to: CMClockGetHostTimeClock())
                 if t.isValid, !t.isIndefinite { converted = t.seconds }
             }
-            let planned = BlendHandover.plannedHost(converted: converted, now: now, stopAt: target, position: position)
+            let planned = BlendHandover.plannedHost(converted: converted, now: now, stopAt: target, position: position,
+                                                   speed: PlaybackSpeed.chosen())
             // 2. Tell the spare when to start.
             // It starts silent: the crossfade below brings it up as the old song goes down.
             state.spare.volume = 0
-            state.spare.setRate(1.0, time: CMTime(seconds: join, preferredTimescale: 48000),
+            state.spare.setRate(Float(PlaybackSpeed.chosen()), time: CMTime(seconds: join, preferredTimescale: 48000),
                                 atHostTime: CMTime(seconds: planned, preferredTimescale: 1_000_000_000))
             armed?.plannedHost = planned
             let plannedInMs = (planned - now) * 1000
@@ -2091,7 +2122,7 @@ final class PlayerModel: ObservableObject {
         old.pause()
         let planned = state.plannedHost ?? hostNow()
         let startError = BlendHandover.startErrorMs(hostNow: hostNow(), plannedHost: planned,
-                                                    spareSeconds: spare.currentTime().seconds - joinedAt)
+                                                    spareSeconds: PlaybackSpeed.wallSeconds(spare.currentTime().seconds - joinedAt, speed: PlaybackSpeed.chosen()))
         // Let go of the old player first: its marks and subscriptions, so it going quiet is not read as a song change.
         removeMark(&streamBoundary)
         removeMark(&stemMark)
@@ -2122,7 +2153,7 @@ final class PlayerModel: ObservableObject {
             guard let self = self, self.player === spare, self.isPlaying else { return }
             if spare.rate == 0 || spare.currentTime().seconds < joinedAt + 0.1 {
                 Log.shared.write("\(queued.gapless ? "gapless" : "automix") handover recover rate=\(spare.rate)")
-                spare.play()
+                self.startPlaying(spare)
             }
         }
     }
@@ -2346,8 +2377,9 @@ final class PlayerModel: ObservableObject {
         info[MPMediaItemPropertyAlbumTitle] = track.album
         info[MPMediaItemPropertyPlaybackDuration] = duration
         info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = elapsed()
-        info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? 1.0 : 0.0
-        info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = 1.0
+        let speed = PlaybackSpeed.chosen()
+        info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? speed : 0.0
+        info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = speed
         info[MPNowPlayingInfoPropertyMediaType] = MPNowPlayingInfoMediaType.audio.rawValue
         info[MPNowPlayingInfoPropertyPlaybackQueueIndex] = state.queueIndex
         info[MPNowPlayingInfoPropertyPlaybackQueueCount] = state.queueCount
@@ -2360,7 +2392,7 @@ final class PlayerModel: ObservableObject {
         persistSession(track: track)
         // Widgets and the Live Activity: this does nothing unless the song or play/pause changed.
         WidgetSync.shared.nowPlaying(track: track, isPlaying: isPlaying, elapsed: elapsed(), duration: duration,
-                                     server: app.server, isFake: app.isFake)
+                                     server: app.server, isFake: app.isFake, speed: speed)
     }
 
     // MARK: remembering the session, and the background

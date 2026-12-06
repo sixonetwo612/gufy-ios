@@ -503,6 +503,7 @@ private struct NowPlayingMoreSheet: View {
                     .buttonStyle(.plain)
                     .font(.title2)
                     VStack(spacing: 8) {
+                        SpeedMenu(id: "speedMenu") { speedRowLabel(accent: accent) }
                         row("info.circle", "Song info", id: "songInfoButton", on: false, accent: accent) { choose(.songInfo) }
                         row("music.mic", karaoke.mode == .normal ? "Karaoke" : "Karaoke on", id: "karaokeButton",
                             on: karaoke.mode != .normal, accent: accent) { choose(.karaoke) }
@@ -545,6 +546,29 @@ private struct NowPlayingMoreSheet: View {
         .buttonStyle(.plain)
         .accessibilityLabel(title)
         .accessibilityIdentifier(id)
+    }
+
+    // The "Speed" row: looks like the other rows, opens the list of speeds.
+    private func speedRowLabel(accent: Color) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: "speedometer")
+                .frame(width: 28)
+                .foregroundColor(PlaybackSpeed.chosen() == PlaybackSpeed.normal ? Velvet.Color.muted : accent)
+            Text("Speed")
+                .font(Velvet.Font.semibold(16, relativeTo: .body))
+                .foregroundColor(Velvet.Color.text)
+            Spacer()
+            Text(PlaybackSpeed.shortLabel(PlaybackSpeed.chosen()))
+                .font(Velvet.Font.medium(14, relativeTo: .footnote))
+                .foregroundColor(Velvet.Color.muted)
+            Image(systemName: "chevron.right")
+                .font(.footnote)
+                .foregroundColor(Velvet.Color.faint)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .velvetCard()
+        .contentShape(Rectangle())
     }
 
     private var repeatWord: String {
@@ -658,8 +682,15 @@ private struct SongShapeBar: View {
     @State private var dragValue = 0.0
 
     var body: some View {
+        VStack(spacing: 4) {
+            bar
+            SpeedPill()
+        }
+    }
+
+    private var bar: some View {
         let levels = shapeLevels()
-        TimelineView(.animation(minimumInterval: 0.5, paused: !player.isPlaying)) { _ in
+        return TimelineView(.animation(minimumInterval: 0.5, paused: !player.isPlaying)) { _ in
             let total = max(player.duration, 1)
             let now = dragging ? dragValue : min(player.elapsed(), total)
             VStack(spacing: 6) {
@@ -736,6 +767,56 @@ private struct SongShapeBar: View {
             if dragging {
                 let knob = CGRect(x: done.maxX - 7, y: size.height / 2 - 7, width: 14, height: 14)
                 context.fill(Path(ellipseIn: knob), with: .color(played))
+            }
+        }
+    }
+}
+
+// The list of speeds, as a menu with a check on the current one. Choosing stores it and tells the player.
+struct SpeedMenu<Label: View>: View {
+    @EnvironmentObject private var player: PlayerModel
+    @AppStorage(PlaybackSpeed.key) private var stored = PlaybackSpeed.normal
+    let id: String
+    @ViewBuilder let label: () -> Label
+
+    var body: some View {
+        let current = PlaybackSpeed.choices.contains(stored) ? stored : PlaybackSpeed.normal
+        Menu {
+            ForEach(PlaybackSpeed.choices, id: \.self) { speed in
+                Button {
+                    stored = speed
+                    UserDefaults.standard.set(speed, forKey: PlaybackSpeed.key)
+                    player.speedChanged()
+                } label: {
+                    if speed == current {
+                        Label(PlaybackSpeed.label(speed), systemImage: "checkmark")
+                    } else {
+                        Text(PlaybackSpeed.label(speed))
+                    }
+                }
+            }
+        } label: {
+            label()
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(id)
+    }
+}
+
+// A small pill by the progress bar while the speed is not normal; tapping it opens the speeds.
+struct SpeedPill: View {
+    @AppStorage(PlaybackSpeed.key) private var stored = PlaybackSpeed.normal
+
+    var body: some View {
+        let current = PlaybackSpeed.choices.contains(stored) ? stored : PlaybackSpeed.normal
+        if current != PlaybackSpeed.normal {
+            SpeedMenu(id: "speedPill") {
+                Text(PlaybackSpeed.shortLabel(current))
+                    .font(Velvet.Font.semibold(12, relativeTo: .caption))
+                    .foregroundColor(Velvet.Color.text)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(Velvet.Color.text.opacity(0.18)))
             }
         }
     }
