@@ -81,6 +81,18 @@ enum BlendFiles {
         return url
     }
 
+    // Deletes every blend file that is not lined up or playing. Returns how many are kept because they are in use.
+    @discardableResult
+    static func clearUnused() -> Int {
+        let manager = FileManager.default
+        var kept = 0
+        for file in (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
+            if BlendFileGuard.isHeld(file) { kept += 1; continue }
+            try? manager.removeItem(at: file)
+        }
+        return kept
+    }
+
     static func removeOld(olderThan seconds: TimeInterval) {
         let manager = FileManager.default
         let files = (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []

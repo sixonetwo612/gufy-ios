@@ -1397,6 +1397,21 @@ final class PlayerModel: ObservableObject {
         return free
     }
 
+    // Storage page: the song cache, and the cache names to keep when clearing it (the playing song and the next
+    // ready one). The caller deletes off the main thread with `songCache.clear(protecting:)`.
+    var songCache: SongCache { cache }
+
+    func songCacheKeysToKeep() -> Set<String> {
+        var keys = Set<String>()
+        let tracks = [currentTrack].compactMap { $0 } + queue.songsToFetch(count: 1)
+        for track in tracks {
+            for kind in [PlaybackVariant.original, self.variant(for: track)] {
+                if let found = source(for: track, variant: kind) { keys.insert(found.cacheKey) }
+            }
+        }
+        return keys
+    }
+
     // Cache names of the song playing and the next ones (never deleted to make room).
     private func protectedKeys() -> Set<String> {
         var keys = Set<String>()

@@ -17,6 +17,13 @@ actor CoverColorStore {
         file = caches.appendingPathComponent("cover-colours.json")
     }
 
+    // Forgets every remembered colour (memory and file). They are worked out again when a cover shows.
+    func clearAll() {
+        table = CoverColorTable()
+        loaded = true
+        try? FileManager.default.removeItem(at: file)
+    }
+
     func colour(for key: String) -> RGBColor? {
         loadIfNeeded()
         return table.colours[key]

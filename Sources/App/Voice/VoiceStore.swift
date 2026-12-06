@@ -50,6 +50,14 @@ struct VoiceStore {
         return folder.appendingPathComponent("\(hash).gvox")
     }
 
+    // Deletes every cached voice file (made again the next time karaoke is used).
+    func clearAll() {
+        let manager = FileManager.default
+        for file in (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
+            try? manager.removeItem(at: file)
+        }
+    }
+
     // The cached file's bytes (and marks it as just used), or nil.
     func load(hash: String) -> Data? {
         guard let file = url(for: hash),

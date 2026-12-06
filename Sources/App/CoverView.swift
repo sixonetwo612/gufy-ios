@@ -17,6 +17,16 @@ final class CoverStore {
         memory.countLimit = 300
     }
 
+    // Clears the Covers cache: the memory and the files on disk. Covers on screen just load again.
+    // The file work runs off the main thread.
+    func clearAll() async {
+        memory.removeAllObjects()
+        let folder = self.folder
+        await Task.detached(priority: .utility) {
+            StorageReport.empty(folder: folder)
+        }.value
+    }
+
     // Lets go of the covers held in memory (they stay on disk and load again when needed).
     func trimMemory() { memory.removeAllObjects() }
 
