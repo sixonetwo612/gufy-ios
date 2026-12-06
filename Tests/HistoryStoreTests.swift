@@ -46,7 +46,7 @@ final class HistoryStoreTests: XCTestCase {
         await store.compact(now: now, calendar: utc)
         let snapshot = await store.snapshot()
         XCTAssertEqual(snapshot.records.map { $0.track }, ["2"])
-        XCTAssertEqual(snapshot.archive.rows, [.init(track: "1", album: "al", artist: "ar", plays: 2, seconds: 90)])
+        XCTAssertEqual(snapshot.archive.rows, [.init(track: "1", album: "al", artist: "ar", plays: 2, seconds: 90, first: 1_600_000_000)])
         XCTAssertEqual(snapshot.archive.days, ["2020-09-13"])
     }
 
