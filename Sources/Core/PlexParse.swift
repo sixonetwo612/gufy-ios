@@ -152,6 +152,21 @@ enum PlexParse {
         return metadata(json).compactMap(track)
     }
 
+    // The songs of one playlist with Plex's id for each entry ("playlistItemID"), in order.
+    static func playlistEntries(_ json: Any) -> (tracks: [Track], itemIDs: [String]) {
+        var tracks: [Track] = []
+        var ids: [String] = []
+        for item in metadata(json) {
+            guard let song = track(item) else { continue }
+            let object = item as? JSON
+            let raw = object?["playlistItemID"]
+            let id = (raw as? String) ?? int(raw).map(String.init) ?? ""
+            tracks.append(song)
+            ids.append(id)
+        }
+        return (tracks, ids)
+    }
+
     // The cover path from a song's own metadata page (album, own, then artist picture).
     static func coverThumb(_ json: Any) -> String? {
         let item = (metadata(json).first as? JSON) ?? [:]

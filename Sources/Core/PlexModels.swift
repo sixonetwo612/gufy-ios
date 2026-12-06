@@ -68,11 +68,34 @@ struct Track: Codable, Hashable, Identifiable {
 }
 
 // A playlist with its songs in playlist order.
+// `itemIDs` runs alongside `tracks`: Plex's own id for each entry (needed to remove or move it).
+// It is empty for a playlist saved by an older version of the app.
 struct Playlist: Codable, Hashable, Identifiable {
     var id: String { key }
     let key: String
-    let title: String
-    let tracks: [Track]
+    var title: String
+    var tracks: [Track]
+    var itemIDs: [String] = []
+
+    init(key: String, title: String, tracks: [Track], itemIDs: [String] = []) {
+        self.key = key
+        self.title = title
+        self.tracks = tracks
+        self.itemIDs = itemIDs
+    }
+
+    enum CodingKeys: String, CodingKey { case key, title, tracks, itemIDs }
+
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        key = try box.decode(String.self, forKey: .key)
+        title = try box.decode(String.self, forKey: .title)
+        tracks = try box.decode([Track].self, forKey: .tracks)
+        itemIDs = try box.decodeIfPresent([String].self, forKey: .itemIDs) ?? []
+    }
+
+    // True when every song has its Plex entry id, so it can be edited.
+    var isEditable: Bool { itemIDs.count == tracks.count }
 }
 
 // Everything read from the server; this is what gets cached as JSON.

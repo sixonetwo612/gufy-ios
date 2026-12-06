@@ -21,9 +21,11 @@ private struct TrackMenu: ViewModifier {
     @EnvironmentObject private var player: PlayerModel
     let track: Track
     @State private var sharing: Track?
+    @State private var addingToPlaylist = false
 
     func body(content: Content) -> some View {
         content.sheet(item: $sharing) { SongShareSheet(track: $0) }
+        .sheet(isPresented: $addingToPlaylist) { AddToPlaylistSheet(tracks: [track]) }
         .contextMenu {
             Button(action: { QueueActions.playNext(track, player: player) }) {
                 Label("Play next", systemImage: "text.line.first.and.arrowtriangle.forward")
@@ -40,6 +42,10 @@ private struct TrackMenu: ViewModifier {
                     Label("Start radio", systemImage: "dot.radiowaves.left.and.right")
                 }
             }
+            Button(action: { addingToPlaylist = true }) {
+                Label("Add to playlist", systemImage: "text.badge.plus")
+            }
+            .accessibilityIdentifier("addToPlaylist")
             Button(action: { sharing = track }) {
                 Label("Share", systemImage: "square.and.arrow.up")
             }
@@ -51,9 +57,19 @@ private struct TrackMenu: ViewModifier {
 private struct ListQueueSwipe: ViewModifier {
     @EnvironmentObject private var player: PlayerModel
     let track: Track
+    @State private var addingToPlaylist = false
 
     func body(content: Content) -> some View {
-        content.swipeActions(edge: .leading, allowsFullSwipe: true) {
+        content
+        .sheet(isPresented: $addingToPlaylist) { AddToPlaylistSheet(tracks: [track]) }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button(action: { addingToPlaylist = true }) {
+                Label("Add to playlist", systemImage: "text.badge.plus")
+            }
+            .tint(.orange)
+            .accessibilityIdentifier("addToPlaylistSwipe")
+        }
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
             Button(action: { QueueActions.playNext(track, player: player) }) {
                 Label("Play next", systemImage: "text.line.first.and.arrowtriangle.forward")
             }
