@@ -110,6 +110,13 @@ enum OwnMotionIndexAnswer: Equatable {
     case fresh(OwnMotionIndex, etag: String?, raw: Data)
 }
 
+// What a settings-backup write came to.
+enum SyncWriteResult: Equatable {
+    case saved(version: Int)   // 200: the server now holds this version
+    case conflict              // 409: the server holds another version than `base`
+    case serverTooOld          // 404: the server does not know this kind yet
+}
+
 // Where the long-lived refresh token is kept.
 protocol GufyTokenStore: AnyObject, Sendable {
     func load() -> String?
@@ -392,6 +399,75 @@ actor GufyServerClient {
             throw GufyError.server(status)
         }
         return value
+    }
+
+    // MARK: settings backup (kind "phone")
+
+    // GET /api/sync/<kind> -> the stored body and its version (header x-gufy-version).
+    // 404 -> nil (nothing kept, or a server too old to know the kind). Other failures: GufyError.from(...).
+    func syncRead(kind: String) async throws -> (version: Int, body: Data)? {
+        let reply = try await authorizedSync("/api/sync/\(kind)", method: "GET", body: nil)
+        if reply.status == 404 { return nil }
+        guard reply.status == 200 else {
+            log("gufy sync read failed status=\(reply.status)")
+            throw GufyError.from(status: reply.status, body: reply.data, signingIn: false)
+        }
+        return (Int(reply.version ?? "") ?? 0, reply.data)
+    }
+
+    // PUT /api/sync/<kind>?base=N with the body. 200 -> .saved(version), 409 -> .conflict, 404 -> .serverTooOld.
+    func syncWrite(kind: String, base: Int, body: Data) async throws -> SyncWriteResult {
+        let reply = try await authorizedSync("/api/sync/\(kind)?base=\(base)", method: "PUT", body: body)
+        switch reply.status {
+        case 200:
+            let info = (try? JSONSerialization.jsonObject(with: reply.data)) as? [String: Any]
+            guard let version = info?["version"] as? Int else { throw GufyError.server(200) }
+            return .saved(version: version)
+        case 409: return .conflict
+        case 404: return .serverTooOld
+        default:
+            log("gufy sync write failed status=\(reply.status)")
+            throw GufyError.from(status: reply.status, body: reply.data, signingIn: false)
+        }
+    }
+
+    private struct SyncReply {
+        let status: Int
+        let data: Data
+        let version: String?
+    }
+
+    // Like `authorized`, but for raw bytes, and it also hands back the version header.
+    private func authorizedSync(_ path: String, method: String, body: Data?) async throws -> SyncReply {
+        let used = try await validAccessToken()
+        var reply = try await sendSync(path, method: method, body: body, bearer: used)
+        if reply.status == 401 {
+            let fresh = try await newerToken(than: used)
+            reply = try await sendSync(path, method: method, body: body, bearer: fresh)
+        }
+        return reply
+    }
+
+    private func sendSync(_ path: String, method: String, body: Data?, bearer: String) async throws -> SyncReply {
+        guard let choice = await picker.choose() else { throw GufyError.noAddress }
+        guard let url = URL(string: choice.base + path) else { throw GufyError.noAddress }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.httpBody = body
+        request.timeoutInterval = 30
+        if body != nil { request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type") }
+        request.setValue("*/*", forHTTPHeaderField: "Accept")
+        request.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization")
+        do {
+            let (data, response) = try await http.data(for: request)
+            guard let reply = response as? HTTPURLResponse else { throw GufyError.cannotReach }
+            return SyncReply(status: reply.statusCode, data: data, version: reply.value(forHTTPHeaderField: "x-gufy-version"))
+        } catch let error as GufyError {
+            throw error
+        } catch {
+            await picker.invalidate()
+            throw GufyError.cannotReach
+        }
     }
 
     // MARK: the user's own moving covers

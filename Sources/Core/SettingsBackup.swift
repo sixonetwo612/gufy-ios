@@ -87,9 +87,59 @@ enum SettingsBackup {
     static let serverKind = "phone"
 
     // Every UserDefaults key the backup carries. Preferences only (see the rules at the top of this file).
-    static let keys: Set<String> = []          // TODO(builder D): list every settings key of the app
+    static let keys: Set<String> = [
+        "automix.enabled",
+        "automix.gapless",
+        "automix.long",
+        "automix.style",
+        "automix.mobileData",
+        "downloads.quality",
+        "downloads.mobileQuality",
+        "downloads.mobileData",
+        "downloads.offline",
+        "playbackQuality",
+        "playback.crossfade",
+        "playback.gapless",
+        "playback.skipSilence",
+        "playback.songsAhead",
+        "playback.speed",
+        "playback.keepPitch",
+        "smartShuffle",
+        "quick.softFadeSeconds",
+        "quick.headphonesPlay",
+        "quick.shakeShuffle",
+        "library.gridColumns",
+        "library.albumSort",
+        "library.artistSort",
+        "look.theme",
+        "look.font",
+        "look.flat",
+        "look.coverTint",
+        "lyrics.size",
+        "lyrics.font",
+        "lyrics.align",
+        "lyrics.wordHighlight",
+        "lyricsOnline",
+        "np.sideways",
+        "np.background",
+        "np.lyricLine",
+        "lock.fillScreen",
+        "motion.inApp",
+        "milk.preset",
+        "milk.quality",
+        "milk.changeEvery",
+        "milk.changeOnDrop",
+        "milk.favourites",
+        "screensaver.on",
+        "screensaver.onlyCharging",
+        "screensaver.afterMinutes",
+        "tv.visualizer",
+        "stems.mobileData",
+        "liveActivity",
+        "liveActivityClosesOnPause"
+    ]
     // Keys starting with one of these are carried too (e.g. per-song settings).
-    static let prefixes: [String] = []         // TODO(builder D)
+    static let prefixes: [String] = ["lyrics.offset."]   // each song's lyric timing
 
     static func isCarried(_ key: String) -> Bool {
         return keys.contains(key) || prefixes.contains(where: { key.hasPrefix($0) })
