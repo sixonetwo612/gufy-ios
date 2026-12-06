@@ -236,6 +236,7 @@ struct MainTabView: View {
     var body: some View {
         content
             .overlay { EdgeLiquidLayer(hidden: showNowPlaying) }     // the liquid edge above the mini player
+            .traitsSheets()                                          // Build a set and More like this
             .tint(Velvet.Color.primary)
             // "Tint the app to the playing cover": work out the playing cover's colour and give it to the look store.
             .task(id: tintKey) {

@@ -94,12 +94,20 @@ struct GufyApp: App {
         if !demo {
             OwnMotionCoverStore.shared.configure(client: signedIn.client, isSignedIn: { [weak signedIn] in signedIn?.username != nil })
         }
-        signedIn.onSignedIn = { [weak mixer, weak singer, weak stems, weak info] in
+        // Song traits (Batch 5): the sound of every library song, asked of the Gufy server on Wi-Fi.
+        if !demo {
+            let traits = TraitsStore.shared
+            traits.configure(client: signedIn.client, isSignedIn: { [weak signedIn] in signedIn?.username != nil },
+                             network: { [weak app] in app?.network.state ?? NetworkState() })
+            Task { await traits.loadFromDisk() }
+        }
+        signedIn.onSignedIn = { [weak mixer, weak singer, weak stems, weak info, weak app] in
             mixer?.accountSignedIn()
             singer?.accountSignedIn()
             stems?.accountSignedIn()
             info?.accountSignedIn()
             OwnMotionCoverStore.shared.refreshIfDue()
+            TraitsStore.shared.accountSignedIn(tracks: app?.index.tracks ?? [])
         }
         WidgetBridgeSetup.install()
         Log.shared.write(SharedContainer.launchLogLine())

@@ -7,6 +7,11 @@ struct QueueView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var savingPlaylist = false
     @State private var showingEarlier = false
+    @ObservedObject private var traits = TraitsStore.shared
+    // How many next-up songs have traits (worked out when the queue or the traits change, not in `body`).
+    @State private var knownUpcoming = 0
+    @State private var smoothing = false
+    @State private var note: String?
 
     var body: some View {
         NavigationStack {
@@ -53,6 +58,12 @@ struct QueueView: View {
                         }
                         .disabled(player.queue.items.isEmpty)
                         .accessibilityIdentifier("queueSavePlaylist")
+                        Button(action: smoothOrder) {
+                            Label(knownUpcoming >= 2 ? "Smooth order" : "Smooth order (needs 2 analysed songs next up)",
+                                  systemImage: "wand.and.stars")
+                        }
+                        .disabled(knownUpcoming < 2 || smoothing)
+                        .accessibilityIdentifier("queueSmooth")
                         Button(action: { showingEarlier = true }) {
                             Label("Earlier queues", systemImage: "clock.arrow.circlepath")
                         }
@@ -64,6 +75,21 @@ struct QueueView: View {
                     .accessibilityIdentifier("queueMenu")
                 }
             }
+            .task(id: UpcomingKey(count: player.queue.items.count, index: player.queue.index, known: traits.known)) {
+                countKnown()
+            }
+            .overlay(alignment: .bottom) {
+                if let note = note {
+                    Text(note)
+                        .font(Velvet.Font.medium(14, relativeTo: .subheadline))
+                        .padding(.horizontal, 18)
+                        .frame(minHeight: 44)
+                        .background(Capsule().fill(.regularMaterial))
+                        .padding(.bottom, 12)
+                        .accessibilityIdentifier("queueNote")
+                }
+            }
+            .undoBanner()
             .sheet(isPresented: $savingPlaylist) {
                 SaveQueueSheet(tracks: player.queue.items.map { $0.track })
             }
@@ -74,7 +100,41 @@ struct QueueView: View {
     }
 }
 
+// What decides whether Smooth order has enough songs to work with.
+private struct UpcomingKey: Hashable {
+    let count: Int
+    let index: Int
+    let known: Int
+}
+
 extension QueueView {
+    private func countKnown() {
+        knownUpcoming = player.queue.upcoming.filter { traits.traits(for: $0.track) != nil }.count
+    }
+
+    // Queue > menu > Smooth order: reorders the next-up songs (the player does it off the main thread; Undo is offered).
+    private func smoothOrder() {
+        smoothing = true
+        Task {
+            let outcome = await player.smoothUpcoming(store: traits)
+            smoothing = false
+            switch outcome {
+            case .alreadySmooth: showNote("Already smooth")
+            case .queueChanged: showNote("The queue changed, try again")
+            default: break
+            }
+        }
+    }
+
+    // A short message at the bottom that goes away by itself.
+    private func showNote(_ text: String) {
+        note = text
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            if note == text { note = nil }
+        }
+    }
+
     private func upcomingRow(_ item: QueueItem) -> some View {
         Button(action: { player.jump(toQueueID: item.id) }) {
             QueueRow(title: item.track.title, artist: item.track.shownArtist, playing: false)
