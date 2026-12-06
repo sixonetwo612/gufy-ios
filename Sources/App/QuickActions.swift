@@ -79,6 +79,11 @@ final class GufyAppDelegate: NSObject, UIApplicationDelegate {
             Task { @MainActor in QuickActions.shared.receive(type) }
         }
         let config = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
+        // An external screen (AirPlay mirroring or a cable) gets the TV visualizer's scene delegate.
+        if connectingSceneSession.role == .windowExternalDisplayNonInteractive {
+            config.delegateClass = TVSceneDelegate.self
+            return config
+        }
         config.delegateClass = GufySceneDelegate.self
         return config
     }

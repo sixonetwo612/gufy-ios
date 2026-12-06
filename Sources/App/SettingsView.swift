@@ -31,6 +31,10 @@ struct SettingsView: View {
     @AppStorage(MilkShow.presetKey) private var milkPreset = MilkShow.shuffleValue
     @AppStorage(MilkShow.qualityKey) private var milkQuality = MilkQuality.medium.rawValue
     @AppStorage(MilkShow.changeEveryKey) private var milkChangeEvery = MilkShow.defaultChangeEvery
+    @AppStorage(Screensaver.onKey) private var screensaverOn = true
+    @AppStorage(Screensaver.onlyChargingKey) private var screensaverOnlyCharging = true
+    @AppStorage(Screensaver.afterKey) private var screensaverAfter = Screensaver.defaultAfter
+    @AppStorage(TVSettings.key) private var tvVisualizer = true
     @AppStorage(WidgetSync.liveActivityKey) private var liveActivity = false
     @AppStorage(WidgetSync.liveActivityClosesOnPauseKey) private var liveActivityClosesOnPause = true
     @Environment(\.dismiss) private var dismiss
@@ -423,6 +427,29 @@ struct SettingsView: View {
                     Text("Full-screen visualizer")
                 } footer: {
                     Text("Open it with the wave button on Now Playing. Tap to show the buttons, swipe to change the look. Lower quality saves battery.")
+                }
+
+                Section {
+                    Toggle("Show screensaver", isOn: $screensaverOn)
+                        .accessibilityIdentifier("screensaverOnToggle")
+                        .id("screensaver.on")
+                    Toggle("Only while charging", isOn: $screensaverOnlyCharging)
+                        .accessibilityIdentifier("screensaverChargingToggle")
+                        .id("screensaver.charging")
+                    Picker("Start after", selection: $screensaverAfter) {
+                        ForEach(Screensaver.afterChoices, id: \.self) { minutes in
+                            Text(minutes == 1 ? "1 minute" : "\(minutes) minutes").tag(minutes)
+                        }
+                    }
+                    .accessibilityIdentifier("screensaverAfterPicker")
+                    .id("screensaver.after")
+                    Toggle("Visualizer on TV", isOn: $tvVisualizer)
+                        .accessibilityIdentifier("tvVisualizerToggle")
+                        .id("tv.visualizer")
+                } header: {
+                    Text("Screensaver")
+                } footer: {
+                    Text("While music plays and nobody touches the phone, the full-screen visualizer fills the screen; tap to come back. The screen stays awake only while this can happen. \"Visualizer on TV\" shows the visualizer on a TV connected by AirPlay mirroring or a cable.")
                 }
 
                 Section {
