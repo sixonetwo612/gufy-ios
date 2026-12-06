@@ -102,19 +102,75 @@ enum ListeningFacts {
     // Earliest play per song, album and artist. A record gives `.at(time)`; an archive row gives `.at(row.first)`,
     // or `.longAgo` when its `first` is nil. Several sources for one key: FirstHeard.earlier.
     static func firstHeard(records: [PlayRecord], archive: HistoryArchive) -> FirstHeardIndex {
-        return FirstHeardIndex()   // TODO(builder A)
+        var index = FirstHeardIndex()
+        // Remember the earlier of the known time and a new candidate.
+        func note(_ map: inout [String: FirstHeard], _ key: String, _ found: FirstHeard) {
+            guard !key.isEmpty else { return }
+            map[key] = FirstHeard.earlier(map[key], found)
+        }
+        for row in archive.rows {
+            let found: FirstHeard = row.first.map { .at($0) } ?? .longAgo
+            note(&index.songs, row.track, found)
+            note(&index.albums, row.album, found)
+            note(&index.artists, row.artist, found)
+        }
+        for record in records {
+            let found = FirstHeard.at(record.time)
+            note(&index.songs, record.track, found)
+            note(&index.albums, record.album, found)
+            note(&index.artists, record.artist, found)
+        }
+        return index
     }
 
     // Distinct non-empty artist names over records and archive rows.
     static func artistCount(records: [PlayRecord], archive: HistoryArchive) -> Int {
-        return 0   // TODO(builder A)
+        var names = Set<String>()
+        for row in archive.rows where !row.artist.isEmpty { names.insert(row.artist) }
+        for record in records where !record.artist.isEmpty { names.insert(record.artist) }
+        return names.count
     }
 
     // See ArtistListening for every field's rule. `months`: entry 11 counts records in the calendar month of `now`,
     // entry 10 the month before, ... entry 0 the month 11 months before; records outside that window are not in it.
     static func artist(_ name: String, records: [PlayRecord], archive: HistoryArchive, now: Date,
                        calendar: Calendar) -> ArtistListening {
-        return ArtistListening()   // TODO(builder A)
+        guard !name.isEmpty else { return ArtistListening() }
+        var all: [String: (plays: Int, seconds: Int)] = [:]       // every artist, for the rank
+        var songs: [String: (plays: Int, seconds: Int)] = [:]     // this artist's songs
+        var result = ArtistListening()
+        func add(_ totals: inout [String: (plays: Int, seconds: Int)], _ id: String, _ plays: Int, _ seconds: Int) {
+            guard !id.isEmpty else { return }
+            let old = totals[id] ?? (0, 0)
+            totals[id] = (old.plays + plays, old.seconds + seconds)
+        }
+        for row in archive.rows {
+            add(&all, row.artist, row.plays, row.seconds)
+            if row.artist == name {
+                result.plays += row.plays
+                result.seconds += row.seconds
+                add(&songs, row.track, row.plays, row.seconds)
+            }
+        }
+        let nowParts = calendar.dateComponents([.year, .month], from: now)
+        let y0 = nowParts.year ?? 0
+        let m0 = nowParts.month ?? 0
+        for record in records {
+            add(&all, record.artist, 1, record.seconds)
+            guard record.artist == name else { continue }
+            result.plays += 1
+            result.seconds += record.seconds
+            add(&songs, record.track, 1, record.seconds)
+            if record.time > (result.lastPlayed ?? Int.min) { result.lastPlayed = record.time }
+            let parts = calendar.dateComponents([.year, .month], from: Date(timeIntervalSince1970: TimeInterval(record.time)))
+            let back = (y0 - (parts.year ?? 0)) * 12 + (m0 - (parts.month ?? 0))
+            if back >= 0 && back <= 11 { result.months[11 - back] += 1 }
+        }
+        guard result.plays > 0 else { return ArtistListening() }
+        if let position = StatsMath.rank(all).firstIndex(where: { $0.id == name }) { result.rank = position + 1 }
+        result.firstHeard = firstHeard(records: records, archive: archive).artists[name]
+        result.topSong = StatsMath.rank(songs).first
+        return result
     }
 
     // The value each ladder is measured against: plays = stats.allPlays, hours = stats.allSeconds / 3600 (rounded down),
@@ -130,27 +186,109 @@ enum ListeningFacts {
 
     // Every rung reached (value <= measure), ladders in `ladders` order, values ascending.
     static func reached(stats: ListeningStats, artistCount: Int) -> [Milestone] {
-        return []   // TODO(builder A)
+        var out: [Milestone] = []
+        for ladder in ladders {
+            let value = measure(ladder.kind, stats: stats, artistCount: artistCount)
+            for rung in ladder.values.sorted() where rung <= value { out.append(Milestone(kind: ladder.kind, value: rung)) }
+        }
+        return out
     }
 
     // Per ladder the smallest rung not reached yet, in `ladders` order; a ladder whose top rung is reached has none.
     static func next(stats: ListeningStats, artistCount: Int) -> [Milestone] {
-        return []   // TODO(builder A)
+        var out: [Milestone] = []
+        for ladder in ladders {
+            let value = measure(ladder.kind, stats: stats, artistCount: artistCount)
+            if let rung = ladder.values.sorted().first(where: { $0 > value }) {
+                out.append(Milestone(kind: ladder.kind, value: rung))
+            }
+        }
+        return out
     }
 
     // Calendar years (in `calendar`'s time zone) that have at least one record, newest first.
     static func yearsWithPlays(records: [PlayRecord], calendar: Calendar) -> [Int] {
-        return []   // TODO(builder A)
+        var years = Set<Int>()
+        for record in records {
+            years.insert(calendar.component(.year, from: Date(timeIntervalSince1970: TimeInterval(record.time))))
+        }
+        return years.sorted(by: >)
     }
 
     // The year the Home card offers: in December the current year, in January the year before, otherwise nil.
     static func reviewSeason(now: Date, calendar: Calendar) -> Int? {
-        return nil   // TODO(builder A)
+        let parts = calendar.dateComponents([.year, .month], from: now)
+        guard let year = parts.year, let month = parts.month else { return nil }
+        if month == 12 { return year }
+        if month == 1 { return year - 1 }
+        return nil
     }
 
     // The review of one calendar year in `calendar`'s time zone (see YearReview's fields); nil when no record falls in it.
     static func yearReview(year: Int, records: [PlayRecord], archive: HistoryArchive,
                            calendar: Calendar) -> YearReview? {
-        return nil   // TODO(builder A)
+        // Only this year's records, each with its date worked out once.
+        var mine: [(record: PlayRecord, date: Date)] = []
+        for record in records {
+            let date = Date(timeIntervalSince1970: TimeInterval(record.time))
+            if calendar.component(.year, from: date) == year { mine.append((record, date)) }
+        }
+        guard !mine.isEmpty else { return nil }
+
+        var review = YearReview(year: year)
+        var artists: [String: (plays: Int, seconds: Int)] = [:]
+        var songs: [String: (plays: Int, seconds: Int)] = [:]
+        var albums: [String: (plays: Int, seconds: Int)] = [:]
+        var days = Set<Int>()
+        var hours = Array(repeating: 0, count: 24)
+        var first = mine[0]
+        func add(_ totals: inout [String: (plays: Int, seconds: Int)], _ id: String, _ seconds: Int) {
+            guard !id.isEmpty else { return }
+            let old = totals[id] ?? (0, 0)
+            totals[id] = (old.plays + 1, old.seconds + seconds)
+        }
+        for item in mine {
+            let record = item.record
+            review.plays += 1
+            review.seconds += record.seconds
+            days.insert(StatsMath.dayIndex(item.date, calendar: calendar))
+            add(&artists, record.artist, record.seconds)
+            add(&songs, record.track, record.seconds)
+            add(&albums, record.album, record.seconds)
+            let month = calendar.component(.month, from: item.date)
+            review.months[month - 1] += record.seconds
+            hours[calendar.component(.hour, from: item.date)] += 1
+            if record.time < first.record.time { first = item }   // strict: a tie keeps the earlier array entry
+        }
+        review.daysListened = days.count
+        review.bestStreak = StatsMath.streaks(days: days, today: days.max() ?? 0).best
+        review.topArtists = Array(StatsMath.rank(artists).prefix(topCount))
+        review.topSongs = Array(StatsMath.rank(songs).prefix(topCount))
+        review.topAlbums = Array(StatsMath.rank(albums).prefix(topCount))
+        review.firstSong = first.record
+
+        // Top month: most seconds, earlier month on a tie; with no seconds at all, the month of the first play.
+        var bestMonth = 0
+        for m in 1..<12 where review.months[m] > review.months[bestMonth] { bestMonth = m }
+        if review.months[bestMonth] > 0 {
+            review.topMonth = bestMonth + 1
+        } else {
+            review.topMonth = calendar.component(.month, from: first.date)
+        }
+
+        // Busiest hour: most plays, earlier hour on a tie.
+        var bestHour = 0
+        for h in 1..<24 where hours[h] > hours[bestHour] { bestHour = h }
+        review.busiestHour = bestHour
+
+        // New artists: first ever play (archive included) falls in this year.
+        let heard = firstHeard(records: records, archive: archive).artists
+        for name in artists.keys {
+            if case .at(let t)? = heard[name],
+               calendar.component(.year, from: Date(timeIntervalSince1970: TimeInterval(t))) == year {
+                review.newArtists += 1
+            }
+        }
+        return review
     }
 }
