@@ -17,11 +17,14 @@ enum FakeHistory {
             if back == 19 || back == 44 || back == 45 || back == 46 { continue }
             guard let day = calendar.date(byAdding: .day, value: -back, to: today) else { continue }
             let plays = back == 0 ? 3 : 3 + next(9)
-            for _ in 0..<plays {
+            for slot in 0..<plays {
                 // Mostly evenings and a morning commute.
                 let hours = [8, 8, 9, 12, 13, 17, 18, 19, 20, 20, 21, 21, 22, 23]
                 let hour = hours[next(hours.count)]
-                let stamp = day.addingTimeInterval(Double(hour * 3600 + next(3000)))
+                var stamp = day.addingTimeInterval(Double(hour * 3600 + next(3000)))
+                // Today's plays are always in the recent past (every 5 minutes back from now), so "this week"
+                // is never empty, even when the demo opens early in the morning on the first day of the week.
+                if back == 0 { stamp = max(today, now.addingTimeInterval(-Double(300 * (slot + 1)))) }
                 if stamp > now { continue }
                 // Favour the first songs so the top lists have clear winners.
                 let pick = next(100) < 55 ? next(min(8, tracks.count)) : next(tracks.count)
