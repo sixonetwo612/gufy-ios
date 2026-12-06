@@ -36,10 +36,10 @@ final class SpeedUITests: XCTestCase {
 
         // Close the sheet by pulling it down from just above the Speed row (inside the sheet, over its top
         // rows); a plain swipe from the screen centre only scrolled it, and the next tap then hit the sheet.
-        let row = speedMenu.frame
+        let menuRow = speedMenu.frame
         let origin = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
-        let grab = origin.withOffset(CGVector(dx: row.midX, dy: max(row.minY - 100, 120)))
-        grab.press(forDuration: 0.1, thenDragTo: origin.withOffset(CGVector(dx: row.midX, dy: app.frame.height - 20)))
+        let grab = origin.withOffset(CGVector(dx: menuRow.midX, dy: max(menuRow.minY - 100, 120)))
+        grab.press(forDuration: 0.1, thenDragTo: origin.withOffset(CGVector(dx: menuRow.midX, dy: app.frame.height - 20)))
         let sheetGone = NSPredicate(format: "exists == false")
         expectation(for: sheetGone, evaluatedWith: speedMenu)
         waitForExpectations(timeout: 15)
