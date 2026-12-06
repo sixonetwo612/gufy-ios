@@ -581,6 +581,87 @@ struct AlbumsView: View {
     // How many albums sit side by side: 2, 3 or 4. Pinch to change; saved.
     @AppStorage(QuickWinKeys.gridColumns) private var savedColumns = 2
     @State private var pinch = PinchClock()
+    @EnvironmentObject private var downloads: DownloadsModel
+    // The saved sort and filter choices ("" / 0 mean none).
+    @AppStorage(LibrarySortKeys.albumSort) private var sortRaw = AlbumSort.title.rawValue
+    @AppStorage(LibrarySortKeys.albumGenre) private var genreRaw = ""
+    @AppStorage(LibrarySortKeys.albumDecade) private var decadeRaw = 0
+    @AppStorage(LibrarySortKeys.albumDownloaded) private var downloadedOnly = false
+    // The last finished result, kept on screen while a new one is worked out.
+    @State private var shown: [Album]?
+    @State private var genres: [String] = []
+    @State private var decades: [Int] = []
+
+    private var sort: AlbumSort { AlbumSort(rawValue: sortRaw) ?? .title }
+    private var filter: AlbumFilter {
+        AlbumFilter(genre: genreRaw.isEmpty ? nil : genreRaw, decade: decadeRaw == 0 ? nil : decadeRaw,
+                    downloadedOnly: downloadedOnly)
+    }
+
+    // Everything that should trigger a new sort: the choices and the library.
+    private struct WorkKey: Hashable {
+        let sort: String, genre: String, decade: Int, downloaded: Bool
+        let albums: Int, songs: Int, downloadRevision: Int
+    }
+    private var workKey: WorkKey {
+        WorkKey(sort: sortRaw, genre: genreRaw, decade: decadeRaw, downloaded: downloadedOnly,
+                albums: model.index.albums.count, songs: model.index.tracks.count,
+                downloadRevision: downloadedOnly ? downloads.revision : 0)
+    }
+
+    // Sorts and filters off the main thread; the old list stays until the new one is ready.
+    private func refresh() async {
+        let all = model.index.albums
+        let (sort, filter) = (self.sort, self.filter)
+        let keys: Set<String> = filter.downloadedOnly
+            ? Set(downloads.groups.filter { $0.kind == .album }.map { $0.key }) : []
+        let result = await Task.detached(priority: .userInitiated) { () -> ([Album], [String], [Int]) in
+            // The default (A to Z, no filter) is the library's own order, exactly as before.
+            let list = (sort == .title && !filter.isActive)
+                ? all : LibrarySort.sort(LibrarySort.filter(all, by: filter, downloaded: keys), by: sort)
+            return (list, LibrarySort.genres(in: all), LibrarySort.decades(in: all))
+        }.value
+        if Task.isCancelled { return }
+        shown = result.0
+        genres = result.1
+        decades = result.2
+    }
+
+    private func clearFilters() {
+        genreRaw = ""
+        decadeRaw = 0
+        downloadedOnly = false
+    }
+
+    private var sortMenu: some View {
+        Menu {
+            Picker("Sort", selection: $sortRaw) {
+                ForEach(AlbumSort.allCases, id: \.rawValue) { Text($0.label).tag($0.rawValue) }
+            }
+            .pickerStyle(.inline)
+            Menu("Genre") {
+                Picker("Genre", selection: $genreRaw) {
+                    Text("Any").tag("")
+                    ForEach(genres, id: \.self) { Text($0).tag($0) }
+                }
+                .pickerStyle(.inline)
+            }
+            Menu("Decade") {
+                Picker("Decade", selection: $decadeRaw) {
+                    Text("Any").tag(0)
+                    ForEach(decades, id: \.self) { Text(LibrarySort.decadeLabel($0)).tag($0) }
+                }
+                .pickerStyle(.inline)
+            }
+            Toggle("Downloaded only", isOn: $downloadedOnly)
+            if filter.isActive {
+                Button("Clear filters", role: .destructive) { clearFilters() }
+            }
+        } label: {
+            Image(systemName: "arrow.up.arrow.down.circle")
+        }
+        .accessibilityIdentifier("albumSortMenu")
+    }
 
     private var columnCount: Int { min(max(savedColumns, 2), 4) }
 
@@ -593,8 +674,21 @@ struct AlbumsView: View {
         return NavigationStack(path: $path) {
             ScrollView {
                 StatusLine()
+                if filter.isActive {
+                    HStack {
+                        Text("Filtered: \(filter.summary)")
+                            .font(Velvet.Font.medium(13, relativeTo: .footnote))
+                            .foregroundColor(Velvet.Color.muted)
+                            .accessibilityIdentifier("albumFilterLabel")
+                        Spacer()
+                        Button { clearFilters() } label: { Image(systemName: "xmark.circle.fill") }
+                            .accessibilityLabel("Clear filters")
+                            .accessibilityIdentifier("albumFilterClear")
+                    }
+                    .padding(.horizontal)
+                }
                 LazyVGrid(columns: columns, spacing: 20) {
-                    ForEach(model.index.albums) { album in
+                    ForEach(shown ?? model.index.albums) { album in
                         // A button, not a link: letting go of a pinch must not open the album under a finger.
                         Button {
                             if !pinch.isRecent { path.append(.album(album.id)) }
@@ -621,6 +715,8 @@ struct AlbumsView: View {
                 }
             )
             .navigationTitle("Albums")
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { sortMenu } }
+            .task(id: workKey) { await refresh() }
             .navigationDestination(for: PageRoute.self) { PageDestination(route: $0) }
         }
         .undoBanner()
@@ -715,15 +811,36 @@ struct AlbumView: View {
 
 // MARK: Artists
 
+private struct ArtistKey: Hashable {
+    let sort: String, artists: Int, songs: Int
+}
+
 struct ArtistsView: View {
     @EnvironmentObject private var model: AppModel
     @Binding var path: [PageRoute]
+    @AppStorage(LibrarySortKeys.artistSort) private var sortRaw = ArtistSort.name.rawValue
+    // The last finished result, kept on screen while a new one is worked out.
+    @State private var shown: [Artist]?
+
+    private var sort: ArtistSort { ArtistSort(rawValue: sortRaw) ?? .name }
+
+    // Sorts off the main thread; the old list stays until the new one is ready.
+    private func refresh() async {
+        let all = model.index.artists
+        let sort = self.sort
+        // The default (by name) is the library's own order, exactly as before.
+        let result = await Task.detached(priority: .userInitiated) {
+            sort == .name ? all : LibrarySort.sort(all, by: sort)
+        }.value
+        if Task.isCancelled { return }
+        shown = result
+    }
 
     var body: some View {
         NavigationStack(path: $path) {
             List {
                 StatusLine()
-                ForEach(model.index.artists) { artist in
+                ForEach(shown ?? model.index.artists) { artist in
                     NavigationLink {
                         ArtistView(artist: artist)
                     } label: {
@@ -747,6 +864,22 @@ struct ArtistsView: View {
             .listStyle(.plain)
             .velvetPlayerWash(isList: true)
             .navigationTitle("Artists")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Picker("Sort", selection: $sortRaw) {
+                            ForEach(ArtistSort.allCases, id: \.rawValue) { Text($0.label).tag($0.rawValue) }
+                        }
+                        .pickerStyle(.inline)
+                    } label: {
+                        Image(systemName: "arrow.up.arrow.down.circle")
+                    }
+                    .accessibilityIdentifier("artistSortMenu")
+                }
+            }
+            .task(id: ArtistKey(sort: sortRaw, artists: model.index.artists.count, songs: model.index.tracks.count)) {
+                await refresh()
+            }
             .navigationDestination(for: PageRoute.self) { PageDestination(route: $0) }
         }
         .undoBanner()
