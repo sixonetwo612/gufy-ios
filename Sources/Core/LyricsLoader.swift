@@ -103,6 +103,19 @@ struct FakeLyricsSource: LyricsProviding {
         var out = "[ar:Fake Artist]\n[ti:Fake Song]\n"
         for (i, text) in lines.enumerated() {
             let seconds = 1 + i * 4
+            // The first four lines carry word stamps (enhanced LRC) so the word highlight shows in the demo.
+            if i < 4, !text.isEmpty {
+                let pieces = text.split(separator: " ", omittingEmptySubsequences: true)
+                var line = ""
+                for (n, piece) in pieces.enumerated() {
+                    let at = Double(seconds) + 3.2 * Double(n) / Double(pieces.count)
+                    let whole = Int(at)
+                    line += String(format: "<%02d:%02d.%02d>", whole / 60, whole % 60, Int((at - Double(whole)) * 100))
+                    line += piece + (n < pieces.count - 1 ? " " : "")
+                }
+                out += String(format: "[%02d:%02d.00]%@\n", seconds / 60, seconds % 60, line)
+                continue
+            }
             out += String(format: "[%02d:%02d.00]%@\n", seconds / 60, seconds % 60, text)
         }
         return out

@@ -129,6 +129,13 @@ struct LyricsView: View {
     @State private var current: Int?
     @State private var translate = false
     @State private var showShare = false
+    // Sync: this song's offset (seconds), whether the panel is open, and "tap the line being sung" mode.
+    @State private var offset = 0.0
+    @State private var showSync = false
+    @State private var tapMode = false
+    // True while this page is on screen (the word highlight ticks faster only then).
+    @State private var onScreen = false
+    @AppStorage(WordHighlight.key) private var wordModeRaw = WordHighlight.timed.rawValue
     // Look settings: text size, font and alignment (see Settings > Lyrics).
     @AppStorage(LookKeys.lyricsSize) private var sizeRaw = LyricsTextSize.standard.rawValue
     @AppStorage(LookKeys.lyricsFont) private var fontRaw = LyricsTextFont.serif.rawValue
@@ -158,6 +165,16 @@ struct LyricsView: View {
                                 .accessibilityIdentifier("lyricShareButton")
                             }
                         }
+                        ToolbarItem(placement: .topBarTrailing) {
+                            if case .ready(_, let synced) = lyrics.state, synced {
+                                Button { showSync.toggle(); if !showSync { tapMode = false } } label: {
+                                    Image(systemName: "timer")
+                                        .foregroundStyle(showSync ? Velvet.Color.accent(tint) : Velvet.Color.text)
+                                }
+                                .accessibilityLabel("Sync lyrics")
+                                .accessibilityIdentifier("lyricsSyncButton")
+                            }
+                        }
                         ToolbarItem(placement: .topBarLeading) {
                             if case .ready = lyrics.state {
                                 Toggle("Translate", isOn: $translate)
@@ -175,11 +192,15 @@ struct LyricsView: View {
         // Runs when the page opens and again when the song changes; never in the background.
         .task(id: track?.key) {
             current = nil
+            tapMode = false
+            offset = track.map { LyricSync.clean(UserDefaults.standard.double(forKey: LyricSync.key(for: $0.key))) } ?? 0
             if let track = track {
                 await lyrics.load(track: track, server: model.server, provider: model.lyrics)
                 if translate { await lyrics.startTranslation() }
             }
         }
+        .onAppear { onScreen = true }
+        .onDisappear { onScreen = false }
         .onChange(of: translate) { _, isOn in
             if isOn {
                 Task { await lyrics.startTranslation() }
@@ -234,10 +255,11 @@ struct LyricsView: View {
                     }
                     if synced {
                         // Checks the song position and only updates `current` when the line changes.
-                        LyricsTicker(times: lines.map { $0.time ?? 0 }, paused: !player.isPlaying || scenePhase != .active, current: $current)
+                        LyricsTicker(times: lines.map { $0.time ?? 0 }, paused: !player.isPlaying || scenePhase != .active,
+                                     current: $current, offset: offset)
                     }
                     ForEach(lines.indices, id: \.self) { number in
-                        lineRow(number: number, line: lines[number], synced: synced)
+                        lineRow(number: number, lines: lines, synced: synced)
                             .id(number)
                     }
                 }
@@ -245,6 +267,9 @@ struct LyricsView: View {
                 .padding(.vertical, 40)
             }
             .accessibilityIdentifier("lyricsScroll")
+            .safeAreaInset(edge: .bottom) {
+                if showSync { syncPanel }
+            }
             .onChange(of: current) { _, line in
                 guard let line = line else { return }
                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) {
@@ -271,19 +296,93 @@ struct LyricsView: View {
         return Velvet.Font.make(.medium, size, .callout, LookStore.shared.font.text)
     }
 
+    // The panel under the lyrics: - / label / +, "tap the line being sung", Reset. Saved per song.
+    private var syncPanel: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 18) {
+                Button { setOffset(LyricSync.nudged(offset, by: -1)) } label: { Image(systemName: "minus.circle.fill") }
+                    .accessibilityLabel("Lyrics earlier")
+                    .accessibilityIdentifier("lyricsSyncMinus")
+                Text(LyricSync.label(offset))
+                    .font(Velvet.Font.medium(16, relativeTo: .body))
+                    .foregroundColor(Velvet.Color.text)
+                    .frame(minWidth: 120)
+                    .accessibilityIdentifier("lyricsSyncLabel")
+                Button { setOffset(LyricSync.nudged(offset, by: 1)) } label: { Image(systemName: "plus.circle.fill") }
+                    .accessibilityLabel("Lyrics later")
+                    .accessibilityIdentifier("lyricsSyncPlus")
+            }
+            .font(.title2)
+            HStack(spacing: 14) {
+                Button(tapMode ? "Tap the line now" : "Tap the line being sung") { tapMode.toggle() }
+                    .accessibilityIdentifier("lyricsSyncTap")
+                Button("Reset") { setOffset(0); tapMode = false }
+                    .accessibilityIdentifier("lyricsSyncReset")
+            }
+            .font(Velvet.Font.medium(14, relativeTo: .footnote))
+        }
+        .foregroundColor(Velvet.Color.text)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity)
+        .background(.ultraThinMaterial)
+    }
+
+    // Keeps the offset for this song (screen and UserDefaults).
+    private func setOffset(_ value: Double) {
+        let clean = LyricSync.clean(value)
+        offset = clean
+        guard let key = player.currentTrack?.key else { return }
+        if clean == 0 {
+            UserDefaults.standard.removeObject(forKey: LyricSync.key(for: key))
+        } else {
+            UserDefaults.standard.set(clean, forKey: LyricSync.key(for: key))
+        }
+    }
+
+    // The words of a line to highlight, or nil for the plain look. Timed words come from the lyrics;
+    // estimated ones only when the setting is "always".
+    private func highlightWords(lines: [LyricLine], number: Int) -> [LyricWord]? {
+        let line = lines[number]
+        switch WordHighlight.resolve(wordModeRaw) {
+        case .off: return nil
+        case .timed: return line.words
+        case .always:
+            if let words = line.words { return words }
+            guard let start = line.time else { return nil }
+            let words = LyricEstimate.estimatedWords(text: line.text, start: start, end: lineEnd(lines, number))
+            return words.isEmpty ? nil : words
+        }
+    }
+
+    // Where a line ends: the next line's time, or 5 s after the last line starts.
+    private func lineEnd(_ lines: [LyricLine], _ number: Int) -> Double {
+        if number + 1 < lines.count, let next = lines[number + 1].time { return next }
+        return (lines[number].time ?? 0) + 5
+    }
+
     @ViewBuilder
-    private func lineRow(number: Int, line: LyricLine, synced: Bool) -> some View {
+    private func lineRow(number: Int, lines: [LyricLine], synced: Bool) -> some View {
+        let line = lines[number]
         if line.text.isEmpty {
             Color.clear.frame(height: 14)
         } else {
             let isCurrent = synced && current == number
             let size = LyricsTextSize.resolve(sizeRaw)
             let centred = LyricsTextAlign.resolve(alignRaw) == .centre
+            let words = isCurrent ? highlightWords(lines: lines, number: number) : nil
             let row = VStack(alignment: centred ? .center : .leading, spacing: 4) {
-                Text(line.text)
-                    .font(lineFont(size: isCurrent ? size.currentLine : size.otherLine))
-                    .foregroundColor(isCurrent || !synced ? Velvet.Color.text : Velvet.Color.muted.opacity(0.65))
-                    .multilineTextAlignment(centred ? .center : .leading)
+                if let words = words {
+                    // Words already sung are lit, the current one fills, later ones are dim.
+                    WordLineText(words: words, lineEnd: lineEnd(lines, number), offset: offset,
+                                 paused: !player.isPlaying || scenePhase != .active, fast: onScreen)
+                        .font(lineFont(size: size.currentLine))
+                        .multilineTextAlignment(centred ? .center : .leading)
+                } else {
+                    Text(line.text)
+                        .font(lineFont(size: isCurrent ? size.currentLine : size.otherLine))
+                        .foregroundColor(isCurrent || !synced ? Velvet.Color.text : Velvet.Color.muted.opacity(0.65))
+                        .multilineTextAlignment(centred ? .center : .leading)
+                }
                 if translate, let text = lyrics.translated[number] {
                     Text(text)
                         .font(subFont(size: size.subLine))
@@ -293,14 +392,56 @@ struct LyricsView: View {
             }
             .frame(maxWidth: .infinity, alignment: centred ? .center : .leading)
             if synced, let time = line.time {
-                // Tap a line to jump the song to it.
-                Button(action: { player.seek(to: time); current = number }) { row }
+                // Tap a line to jump the song to it (or, in sync mode, to say "this line is being sung now").
+                Button(action: {
+                    if tapMode {
+                        setOffset(LyricSync.tapped(lineTime: time, playback: player.elapsed()))
+                        tapMode = false
+                    } else {
+                        player.seek(to: time); current = number
+                    }
+                }) { row }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier(isCurrent ? "lyricsCurrentLine" : "lyricsLine")
             } else {
                 row
             }
         }
+    }
+}
+
+// The current line with word highlight: the sung part is bright, the rest dim. It is two pieces of
+// text, so it wraps like a normal line. It asks the song position about 20 times a second, only
+// while playing, the app is active and the Lyrics page is on screen (otherwise twice a second).
+struct WordLineText: View {
+    @EnvironmentObject private var player: PlayerModel
+    let words: [LyricWord]
+    let lineEnd: Double
+    let offset: Double
+    let paused: Bool
+    let fast: Bool
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: fast ? 0.05 : 0.5, paused: paused)) { _ in
+            let (lit, dim) = WordLineText.split(words, lineEnd: lineEnd,
+                                                at: LyricSync.shownTime(playback: player.elapsed(), offset: offset))
+            Text(verbatim: lit).foregroundColor(Velvet.Color.text)
+                + Text(verbatim: dim).foregroundColor(Velvet.Color.muted.opacity(0.65))
+        }
+    }
+
+    // The lit text and the dim text at `seconds`: sung words, plus the part of the current word
+    // that is done (by letters), then the rest.
+    static func split(_ words: [LyricWord], lineEnd: Double, at seconds: Double) -> (String, String) {
+        guard let index = LRC.currentWord(words, at: seconds) else {
+            return ("", words.map(\.text).joined())
+        }
+        let progress = LRC.wordProgress(words, index: index, lineEnd: lineEnd, at: seconds)
+        let word = words[index].text
+        let letters = Int((progress * Double(word.count)).rounded(.down))
+        let lit = words[..<index].map(\.text).joined() + String(word.prefix(letters))
+        let dim = String(word.dropFirst(letters)) + words[(index + 1)...].map(\.text).joined()
+        return (lit, dim)
     }
 }
 
@@ -311,12 +452,13 @@ struct LyricsTicker: View {
     let times: [Double]
     let paused: Bool
     @Binding var current: Int?
+    var offset: Double = 0      // this song's lyric sync offset (LyricSync)
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 0.3, paused: paused)) { _ in
             Color.clear
                 .frame(height: 0)
-                .onChange(of: LRC.currentIndex(times: times, at: player.elapsed()), initial: true) { _, line in
+                .onChange(of: LRC.currentIndex(times: times, at: LyricSync.shownTime(playback: player.elapsed(), offset: offset)), initial: true) { _, line in
                     if line != current { current = line }
                 }
         }

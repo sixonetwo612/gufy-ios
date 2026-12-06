@@ -680,14 +680,20 @@ private struct LyricLineUnderTitle: View {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var lyrics = LyricsModel()
     @State private var current: Int?
+    @State private var offset = 0.0      // this song's lyric sync offset (set on the Lyrics page)
     let track: Track
+
+    private func readOffset() {
+        let saved = LyricSync.clean(UserDefaults.standard.double(forKey: LyricSync.key(for: track.key)))
+        if saved != offset { offset = saved }
+    }
 
     var body: some View {
         Group {
             if case .ready(let lines, let synced) = lyrics.state, synced {
                 ZStack {
                     LyricsTicker(times: lines.map { $0.time ?? 0 },
-                                 paused: !player.isPlaying || scenePhase != .active, current: $current)
+                                 paused: !player.isPlaying || scenePhase != .active, current: $current, offset: offset)
                     Text(currentText(lines))
                         .font(Velvet.Font.medium(14, relativeTo: .footnote))
                         .foregroundColor(Velvet.Color.muted)
@@ -700,8 +706,11 @@ private struct LyricLineUnderTitle: View {
                 .accessibilityIdentifier("nowPlayingLyricLine")
             }
         }
+        // The offset is changed on the Lyrics page; this picks it up when the saved value changes.
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in readOffset() }
         .task(id: track.key) {
             current = nil
+            readOffset()
             await lyrics.load(track: track, server: model.server, provider: model.lyrics)
         }
     }
