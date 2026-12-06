@@ -130,6 +130,7 @@ struct StatsView: View {
                 .padding(.horizontal, 16)
                 }
             }
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("statsMilestones")
         }
     }
@@ -164,6 +165,7 @@ struct StatsView: View {
                 .velvetCard()
                 .padding(.horizontal, 16)
             }
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("statsYears")
         }
     }

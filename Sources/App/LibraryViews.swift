@@ -1086,6 +1086,7 @@ struct ArtistView: View {
                 .velvetCard()
                 .padding(.horizontal, 16)
             }
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("artistListening")
         }
     }
