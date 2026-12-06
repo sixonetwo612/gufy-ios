@@ -71,6 +71,49 @@ final class LyricsStore {
     func save(_ document: LyricsDocument, trackKey: String) {
         guard let data = try? JSONEncoder().encode(document) else { return }
         try? data.write(to: lyricsURL(trackKey), options: .atomic)
+        updateIndex(trackKey: trackKey, lines: document.lines.map { $0.text })
+    }
+
+    // MARK: Search index (Caches/lyrics/index.json): song key -> its lines, for searching inside lyrics.
+
+    private static let indexLock = NSLock()
+
+    private var indexURL: URL { folder.appendingPathComponent("index.json") }
+
+    private func readIndex() -> LyricIndex? {
+        guard let data = try? Data(contentsOf: indexURL) else { return nil }
+        return try? JSONDecoder().decode(LyricIndex.self, from: data)
+    }
+
+    private func writeIndex(_ index: LyricIndex) {
+        guard let data = try? JSONEncoder().encode(index) else { return }
+        try? data.write(to: indexURL, options: .atomic)
+    }
+
+    // Adds or replaces one song in the index (a song with no lines is removed). Nothing is
+    // written when there is no index yet: it is built later by `searchIndex(rebuildFor:)`.
+    private func updateIndex(trackKey: String, lines: [String]) {
+        LyricsStore.indexLock.lock()
+        defer { LyricsStore.indexLock.unlock() }
+        guard var index = readIndex() else { return }
+        index.set(trackKey: trackKey, lines: lines)
+        writeIndex(index)
+    }
+
+    // The search index. When there is none yet (lyrics saved before it existed), it is built once
+    // from the saved lyrics of `trackKeys`. Reads files, so call it off the main thread.
+    func searchIndex(rebuildFor trackKeys: [String]) -> LyricIndex {
+        LyricsStore.indexLock.lock()
+        defer { LyricsStore.indexLock.unlock() }
+        if let index = readIndex() { return index }
+        var index = LyricIndex()
+        for key in trackKeys {
+            if let document = load(trackKey: key), document.kind != .none {
+                index.set(trackKey: key, lines: document.lines.map { $0.text })
+            }
+        }
+        writeIndex(index)
+        return index
     }
 
     // The saved translation of a song's lines: one string per line of the lyrics ("" for a blank line).

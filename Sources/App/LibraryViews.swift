@@ -32,6 +32,7 @@ struct TrackRow: View {
     var showNumber = false
     var position: Int?        // when set, this list position (1, 2, 3...) replaces the album track number
     var plays = 0             // shown as "N plays" when above 0
+    var detail: String?       // an extra small line under the subtitle (search: traits or a lyric line)
 
     private var subtitle: String {
         // Album page (numbered by album order): only "feat. <guest>", not the album artist.
@@ -65,6 +66,12 @@ struct TrackRow: View {
                         .foregroundColor(Velvet.Color.muted)
                         .lineLimit(1)
                 }
+                if let detail, !detail.isEmpty {
+                    Text(detail)
+                        .font(Velvet.Font.medium(12, relativeTo: .caption))
+                        .foregroundColor(Velvet.Color.muted)
+                        .lineLimit(1)
+                }
             }
             Spacer()
             Text(Format.duration(ms: track.durationMs))
@@ -91,6 +98,7 @@ struct PlayableRow: View {
     let queue: [Track]
     let index: Int            // the row's place in `queue`: this is the song that plays
     var showNumber = false
+    var detail: String?       // an extra small line (search results)
 
     var body: some View {
         // The list can change under a row for a moment; a row past the end shows nothing.
@@ -98,7 +106,7 @@ struct PlayableRow: View {
             let track = queue[index]
             Button(action: { player.play(tracks: queue, from: index) }) {
                 HStack {
-                    TrackRow(track: track, showNumber: showNumber)
+                    TrackRow(track: track, showNumber: showNumber, detail: detail)
                     if player.currentTrack?.key == track.key {
                         Image(systemName: "speaker.wave.2.fill")
                             .font(Velvet.Font.medium(12, relativeTo: .caption))
@@ -1032,10 +1040,51 @@ struct ArtistView: View {
 
 // MARK: Search
 
+// Which key chip is picked on the Search screen.
+enum SearchKeyPick: Hashable {
+    case fitsNow          // fits the song that is playing
+    case key(Int)         // one key, 0...23
+}
+
 struct SearchView: View {
     @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var player: PlayerModel
+    @ObservedObject private var traitsStore = TraitsStore.shared
     @State private var query = ""
     @State private var recents = RecentSearches()
+    @State private var tempo: TempoBand?
+    @State private var keyPick: SearchKeyPick?
+    @State private var mood: Mood?
+    @State private var results = SearchResults()
+    @State private var filtered: [Track] = []          // songs that pass the chips (when a chip is set)
+    @State private var filteredTotal = 0
+    @State private var filterDetails: [String: String] = [:]   // song key -> "8A · 124 BPM · Chill"
+    @State private var lyricTracks: [Track] = []
+    @State private var lyricLines: [String: String] = [:]      // song key -> the lyric line that matched
+
+    // Everything that changes what the screen shows; any change starts a new (debounced) search.
+    private struct Request: Equatable {
+        var query: String
+        var tempo: TempoBand?
+        var keyPick: SearchKeyPick?
+        var mood: Mood?
+        var playingKey: Int?
+    }
+
+    // The key of the song that is playing (nil when nothing plays or its key is unknown).
+    private var playingKey: Int? {
+        guard let track = player.currentTrack else { return nil }
+        return traitsStore.traits(for: track)?.key
+    }
+
+    private var request: Request {
+        Request(query: query, tempo: tempo, keyPick: keyPick, mood: mood, playingKey: playingKey)
+    }
+
+    private var filterOn: Bool { tempo != nil || keyPick != nil || mood != nil }
+
+    // The chips are dimmed until the server's song analysis has reached the phone.
+    private var traitsMissing: Bool { !traitsStore.fake && traitsStore.known == 0 }
 
     // Remembers the words in the field (called when the user submits or taps a result).
     private func remember(_ text: String) {
@@ -1043,8 +1092,168 @@ struct SearchView: View {
         recents.save()
     }
 
+    // The result of one search, worked out off the main thread.
+    private struct Worked {
+        var results = SearchResults()
+        var filtered: [Track] = []
+        var total = 0
+        var lyricTracks: [Track] = []
+        var lyricLines: [String: String] = [:]
+    }
+
+    private func clearResults() {
+        results = SearchResults()
+        filtered = []
+        filteredTotal = 0
+        filterDetails = [:]
+        lyricTracks = []
+        lyricLines = [:]
+    }
+
+    // Waits a moment (so typing is not searched letter by letter), then searches.
+    private func run(_ request: Request) async {
+        let text = request.query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let filtering = request.tempo != nil || request.keyPick != nil || request.mood != nil
+        if text.isEmpty && !filtering {
+            clearResults()
+            return
+        }
+        try? await Task.sleep(nanoseconds: 250_000_000)
+        if Task.isCancelled { return }
+
+        // Read what lives on the main thread, then do the heavy part elsewhere.
+        let index = model.index
+        let fake = model.isFake
+        var fitsKey: Int?
+        var exactKey: Int?
+        var impossible = false           // "fits now playing" with no known playing key matches nothing
+        switch request.keyPick {
+        case .fitsNow:
+            fitsKey = request.playingKey
+            impossible = fitsKey == nil
+        case .key(let k):
+            exactKey = k
+        case nil:
+            break
+        }
+        var items: [(track: Track, traits: SongTraits?)] = []
+        if filtering && !impossible {
+            items = index.tracks.map { (track: $0, traits: TraitsStore.shared.traits(for: $0)) }
+        }
+        let tempo = request.tempo
+        let mood = request.mood
+        let fits = fitsKey
+        let exact = exactKey
+        let pickedItems = items
+
+        let worked = await Task.detached(priority: .userInitiated) { () -> Worked in
+            var out = Worked()
+            if filtering {
+                let picked = TraitFilter.select(pickedItems, text: text, tempo: tempo, key: exact, fitsKey: fits, mood: mood)
+                out.filtered = picked.tracks
+                out.total = picked.total
+                return out
+            }
+            out.results = index.search(text)
+            // Lyrics: only those already saved on the phone (the fake ones in -FakePlex).
+            let keys = index.tracks.map { $0.key }
+            let lyricIndex = fake
+                ? LyricIndex.fake(trackKeys: keys)
+                : LyricsStore(folder: LyricsStore.defaultFolder()).searchIndex(rebuildFor: keys)
+            let hits = lyricIndex.search(text)
+            if !hits.isEmpty {
+                let wanted = Set(hits.map { $0.trackKey })
+                var found: [Track] = []
+                for track in index.tracks where wanted.contains(track.key) { found.append(track) }
+                out.lyricTracks = found.sorted { LibraryIndex.fold($0.title) < LibraryIndex.fold($1.title) }
+                for hit in hits { out.lyricLines[hit.trackKey] = "\u{201C}\(hit.line)\u{201D}" }
+            }
+            return out
+        }.value
+        if Task.isCancelled { return }
+
+        results = worked.results
+        filtered = worked.filtered
+        filteredTotal = worked.total
+        lyricTracks = worked.lyricTracks
+        lyricLines = worked.lyricLines
+        var details: [String: String] = [:]
+        for track in worked.filtered {
+            if let traits = TraitsStore.shared.traits(for: track) { details[track.key] = TraitFilter.detailLine(traits) }
+        }
+        filterDetails = details
+    }
+
+    // A rounded pill that opens a menu.
+    private func chip(_ title: String, on: Bool) -> some View {
+        HStack(spacing: 4) {
+            Text(title).lineLimit(1)
+            Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
+        }
+        .font(Velvet.Font.medium(13, relativeTo: .caption))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(Capsule().fill(on ? Color.accentColor.opacity(0.35) : Color.secondary.opacity(0.18)))
+        .foregroundColor(.primary)
+    }
+
+    private var keyTitle: String {
+        switch keyPick {
+        case nil: return "Key"
+        case .fitsNow: return "Key: fits now playing"
+        case .key(let k): return "Key: \(SongTraits.camelot(key: k)) \u{00B7} \(SongTraits.keyName(key: k))"
+        }
+    }
+
+    private var chips: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    Menu {
+                        Button("Any tempo") { tempo = nil }
+                        ForEach(TempoBand.allCases) { band in
+                            Button(band.title) { tempo = band }
+                        }
+                    } label: { chip(tempo.map { "Tempo: \($0.title)" } ?? "Tempo", on: tempo != nil) }
+                    .accessibilityIdentifier("chipTempo")
+
+                    Menu {
+                        Button("Any key") { keyPick = nil }
+                        Button("Fits now playing") { keyPick = .fitsNow }
+                            .disabled(playingKey == nil)
+                        ForEach(TraitFilter.camelotKeys, id: \.self) { k in
+                            Button("\(SongTraits.camelot(key: k)) \u{00B7} \(SongTraits.keyName(key: k))") { keyPick = .key(k) }
+                        }
+                    } label: { chip(keyTitle, on: keyPick != nil) }
+                    .accessibilityIdentifier("chipKey")
+
+                    Menu {
+                        Button("Any mood") { mood = nil }
+                        ForEach(Mood.allCases) { m in
+                            Button(m.title) { mood = m }
+                        }
+                    } label: { chip(mood.map { "Mood: \($0.title)" } ?? "Mood", on: mood != nil) }
+                    .accessibilityIdentifier("chipMood")
+                }
+            }
+            .opacity(traitsMissing ? 0.45 : 1)
+            if traitsMissing {
+                Text("Tempo, key and mood need the Gufy server\u{2019}s song analysis.")
+                    .font(Velvet.Font.medium(12, relativeTo: .caption))
+                    .foregroundColor(Velvet.Color.muted)
+                    .accessibilityIdentifier("chipsNeedAnalysis")
+            }
+        }
+        .listRowSeparator(.hidden)
+    }
+
+    private var filterCountText: String {
+        let word = filteredTotal == 1 ? "song" : "songs"
+        if filteredTotal > filtered.count { return "\(filtered.count) of \(filteredTotal) \(word)" }
+        return "\(filteredTotal) \(word)"
+    }
+
     var body: some View {
-        let results = model.index.search(query)
         return NavigationStack {
             List {
                 TextField("Artists, albums, songs", text: $query)
@@ -1054,6 +1263,8 @@ struct SearchView: View {
                     .submitLabel(.search)
                     .onSubmit { remember(query) }
                     .accessibilityIdentifier("searchField")
+
+                chips
 
                 if query.isEmpty && !recents.items.isEmpty {
                     Section {
@@ -1101,7 +1312,7 @@ struct SearchView: View {
                     }
                 }
 
-                if !query.isEmpty && results.isEmpty {
+                if (!query.isEmpty || filterOn) && results.isEmpty && filtered.isEmpty && lyricTracks.isEmpty {
                     Text("Nothing found.")
                         .foregroundColor(Velvet.Color.muted)
                 }
@@ -1149,11 +1360,34 @@ struct SearchView: View {
                         Text("Songs")
                     }
                 }
+                if !filtered.isEmpty {
+                    Section {
+                        ForEach(Array(filtered.indices), id: \.self) { index in
+                            PlayableRow(queue: filtered, index: index, detail: filterDetails[filtered[index].key])
+                                .simultaneousGesture(TapGesture().onEnded { remember(query) })
+                        }
+                    } header: {
+                        Text(filterCountText).accessibilityIdentifier("searchFilterCount")
+                    }
+                }
+                if !lyricTracks.isEmpty {
+                    Section {
+                        ForEach(Array(lyricTracks.indices), id: \.self) { index in
+                            PlayableRow(queue: lyricTracks, index: index, detail: lyricLines[lyricTracks[index].key])
+                                .simultaneousGesture(TapGesture().onEnded { remember(query) })
+                        }
+                    } header: {
+                        Text("Lyrics").accessibilityIdentifier("lyricsHeader")
+                    } footer: {
+                        Text("Searches lyrics you\u{2019}ve opened before.")
+                    }
+                }
             }
             .listStyle(.plain)
             .velvetPlayerWash(isList: true)
             .navigationTitle("Search")
             .onAppear { recents = RecentSearches.load() }
+            .task(id: request) { await run(request) }
         }
         .undoBanner()
     }
