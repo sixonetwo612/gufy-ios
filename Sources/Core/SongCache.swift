@@ -105,6 +105,23 @@ final class SongCache: @unchecked Sendable {
         return total
     }
 
+    // Deletes every song file except those whose cache keys are in `keys` (the playing song and the next ready one)
+    // and files still being written. Returns how many files went.
+    @discardableResult
+    func clear(protecting keys: Set<String>) -> Int {
+        let manager = FileManager.default
+        guard let files = try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else { return 0 }
+        let busy: Set<String> = withLock { Set(inFlight.keys) }
+        var removed = 0
+        for url in files {
+            let name = url.deletingPathExtension().lastPathComponent
+            if url.pathExtension == "part" { continue }
+            if keys.contains(name) || busy.contains(name) { continue }
+            if (try? manager.removeItem(at: url)) != nil { removed += 1 }
+        }
+        return removed
+    }
+
     // Deletes everything (used when signing out).
     func clear() {
         try? FileManager.default.removeItem(at: folder)

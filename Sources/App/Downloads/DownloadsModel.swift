@@ -205,7 +205,11 @@ final class DownloadsModel: ObservableObject {
         }
         guard reattached, runningKey == nil, copyingKey == nil, let server = app.server else { return }
         fetchMissingCovers(server: server)
-        let variant = DownloadQuality.saved().variant
+        // Off Wi-Fi (mobile data or a hotspot) the "Download quality on mobile data" setting may pick a smaller file.
+        let network = app.network.state
+        let quality = MobileDownloadQuality.effective(base: DownloadQuality.saved(), mobile: MobileDownloadQuality.saved(),
+                                                      onMobileData: !network.onWiFi || network.isExpensive)
+        let variant = quality.variant
         for key in DownloadQueue.candidates(missing: store.missing(), failed: failed) {
             guard let track = app.index.tracks.first(where: { $0.key == key }) else { continue }  // no longer in the library
             guard let source = PlaybackSource.make(server: server, track: track, variant: variant,

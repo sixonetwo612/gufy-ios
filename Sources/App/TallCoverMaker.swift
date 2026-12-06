@@ -32,6 +32,14 @@ final class TallCoverMaker: @unchecked Sendable {
         self.fps = fps
     }
 
+    // Deletes the made clips (they are made again when needed).
+    func clearAll() {
+        let manager = FileManager.default
+        for file in (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
+            try? manager.removeItem(at: file)
+        }
+    }
+
     // The clip for this album: from disk when we have it, otherwise made now. Nil = none.
     func file(albumKey: String, still: UIImage, width: Int) async -> URL? {
         let job: Task<URL?, Never> = lock.withLock {

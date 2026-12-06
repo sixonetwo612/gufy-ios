@@ -203,6 +203,14 @@ struct MaskStore {
         evict(keeping: file.lastPathComponent)
     }
 
+    // Deletes every cached mask file (made again the next time stems are used).
+    func clearAll() {
+        let manager = FileManager.default
+        for file in (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
+            try? manager.removeItem(at: file)
+        }
+    }
+
     func remove(hash: String, rate: Int) {
         if let file = url(hash: hash, rate: rate) { try? FileManager.default.removeItem(at: file) }
     }

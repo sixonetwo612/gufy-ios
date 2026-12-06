@@ -118,6 +118,22 @@ final class OwnMotionCoverStore {
         return MotionRules.mayFetch(MotionCoverCenter.shared.conditions, network: network)
     }
 
+    // MARK: clearing
+
+    // Deletes the downloaded videos and the saved list; the list is asked for again at the next refresh.
+    // The file work runs off the main thread.
+    func clearAll() async {
+        for task in downloads.values { task.cancel() }
+        downloads = [:]
+        index = OwnMotionIndex(version: 1, covers: [])
+        lastFetch = nil
+        etag = nil
+        let folder = self.folder
+        await Task.detached(priority: .utility) {
+            StorageReport.empty(folder: folder)
+        }.value
+    }
+
     // MARK: saved state
 
     private var indexFile: URL { folder.appendingPathComponent("index.json") }

@@ -48,6 +48,16 @@ final class LyricsStore {
         return caches.appendingPathComponent("lyrics", isDirectory: true)
     }
 
+    // Deletes every saved lyric, translation and the search index. Per-song sync offsets live in UserDefaults
+    // (see LyricSync.key) so they stay. Lyrics are fetched again when a song needs them.
+    func clearAll() {
+        LyricsStore.indexLock.lock()
+        defer { LyricsStore.indexLock.unlock() }
+        for file in (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
+            try? manager.removeItem(at: file)
+        }
+    }
+
     private func lyricsURL(_ trackKey: String) -> URL {
         folder.appendingPathComponent(Format.fnv1a64Hex("lyrics|" + trackKey) + ".json")
     }
