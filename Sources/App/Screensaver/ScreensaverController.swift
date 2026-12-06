@@ -13,6 +13,7 @@ final class ScreensaverController {
     private var player: PlayerModel?
     private var app: AppModel?
     private var equalizer: EqualizerModel?
+    private var songInfo: SongInfoModel?
     private var started = false
 
     private var playing = false
@@ -29,12 +30,13 @@ final class ScreensaverController {
     private let pretendCharging = ScreensaverTiming.demoPretendsCharging(arguments: ProcessInfo.processInfo.arguments)
 
     // Called once from GufyApp.
-    func start(player: PlayerModel, app: AppModel, equalizer: EqualizerModel) {
+    func start(player: PlayerModel, app: AppModel, equalizer: EqualizerModel, songInfo: SongInfoModel) {
         guard !started else { return }
         started = true
         self.player = player
         self.app = app
         self.equalizer = equalizer
+        self.songInfo = songInfo
         playing = player.isPlaying
 
         UIDevice.current.isBatteryMonitoringEnabled = true
@@ -150,7 +152,7 @@ final class ScreensaverController {
     // MARK: the screensaver window
 
     private func show() {
-        guard window == nil, let player, let app, let equalizer,
+        guard window == nil, let player, let app, let equalizer, let songInfo,
               let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
                   .first(where: { $0.session.role == .windowApplication && $0.activationState == .foregroundActive })
         else { return }
@@ -158,6 +160,7 @@ final class ScreensaverController {
             .environmentObject(player)
             .environmentObject(app)
             .environmentObject(equalizer)
+            .environmentObject(songInfo)
             .preferredColorScheme(.dark)
         let controller = UIHostingController(rootView: root)
         controller.view.backgroundColor = .black

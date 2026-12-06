@@ -22,6 +22,8 @@ struct MilkDraw: Equatable {
     var copied: [MilkVertex] = []
     var blended: [MilkVertex] = []
     var additive: [MilkVertex] = []
+    // Pieces of the cover picture itself (drawn after `copied`, before `blended`). Empty for most looks.
+    var cover: [MilkVertex] = []
 }
 
 // How much work the picture is. The long side of the picture in pixels; the short side follows the view's shape.

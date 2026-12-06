@@ -218,6 +218,15 @@ fragment float4 fs_seed_copy(MilkSeed v [[stage_in]],
     return float4(col * v.colour.rgb, v.colour.a);
 }
 
+constexpr sampler milkClamp(coord::normalized, address::clamp_to_edge, filter::linear);
+
+// A piece of the cover picture itself (texture 1), tinted and faded by the corner colour.
+fragment float4 fs_seed_cover(MilkSeed v [[stage_in]],
+                              texture2d<float> cover [[texture(1)]]) {
+    float4 c = cover.sample(milkClamp, v.uv, level(0.0));
+    return float4(c.rgb * v.colour.rgb, v.colour.a);
+}
+
 static float3 milk_colour_at(texture2d<float> colours, float h) {
     return colours.sample(milkWrap, float2(fract(h), 0.5), level(0.0)).rgb;
 }

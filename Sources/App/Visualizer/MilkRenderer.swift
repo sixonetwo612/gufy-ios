@@ -22,6 +22,7 @@ final class MilkRenderer {
     // Built on the first frame, then kept.
     private var warpPipe: MTLRenderPipelineState?
     private var copyPipe: MTLRenderPipelineState?
+    private var coverPipe: MTLRenderPipelineState?
     private var blendPipe: MTLRenderPipelineState?
     private var addPipe: MTLRenderPipelineState?
     private var compPipe: MTLRenderPipelineState?
@@ -34,6 +35,9 @@ final class MilkRenderer {
     private(set) var pictureSize = (width: 0, height: 0)
 
     private var palette: MTLTexture?
+    // The current song's cover as a square picture, made once per song (nil when there is none).
+    private var coverTexture: MTLTexture?
+    var hasCover: Bool { coverTexture != nil }
 
     // A small ring of vertex buffers, so the CPU never writes one the GPU is still reading.
     private var vertexBuffers = [MTLBuffer?](repeating: nil, count: 3)
@@ -60,6 +64,24 @@ final class MilkRenderer {
         bytes.withUnsafeBytes { raw in
             guard let base = raw.baseAddress else { return }
             palette?.replace(region: MTLRegionMake2D(0, 0, width, 1), mipmapLevel: 0, withBytes: base, bytesPerRow: width * 4)
+        }
+    }
+
+    // The cover as a square picture (RGBA8, `side` x `side`), uploaded once per song. nil or bad bytes: no cover.
+    func setCover(_ bytes: [UInt8]?, side: Int) {
+        guard let bytes = bytes, side > 0, bytes.count >= side * side * 4 else {
+            coverTexture = nil
+            return
+        }
+        if coverTexture == nil || coverTexture?.width != side {
+            let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: side, height: side, mipmapped: false)
+            desc.usage = .shaderRead
+            coverTexture = device.makeTexture(descriptor: desc)
+        }
+        bytes.withUnsafeBytes { raw in
+            guard let base = raw.baseAddress else { return }
+            coverTexture?.replace(region: MTLRegionMake2D(0, 0, side, side), mipmapLevel: 0, withBytes: base,
+                                  bytesPerRow: side * 4)
         }
     }
 
@@ -135,6 +157,13 @@ final class MilkRenderer {
                     encoder.drawPrimitives(type: .triangle, vertexStart: start, vertexCount: counts.copied)
                 }
                 start += counts.copied
+                // The cover pieces sit at the end of the buffer; they are drawn here, over the copies.
+                if counts.cover > 0, let pipe = coverPipe, let cover = coverTexture {
+                    encoder.setRenderPipelineState(pipe)
+                    encoder.setFragmentTexture(cover, index: 1)
+                    encoder.drawPrimitives(type: .triangle, vertexStart: counts.copied + counts.blended + counts.additive,
+                                           vertexCount: counts.cover)
+                }
                 if counts.blended > 0, let pipe = blendPipe {
                     encoder.setRenderPipelineState(pipe)
                     encoder.drawPrimitives(type: .triangle, vertexStart: start, vertexCount: counts.blended)
@@ -194,7 +223,7 @@ final class MilkRenderer {
 
     // Copies the three vertex lists one after the other into this frame's buffer (grown when needed), cut to
     // the cap and to whole triangles. Returns how many corners of each kind were kept.
-    private func pack(_ draw: MilkDraw) -> (copied: Int, blended: Int, additive: Int, total: Int) {
+    private func pack(_ draw: MilkDraw) -> (copied: Int, blended: Int, additive: Int, cover: Int, total: Int) {
         var room = Self.maxVertices
         func take(_ list: [MilkVertex]) -> Int {
             let whole = min(list.count, room) / 3 * 3
@@ -204,8 +233,10 @@ final class MilkRenderer {
         let copied = take(draw.copied)
         let blended = take(draw.blended)
         let additive = take(draw.additive)
-        let total = copied + blended + additive
-        if total == 0 { return (0, 0, 0, 0) }
+        // No cover texture, nothing to draw for it.
+        let cover = coverTexture == nil ? 0 : take(draw.cover)
+        let total = copied + blended + additive + cover
+        if total == 0 { return (0, 0, 0, 0, 0) }
 
         let needed = total * Self.vertexStride
         var buffer = vertexBuffers[ringIndex]
@@ -215,7 +246,7 @@ final class MilkRenderer {
             buffer = device.makeBuffer(length: size, options: .storageModeShared)
             vertexBuffers[ringIndex] = buffer
         }
-        guard let target = buffer?.contents() else { return (0, 0, 0, 0) }
+        guard let target = buffer?.contents() else { return (0, 0, 0, 0, 0) }
         var offset = 0
         func copy(_ list: [MilkVertex], _ count: Int) {
             if count == 0 { return }
@@ -229,7 +260,8 @@ final class MilkRenderer {
         copy(draw.copied, copied)
         copy(draw.blended, blended)
         copy(draw.additive, additive)
-        return (copied, blended, additive, total)
+        copy(draw.cover, cover)
+        return (copied, blended, additive, cover, total)
     }
 
     // The pipelines are made once, on the first frame.
@@ -276,8 +308,9 @@ final class MilkRenderer {
         copyPipe = make("vs_seed", "fs_seed_copy", format: Self.pictureFormat, blend: .alpha, vertexDescriptor: vertices)
         blendPipe = make("vs_seed", "fs_seed", format: Self.pictureFormat, blend: .alpha, vertexDescriptor: vertices)
         addPipe = make("vs_seed", "fs_seed", format: Self.pictureFormat, blend: .additive, vertexDescriptor: vertices)
+        coverPipe = make("vs_seed", "fs_seed_cover", format: Self.pictureFormat, blend: .alpha, vertexDescriptor: vertices)
         compPipe = make("vs_full", "fs_comp", format: Self.screenFormat, blend: .none)
-        if warpPipe == nil || copyPipe == nil || blendPipe == nil || addPipe == nil || compPipe == nil {
+        if warpPipe == nil || copyPipe == nil || blendPipe == nil || addPipe == nil || coverPipe == nil || compPipe == nil {
             pipelinesFailed = true
             warpPipe = nil
         }

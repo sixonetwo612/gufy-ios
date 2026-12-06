@@ -36,14 +36,16 @@ final class MilkEngineTests: XCTestCase {
 
     func testSeventyPresetsInTheDesktopOrder() {
         let presets = MilkEngine.presets
-        XCTAssertEqual(presets.count, 70)
+        XCTAssertEqual(presets.count, 72, "the desktop's 70, then Cover Pulse and Cover Kaleido")
         XCTAssertEqual(presets[0].name, "Milk Bloom")
         XCTAssertEqual(presets[0].tip, "A ring of the sound itself, drifting outward and warping as it goes")
         XCTAssertEqual(presets[54].name, "Pinwheel")
         XCTAssertEqual(presets[55].name, "Twin Spiral")
         XCTAssertEqual(presets[63].name, "Solar Wind")
         XCTAssertEqual(presets[69].name, "Gufy Bounce")
-        XCTAssertEqual(Set(presets.map { $0.name }).count, 70, "every name is different")
+        XCTAssertEqual(presets[70].name, "Cover Pulse")
+        XCTAssertEqual(presets[71].name, "Cover Kaleido")
+        XCTAssertEqual(Set(presets.map { $0.name }).count, 72, "every name is different")
     }
 
     // MARK: the packed words
@@ -168,7 +170,7 @@ final class MilkEngineTests: XCTestCase {
         e.select(3)
         XCTAssertFalse(e.isCutting)
         e.select(500)
-        XCTAssertEqual(e.selected, 69)
+        XCTAssertEqual(e.selected, 71)
         e.select(-4)
         XCTAssertEqual(e.selected, 0)
     }

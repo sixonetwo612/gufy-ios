@@ -18,18 +18,20 @@ final class TVController {
     private var player: PlayerModel?
     private var app: AppModel?
     private var equalizer: EqualizerModel?
+    private var songInfo: SongInfoModel?
     private var scene: UIWindowScene?
     private var window: UIWindow?
     private var tokens: [NSObjectProtocol] = []
     private var started = false
 
     // Called once from GufyApp.
-    func start(player: PlayerModel, app: AppModel, equalizer: EqualizerModel) {
+    func start(player: PlayerModel, app: AppModel, equalizer: EqualizerModel, songInfo: SongInfoModel) {
         guard !started else { return }
         started = true
         self.player = player
         self.app = app
         self.equalizer = equalizer
+        self.songInfo = songInfo
         for name in [UserDefaults.didChangeNotification, UIApplication.didEnterBackgroundNotification,
                      UIApplication.didBecomeActiveNotification] {
             let token = NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -69,11 +71,12 @@ final class TVController {
     }
 
     private func build(on scene: UIWindowScene) {
-        guard let player, let app, let equalizer else { return }
+        guard let player, let app, let equalizer, let songInfo else { return }
         let root = TVView()
             .environmentObject(player)
             .environmentObject(app)
             .environmentObject(equalizer)
+            .environmentObject(songInfo)
             .preferredColorScheme(.dark)
         let controller = UIHostingController(rootView: root)
         controller.view.backgroundColor = .black

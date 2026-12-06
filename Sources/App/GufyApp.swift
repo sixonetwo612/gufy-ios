@@ -111,8 +111,8 @@ struct GufyApp: App {
         }
         WidgetBridgeSetup.install()
         // Screensaver and the TV visualizer: app-wide, they only watch the player.
-        ScreensaverController.shared.start(player: playing, app: app, equalizer: eq)
-        TVController.shared.start(player: playing, app: app, equalizer: eq)
+        ScreensaverController.shared.start(player: playing, app: app, equalizer: eq, songInfo: info)
+        TVController.shared.start(player: playing, app: app, equalizer: eq, songInfo: info)
         Log.shared.write(SharedContainer.launchLogLine())
     }
 

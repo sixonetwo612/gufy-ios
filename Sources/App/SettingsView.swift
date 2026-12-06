@@ -36,6 +36,7 @@ struct SettingsView: View {
     @AppStorage(Screensaver.onlyChargingKey) private var screensaverOnlyCharging = true
     @AppStorage(Screensaver.afterKey) private var screensaverAfter = Screensaver.defaultAfter
     @AppStorage(TVSettings.key) private var tvVisualizer = true
+    @AppStorage(MilkDrops.settingKey) private var milkChangeOnDrop = true
     @AppStorage(WidgetSync.liveActivityKey) private var liveActivity = false
     @AppStorage(WidgetSync.liveActivityClosesOnPauseKey) private var liveActivityClosesOnPause = true
     @Environment(\.dismiss) private var dismiss
@@ -57,6 +58,9 @@ struct SettingsView: View {
     }
 
     // Where to scroll for a search result, or nil when that setting is not on this screen at all.
+    // Shuffle and Shuffle favourites change the look by themselves.
+    private var milkShuffles: Bool { milkPreset == MilkShow.shuffleValue || milkPreset == MilkFavourites.shuffleFavouritesValue }
+
     // A setting that is hidden right now (its parent switch is off) sends you to its parent row.
     private func jumpTarget(for entry: SettingsEntry) -> String? {
         switch entry.id {
@@ -73,8 +77,8 @@ struct SettingsView: View {
         case "sound.long":
             if !automix.enabled { return "sound.automix" }
             return automix.style.usesLongerBlendsSwitch ? entry.id : "sound.style"
-        case "viz.changeEvery":
-            return milkPreset == MilkShow.shuffleValue ? entry.id : "viz.preset"
+        case "viz.changeEvery", "viz.changeOnDrop":
+            return milkShuffles ? entry.id : "viz.preset"
         case "edge.neon":
             if edgeViz.settings.style == .off { return "edge.look" }
             return edgeViz.settings.colour == .neon ? entry.id : "edge.colour"
@@ -407,6 +411,7 @@ struct SettingsView: View {
                 Section {
                     Picker("Preset", selection: $milkPreset) {
                         Text("Shuffle").tag(MilkShow.shuffleValue)
+                        Text("Shuffle favourites").tag(MilkFavourites.shuffleFavouritesValue)
                         ForEach(MilkEngine.presets, id: \.name) { preset in
                             Text(preset.name).tag(preset.name)
                         }
@@ -420,7 +425,7 @@ struct SettingsView: View {
                     }
                     .accessibilityIdentifier("milkQualityPicker")
                     .id("viz.quality")
-                    if milkPreset == MilkShow.shuffleValue {
+                    if milkShuffles {
                         Picker("Change every", selection: $milkChangeEvery) {
                             ForEach(MilkShow.changeEveryChoices, id: \.self) { seconds in
                                 Text("\(seconds) seconds").tag(seconds)
@@ -428,11 +433,14 @@ struct SettingsView: View {
                         }
                         .accessibilityIdentifier("milkChangeEveryPicker")
                         .id("viz.changeEvery")
+                        Toggle("Change look on the drop", isOn: $milkChangeOnDrop)
+                            .accessibilityIdentifier("milkChangeOnDropToggle")
+                            .id("viz.changeOnDrop")
                     }
                 } header: {
                     Text("Full-screen visualizer")
                 } footer: {
-                    Text("Open it with the wave button on Now Playing. Tap to show the buttons, swipe to change the look. Lower quality saves battery.")
+                    Text("Open it with the wave button on Now Playing. Tap to show the buttons, swipe to change the look, and tap the star to keep a look as a favourite (choose Shuffle favourites to see only those). With a song map from your Gufy server, the look can change on the drop. Lower quality saves battery.")
                 }
 
                 Section {

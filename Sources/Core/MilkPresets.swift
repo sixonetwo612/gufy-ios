@@ -89,7 +89,34 @@ enum MilkPresets {
         one("Gufy Halo", "Gufy's own: a halo of the spectrum round the middle, with a ring on every kick", gufyHalo),
         one("Gufy Glass", "Gufy's own: soft lights in the cover's colours drifting like liquid glass", gufyGlass),
         one("Gufy Bounce", "Gufy's own: a ball bouncing on each band of the spectrum, rising away as trails", gufyBounce),
+        one("Cover Pulse", "Gufy's own: the cover itself, swelling with the bass and smearing into trails", coverPulse),
+        one("Cover Kaleido", "Gufy's own: the cover folded through a slowly turning kaleidoscope", coverKaleido),
     ]
+
+    // MARK: looks made from the cover picture (no cover: the colour loop's own looks)
+
+    static func coverPulse(_ f: MilkFrame) {
+        guard f.hasCover else { milkBloom(f); return }
+        let m = f.music
+        f.look.zoom = 1.012
+        f.look.rot = 0.004 * sinf(m.time * 0.25)
+        f.look.warp = 0.5
+        f.look.decay = 0.93
+        // Square, as wide as the screen is across (or as tall, on a wide screen), swelling with the bass.
+        let swell = 0.8 + 0.12 * min(max(m.bassAtt, 0), 2) + 0.1 * f.kick()
+        f.coverQuad(0, 0, min(f.aspect, 1) * swell, 0, 0.9)
+    }
+
+    static func coverKaleido(_ f: MilkFrame) {
+        guard f.hasCover else { kaleido(f); return }
+        let m = f.music
+        f.look.fold = 6
+        f.look.foldRot = m.time * 0.08
+        f.look.zoom = 1.015 + 0.012 * f.kick()
+        f.look.warp = 0.3
+        f.look.decay = 0.95
+        f.coverQuad(0.12 * sinf(m.time * 0.4), 0.1 * cosf(m.time * 0.3), min(f.aspect, 1) * 0.55, m.time * 0.15, 0.5)
+    }
 
     // MARK: the presets, in the desktop's order
 
