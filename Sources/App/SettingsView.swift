@@ -27,6 +27,7 @@ struct SettingsView: View {
     @AppStorage(MotionCoverCenter.settingKey) private var movingCovers = true
     @AppStorage("lock.fillScreen") private var fillLockScreen = true
     @AppStorage(NowPlayingBackground.key) private var npBackground = NowPlayingBackground.blur.rawValue
+    @AppStorage(WordHighlight.key) private var wordHighlight = WordHighlight.timed.rawValue
     @AppStorage(NowPlayingLyricLine.key) private var npLyricLine = false
     @AppStorage(MilkShow.presetKey) private var milkPreset = MilkShow.shuffleValue
     @AppStorage(MilkShow.qualityKey) private var milkQuality = MilkQuality.medium.rawValue
@@ -294,6 +295,11 @@ struct SettingsView: View {
                         .accessibilityIdentifier("lyricLineToggle")
                         .id("lyrics.line")
                     LyricsTextSettingsRows()
+                    Picker("Word highlight", selection: $wordHighlight) {
+                        ForEach(WordHighlight.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                    .accessibilityIdentifier("lyricsWordHighlightPicker")
+                    .id("lyrics.wordHighlight")
                 } header: {
                     Text("Lyrics")
                 } footer: {

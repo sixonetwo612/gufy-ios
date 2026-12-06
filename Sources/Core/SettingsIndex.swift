@@ -50,6 +50,7 @@ enum SettingsIndex {
         SettingsEntry(id: "lyrics.line", title: "Lyric line under the song", section: "Lyrics", words: "words now playing karaoke"),
         SettingsEntry(id: "lyrics.size", title: "Lyric text size", section: "Lyrics", words: "words bigger smaller large huge font size"),
         SettingsEntry(id: "lyrics.font", title: "Lyric font", section: "Lyrics", words: "words serif sans rounded typeface"),
+        SettingsEntry(id: "lyrics.wordHighlight", title: "Word highlight", section: "Lyrics", words: "words karaoke sing along word by word timed estimate"),
         SettingsEntry(id: "lyrics.align", title: "Lyric alignment", section: "Lyrics", words: "words centre center left align"),
         // Test tone
         SettingsEntry(id: "tone.play", title: "Play test tone", section: "Test tone", words: "sound check beep speaker"),
