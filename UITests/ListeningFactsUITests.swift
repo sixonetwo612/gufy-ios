@@ -49,7 +49,7 @@ final class ListeningFactsUITests: XCTestCase {
         attachScreenshot(named: "stats-milestones")
 
         // The newest year is listed first.
-        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'yearReviewRow-'"))
+        let rows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'yearReviewRow-'"))
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 30))
         scrollTo(app, rows.firstMatch)
         rows.firstMatch.tap()
