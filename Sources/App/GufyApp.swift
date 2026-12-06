@@ -19,6 +19,7 @@ struct GufyApp: App {
     @StateObject private var karaoke: KaraokeModel
     @StateObject private var stemMixer: StemMixerModel
     @StateObject private var downloads: DownloadsModel
+    @StateObject private var settingsBackup: SettingsBackupModel
     @Environment(\.scenePhase) private var scenePhase
 
     // The player needs the app model, so both are made together.
@@ -109,6 +110,9 @@ struct GufyApp: App {
             OwnMotionCoverStore.shared.refreshIfDue()
             TraitsStore.shared.accountSignedIn(tracks: app?.index.tracks ?? [])
         }
+        // Settings backup to the Gufy server (when signed in); tried when the app goes to the background.
+        _settingsBackup = StateObject(wrappedValue: SettingsBackupModel(
+            client: signedIn.client, isSignedIn: { [weak signedIn] in signedIn?.username != nil }, isFake: demo))
         WidgetBridgeSetup.install()
         // Screensaver and the TV visualizer: app-wide, they only watch the player.
         ScreensaverController.shared.start(player: playing, app: app, equalizer: eq, songInfo: info)
@@ -136,6 +140,7 @@ struct GufyApp: App {
                 .environmentObject(karaoke)
                 .environmentObject(stemMixer)
                 .environmentObject(downloads)
+                .environmentObject(settingsBackup)
                 .environmentObject(AppServices.router)
                 // A shared gufy:// link was tapped.
                 .onOpenURL { url in
@@ -147,6 +152,7 @@ struct GufyApp: App {
                         player.appWentToBackground()
                         listening.appBackgrounded()
                         account.flush()
+                        settingsBackup.backUpIfChanged()
                     } else if phase == .active {
                         RunMarker.appBecameActive()
                         listening.flushSync()
