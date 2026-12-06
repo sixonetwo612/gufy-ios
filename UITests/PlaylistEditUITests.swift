@@ -43,7 +43,7 @@ final class PlaylistEditUITests: XCTestCase {
         // Delete it.
         element(app, "playlistMenu").tap()
         element(app, "deletePlaylist").tap()
-        let confirm = app.buttons["confirmDeletePlaylist"]
+        let confirm = app.buttons.matching(identifier: "confirmDeletePlaylist").firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 10))
         confirm.tap()
         XCTAssertTrue(element(app, "newPlaylist").waitForExistence(timeout: 10))
