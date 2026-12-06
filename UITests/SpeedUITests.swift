@@ -41,8 +41,9 @@ final class SpeedUITests: XCTestCase {
         XCTAssertEqual(pill.label, "0.8×")
 
         // Pick Normal from the pill's own menu: the pill goes away.
+        sleep(2)
         pill.tap()
-        let normal = app.buttons["Normal"].firstMatch
+        let normal = element(app, "Normal")
         XCTAssertTrue(normal.waitForExistence(timeout: 10))
         normal.tap()
         let gone = NSPredicate(format: "exists == false")
