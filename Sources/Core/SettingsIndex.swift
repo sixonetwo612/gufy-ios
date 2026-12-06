@@ -81,6 +81,11 @@ enum SettingsIndex {
         SettingsEntry(id: "viz.preset", title: "Preset", section: "Full-screen visualizer", words: "milkdrop look pattern shuffle"),
         SettingsEntry(id: "viz.quality", title: "Quality", section: "Full-screen visualizer", words: "battery power smooth sharp milkdrop"),
         SettingsEntry(id: "viz.changeEvery", title: "Change every", section: "Full-screen visualizer", words: "seconds timer shuffle milkdrop"),
+        // Screensaver
+        SettingsEntry(id: "screensaver.on", title: "Show screensaver", section: "Screensaver", words: "screensaver idle awake lock visualizer"),
+        SettingsEntry(id: "screensaver.charging", title: "Only while charging", section: "Screensaver", words: "screensaver battery plugged power"),
+        SettingsEntry(id: "screensaver.after", title: "Start after", section: "Screensaver", words: "screensaver minutes idle wait"),
+        SettingsEntry(id: "tv.visualizer", title: "Visualizer on TV", section: "Screensaver", words: "airplay hdmi external screen mirror television"),
         // Your server
         SettingsEntry(id: "server.gufy", title: "Gufy server", section: "Your server", words: "account sign in history automix"),
     ]
