@@ -53,8 +53,11 @@ final class LyricsTextUITests: XCTestCase {
         var swipes = 0
         while !sizePicker.isHittable && swipes < 14 { app.swipeUp(); swipes += 1 }
         XCTAssertTrue(sizePicker.waitForExistence(timeout: 10))
-        XCTAssertTrue(element(app, "lyricsFontPicker").exists)
-        XCTAssertTrue(element(app, "lyricsAlignPicker").exists)
+        // The list builds rows only when they come into view: scroll a little more so the font and
+        // alignment rows below the size row exist.
+        app.swipeUp()
+        XCTAssertTrue(element(app, "lyricsFontPicker").waitForExistence(timeout: 10))
+        XCTAssertTrue(element(app, "lyricsAlignPicker").waitForExistence(timeout: 10))
         attachScreenshot(named: "Lyric text settings")
     }
 }
