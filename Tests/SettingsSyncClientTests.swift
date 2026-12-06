@@ -169,6 +169,27 @@ final class SettingsSyncClientTests: XCTestCase {
         XCTAssertEqual(model.message, "Restored 1 settings. Some take effect after reopening the app.")
     }
 
+    // A new phone (never backed up or restored) must not let an automatic backup wipe the backup on the server.
+    @MainActor
+    func testAutomaticBackupKeepsAnotherPhonesBackup() async throws {
+        let fake = FakeSettingsStore()
+        _ = try await fake.write(base: 0, body: Data("old phone".utf8))
+        let defaults = UserDefaults(suiteName: "gufy-backup-model-\(UUID().uuidString)")!
+        defaults.set(true, forKey: "look.flat")
+        let model = SettingsBackupModel(client: nil, isSignedIn: { true }, isFake: false, store: fake, defaults: defaults)
+        model.backUpIfChanged()
+        try await waitUntil { model.message?.contains("another phone") == true }
+        let kept = try await fake.read()
+        XCTAssertEqual(kept?.version, 1)
+        XCTAssertEqual(kept?.body, Data("old phone".utf8))
+        XCTAssertEqual(defaults.integer(forKey: SettingsBackupModel.versionKey), 0)
+
+        model.backUpNow()   // the button replaces it
+        try await waitUntil { model.lastBackupAt != nil }
+        let replaced = try await fake.read()
+        XCTAssertEqual(replaced?.version, 2)
+    }
+
     @MainActor
     func testModelSignedOutDoesNothing() async throws {
         let defaults = UserDefaults(suiteName: "gufy-backup-model-\(UUID().uuidString)")!

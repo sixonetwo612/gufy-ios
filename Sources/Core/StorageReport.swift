@@ -118,6 +118,10 @@ enum StorageReport {
         var removed = 0
         for item in (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] {
             if keeping.contains(item.lastPathComponent) { continue }
+            // Never Apple's own caches or the app's URLCache folder (Caches/<bundle id>): they may be open right now,
+            // and background download sessions keep their files there.
+            let name = item.lastPathComponent
+            if name.hasPrefix("com.apple.") || name == Bundle.main.bundleIdentifier { continue }
             if let limit = skipNewerThan,
                let date = (try? item.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate,
                Date().timeIntervalSince(date) < limit { continue }

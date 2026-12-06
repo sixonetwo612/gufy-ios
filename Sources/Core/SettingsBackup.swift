@@ -17,9 +17,10 @@ enum SettingValue: Codable, Equatable {
     case double(Double)
     case string(String)
     case strings([String])
+    case data(Data)          // settings kept as encoded blobs (equalizer, edge visualizer, stem levels, pins)
 
-    // JSON: {"b":true} {"i":3} {"d":0.5} {"s":"x"} {"a":["x","y"]}
-    private enum Key: String, CodingKey { case b, i, d, s, a }
+    // JSON: {"b":true} {"i":3} {"d":0.5} {"s":"x"} {"a":["x","y"]} {"x":"<base64>"}
+    private enum Key: String, CodingKey { case b, i, d, s, a, x }
 
     init(from decoder: Decoder) throws {
         let box = try decoder.container(keyedBy: Key.self)
@@ -28,6 +29,7 @@ enum SettingValue: Codable, Equatable {
         if let v = try box.decodeIfPresent(Double.self, forKey: .d) { self = .double(v); return }
         if let v = try box.decodeIfPresent(String.self, forKey: .s) { self = .string(v); return }
         if let v = try box.decodeIfPresent([String].self, forKey: .a) { self = .strings(v); return }
+        if let v = try box.decodeIfPresent(Data.self, forKey: .x) { self = .data(v); return }
         throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "unknown setting value"))
     }
 
@@ -39,13 +41,15 @@ enum SettingValue: Codable, Equatable {
         case .double(let v): try box.encode(v, forKey: .d)
         case .string(let v): try box.encode(v, forKey: .s)
         case .strings(let v): try box.encode(v, forKey: .a)
+        case .data(let v): try box.encode(v, forKey: .x)
         }
     }
 
     // The same case, whatever the value.
     func sameType(as other: SettingValue) -> Bool {
         switch (self, other) {
-        case (.bool, .bool), (.int, .int), (.double, .double), (.string, .string), (.strings, .strings): return true
+        case (.bool, .bool), (.int, .int), (.double, .double), (.string, .string), (.strings, .strings),
+             (.data, .data): return true
         default: return false
         }
     }
@@ -58,10 +62,11 @@ enum SettingValue: Codable, Equatable {
         case .double(let v): return v
         case .string(let v): return v
         case .strings(let v): return v
+        case .data(let v): return v
         }
     }
 
-    // A UserDefaults object as a value; nil for anything else (Data, dictionaries, dates, mixed arrays).
+    // A UserDefaults object as a value; nil for anything else (dictionaries, dates, mixed arrays).
     // Bools are told apart from numbers by their CoreFoundation type, because `as? Bool` also accepts 0 and 1.
     static func from(_ object: Any) -> SettingValue? {
         if let number = object as? NSNumber, !(object is String) {
@@ -71,6 +76,7 @@ enum SettingValue: Codable, Equatable {
         }
         if let text = object as? String { return .string(text) }
         if let list = object as? [String] { return .strings(list) }
+        if let blob = object as? Data { return .data(blob) }
         return nil
     }
 }
@@ -135,6 +141,11 @@ enum SettingsBackup {
         "screensaver.afterMinutes",
         "tv.visualizer",
         "stems.mobileData",
+        // Kept as encoded blobs (SettingValue.data).
+        "eq.settings.v1",
+        "edgeviz.settings.v1",
+        "stems.levels.v1",
+        "home.pinned",
         "liveActivity",
         "liveActivityClosesOnPause"
     ]

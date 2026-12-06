@@ -25,6 +25,7 @@ final class SettingsBackupTests: XCTestCase {
         defaults.set("dark", forKey: "t.text")
         defaults.set(["a", "b"], forKey: "t.list")
         defaults.set(Data([1, 2]), forKey: "t.data")
+        defaults.set(["k": 1], forKey: "t.dict")
         defaults.set("secret", forKey: "token")
         let snapshot = SettingsBackup.capture(from: defaults, now: Date(timeIntervalSince1970: 1_000), carried: carried)
         XCTAssertEqual(snapshot.savedAt, 1_000)
@@ -34,18 +35,21 @@ final class SettingsBackupTests: XCTestCase {
         XCTAssertEqual(snapshot.values["t.half"], .double(0.5))
         XCTAssertEqual(snapshot.values["t.text"], .string("dark"))
         XCTAssertEqual(snapshot.values["t.list"], .strings(["a", "b"]))
-        XCTAssertNil(snapshot.values["t.data"], "data is not carried")
+        XCTAssertEqual(snapshot.values["t.data"], .data(Data([1, 2])))
+        XCTAssertNil(snapshot.values["t.dict"], "dictionaries are not carried")
         XCTAssertNil(snapshot.values["token"], "only carried keys")
     }
 
     func testJSONRoundTrip() throws {
         let snapshot = SettingsSnapshot(savedAt: 5, values: ["t.b": .bool(false), "t.i": .int(0), "t.d": .double(2),
-                                                             "t.s": .string("x"), "t.a": .strings([])])
+                                                             "t.s": .string("x"), "t.a": .strings([]),
+                                                             "t.x": .data(Data([0xFF, 0x00]))])
         let data = SettingsBackup.encode(snapshot)
         XCTAssertEqual(SettingsBackup.decode(data), snapshot)
         let text = String(decoding: data, as: UTF8.self)
         XCTAssertTrue(text.contains("\"t.b\":{\"b\":false}"), text)
         XCTAssertTrue(text.contains("\"t.i\":{\"i\":0}"), text)
+        XCTAssertTrue(text.contains("\"t.x\":{\"x\":\"/wA=\"}"), text)
         XCTAssertNil(SettingsBackup.decode(Data("nonsense".utf8)))
     }
 

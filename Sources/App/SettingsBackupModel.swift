@@ -126,6 +126,13 @@ final class SettingsBackupModel: ObservableObject {
         let body = SettingsBackup.encode(snapshot)
         do {
             var result = try await store.write(base: storedVersion, body: body)
+            if result == .conflict && quiet && storedVersion == 0 {
+                // This phone never backed up or restored, and the server already holds a backup (another phone's, or
+                // this one's before a reinstall). An automatic backup must not wipe it before it can be restored.
+                message = "There is a backup from another phone on the server. Restore it, or tap Back up now to replace it."
+                Log.shared.write("settings backup status=409 kept")
+                return
+            }
             if result == .conflict {
                 // The phone wins: it is a backup, not a merge. Take the server's version number and write over it.
                 let current = try await store.read()?.version ?? 0

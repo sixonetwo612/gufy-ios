@@ -53,7 +53,7 @@ final class StemMixerModel: ObservableObject {
     private var loadedToken: Int?
     private var loadedIdentity: String?
     // Once the mixer ran on a song it keeps running (flat levels give the delayed dry sound), so the tap stays.
-    private var engaged = false
+    private(set) var engaged = false
     private var tapWantedSent = false
 
     // The masks of the current song.

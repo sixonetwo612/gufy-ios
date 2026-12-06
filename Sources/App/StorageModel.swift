@@ -71,6 +71,7 @@ final class StorageModel: ObservableObject {
         case .sound:
             // Karaoke or the stem mixer may be reading these files right now: leave them alone then.
             let inUse = (karaoke?.mode ?? .normal) != .normal || !(stemMixer?.levels.isFlat ?? true)
+                || (stemMixer?.engaged ?? false)
             if inUse {
                 notes[kind] = "Not cleared: karaoke or stems are in use"
             } else {
