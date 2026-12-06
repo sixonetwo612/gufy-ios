@@ -42,8 +42,7 @@ final class QueueHistory: ObservableObject {
         do {
             let data = try Data(contentsOf: file)
             entries = Array(try Self.decoder.decode([EarlierQueue].self, from: data).prefix(Self.limit))
-        } catch { NSLog("QHDEBUG load failed: \(error)") }
-        return
+        } catch {}   // missing or broken file: start empty
     }
 
     private static var decoder: JSONDecoder {
@@ -95,7 +94,7 @@ final class QueueHistory: ObservableObject {
             do {
                 let data = try encoder.encode(snapshot)
                 try data.write(to: file, options: .atomic)
-            } catch { NSLog("QHDEBUG save failed: \(error)") }
+            } catch {}   // a failed save just means the old file stays
         }
     }
 
