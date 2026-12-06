@@ -102,9 +102,11 @@ enum BlendHandover {
     }
 
     // The planned host time for the splice, from the item's clock when it looks right (within 50 ms of
-    // "now plus what is left"), else from "now plus what is left".
-    static func plannedHost(converted: Double?, now: Double, stopAt: Double, position: Double) -> Double {
-        let fallback = now + (stopAt - position)
+    // "now plus what is left"), else from "now plus what is left". What is left is song time, so it is divided
+    // by the playback speed (PlaybackSpeed.wallSeconds): 10 s of song at 0.8x is 12.5 s of wall clock.
+    static func plannedHost(converted: Double?, now: Double, stopAt: Double, position: Double,
+                            speed: Double = 1.0) -> Double {
+        let fallback = now + PlaybackSpeed.wallSeconds(stopAt - position, speed: speed)
         if let c = converted, c.isFinite, abs(c - fallback) < 0.05 { return c }
         return fallback
     }

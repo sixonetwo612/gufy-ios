@@ -19,6 +19,9 @@ struct SettingsView: View {
     @AppStorage(GaplessRules.gaplessKey) private var gapless = true
     @AppStorage(GaplessRules.skipSilenceKey) private var skipSilence = true
     @AppStorage(SongsAhead.key) private var songsAhead = SongsAhead.standard
+    @AppStorage(CrossfadeRules.key) private var crossfade = 0
+    @AppStorage(PlaybackSpeed.key) private var speed = PlaybackSpeed.normal
+    @AppStorage(PlaybackSpeed.keepPitchKey) private var keepPitch = false
     @AppStorage(LyricsSettings.onlineKey) private var lyricsOnline = true
     @AppStorage(SmartShuffleSetting.key) private var smartShuffle = true
     @AppStorage(MotionCoverCenter.settingKey) private var movingCovers = true
@@ -135,6 +138,28 @@ struct SettingsView: View {
                         .accessibilityIdentifier("skipSilenceToggle")
                         .id("playback.skipSilence")
                         .onChange(of: skipSilence) { _, _ in player.playbackSettingsChanged() }
+                    Picker("Crossfade", selection: $crossfade) {
+                        ForEach(CrossfadeRules.choices, id: \.self) { seconds in
+                            Text(seconds == 0 ? "Off" : "\(seconds) s").tag(seconds)
+                        }
+                    }
+                    .disabled(!gapless)
+                    .accessibilityIdentifier("crossfadePicker")
+                    .id("playback.crossfade")
+                    .onChange(of: crossfade) { _, _ in player.playbackSettingsChanged() }
+                    Picker("Speed", selection: $speed) {
+                        ForEach(PlaybackSpeed.choices, id: \.self) { choice in
+                            Text(PlaybackSpeed.label(choice)).tag(choice)
+                        }
+                    }
+                    .accessibilityIdentifier("speedPicker")
+                    .id("playback.speed")
+                    .onChange(of: speed) { _, _ in player.speedChanged() }
+                    Toggle("Keep pitch", isOn: $keepPitch)
+                        .disabled(speed == PlaybackSpeed.normal)
+                        .accessibilityIdentifier("keepPitchToggle")
+                        .id("playback.keepPitch")
+                        .onChange(of: keepPitch) { _, _ in player.speedChanged() }
                     Picker("Songs kept ready", selection: $songsAhead) {
                         ForEach(SongsAhead.choices, id: \.self) { count in
                             Text("\(count)").tag(count)
@@ -146,7 +171,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Playback")
                 } footer: {
-                    Text("Automatic plays the original on Wi-Fi, high quality (320 kbps) on mobile data, and a smaller version in Low Data Mode.\n\nGapless playback starts the next song the moment this one ends. Skip silence cuts the quiet at the end and start of songs, but never between neighbouring album tracks. Songs kept ready are downloaded ahead of time: more songs use more storage and, away from Wi-Fi, more mobile data. In Low Data Mode only 2 are kept.")
+                    Text("Automatic plays the original on Wi-Fi, high quality (320 kbps) on mobile data, and a smaller version in Low Data Mode.\n\nGapless playback starts the next song the moment this one ends. Skip silence cuts the quiet at the end and start of songs, but never between neighbouring album tracks. Songs kept ready are downloaded ahead of time: more songs use more storage and, away from Wi-Fi, more mobile data. In Low Data Mode only 2 are kept.\n\nCrossfade blends the end of a song into the next one when AutoMix has no mix for the change; neighbouring album tracks are never crossfaded. Speed plays everything slower or faster; the pitch follows the speed unless Keep pitch is on.")
                 }
 
                 Section {

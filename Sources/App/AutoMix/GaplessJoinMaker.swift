@@ -10,6 +10,7 @@ enum GaplessJoinMaker {
         let cutOutMs: Int    // silence removed from the end of the outgoing song
         let cutInMs: Int     // silence removed from the start of the incoming song
         let makeMs: Int      // how long making the join took
+        var fadeMs: Int = 0  // crossfade length (0 = a plain gapless join)
     }
 
     enum Failure: Error { case unreadable, tooShort, badRead, badPiece, badConvert }
@@ -19,7 +20,9 @@ enum GaplessJoinMaker {
     // finds the edges with GaplessPlan (trim false = nothing cut), and writes the join with BlendWAV.make +
     // BlendFiles.write. The returned blend has `edges` nil (no alignment is needed: the audio is the song's own).
     // Throws when a file cannot be read or the outgoing song is shorter than the tail.
-    static func make(out: URL, incoming: URL, trim: Bool) throws -> (blend: MadeBlend, report: Report) {
+    // `fade` (seconds, from CrossfadeRules.seconds) > 0 makes a crossfaded join (CrossfadePlan); 0 = gapless.
+    // TODO(crossfade builder): `fade` is not used yet.
+    static func make(out: URL, incoming: URL, trim: Bool, fade: Double = 0) throws -> (blend: MadeBlend, report: Report) {
         let started = Date()
         let fileA: AVAudioFile
         let fileB: AVAudioFile

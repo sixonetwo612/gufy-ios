@@ -22,6 +22,9 @@ enum SettingsIndex {
         SettingsEntry(id: "playback.quality", title: "Quality", section: "Playback", words: "streaming bitrate data wifi low data"),
         SettingsEntry(id: "playback.gapless", title: "Gapless playback", section: "Playback", words: "gap gapless next song seamless"),
         SettingsEntry(id: "playback.skipSilence", title: "Skip silence between songs", section: "Playback", words: "silence gap quiet trim end start"),
+        SettingsEntry(id: "playback.crossfade", title: "Crossfade", section: "Playback", words: "fade blend overlap transition mix seconds"),
+        SettingsEntry(id: "playback.speed", title: "Speed", section: "Playback", words: "slowed sped up nightcore tempo faster slower rate"),
+        SettingsEntry(id: "playback.keepPitch", title: "Keep pitch", section: "Playback", words: "pitch tempo speed chipmunk time stretch"),
         SettingsEntry(id: "playback.songsAhead", title: "Songs kept ready", section: "Playback", words: "download ahead cache buffer preload storage songs"),
         // Downloads
         SettingsEntry(id: "downloads.quality", title: "Quality", section: "Downloads", words: "download bitrate size"),

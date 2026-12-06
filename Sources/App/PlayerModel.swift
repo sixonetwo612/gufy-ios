@@ -302,10 +302,27 @@ final class PlayerModel: ObservableObject {
         var fresh = PlayQueue.start(tracks: tracks, from: index, shuffle: wantShuffle,
                                     smart: wantShuffle ? listening?.shuffleContext(for: tracks) : nil)
         fresh.repeatMode = queue.repeatMode
+        rememberQueue()
         queue = fresh
         clearStopAfter()
         failuresInARow = 0
         loadCurrent(play: true, reason: "tap")
+    }
+
+    // Earlier queues: keep the queue that is about to be replaced (QueueHistory drops short and repeated ones).
+    private func rememberQueue() {
+        guard !queue.items.isEmpty else { return }
+        QueueHistory.shared.record(tracks: queue.items.map { $0.track }, index: queue.index)
+    }
+
+    // Bring back an earlier queue, in the order it had, from the song that was playing.
+    func playEarlier(_ entry: EarlierQueue) {
+        play(tracks: entry.tracks, from: entry.index, shuffle: false)
+    }
+
+    // Settings > Playback > Speed or Keep pitch changed (PlaybackSpeed): apply to the playing and spare players.
+    func speedChanged() {
+        // TODO(speed builder)
     }
 
     // Play `tracks` in a random order, starting from a random song.
@@ -320,6 +337,7 @@ final class PlayerModel: ObservableObject {
         }
         var fresh = PlayQueue.start(tracks: tracks, from: start, shuffle: true, smart: smart)
         fresh.repeatMode = queue.repeatMode
+        rememberQueue()
         queue = fresh
         clearStopAfter()
         failuresInARow = 0
@@ -1543,7 +1561,8 @@ final class PlayerModel: ObservableObject {
         var duration = item.duration.seconds
         if !duration.isFinite || duration <= 0 { duration = Double(queue.current?.track.durationMs ?? 0) / 1000.0 }
         guard duration > 0 else { return }
-        let at = duration - GaplessRules.makeLeadSeconds
+        // A crossfade starts earlier, so the join is made that much earlier too.
+        let at = duration - GaplessRules.makeLeadSeconds - CrossfadeRules.chosenSeconds()
         if item.currentTime().seconds >= at {
             gaplessMarkReached()
             return
@@ -1584,11 +1603,17 @@ final class PlayerModel: ObservableObject {
         }
         let outSeconds = Double(current.track.durationMs ?? 0) / 1000.0
         let inSeconds = Double(upcoming.track.durationMs ?? 0) / 1000.0
+        let neighbours = GaplessRules.albumNeighbours(
+            outAlbum: current.track.albumKey, outDisc: current.track.disc, outTrack: current.track.number,
+            inAlbum: upcoming.track.albumKey, inDisc: upcoming.track.disc, inTrack: upcoming.track.number)
+        // Crossfade (0 = off): the join starts `fade` seconds earlier, so that much less time is left.
+        let fade = CrossfadeRules.seconds(chosen: CrossfadeRules.chosenSeconds(), outSeconds: outSeconds,
+                                          inSeconds: inSeconds, albumNeighbours: neighbours)
         let reason = GaplessRules.fallbackReason(
             currentHow: how, nextOnDisk: outFile != nil && inFile != nil,
             outSeconds: outSeconds, inSeconds: inSeconds,
             inRate: Double(upcoming.track.samplingRate ?? 48000), repeatOne: queue.repeatMode == .one,
-            freeBytes: freeBytes(), secondsLeft: outSeconds - elapsed())
+            freeBytes: freeBytes(), secondsLeft: outSeconds - elapsed() - fade)
         if let reason = reason {
             let memo = "\(pair):\(reason)"
             if memo != gaplessLoggedSkip {
@@ -1600,9 +1625,6 @@ final class PlayerModel: ObservableObject {
         }
         guard let outURL = outFile, let inURL = inFile else { return }
         let skipSilence = UserDefaults.standard.object(forKey: GaplessRules.skipSilenceKey) as? Bool ?? true
-        let neighbours = GaplessRules.albumNeighbours(
-            outAlbum: current.track.albumKey, outDisc: current.track.disc, outTrack: current.track.number,
-            inAlbum: upcoming.track.albumKey, inDisc: upcoming.track.disc, inTrack: upcoming.track.number)
         let trim = GaplessRules.trims(skipSilence: skipSilence, albumNeighbours: neighbours)
         blendRun += 1
         let run = blendRun
@@ -1614,7 +1636,7 @@ final class PlayerModel: ObservableObject {
                 // Making the join reads both songs: off the main thread.
                 let result = try await OffMain.run {
                     BlendFiles.removeOld(olderThan: 120)
-                    return try GaplessJoinMaker.make(out: outURL, incoming: inURL, trim: trim)
+                    return try GaplessJoinMaker.make(out: outURL, incoming: inURL, trim: trim, fade: fade)
                 }
                 guard let self = self, !Task.isCancelled, run == self.blendRun else { return }
                 await self.applyBlend(result.blend, outgoingFile: outURL, incomingFile: inURL, outID: outID, nextID: nextID,
@@ -1735,7 +1757,7 @@ final class PlayerModel: ObservableObject {
             Log.shared.write("\(tag) flat file ms=\(flatMs) frames=\(result.frames)")
             if gapless, let cut = cut {
                 let bytes = ((try? FileManager.default.attributesOfItem(atPath: result.url.path))?[.size] as? NSNumber)?.int64Value ?? 0
-                Log.shared.write("gapless join cutOutMs=\(cut.cutOutMs) cutInMs=\(cut.cutInMs) makeMs=\(cut.makeMs) flatMs=\(flatMs) mb=\(bytes / 1_000_000)")
+                Log.shared.write("gapless join cutOutMs=\(cut.cutOutMs) cutInMs=\(cut.cutInMs) fadeMs=\(cut.fadeMs) makeMs=\(cut.makeMs) flatMs=\(flatMs) mb=\(bytes / 1_000_000)")
             }
             let flat = AVURLAsset(url: result.url)
             guard try await flat.load(.isPlayable) else { throw BlendComposition.Failure() }

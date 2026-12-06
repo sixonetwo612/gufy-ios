@@ -5,6 +5,8 @@ import SwiftUI
 struct QueueView: View {
     @EnvironmentObject private var player: PlayerModel
     @Environment(\.dismiss) private var dismiss
+    @State private var savingPlaylist = false
+    @State private var showingEarlier = false
 
     var body: some View {
         NavigationStack {
@@ -44,6 +46,29 @@ struct QueueView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     EditButton()
                 }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button(action: { savingPlaylist = true }) {
+                            Label("Save as playlist", systemImage: "text.badge.plus")
+                        }
+                        .disabled(player.queue.items.isEmpty)
+                        .accessibilityIdentifier("queueSavePlaylist")
+                        Button(action: { showingEarlier = true }) {
+                            Label("Earlier queues", systemImage: "clock.arrow.circlepath")
+                        }
+                        .accessibilityIdentifier("queueEarlier")
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .accessibilityLabel("Queue options")
+                    }
+                    .accessibilityIdentifier("queueMenu")
+                }
+            }
+            .sheet(isPresented: $savingPlaylist) {
+                SaveQueueSheet(tracks: player.queue.items.map { $0.track })
+            }
+            .sheet(isPresented: $showingEarlier) {
+                EarlierQueuesView()
             }
         }
     }
