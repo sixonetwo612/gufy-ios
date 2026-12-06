@@ -50,14 +50,26 @@ final class LyricsTextUITests: XCTestCase {
         XCTAssertTrue(settings.waitForExistence(timeout: 20))
         settings.tap()
         let sizePicker = element(app, "lyricsSizePicker")
+        let fontPicker = element(app, "lyricsFontPicker")
+        let alignPicker = element(app, "lyricsAlignPicker")
+        // Big swipes until the first lyric row exists (the list builds rows only near the screen) ...
         var swipes = 0
-        while !sizePicker.isHittable && swipes < 14 { app.swipeUp(); swipes += 1 }
+        while !sizePicker.exists && swipes < 14 { app.swipeUp(); swipes += 1 }
         XCTAssertTrue(sizePicker.waitForExistence(timeout: 10))
-        // The list builds rows only when they come into view: scroll a little more so the font and
-        // alignment rows below the size row exist.
-        app.swipeUp()
-        XCTAssertTrue(element(app, "lyricsFontPicker").waitForExistence(timeout: 10))
-        XCTAssertTrue(element(app, "lyricsAlignPicker").waitForExistence(timeout: 10))
+        // ... then short drags until all three rows are on screen together (up if they are below, down if past).
+        func drag(from: CGFloat, to: CGFloat) {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from))
+            start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: to)))
+        }
+        var drags = 0
+        while !(sizePicker.isHittable && fontPicker.exists && fontPicker.isHittable
+                && alignPicker.exists && alignPicker.isHittable) && drags < 16 {
+            if sizePicker.exists && sizePicker.frame.minY < 120 { drag(from: 0.4, to: 0.6) } else { drag(from: 0.7, to: 0.5) }
+            drags += 1
+        }
+        XCTAssertTrue(sizePicker.isHittable)
+        XCTAssertTrue(fontPicker.exists)
+        XCTAssertTrue(alignPicker.exists)
         attachScreenshot(named: "Lyric text settings")
     }
 }
