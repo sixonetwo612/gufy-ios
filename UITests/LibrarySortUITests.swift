@@ -22,10 +22,19 @@ final class LibrarySortUITests: XCTestCase {
         return cell.label
     }
 
+    private func attachScreenshot(named name: String) {
+        let shot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     private func pick(_ name: String, in app: XCUIApplication) {
         app.descendants(matching: .any).matching(identifier: "albumSortMenu").firstMatch.tap()
         let item = app.buttons[name].firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 10))
+        attachScreenshot(named: "42-album-sort-menu")
         item.tap()
     }
 

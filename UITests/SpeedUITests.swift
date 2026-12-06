@@ -11,6 +11,14 @@ final class SpeedUITests: XCTestCase {
         return app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 
+    private func attachScreenshot(named name: String) {
+        let shot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     func testSpeedPill() {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex", "-OpenPage", "album:album-0"]
@@ -32,12 +40,14 @@ final class SpeedUITests: XCTestCase {
         speedMenu.tap()
         let slowed = app.buttons["Slowed 0.8×"].firstMatch
         XCTAssertTrue(slowed.waitForExistence(timeout: 10))
+        attachScreenshot(named: "40-speed-menu")
         slowed.tap()
 
         // Close the sheet; the pill shows the speed.
         app.swipeDown()
         let pill = element(app, "speedPill")
         XCTAssertTrue(pill.waitForExistence(timeout: 15))
+        attachScreenshot(named: "41-speed-pill")
         XCTAssertEqual(pill.label, "0.8×")
 
         // Pick Normal from the pill's own menu: the pill goes away.

@@ -10,6 +10,14 @@ final class EarlierQueuesUITests: XCTestCase {
         return app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 
+    private func attachScreenshot(named name: String) {
+        let shot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     // Open an album page and play it from its Play button.
     private func playAlbum(_ app: XCUIApplication, cellIndex: Int) {
         let inBar = app.tabBars.buttons["Albums"]
@@ -54,6 +62,7 @@ final class EarlierQueuesUITests: XCTestCase {
 
         let row = app.buttons.matching(identifier: "earlierQueueRow").firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10))
+        attachScreenshot(named: "43-earlier-queues")
         row.tap()
 
         // The first album plays again: Now Playing shows its first song.

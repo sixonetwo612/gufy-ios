@@ -10,6 +10,14 @@ final class PlaylistEditUITests: XCTestCase {
         return app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 
+    private func attachScreenshot(named name: String) {
+        let shot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     func testCreateRenameDeletePlaylist() {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex", "-OpenPage", "playlist:p1"]
@@ -23,6 +31,7 @@ final class PlaylistEditUITests: XCTestCase {
         add.tap()
         let nameField = app.alerts.textFields.firstMatch
         XCTAssertTrue(nameField.waitForExistence(timeout: 10))
+        attachScreenshot(named: "44-new-playlist")
         nameField.typeText("Test Mix")
         app.alerts.buttons["Create"].tap()
         XCTAssertTrue(app.staticTexts["Test Mix"].waitForExistence(timeout: 10))
@@ -39,6 +48,7 @@ final class PlaylistEditUITests: XCTestCase {
         renameField.typeText("Renamed Mix")
         app.alerts.buttons["Rename"].tap()
         XCTAssertTrue(app.navigationBars["Renamed Mix"].waitForExistence(timeout: 10))
+        attachScreenshot(named: "45-playlist-renamed")
 
         // Delete it.
         element(app, "playlistMenu").tap()
