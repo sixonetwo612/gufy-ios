@@ -105,6 +105,17 @@ struct MilkShuffle {
         return pick(count: count, except: current)
     }
 
+    // A random preset from `pool` other than `current`; `current` itself only when the pool holds nothing
+    // else; 0 for an empty pool. Used for Shuffle favourites (MilkFavourites.shufflePool).
+    mutating func pick(from pool: [Int], except current: Int) -> Int {
+        let others = pool.filter { $0 != current }
+        if others.isEmpty { return pool.first ?? 0 }
+        seed ^= seed << 13
+        seed ^= seed >> 17
+        seed ^= seed << 5
+        return others[Int(seed % UInt32(others.count))]
+    }
+
     // A random preset other than `current` (a small xorshift, as the desktop's `random_kind_except`).
     mutating func pick(count: Int, except current: Int) -> Int {
         if count < 2 { return 0 }
