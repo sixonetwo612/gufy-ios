@@ -1,0 +1,53 @@
+import XCTest
+
+// Slowed and sped-up modes in the demo (-FakePlex): pick 0.8x from the More menu, the speed pill shows it,
+// pick Normal and the pill goes away.
+final class SpeedUITests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = true
+    }
+
+    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
+        return app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    func testSpeedPill() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FakePlex", "-OpenPage", "album:album-0"]
+        app.launch()
+
+        // Start a song from the album page and open Now Playing.
+        XCTAssertTrue(element(app, "albumTitle").waitForExistence(timeout: 60))
+        let row = app.buttons.matching(identifier: "trackRow").firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 30))
+        row.tap()
+        XCTAssertTrue(element(app, "miniPlayer").waitForExistence(timeout: 30))
+        app.buttons["miniPlayerOpen"].firstMatch.tap()
+        XCTAssertTrue(element(app, "nowPlayingTitle").waitForExistence(timeout: 30))
+
+        // Pick 0.8x from the Speed menu in the More sheet.
+        app.buttons["moreButton"].firstMatch.tap()
+        let speedMenu = element(app, "speedMenu")
+        XCTAssertTrue(speedMenu.waitForExistence(timeout: 30))
+        speedMenu.tap()
+        let slowed = app.buttons["Slowed 0.8×"].firstMatch
+        XCTAssertTrue(slowed.waitForExistence(timeout: 10))
+        slowed.tap()
+
+        // Close the sheet; the pill shows the speed.
+        app.swipeDown()
+        let pill = element(app, "speedPill")
+        XCTAssertTrue(pill.waitForExistence(timeout: 15))
+        XCTAssertEqual(pill.label, "0.8×")
+
+        // Pick Normal from the pill's own menu: the pill goes away.
+        sleep(2)
+        pill.tap()
+        let normal = element(app, "Normal")
+        XCTAssertTrue(normal.waitForExistence(timeout: 10))
+        normal.tap()
+        let gone = NSPredicate(format: "exists == false")
+        expectation(for: gone, evaluatedWith: pill)
+        waitForExpectations(timeout: 10)
+    }
+}

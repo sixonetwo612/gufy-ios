@@ -15,10 +15,12 @@ struct GufyActivityAttributes: ActivityAttributes {
         var duration: Double         // length of the song in seconds (0 = unknown)
         var start: Date              // when the song began, assuming it plays on: now - elapsed
         var liked: Bool?             // the heart; nil = not known (or an activity from an older version)
+        var speed: Double? = nil     // playback speed (nil = 1); the timer dates are wall time at this speed
     }
 }
 
 extension GufyActivityAttributes.ContentState {
     // The song's end, for the timer.
-    var end: Date { start.addingTimeInterval(max(duration, 1)) }
+    // `start` is already in wall time; the song takes duration / speed of wall clock.
+    var end: Date { start.addingTimeInterval(max(duration, 1) / max(speed ?? 1.0, 0.1)) }
 }
