@@ -22,6 +22,7 @@ final class MilkModel: ObservableObject {
     @Published private(set) var presetName = "Milk"
     @Published private(set) var nameShown = false          // the name fades in for 2 s at every change
     @Published var overlayShown = false                    // tap toggles the buttons
+    @Published private(set) var favourites: [String] = [] // starred looks, by name, in the order starred
 
     let renderer: MilkRenderer?
     private var engine: MilkEngine?
@@ -42,6 +43,9 @@ final class MilkModel: ObservableObject {
     // Settings, read when the view appears.
     private var quality = MilkQuality.medium
     private var fixed: Int?              // a chosen preset, or nil for Shuffle
+    private var favouritesOnly = false   // Shuffle favourites
+    private var shufflePool: [Int] = []  // the looks Shuffle may pick from
+    private var changeOnDrop = true      // "Change look on the drop" (Shuffle and Shuffle favourites only)
     private var changeEvery: Float = Float(MilkShow.defaultChangeEvery)
 
     // Frame state.
@@ -55,6 +59,9 @@ final class MilkModel: ObservableObject {
     private var lastTick: UInt32 = 0
     private var lastTickAt: CFTimeInterval = 0
     private var coverKey: String?
+    private var coverReady = false       // the cover picture is in the renderer
+    // The song's drops, kept for the song; nothing when there is no map.
+    private var dropWatch = MilkDropWatch()
 
     init() {
         renderer = MilkRenderer()
@@ -157,7 +164,12 @@ final class MilkModel: ObservableObject {
         let defaults = UserDefaults.standard
         quality = MilkQuality(rawValue: defaults.string(forKey: MilkShow.qualityKey) ?? "") ?? .medium
         let names = MilkEngine.presets.map(\.name)
-        fixed = MilkShow.fixedPreset(saved: defaults.string(forKey: MilkShow.presetKey) ?? MilkShow.shuffleValue, names: names)
+        let choice = MilkChoice.from(saved: defaults.string(forKey: MilkShow.presetKey) ?? MilkShow.shuffleValue, names: names)
+        fixed = choice.fixedIndex
+        favouritesOnly = choice == .shuffleFavourites
+        favourites = MilkFavourites.clean(defaults.stringArray(forKey: MilkFavourites.key) ?? [], names: names)
+        changeOnDrop = defaults.object(forKey: MilkDrops.settingKey) as? Bool ?? true
+        updatePool()
         let saved = defaults.object(forKey: MilkShow.changeEveryKey) as? Int ?? MilkShow.defaultChangeEvery
         changeEvery = Float(MilkShow.cleanChangeEvery(saved))
     }
@@ -165,10 +177,60 @@ final class MilkModel: ObservableObject {
     private func makeEngineIfNeeded() {
         if engine != nil { return }
         let count = MilkEngine.presets.count
-        let start = fixed ?? (count > 0 ? shuffle.pick(count: count, except: -1) : 0)
+        let start = fixed ?? (count > 0 ? nextLook(except: -1) : 0)
         let made = MilkEngine(selected: start, aspect: aspect, size: quality.size(aspect: aspect))
+        made.hasCover = coverReady
         engine = made
         updateName()
+    }
+
+    // The looks Shuffle may pick from (all, or the starred ones in Shuffle favourites).
+    private func updatePool() {
+        shufflePool = MilkFavourites.shufflePool(names: MilkEngine.presets.map(\.name), favourites: favourites,
+                                                 favouritesOnly: favouritesOnly)
+    }
+
+    // A random look for Shuffle, other than `current`.
+    private func nextLook(except current: Int) -> Int {
+        if favouritesOnly { return shuffle.pick(from: shufflePool, except: current) }
+        return shuffle.pick(count: MilkEngine.presets.count, except: current)
+    }
+
+    // MARK: favourites
+
+    var isFavourite: Bool { favourites.contains(presetName) }
+
+    // The star: adds the showing look to the favourites, or takes it out again.
+    func toggleFavourite() {
+        guard let engine = engine, engine.selected < MilkEngine.presets.count else { return }
+        let name = MilkEngine.presets[engine.selected].name
+        favourites = MilkFavourites.toggled(favourites, name: name)
+        UserDefaults.standard.set(favourites, forKey: MilkFavourites.key)
+        updatePool()
+    }
+
+    // MARK: change look on the drop
+
+    private var wantsDrops: Bool { changeOnDrop && fixed == nil }
+
+    // The song's map, fetched once for each song (SongInfoModel keeps it) and turned into drop times. No
+    // server, no map or the setting off: no drops, and Shuffle goes on with its timer.
+    func mapChanged(song: BlendSong?, info: SongInfoModel) async {
+        readSettings()
+        dropWatch.reset(drops: [])
+        guard wantsDrops, let song = song else { return }
+        guard let map = await info.quietMap(for: song) else { return }
+        if Task.isCancelled { return }
+        dropWatch.reset(drops: MilkDrops.times(in: map))
+    }
+
+    // A look change on a drop: a quick cut, and the stay starts again.
+    private func changeOnDropNow(_ engine: MilkEngine) {
+        engine.transitionSeconds = 0.8
+        engine.select(nextLook(except: engine.selected))
+        shuffle.restart()
+        updateName()
+        flashName()
     }
 
     private func updateName() {
@@ -184,6 +246,7 @@ final class MilkModel: ObservableObject {
     func step(_ direction: Int) {
         guard let engine = engine else { return }
         let count = MilkEngine.presets.count
+        engine.transitionSeconds = 2.5
         engine.select(MilkShow.neighbour(of: engine.selected, step: direction, count: count))
         shuffle.restart()
         updateName()
@@ -205,6 +268,7 @@ final class MilkModel: ObservableObject {
 
     // Worked out once for each cover: a 48 x 48 copy of the picture, its main colours, then the loop.
     func coverChanged(track: Track?, app: AppModel) async {
+        readSettings()
         let key = track?.key
         if key == coverKey { return }
         coverKey = key
@@ -219,6 +283,22 @@ final class MilkModel: ObservableObject {
         }
         colours = MilkPalette.loop(found)
         renderer?.setPalette(colours)
+        await makeCoverTexture(track: track, app: app)
+    }
+
+    // The cover picture for the two cover looks: made once per song at the quality size, off the main
+    // thread, then handed to the renderer in one upload. No cover (or the demo): the looks use the colour loop.
+    private func makeCoverTexture(track: Track?, app: AppModel) async {
+        let side = quality.longSide
+        var bytes: [UInt8]?
+        if let track = track, !app.isFake, let thumb = track.thumb, let server = app.server,
+           let image = await CoverStore.shared.image(thumb: thumb, side: side, server: server) {
+            bytes = await Task.detached(priority: .utility) { MilkCoverPixels.squareBytes(of: image, side: side) }.value
+        }
+        if Task.isCancelled { return }
+        renderer?.setCover(bytes, side: side)
+        coverReady = bytes != nil
+        engine?.hasCover = coverReady
     }
 
     // A tiny copy of the cover as RGB pixels.
@@ -284,14 +364,46 @@ final class MilkModel: ObservableObject {
         // Shuffle moves on at a beat once the stay is over.
         let onBeat = beat.hear(low: input.energies.x, dt: dt)
         if fixed == nil,
-           let next = shuffle.advance(dt: dt, hold: changeEvery, beat: onBeat, count: MilkEngine.presets.count,
-                                      current: engine.selected) {
+           let picked = shuffle.advance(dt: dt, hold: changeEvery, beat: onBeat, count: MilkEngine.presets.count,
+                                        current: engine.selected) {
+            // Shuffle favourites chooses from the starred looks instead.
+            let next = favouritesOnly ? shuffle.pick(from: shufflePool, except: engine.selected) : picked
+            engine.transitionSeconds = 2.5
             engine.select(next)
             updateName()
             flashName()
         }
 
+        // A drop in the song (from its map): change look now. Uses the time the player shows; no extra timer.
+        if playing, wantsDrops, !dropWatch.drops.isEmpty, let player = player,
+           dropWatch.update(time: player.elapsed()) {
+            changeOnDropNow(engine)
+        }
+
         engine.step(dt: dt, input: input, colours: colours, feel: MilkFeel())
         renderer.render(uniforms: engine.uniforms, draw: engine.draw, to: layer)
+    }
+}
+
+// The cover as RGBA bytes, a square of `side` pixels (the middle of the picture, if it is not square).
+// Plain drawing with no main-thread state, so it can run on a background thread.
+enum MilkCoverPixels {
+    static func squareBytes(of image: UIImage, side: Int) -> [UInt8]? {
+        guard side > 0, let cg = image.cgImage else { return nil }
+        var bytes = [UInt8](repeating: 0, count: side * side * 4)
+        let drawn = bytes.withUnsafeMutableBytes { raw -> Bool in
+            guard let context = CGContext(data: raw.baseAddress, width: side, height: side, bitsPerComponent: 8,
+                                          bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.interpolationQuality = .high
+            // Scale so the short side fills the square; the long side is cut off evenly at both ends.
+            let w = CGFloat(cg.width), h = CGFloat(cg.height)
+            let scale = CGFloat(side) / min(w, h)
+            let rect = CGRect(x: (CGFloat(side) - w * scale) / 2, y: (CGFloat(side) - h * scale) / 2,
+                              width: w * scale, height: h * scale)
+            context.draw(cg, in: rect)
+            return true
+        }
+        return drawn ? bytes : nil
     }
 }

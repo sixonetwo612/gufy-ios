@@ -247,6 +247,8 @@ final class MilkFrame {
     var draw = MilkDraw()
     // The picture's shape, width / height.
     var aspect: Float = 16.0 / 9.0
+    // True while the renderer holds the cover picture as a texture (the cover looks need it).
+    var hasCover = false
     fileprivate var colours: [UInt8] = []
     fileprivate var fade: Float = 1
     fileprivate var waveScale: Float = 1
@@ -362,6 +364,23 @@ final class MilkFrame {
             push(corner(step), additive)
             push(corner(step + 1), additive)
         }
+    }
+
+    // The cover picture, as a square centred on (x, y) with `half` as half its side (in picture units, so it
+    // stays square), turned by `angle`. Its picture is the cover texture the renderer holds.
+    func coverQuad(_ x: Float, _ y: Float, _ half: Float, _ angle: Float, _ alpha: Float) {
+        if draw.cover.count + 6 > MilkFrame.mostVertices { return }
+        let s = sinf(angle), c = cosf(angle)
+        let rgba = SIMD4<Float>(1, 1, 1, max(0, alpha * fade))
+        func corner(_ u: Float, _ v: Float) -> MilkVertex {
+            // (u, v) from 0 to 1 over the cover, v going down; the corner offset is turned by `angle`.
+            let ox = (u - 0.5) * 2 * half
+            let oy = (0.5 - v) * 2 * half
+            return MilkVertex(pos: clip(x + ox * c - oy * s, y + ox * s + oy * c), uv: SIMD2<Float>(u, v), colour: rgba)
+        }
+        let a = corner(0, 0), b = corner(1, 0), d = corner(0, 1), e = corner(1, 1)
+        draw.cover.append(a); draw.cover.append(b); draw.cover.append(d)
+        draw.cover.append(d); draw.cover.append(b); draw.cover.append(e)
     }
 
     // A soft glowing dot.
@@ -544,6 +563,8 @@ final class MilkEngine: MilkEngineAPI {
     private(set) var selected: Int
     var aspect: Float
     var transitionSeconds: Float = 2.5
+    // Set by the screen while the cover texture exists; the cover looks fall back to the colour loop without it.
+    var hasCover = false
     var draw: MilkDraw { frame.draw }
     private(set) var uniforms = [Float](repeating: 0, count: MilkEngine.uniformWords)
 
@@ -635,6 +656,7 @@ final class MilkEngine: MilkEngineAPI {
         frame.draw.copied.removeAll(keepingCapacity: true)
         frame.draw.blended.removeAll(keepingCapacity: true)
         frame.draw.additive.removeAll(keepingCapacity: true)
+        frame.draw.cover.removeAll(keepingCapacity: true)
 
         // During a soft cut the new preset comes in over the old. After one, a double preset's other half takes the old one's place.
         var amount: Float = 1
@@ -672,6 +694,7 @@ final class MilkEngine: MilkEngineAPI {
         }
 
         frame.aspect = aspect
+        frame.hasCover = hasCover
         frame.music = music
         frame.colours = colours
         frame.waveScale = feel.wave

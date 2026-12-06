@@ -40,6 +40,7 @@ struct MilkView: View {
     @EnvironmentObject private var player: PlayerModel
     @EnvironmentObject private var app: AppModel
     @EnvironmentObject private var equalizer: EqualizerModel
+    @EnvironmentObject private var songInfo: SongInfoModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var model = MilkModel()
@@ -97,6 +98,8 @@ struct MilkView: View {
                     HStack {
                         arrowButton("chevron.left", label: "Previous look", id: "milkPrev", step: -1)
                         Spacer()
+                        starButton
+                        Spacer()
                         arrowButton("chevron.right", label: "Next look", id: "milkNext", step: 1)
                     }
                 }
@@ -112,6 +115,24 @@ struct MilkView: View {
         .task(id: player.currentTrack?.key ?? "") {
             await model.coverChanged(track: player.currentTrack, app: app)
         }
+        // The song's map, for "Change look on the drop": once per song.
+        .task(id: player.currentTrack?.key ?? "") {
+            await model.mapChanged(song: player.currentSong, info: songInfo)
+        }
+    }
+
+    // The star: keeps the showing look as a favourite (Settings can shuffle only the favourites).
+    private var starButton: some View {
+        Button(action: { model.toggleFavourite() }) {
+            Image(systemName: model.isFavourite ? "star.fill" : "star")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(model.isFavourite ? Color.yellow : Color.white)
+                .frame(width: 52, height: 52)
+                .background(.black.opacity(0.4), in: Circle())
+        }
+        .accessibilityLabel("Favourite look")
+        .accessibilityValue(model.isFavourite ? "starred" : "not starred")
+        .accessibilityIdentifier("milkStar")
     }
 
     private func arrowButton(_ symbol: String, label: String, id: String, step: Int) -> some View {

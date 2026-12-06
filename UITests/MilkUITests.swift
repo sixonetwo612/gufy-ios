@@ -64,6 +64,16 @@ final class MilkUITests: XCTestCase {
         XCTAssertTrue(app.buttons["milkPrev"].exists)
         sleep(1)
         attachScreenshot(named: "30b-milk-overlay")
+
+        // The star keeps the showing look as a favourite: tap it and it reads "starred", tap again and it does not.
+        let star = app.buttons["milkStar"]
+        XCTAssertTrue(star.waitForExistence(timeout: 10))
+        XCTAssertEqual(star.value as? String, "not starred")
+        star.tap()
+        XCTAssertEqual(star.value as? String, "starred")
+        attachScreenshot(named: "30d-milk-starred")
+        star.tap()
+        XCTAssertEqual(star.value as? String, "not starred")
         app.buttons["milkClose"].tap()
 
         // Back out of Now Playing and look at Settings.
