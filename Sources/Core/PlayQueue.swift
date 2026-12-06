@@ -230,6 +230,19 @@ struct PlayQueue {
         items.replaceSubrange((index + 1)..., with: list)
     }
 
+    // Puts "next up" in a new order. `order[i]` is the place (counting from the first next-up song) of the
+    // song that goes to position i, so [2, 0, 1] puts the third song first. It must use every place exactly
+    // once; anything else is ignored. Only the play order changes: the current song, the played songs, the
+    // shuffle state and the order shuffle would go back to stay as they were. True when the order changed.
+    @discardableResult
+    mutating func reorderUpcoming(_ order: [Int]) -> Bool {
+        let list = upcoming
+        guard order.count == list.count, Set(order) == Set(0..<list.count) else { return false }
+        guard order != Array(0..<list.count) else { return false }
+        items.replaceSubrange((index + 1)..., with: order.map { list[$0] })
+        return true
+    }
+
     // Take songs out of "next up". The current song cannot be removed this way.
     mutating func removeUpcoming(atOffsets offsets: IndexSet) {
         let list = upcoming

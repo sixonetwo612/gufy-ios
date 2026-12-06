@@ -236,6 +236,7 @@ struct HomeView: View {
                         .padding(.horizontal, 16)
 
                     MadeForYouShelf()
+                    BuildSetEntry()
                     YourWeekCard(open: { showStats = true })
 
                     if !picks.isEmpty {

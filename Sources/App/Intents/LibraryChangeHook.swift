@@ -8,5 +8,6 @@ enum LibraryChangeHook {
     static func libraryChanged(_ index: LibraryIndex) {
         SpotlightIndexer.shared.libraryChanged(index)
         GufyShortcutsUpdater.libraryChanged()
+        TraitsStore.shared.libraryChanged(tracks: index.tracks)
     }
 }

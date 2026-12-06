@@ -257,6 +257,20 @@ actor GufyServerClient {
         return try decodeAutoMix(FeaturesAnswer.self, from: data, status: status).songs
     }
 
+    // The same call, but keeps each song's sound (SongTraits) instead of its hash. The answer is keyed by the
+    // Plex file path that was asked. Songs the server has not analysed (or could not read) are left out.
+    func featureTraits(files: [String]) async throws -> [String: SongTraits] {
+        let body = try JSONEncoder().encode(FeaturesBody(files: files))
+        let (status, data) = try await authorized("/api/analysis/features", body: body)
+        try checkAutoMix(status, data)
+        let answer = try decodeAutoMix(FeatureTraitsAnswer.self, from: data, status: status)
+        var found: [String: SongTraits] = [:]
+        for song in answer.songs {
+            if let traits = song.traits { found[song.file] = traits }
+        }
+        return found
+    }
+
     // POST /api/analysis/request {"hash":h,"rate":rate,"priority":p} -> AnalysisKnown.
     // `priority` is "now" (AutoMix, karaoke: someone is waiting) or "soon".
     func requestAnalysis(hash: String, rate: Int, priority: String = "now") async throws -> AnalysisKnown {

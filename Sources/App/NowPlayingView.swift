@@ -462,6 +462,7 @@ private struct NowPlayingMoreSheet: View {
     @EnvironmentObject private var karaoke: KaraokeModel
     @EnvironmentObject private var stemMixer: StemMixerModel
     let choose: (NowPlayingView.MoreChoice) -> Void
+    @State private var similarSeed: Track?
 
     var body: some View {
         let track = player.currentTrack
@@ -509,6 +510,9 @@ private struct NowPlayingMoreSheet: View {
                             on: karaoke.mode != .normal, accent: accent) { choose(.karaoke) }
                         row("slider.vertical.3", stemMixer.levels.isFlat ? "Mixer" : "Mixer on", id: "stemMixerButton",
                             on: !stemMixer.levels.isFlat, accent: accent) { choose(.mixer) }
+                        row("sparkles", "More like this", id: "moreLikeThisButton", on: false, accent: accent) {
+                            similarSeed = track
+                        }
                     }
                     if let track = track {
                         AboutAlbumCard(track: track, accent: accent)
@@ -521,6 +525,7 @@ private struct NowPlayingMoreSheet: View {
             .tint(accent)
         }
         .accessibilityIdentifier("nowPlayingMore")
+        .sheet(item: $similarSeed) { SimilarView(seed: $0) }
     }
 
     private func row(_ symbol: String, _ title: String, id: String, on: Bool, accent: Color,
