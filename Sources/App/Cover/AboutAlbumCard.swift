@@ -44,6 +44,24 @@ struct AboutAlbumCard: View {
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("aboutAlbum_" + row.id)
                     }
+                    // When you first played this album (known once the stats are worked out).
+                    if !track.albumKey.isEmpty, let first = listening.firstHeard.albums[track.albumKey] {
+                        HStack(spacing: 14) {
+                            Image(systemName: "clock.arrow.circlepath")
+                                .frame(width: 28)
+                                .foregroundColor(accent)
+                            Text("First heard")
+                                .font(Velvet.Font.medium(15, relativeTo: .body))
+                                .foregroundColor(Velvet.Color.muted)
+                            Spacer()
+                            Text(first.dateText)
+                                .font(Velvet.Font.semibold(15, relativeTo: .body))
+                                .foregroundColor(Velvet.Color.text)
+                                .multilineTextAlignment(.trailing)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("aboutAlbum_firstHeard")
+                    }
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -53,6 +71,7 @@ struct AboutAlbumCard: View {
             }
         }
         .task(id: track.albumKey + "|" + track.album) { await loadLabel() }
+        .task { await listening.refreshStats() }
     }
 
     // Offline or failing: the label row is simply missing.

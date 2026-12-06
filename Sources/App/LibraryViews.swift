@@ -196,7 +196,14 @@ struct HomeView: View {
     @EnvironmentObject private var mixes: MixesModel
     @State private var picks: [Track] = []
     @State private var showStats = false
+    @State private var reviewYear: YearPick?
     @Binding var path: [PageRoute]
+
+    // The year the review sheet was opened for.
+    struct YearPick: Identifiable {
+        let year: Int
+        var id: Int { year }
+    }
 
     private var greeting: String {
         let hour = Calendar.current.component(.hour, from: Date())
@@ -227,6 +234,12 @@ struct HomeView: View {
                     StatusLine()
                         .padding(.horizontal, 20)
 
+                    if let milestone = listening.newMilestone {
+                        MilestoneBanner(milestone: milestone,
+                                        open: { listening.dismissMilestone(); showStats = true },
+                                        dismiss: { listening.dismissMilestone() })
+                    }
+
                     PinnedShelf()
 
                     ContinueHero()
@@ -238,6 +251,10 @@ struct HomeView: View {
                     MadeForYouShelf()
                     BuildSetEntry()
                     YourWeekCard(open: { showStats = true })
+                    if let year = ListeningFacts.reviewSeason(now: Date(), calendar: .current),
+                       listening.reviewYears.contains(year) {
+                        YearReviewCard(year: year, open: { reviewYear = YearPick(year: year) })
+                    }
 
                     if !picks.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {
@@ -320,6 +337,7 @@ struct HomeView: View {
                                             }
                                         }
                                         .buttonStyle(.plain)
+                                        .accessibilityIdentifier("homeArtistTile")
                                         .pinMenu(.artist, id: artist.name)
                                     }
                                 }
@@ -339,6 +357,13 @@ struct HomeView: View {
             .task(id: model.index.tracks.count) {
                 picks = HomeView.pickSongs(from: model.index.tracks)
                 mixes.refreshIfDue()
+            }
+            // The milestone banner and the year card need the facts (cached, worked out off the main thread).
+            .task(id: listening.historyVersion) { await listening.refreshStats() }
+            .sheet(item: $reviewYear) { pick in
+                NavigationStack { YearReviewView(year: pick.year) }
+                    .environmentObject(model)
+                    .environmentObject(listening)
             }
         }
         .undoBanner()
@@ -903,6 +928,7 @@ struct ArtistView: View {
     @EnvironmentObject private var listening: ListeningModel
     let artist: Artist
     @State private var appearsOn: [Album] = []
+    @State private var listeningFacts: ArtistListening?
 
     // The five most played songs; with no plays yet, the first five in album order.
     private func topSongs(_ songs: [Track]) -> [Int] {
@@ -928,6 +954,9 @@ struct ArtistView: View {
         let portrait = newest ?? artist.albums.first
         CoverTintReader(thumb: portrait?.thumb, title: portrait?.title ?? artist.name) { tint in
             page(tint: tint, portrait: portrait)
+        }
+        .task(id: "\(artist.id)|\(listening.historyVersion)") {
+            listeningFacts = await listening.artistListening(artist.name)
         }
         .task(id: artist.id) {
             let name = LibraryIndex.fold(artist.name)
@@ -1005,6 +1034,8 @@ struct ArtistView: View {
                     }
                 }
 
+                yourListening(songs: songs, accent: accent)
+
                 albumShelf("Discography", albums: Array(artist.albums.reversed()))
                 if !appearsOn.isEmpty {
                     albumShelf("Appears on", albums: appearsOn)
@@ -1017,6 +1048,65 @@ struct ArtistView: View {
         .tint(accent)
         .toolbar(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
+    }
+
+    // "Your listening": plays, time, rank, first and last heard, top song and a 12-month chart.
+    // Hidden when the artist was never played.
+    @ViewBuilder
+    private func yourListening(songs: [Track], accent: Color) -> some View {
+        if let facts = listeningFacts, facts.plays > 0 {
+            VStack(alignment: .leading, spacing: 12) {
+                VelvetSectionTitle("Your listening")
+                VStack(alignment: .leading, spacing: 10) {
+                    factRow("Plays", "\(facts.plays)")
+                    factRow("Time", StatsMath.timeText(seconds: facts.seconds))
+                    if let rank = facts.rank { factRow("Rank", "#\(rank) of your artists") }
+                    if let first = facts.firstHeard { factRow("First heard", first.dateText, text: first.sentence) }
+                    if let last = facts.lastPlayed {
+                        let when = Date(timeIntervalSince1970: Double(last))
+                        factRow("Last played", RelativeDateTimeFormatter().localizedString(for: when, relativeTo: Date()))
+                    }
+                    if let top = facts.topSong {
+                        let index = songs.firstIndex { $0.key == top.id }
+                        Button {
+                            if let index { player.play(tracks: songs, from: index, shuffle: false) }
+                        } label: {
+                            factRow("Most played song",
+                                    (songs.first { $0.key == top.id }?.title ?? "Unknown song") + " · \(top.plays)")
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("artistTopSong")
+                    }
+                    MonthBars(values: facts.months, labels: monthLetters(), highlight: 11)
+                        .frame(height: 90)
+                        .padding(.top, 4)
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .velvetCard()
+                .padding(.horizontal, 16)
+            }
+            .accessibilityIdentifier("artistListening")
+        }
+    }
+
+    private func factRow(_ title: String, _ value: String, text: String? = nil) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).font(Velvet.Font.medium(15, relativeTo: .body)).foregroundColor(Velvet.Color.muted)
+            Spacer()
+            Text(value).font(Velvet.Font.semibold(15, relativeTo: .body)).foregroundColor(Velvet.Color.text)
+                .multilineTextAlignment(.trailing)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text ?? "\(title) \(value)")
+    }
+
+    // Month initials for the last 12 months, oldest first (the last one is this month).
+    private func monthLetters() -> [String] {
+        let calendar = Calendar.current
+        let symbols = calendar.shortMonthSymbols
+        let now = calendar.component(.month, from: Date())
+        return (0..<12).map { symbols[((now - 1 - (11 - $0)) % 12 + 12) % 12] }
     }
 
     private func albumShelf(_ title: String, albums: [Album]) -> some View {

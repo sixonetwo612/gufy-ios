@@ -34,6 +34,20 @@ enum FakeHistory {
                                          album: track.albumKey, artist: track.artist, seconds: seconds))
             }
         }
+        // Older, lighter history (a bit over two years back) so Stats has more than one year to review.
+        // It runs after the recent days, so those keep exactly the plays they always had.
+        for back in stride(from: 760, through: 71, by: -1) {
+            if next(3) == 0 { continue }          // about a third of the days are quiet
+            guard let day = calendar.date(byAdding: .day, value: -back, to: today) else { continue }
+            for _ in 0..<(1 + next(4)) {
+                let hour = [8, 12, 18, 20, 21, 22][next(6)]
+                let stamp = day.addingTimeInterval(Double(hour * 3600 + next(3000)))
+                let track = tracks[next(100) < 50 ? next(min(8, tracks.count)) : next(tracks.count)]
+                let seconds = (track.durationMs ?? 180_000) / 1000
+                result.append(PlayRecord(time: Int(stamp.timeIntervalSince1970), track: track.key,
+                                         album: track.albumKey, artist: track.artist, seconds: seconds))
+            }
+        }
         return result.sorted { $0.time < $1.time }
     }
 }
