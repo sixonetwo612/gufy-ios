@@ -129,7 +129,6 @@ struct GufyApp: App {
             },
             upload: { tracks in
                 if fakeParty { return true }
-                guard let signedIn else { return false }
                 return await LibraryUploader.shared.uploadIfNeeded(tracks: tracks, client: signedIn.client, force: true)
             }))
         WidgetBridgeSetup.install()
