@@ -251,7 +251,7 @@ Step 1 (engine, queue, cache, quality, mini player, Now Playing, queue view, fak
 ## Phase 7: stems, karaoke and song analysis
 - All made on the server; the phone fetches and plays the results.
 - DONE part A (2026-12-02): karaoke from the server's voice file (own zstd decoder, VoiceFile, line-up, voice stage in the audio tap before the EQ) and the Song info sheet (BPM, key, energy, sections, singing). Branch p7. Phone checks: sign in to Gufy; turn on "Karaoke voices for every song" on the server dashboard (starts Off); play an Original-file song on Wi-Fi, open Karaoke. Not checked on a phone: AutoMix blends with karaoke on, the next song's voice arriving late.
-- Part B (stem mixer, 4 sliders from the server's GMB1 masks): BUILT, not released. See DESIGN.md "Stem mixer (7B)".
+- Part B (stem mixer, 4 sliders from the server's GMB1 masks): BUILT, released 2026-12-07. See DESIGN.md "Stem mixer (7B)".
   - NOT DONE: masks offline with downloaded albums (masks are only cached after a stream on Wi-Fi or opted-in mobile data).
   - NOT DONE: mixing during an AutoMix blend; masks for songs whose rate the server has no masks for.
 
@@ -266,7 +266,7 @@ Step 1 (engine, queue, cache, quality, mini player, Now Playing, queue view, fak
 - Not built: reading or writing tags inside the app. That needs the NFC Tag Reading entitlement, and it is unclear if AltStore's free signing keeps it (Apple's capability table could not be read). Only worth trying if the Shortcuts way is not enough.
 
 ## Phase 10: downloads
-- BUILT (2026-12-02, branch p10, not released): albums and playlists download in the background (one background URLSession, one song at a time), the Downloads screen (Home card), the round download button, downloaded marks on song rows, Settings → Downloads (Quality, Use mobile data, Offline mode, size). See DESIGN.md "Downloads". Tests: DownloadPlanTests, DownloadStoreTests, DownloadQueueTests, DownloadsUITests (screenshots 31, 31b, 31c, 31d).
+- BUILT (2026-12-02, branch p10, released 2026-12-07): albums and playlists download in the background (one background URLSession, one song at a time), the Downloads screen (Home card), the round download button, downloaded marks on song rows, Settings → Downloads (Quality, Use mobile data, Offline mode, size). See DESIGN.md "Downloads". Tests: DownloadPlanTests, DownloadStoreTests, DownloadQueueTests, DownloadsUITests (screenshots 31, 31b, 31c, 31d).
 - Phone checks: download an album on Wi-Fi, close the app, check it finishes; turn on Airplane mode and play it; Offline mode skips songs not on the phone; delete one group, then Delete all; size in Settings goes back to 0 MB; a playlist download; mobile data off waits for Wi-Fi.
 - Phone check (AutoMix): download an album never played before, play it on Wi-Fi, AutoMix blends between its songs.
 - Not checked on a phone: background wake-ups (handleBackgroundEvents), real URLSession downloads, covers offline, battery. Also (branch motion-offline): kept moving covers play in Airplane mode (grid, album page, lock screen), the Breathe lock cover is made offline from the downloaded still, removing an album deletes its videos, the size in Settings counts them.
@@ -290,40 +290,40 @@ Edge visualizer (picked on the edge page, db doc picks/edge): liquid bar, 36 pt 
 plus colour options, smooth bounce plus motion options, ceiling and auto-level, settles flat when paused, all six looks, uses
 the whole top edge including part of the rounded corners.
 Wanted, in build batches (S small, M medium, L large):
-- [x] Batch 1, quick wins (all built on `next`, not released; phone checks are under "For Zima"): island heart button (S), island edge in the cover colour (S), StandBy view (S), more Control Center
+- [x] Batch 1, quick wins (all built on `next`, released in the 2026-12-07 latest build (run 47886277580); phone checks are under "For Zima"): island heart button (S), island edge in the cover colour (S), StandBy view (S), more Control Center
       buttons (S), sleep timer (S), soft pause and play (S), stop after this song or album (S), play when headphones connect (S),
       swipe any song to queue it (S), undo (S), pinch to change grid size (S), pin favourites to the top of Home (S), recent
       searches (S), swipe the mini player to skip (S), shake to shuffle (S), low-power look (S), search in Settings (S)
-- [x] Batch 2, cover gestures (all built on `next`, not released; phone checks are under "For Zima"): double-tap the cover to like (S), hold the cover for a menu (S),
+- [x] Batch 2, cover gestures (all built on `next`, released in the 2026-12-07 latest build (run 47886277580); phone checks are under "For Zima"): double-tap the cover to like (S), hold the cover for a menu (S),
       pinch to see the cover full size (S), about this album card (S), feel the beat haptics (S), song share card (S),
       lyric share cards (S)
-- [x] Batch 3, looks (built on `next` 2026-12-05, not released; phone checks are under "For Zima"): theme picker (M), whole app tints to the playing cover (M), font choices (S), flat mode (S), alternate
+- [x] Batch 3, looks (built on `next` 2026-12-05, released in the 2026-12-07 latest build (run 47886277580); phone checks are under "For Zima"): theme picker (M), whole app tints to the playing cover (M), font choices (S), flat mode (S), alternate
       app icons (S), lyrics text choices (S), sideways Now Playing (M)
-- [x] Batch 4, playback and queue (built 2026-12-06 on branch `queue`, merged into `next`, not released; phone checks under "For Zima"):
+- [x] Batch 4, playback and queue (built 2026-12-06 on branch `queue`, merged into `next`, released in the 2026-12-07 latest build (run 47886277580); phone checks under "For Zima"):
       simple crossfade when AutoMix is off (M), slowed and sped-up modes (M), save the queue as a playlist (S), earlier queues (M),
       make and edit playlists (M), sort and filter the library (M)
       Left over: Most played sort only re-sorts when the library's song/album counts change (a play-count-only refresh keeps the
       old order); karaoke stems at a speed other than 1× are not wired; reorder/remove/save-queue have no UI test.
-- [x] Batch 5a, AutoMix and sound (built 2026-12-06 on branch `b5`, merged into `next`, not released; phone checks under "For Zima"):
+- [x] Batch 5a, AutoMix and sound (built 2026-12-06 on branch `b5`, merged into `next`, released in the 2026-12-07 latest build (run 47886277580); phone checks under "For Zima"):
       AutoMix countdown in the island, AutoMix styles (Quick, Long, Next mix style), mix into this song now, smooth order,
       build a set, more like this, search by tempo/key/mood, search inside lyrics (lyrics already on the phone only).
       The wishlist page could not be read, so these were built from the item names; say if a style or behaviour should differ.
       Left over: Smooth order moves songs one by one (`PlayerModel+Sets.swift`); give PlayerModel one "set upcoming order"
       call. After Play in More like this the More sheet stays open behind it.
-- [x] Batch 5b, party queue and library-wide lyric search (built 2026-12-06 on branch `b5b`, merged into `next`, not released;
+- [x] Batch 5b, party queue and library-wide lyric search (built 2026-12-06 on branch `b5b`, merged into `next`, released in the 2026-12-07 latest build (run 47886277580);
       server branch `party-lyrics` installed 2026-12-06; full CI run 47860839627 on `next` green 2026-12-07 (one UI test passed on retry); phone checks under "For Zima"). Picked: guests by web page AND in the app,
       votes decide, lyrics from files/tags then lrclib. See DESIGN.md "Party queue" and "Library-wide lyric search".
       Left over: a party song skipped within 3 s of starting is never reported played (stays in the guests' list until the host
       removes it); a song the host swipes out of Up next stays open on the server; Search's server lyrics section keeps an
       invisible row that may leave a small gap (check on a phone); the server's party Redis code was checked only by the box
       smoke test, not by automatic tests.
-- [x] Batch 6, visualizers and lyrics (built 2026-12-06 on branch `b6`, merged into `next`, not released; phone checks under
+- [x] Batch 6, visualizers and lyrics (built 2026-12-06 on branch `b6`, merged into `next`, released in the 2026-12-07 latest build (run 47886277580); phone checks under
       "For Zima"): favourite looks (star + Shuffle favourites), change look on the drop (song map), Cover Pulse / Cover Kaleido
       looks, screensaver, visualizer on a TV, per-song lyric sync, word-by-word highlight.
       Left over: turning "Visualizer on TV" back on may need the TV reconnected; the screensaver briefly shows Milk's look-name
       pill; over AirPlay the TV shows pretend motion (no levels); the cover looks' sizes are a first guess (tune on a phone);
       Milk frame time not measured; the lyric line under the song has no word highlight.
-- [x] Batch 7, offline, stats and care (built 2026-12-07 on branch `b7`, merged into `next`, not released; full CI 47860839627 green 2026-12-07; phone checks under
+- [x] Batch 7, offline, stats and care (built 2026-12-07 on branch `b7`, merged into `next`, released in the 2026-12-07 latest build (run 47886277580); full CI 47860839627 green 2026-12-07; phone checks under
       "For Zima"): storage page, download quality on mobile data (the two qualities relabelled Streaming / Download),
       year in review, first heard, streaks and milestones, artist stats, back up settings to the Gufy server.
       Left over: the server needs branch `phone-kind` of gufy_server deployed before backup works (404 until then); restore
