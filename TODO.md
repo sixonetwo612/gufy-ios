@@ -13,7 +13,7 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
 - Job limit is 75 minutes: a full run plus one rerun went over 45.
 
 ## For Zima
-Phone checks for Batch 5b (2026-12-06, branch `b5b` merged into `next`; needs gufy_server `party-lyrics` deployed; then Share log):
+Phone checks for Batch 5b (2026-12-06, branch `b5b` merged into `next`; gufy_server `party-lyrics` installed 2026-12-06; then Share log):
 - Home > Party > Start a party (signed in to the Gufy server): QR code and code show. A friend scans it on any phone (on home Wi-Fi
   if the QR holds the home address, else over the Away address): types a name, searches your music, adds songs, votes. The songs
   appear at the top of your Up next in vote order and play; a song that starts playing leaves the guests' list.
@@ -311,7 +311,7 @@ Wanted, in build batches (S small, M medium, L large):
       Left over: Smooth order moves songs one by one (`PlayerModel+Sets.swift`); give PlayerModel one "set upcoming order"
       call. After Play in More like this the More sheet stays open behind it.
 - [x] Batch 5b, party queue and library-wide lyric search (built 2026-12-06 on branch `b5b`, merged into `next`, not released;
-      server branch `party-lyrics` NOT deployed yet; phone checks under "For Zima"). Picked: guests by web page AND in the app,
+      server branch `party-lyrics` installed 2026-12-06; full CI run 47860839627 on `next` green 2026-12-07 (one UI test passed on retry); phone checks under "For Zima"). Picked: guests by web page AND in the app,
       votes decide, lyrics from files/tags then lrclib. See DESIGN.md "Party queue" and "Library-wide lyric search".
       Left over: a party song skipped within 3 s of starting is never reported played (stays in the guests' list until the host
       removes it); a song the host swipes out of Up next stays open on the server; Search's server lyrics section keeps an
@@ -323,7 +323,7 @@ Wanted, in build batches (S small, M medium, L large):
       Left over: turning "Visualizer on TV" back on may need the TV reconnected; the screensaver briefly shows Milk's look-name
       pill; over AirPlay the TV shows pretend motion (no levels); the cover looks' sizes are a first guess (tune on a phone);
       Milk frame time not measured; the lyric line under the song has no word highlight.
-- [x] Batch 7, offline, stats and care (built 2026-12-07 on branch `b7`, merged into `next`, not released; phone checks under
+- [x] Batch 7, offline, stats and care (built 2026-12-07 on branch `b7`, merged into `next`, not released; full CI 47860839627 green 2026-12-07; phone checks under
       "For Zima"): storage page, download quality on mobile data (the two qualities relabelled Streaming / Download),
       year in review, first heard, streaks and milestones, artist stats, back up settings to the Gufy server.
       Left over: the server needs branch `phone-kind` of gufy_server deployed before backup works (404 until then); restore
