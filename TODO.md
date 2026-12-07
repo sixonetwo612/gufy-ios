@@ -13,6 +13,15 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
 - Job limit is 75 minutes: a full run plus one rerun went over 45.
 
 ## For Zima
+Phone checks for Batch 7 (2026-12-07, branch `b7` merged into `next`; then Share log and send it):
+- Settings > Downloads > Storage: sizes look plausible; Clear Covers, Lyrics and Songs kept ready while a song plays: it keeps
+  playing and the next song still starts; lyric sync offsets are kept. "Use mobile data" on: "Download quality on mobile data"
+  shows; Smaller there, download an album off Wi-Fi: files are smaller.
+- Stats: Milestones section and the Year in review rows; open 2026: the pages and the share picture look right.
+- Home in December/January shows "Your 2026 in review". An artist page shows "Your listening"; About this album shows First heard.
+- After deploying gufy_server branch `phone-kind`: Settings > Your server > Back up settings > Back up now; change a setting,
+  Restore: it comes back. On a reinstall, the first automatic backup must NOT replace the old one (message shows).
+
 Phone checks for Batch 6 (2026-12-06, branch `b6` merged into `next`; then Share log and send it):
 - Milk (wave button on Now Playing): tap, star a few looks; Settings > Full-screen visualizer > Preset > Shuffle favourites only
   shows starred looks. "Change look on the drop" on, a song with a clear drop and the Gufy server signed in: the look cuts at the drop.
@@ -301,8 +310,12 @@ Wanted, in build batches (S small, M medium, L large):
       Left over: turning "Visualizer on TV" back on may need the TV reconnected; the screensaver briefly shows Milk's look-name
       pill; over AirPlay the TV shows pretend motion (no levels); the cover looks' sizes are a first guess (tune on a phone);
       Milk frame time not measured; the lyric line under the song has no word highlight.
-- [ ] Batch 7, offline, stats and care: storage page (S), separate download quality (S), year in review (L), first heard (S),
-      streaks and milestones (S), artist stats (S), back up settings to the Gufy server (M)
+- [x] Batch 7, offline, stats and care (built 2026-12-07 on branch `b7`, merged into `next`, not released; phone checks under
+      "For Zima"): storage page, download quality on mobile data (the two qualities relabelled Streaming / Download),
+      year in review, first heard, streaks and milestones, artist stats, back up settings to the Gufy server.
+      Left over: the server needs branch `phone-kind` of gufy_server deployed before backup works (404 until then); restore
+      does not reload live models (equalizer, looks) until the app reopens; the year review share picture and the
+      Storage page's Clear buttons were only checked by UI tests, not looked at; "Clear Other" deletes unknown Caches items.
 Maybe later (21): island sleep timer, up next in the big island, lyric line in the island, big home screen widget, lock screen
 mood button, swipe the cover to skip, cover pulses on the beat, even volume across songs, up next strip, decade shelves, mood
 tiles, albums not finished, on this day, mix point on the progress bar, karaoke score, auto-download favourites, keep recent
