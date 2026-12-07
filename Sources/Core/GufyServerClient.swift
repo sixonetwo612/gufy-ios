@@ -153,7 +153,8 @@ actor GufyServerClient {
     private let http: URLSession
     private let tokens: GufyTokenStore
     private let now: @Sendable () -> Date
-    private let log: @Sendable (String) -> Void
+    // Internal (not private) so the Batch 5b extensions in GufyServerClient+Party.swift / +Lyrics.swift can use it.
+    let log: @Sendable (String) -> Void
 
     private var accessToken: String?
     private var accessExpires = Date.distantPast
@@ -591,7 +592,8 @@ actor GufyServerClient {
 
     // A call that needs the access token: refreshes first when it is old, and once more
     // (then tries the call again) when the server says 401.
-    private func authorized(_ path: String, body: Data?, method: String = "POST",
+    // Internal (not private) for the Batch 5b extensions in other files.
+    func authorized(_ path: String, body: Data?, method: String = "POST",
                             headers: [String: String] = [:]) async throws -> (Int, Data) {
         let used = try await validAccessToken()
         var result = try await send(path, body: body, bearer: used, method: method, headers: headers)

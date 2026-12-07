@@ -144,7 +144,11 @@ struct GufyApp: App {
                 .environmentObject(AppServices.router)
                 // A shared gufy:// link was tapped.
                 .onOpenURL { url in
-                    if let link = GufyLink.parse(url) { AppServices.router.link = link }
+                    if let code = PartyLink.code(from: url) {
+                        AppServices.router.partyCode = code
+                    } else if let link = GufyLink.parse(url) {
+                        AppServices.router.link = link
+                    }
                 }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .background {
