@@ -21,24 +21,23 @@ extension PlayerModel {
             MixOrder.smoothOrder(anchor: anchor, songs: songs)
         }.value
         guard queue.upcoming.map({ $0.id }) == before else { return .queueChanged }
-        var plan = queue
-        guard plan.reorderUpcoming(order) else { return .alreadySmooth }
-        applyUpcomingOrder(plan.upcoming.map { $0.id })
+        guard setUpcomingOrder(order) else { return .alreadySmooth }
         UndoCenter.shared.offer("Smooth order") { [weak self] in self?.applyUpcomingOrder(before) }
         return .applied
     }
 
     // Brings the next-up songs into the order of these queue ids (what PlayQueue.reorderUpcoming does),
-    // using the player's own move, so the playing song, the played songs and the shuffle state stay as they are.
+    // using one reorder (setUpcomingOrder), so the playing song, the played songs and the shuffle state stay as they are.
     // Ids no longer in the queue are skipped; songs not named stay after the named ones, in their order.
     func applyUpcomingOrder(_ wanted: [Int]) {
         let present = Set(queue.upcoming.map { $0.id })
-        var target = wanted.filter { present.contains($0) }
+        var seen = Set<Int>()
+        var target = wanted.filter { present.contains($0) && seen.insert($0).inserted }
         let named = Set(target)
         target += queue.upcoming.map { $0.id }.filter { !named.contains($0) }
-        for (place, id) in target.enumerated() {
-            guard let now = queue.upcoming.firstIndex(where: { $0.id == id }), now != place else { continue }
-            moveUpcoming(fromOffsets: IndexSet(integer: now), toOffset: place)
-        }
+        // The same change as one reorder: order[i] = where the song that goes to position i is now.
+        let now = queue.upcoming.map { $0.id }
+        let position = Dictionary(uniqueKeysWithValues: now.enumerated().map { ($1, $0) })
+        setUpcomingOrder(target.compactMap { position[$0] })
     }
 }

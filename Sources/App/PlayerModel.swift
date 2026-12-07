@@ -31,6 +31,8 @@ final class PlayerModel: ObservableObject {
         }
     }
     @Published private(set) var errorMessage: String?
+    // How many times setUpcomingOrder changed the order (the tests count them).
+    private(set) var reorderCount = 0
     // True while an AutoMix blend is lined up for the next change of song (shows the "Mix" pill).
     @Published private(set) var blendAhead = false
     // True while "Mix into this now" waits for its blend (the "Mix" pill shows then too).
@@ -563,6 +565,17 @@ final class PlayerModel: ObservableObject {
     func moveUpcoming(fromOffsets source: IndexSet, toOffset destination: Int) {
         queue.moveUpcoming(fromOffsets: source, toOffset: destination)
         queueEdited()
+    }
+
+    // Puts "next up" in a new order with ONE PlayQueue.reorderUpcoming (order[i] = the current position of the song that goes to
+    // position i), then does the follow-up work once: AutoMix/gapless/prefetch re-check and the snapshot save (queueEdited).
+    // Returns false (and does nothing) when the order is not a permutation or changes nothing. Used by Smooth order and the party.
+    @discardableResult
+    func setUpcomingOrder(_ order: [Int]) -> Bool {
+        guard queue.reorderUpcoming(order) else { return false }
+        reorderCount += 1
+        queueEdited()
+        return true
     }
 
     func removeUpcoming(atOffsets offsets: IndexSet) {
