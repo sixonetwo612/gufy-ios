@@ -265,6 +265,11 @@ struct MainTabView: View {
             // Search was asked for (a quick action): show that tab.
             .onChange(of: router.link) { _, _ in openLinkIfAsked() }
             .onChange(of: router.openSearch) { _, _ in openSearchIfAsked() }
+            // A party link was opened: the join sheet shows with its code filled in.
+            .sheet(isPresented: Binding(get: { router.partyCode != nil },
+                                        set: { if !$0 { router.partyCode = nil } })) {
+                PartyJoinSheet(initialCode: router.partyCode ?? "")
+            }
             // Now Playing: a full-screen page over everything. It flies up out of the mini player
             // (the small cover grows into the big one as the page fades in) and closes by pulling
             // it down, which reverses the flight. Not a system cover, so the finger can drag it.

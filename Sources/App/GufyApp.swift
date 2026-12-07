@@ -20,6 +20,7 @@ struct GufyApp: App {
     @StateObject private var stemMixer: StemMixerModel
     @StateObject private var downloads: DownloadsModel
     @StateObject private var settingsBackup: SettingsBackupModel
+    @StateObject private var party: PartyModel
     @Environment(\.scenePhase) private var scenePhase
 
     // The player needs the app model, so both are made together.
@@ -113,6 +114,24 @@ struct GufyApp: App {
         // Settings backup to the Gufy server (when signed in); tried when the app goes to the background.
         _settingsBackup = StateObject(wrappedValue: SettingsBackupModel(
             client: signedIn.client, isSignedIn: { [weak signedIn] in signedIn?.username != nil }, isFake: demo))
+        // The party queue (Batch 5b): the real Gufy server, or a made-up party in memory with -FakeParty.
+        let fakeParty = ProcessInfo.processInfo.arguments.contains("-FakeParty")
+        let partyService: PartyService = fakeParty ? FakePartyServer(library: app.index.tracks) : signedIn.client
+        _party = StateObject(wrappedValue: PartyModel(
+            service: partyService, player: playing, isFake: fakeParty,
+            tracks: { [weak app] in app?.index.tracks ?? [] },
+            isSignedIn: { [weak signedIn] in fakeParty || signedIn?.username != nil },
+            pageBase: { [weak signedIn] in
+                if fakeParty { return URL(string: "https://gufy.example.com") }
+                // The Away address (https) when set, else the Home address.
+                let text = GufyAddress.normalizeAway(signedIn?.awayText ?? "") ?? GufyAddress.normalizeHome(signedIn?.homeText ?? "")
+                return text.flatMap { URL(string: $0) }
+            },
+            upload: { tracks in
+                if fakeParty { return true }
+                guard let signedIn else { return false }
+                return await LibraryUploader.shared.uploadIfNeeded(tracks: tracks, client: signedIn.client, force: true)
+            }))
         WidgetBridgeSetup.install()
         // Screensaver and the TV visualizer: app-wide, they only watch the player.
         ScreensaverController.shared.start(player: playing, app: app, equalizer: eq, songInfo: info)
@@ -141,6 +160,7 @@ struct GufyApp: App {
                 .environmentObject(stemMixer)
                 .environmentObject(downloads)
                 .environmentObject(settingsBackup)
+                .environmentObject(party)
                 .environmentObject(AppServices.router)
                 // A shared gufy:// link was tapped.
                 .onOpenURL { url in
@@ -151,6 +171,7 @@ struct GufyApp: App {
                     }
                 }
                 .onChange(of: scenePhase) { _, phase in
+                    party.appActiveChanged(phase == .active)
                     if phase == .background {
                         RunMarker.appWentToBackground(playing: player.isPlaying)
                         player.appWentToBackground()
