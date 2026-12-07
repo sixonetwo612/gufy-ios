@@ -5,8 +5,8 @@ import Network
 // for every song and a party's guests can search the host's library.
 //
 // Rules: only while signed in to the Gufy server (the client fails when signed out); never in -FakePlex/-FakeParty runs; the list and its
-// fingerprint are worked out off the main thread; the last sent fingerprint is kept in UserDefaults `library.sentFingerprint` (an empty
-// server count sends again anyway); at most one upload at a time; a 404 (server too old) stops tries until the next launch. Routine sends
+// fingerprint are worked out off the main thread; the last sent fingerprint is kept in UserDefaults `library.sentFingerprint.<scope>` (one per server + account; an empty
+// server count sends again anyway); at most one upload at a time (a call made meanwhile waits for the running one and shares its answer); a 404 (server too old) stops tries until the next launch. Routine sends
 // (from Search) only on Wi-Fi without Low Data Mode; `force` (a party starting) sends on any network.
 // Logs hold counts and timings only.
 @MainActor
@@ -14,10 +14,13 @@ final class LibraryUploader {
     static let shared = LibraryUploader()
     static let fingerprintKey = "library.sentFingerprint"
 
+    // The UserDefaults key for one server + account.
+    static func fingerprintKey(scope: String) -> String { "\(fingerprintKey).\(scope)" }
+
     private let defaults: UserDefaults
     private let isFake: Bool
     private let network: () async -> NetworkState
-    private var running = false
+    private var running: Task<Bool, Never>?   // the upload under way, if any
     private var stopped = false   // the server answered 404: no more tries until the next launch
 
     // Tests pass their own defaults, network and fake flag.
@@ -31,11 +34,18 @@ final class LibraryUploader {
 
     // True when the server has this library list (sent now, or already up to date).
     @discardableResult
-    func uploadIfNeeded(tracks: [Track], client: GufyServerClient, force: Bool = false) async -> Bool {
-        guard !isFake, !stopped, !running else { return false }
-        running = true
-        defer { running = false }
+    func uploadIfNeeded(tracks: [Track], client: GufyServerClient, scope: String, force: Bool = false) async -> Bool {
+        guard !isFake, !stopped else { return false }
+        // One upload at a time: a later caller (forced or not) waits for the running one and gets its answer.
+        if let current = running { return await current.value }
+        let task = Task { await self.upload(tracks: tracks, client: client, scope: scope, force: force) }
+        running = task
+        let result = await task.value
+        running = nil
+        return result
+    }
 
+    private func upload(tracks: [Track], client: GufyServerClient, scope: String, force: Bool) async -> Bool {
         if !force {
             let net = await network()
             guard net.isOnline, net.onWiFi, !net.isConstrained else { return false }
@@ -49,13 +59,14 @@ final class LibraryUploader {
         }.value
         guard !entries.isEmpty else { return false }
 
+        let key = Self.fingerprintKey(scope: scope)
         do {
-            if defaults.string(forKey: Self.fingerprintKey) == fingerprint {
+            if defaults.string(forKey: key) == fingerprint {
                 // Same list as last time: only send again when the server lost it.
                 if try await client.libraryCount() > 0 { return true }
             }
             let done = try await client.libraryUpload(entries)
-            defaults.set(fingerprint, forKey: Self.fingerprintKey)
+            defaults.set(fingerprint, forKey: key)
             let millis = Int(Date().timeIntervalSince(started) * 1000)
             Log.shared.write("library upload songs=\(entries.count) kept=\(done.songs) skipped=\(done.skipped) ms=\(millis)")
             return true

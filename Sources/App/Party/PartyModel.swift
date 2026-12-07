@@ -45,7 +45,9 @@ final class PartyModel: ObservableObject {
     private var lastSent: SentUpdate?
     private var loop: Task<Void, Never>?
     private var looking = false
+    private var lookGeneration = 0               // bumped when a party ends, so an old look can't clear the new look's `looking`
     private var lookFailed = false               // the last look failed (its message goes when one works)
+    private var guestLookFailed = false          // the same, for the guest's looks
     // Guest state.
     private var guestScreenOn = false
     private var appActive = true
@@ -119,6 +121,7 @@ final class PartyModel: ObservableObject {
         guard role == .host, let code else { return }
         let ending = code
         stopLoop()
+        searchTask?.cancel()
         clearHostState()
         Log.shared.write("party ended by host")
         do { try await service.togetherEnd(code: ending) } catch { /* the server's session times out by itself */ }
@@ -166,7 +169,12 @@ final class PartyModel: ObservableObject {
         library = [:]
         lastSent = nil
         results = []
+        looking = false
+        lookGeneration += 1
     }
+
+    // True while this phone still hosts this very party (a late answer from an older party fails this).
+    private func stillHosting(_ code: String) -> Bool { role == .host && self.code == code }
 
     // The session is gone (the server says 404): stop and show it as ended.
     private func sessionEnded(_ text: String) {
@@ -181,18 +189,22 @@ final class PartyModel: ObservableObject {
         guard role == .host, let code, !looking else { return }
         guard isSignedIn() else { sessionEnded("You were signed out, so the party stopped."); return }
         looking = true
-        defer { looking = false }
+        let generation = lookGeneration
+        defer { if lookGeneration == generation { looking = false } }
         do {
-            guard let seen = try await service.partyView(code: code) else { sessionEnded("The party ended."); return }
-            guard role == .host, self.code == code else { return }
+            let answer = try await service.partyView(code: code)
+            guard stillHosting(code) else { return }
+            guard let seen = answer else { sessionEnded("The party ended."); return }
             view = seen
             if lookFailed { message = nil; lookFailed = false }
             applyLook(seen)
             await reportPlaying(code: code)
             await sendUpdate(code: code)
         } catch let error as GufyError where error == .server(404) {
+            guard stillHosting(code) else { return }
             sessionEnded("The party ended.")
         } catch {
+            guard stillHosting(code) else { return }
             message = friendly(error)
             lookFailed = true
         }
@@ -222,13 +234,15 @@ final class PartyModel: ObservableObject {
         reported.insert(id)
         do {
             let seen = try await service.partyPlayed(code: code, id: id)
-            guard role == .host, self.code == code else { return }
+            guard stillHosting(code) else { return }
             placed[id] = nil
             view = seen
         } catch let error as GufyError where error == .server(404) {
             // Not open any more (taken back): nothing to report.
+            guard stillHosting(code) else { return }
             placed[id] = nil
         } catch {
+            guard stillHosting(code) else { return }
             reported.remove(id)        // try again at the next look
             message = friendly(error)
         }
@@ -253,10 +267,13 @@ final class PartyModel: ObservableObject {
         let song = track.map { PartySong(title: $0.title, artist: $0.artist, album: $0.album, durationMs: $0.durationMs) }
         do {
             try await service.togetherUpdate(code: code, song: song, positionMs: Int(position * 1000), playing: playing)
+            guard stillHosting(code) else { return }
             lastSent = SentUpdate(key: track?.key, playing: playing, position: position, at: now)
         } catch let error as GufyError where error == .server(404) {
+            guard stillHosting(code) else { return }
             sessionEnded("The party ended.")
         } catch {
+            guard stillHosting(code) else { return }
             message = friendly(error)
         }
     }
@@ -297,6 +314,8 @@ final class PartyModel: ObservableObject {
         code = nil
         view = nil
         results = []
+        looking = false
+        lookGeneration += 1
     }
 
     // The guest screen came on or went off the screen.
@@ -330,15 +349,26 @@ final class PartyModel: ObservableObject {
     func guestLook() async {
         guard role == .guest, let code, !looking else { return }
         looking = true
-        defer { looking = false }
+        let generation = lookGeneration
+        defer { if lookGeneration == generation { looking = false } }
         do {
-            guard let seen = try await service.partyView(code: code) else { guestPartyEnded(); return }
+            let answer = try await service.partyView(code: code)
             guard role == .guest, self.code == code else { return }
+            guard let seen = answer else { guestPartyEnded(); return }
             view = seen
+            if guestLookFailed { message = nil; guestLookFailed = false }
         } catch let error as GufyError where error == .server(404) {
+            guard role == .guest, self.code == code else { return }
             guestPartyEnded()
+        } catch let error as GufyError where error == .server(403) {
+            // The host removed this guest: same as the party ending for them (this also stops the polling).
+            guard role == .guest, self.code == code else { return }
+            leave()
+            message = "You were removed from this party."
         } catch {
+            guard role == .guest, self.code == code else { return }
             message = friendly(error)
+            guestLookFailed = true
         }
     }
 
@@ -408,6 +438,8 @@ final class PartyModel: ObservableObject {
         if let known = error as? GufyError {
             switch known {
             case .server(409):
+                // The host (or anyone with no personal limit) can only hit a full queue.
+                if role == .host || view?.me.left == nil { return "The party queue is full." }
                 let most = view?.perGuest ?? 1
                 return "You can add \(most) song\(most == 1 ? "" : "s") at a time"
             case .server(404): return "That party is gone."

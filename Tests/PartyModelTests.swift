@@ -112,4 +112,36 @@ final class PartyModelTests: XCTestCase {
         }
         XCTAssertEqual(party.message, "You can add 3 songs at a time")
     }
+
+    func testAKickedGuestLeavesWithAMessage() async {
+        _ = await party.join(typed: "ABC234")
+        await fake.kickGuestSelf()
+        await party.guestLook()
+        XCTAssertEqual(party.role, .none)
+        XCTAssertNil(party.code)
+        XCTAssertEqual(party.message, "You were removed from this party.")
+    }
+
+    func testALateAnswerFromAnEndedPartyDoesNotEndTheNewOne() async throws {
+        party.lookInterval = 100                       // no loop looks in this test
+        await party.startParty()
+        await fake.stallNextView(seconds: 0.3)         // the next look comes back late, saying "gone"
+        let late = Task { await party.hostLook() }
+        try await Task.sleep(nanoseconds: 50_000_000)
+        await party.endParty()
+        await fake.useCodeOnNextStart("XYZ789")
+        await party.startParty()
+        await late.value
+        XCTAssertTrue(party.isHosting)
+        XCTAssertEqual(party.code, "XYZ789")
+        XCTAssertNil(party.message)
+    }
+
+    func testAFullQueueSaysSoToTheHost() async {
+        await party.startParty()
+        await fake.fillQueue()
+        let song = tracks[20]
+        await party.add(LibrarySongWire(key: song.key, title: song.title))
+        XCTAssertEqual(party.message, "The party queue is full.")
+    }
 }

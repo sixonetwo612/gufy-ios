@@ -2,6 +2,13 @@ import Foundation
 
 // Batch 5b: the library list and the library-wide lyrics search (gufy_server src/library.rs and src/lyrics.rs).
 extension GufyServerClient {
+    // Letters, digits and - . _ ~ stay as they are; everything else is %-encoded (so "/", "?", "&", "#" and spaces are safe).
+    private static let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+
+    static func percentEncoded(_ text: String) -> String {
+        text.addingPercentEncoding(withAllowedCharacters: unreserved) ?? ""
+    }
+
     // What the server answers to the count and upload calls.
     private struct CountAnswer: Decodable {
         let songs: Int
@@ -34,9 +41,7 @@ extension GufyServerClient {
 
     // GET /api/lyrics/search?q= (percent-encoded) -> at most 50 hits of this account's library. 404 -> [] (server too old).
     func lyricsSearch(_ query: String) async throws -> [ServerLyricHit] {
-        var allowed = CharacterSet.alphanumerics
-        allowed.insert(charactersIn: "-._~")
-        let text = query.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
+        let text = Self.percentEncoded(query)
         let (status, data) = try await authorized("/api/lyrics/search?q=\(text)", body: nil, method: "GET")
         if status == 404 { return [] }
         guard status == 200 else { throw GufyError.from(status: status, body: data, signingIn: false) }

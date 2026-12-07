@@ -27,10 +27,11 @@ struct ServerLyricsSection: View {
                 .accessibilityHidden(true)
                 .task(id: query) { await search() }
         }
-        if !tracks.isEmpty {
+        let shown = tracks.filter { !shownKeys.contains($0.key) }
+        if !shown.isEmpty {
             Section {
-                ForEach(Array(tracks.indices), id: \.self) { index in
-                    PlayableRow(queue: tracks, index: index, detail: lines[tracks[index].key])
+                ForEach(Array(shown.indices), id: \.self) { index in
+                    PlayableRow(queue: shown, index: index, detail: lines[shown[index].key])
                 }
             } header: {
                 Text("Lyrics in your library").accessibilityIdentifier("serverLyricsHeader")
@@ -55,7 +56,8 @@ struct ServerLyricsSection: View {
             kickedUpload = true
             let all = model.index.tracks
             let client = account.client
-            Task { await LibraryUploader.shared.uploadIfNeeded(tracks: all, client: client) }
+            let scope = account.uploadScope
+            Task { await LibraryUploader.shared.uploadIfNeeded(tracks: all, client: client, scope: scope) }
         }
         guard usable, LyricIndex.needle(query).count >= 3 else {
             clear()

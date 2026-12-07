@@ -129,7 +129,7 @@ struct GufyApp: App {
             },
             upload: { tracks in
                 if fakeParty { return true }
-                return await LibraryUploader.shared.uploadIfNeeded(tracks: tracks, client: signedIn.client, force: true)
+                return await LibraryUploader.shared.uploadIfNeeded(tracks: tracks, client: signedIn.client, scope: signedIn.uploadScope, force: true)
             }))
         WidgetBridgeSetup.install()
         // Screensaver and the TV visualizer: app-wide, they only watch the player.
