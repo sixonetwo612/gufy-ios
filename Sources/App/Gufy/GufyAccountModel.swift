@@ -23,6 +23,11 @@ final class GufyAccountModel: ObservableObject {
     @Published var homeText: String
     @Published var awayText: String
 
+    // Names this account on this server (Home address + username), so the library fingerprint is kept per account.
+    var uploadScope: String {
+        "\(homeText.trimmingCharacters(in: .whitespacesAndNewlines))|\(username ?? "")"
+    }
+
     private let isFake: Bool
     private let defaults: UserDefaults
     private let addresses: GufyAddressStore

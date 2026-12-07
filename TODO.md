@@ -13,6 +13,14 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
 - Job limit is 75 minutes: a full run plus one rerun went over 45.
 
 ## For Zima
+Phone checks for Batch 5b (2026-12-06, branch `b5b` merged into `next`; needs gufy_server `party-lyrics` deployed; then Share log):
+- Home > Party > Start a party (signed in to the Gufy server): QR code and code show. A friend scans it on any phone (on home Wi-Fi
+  if the QR holds the home address, else over the Away address): types a name, searches your music, adds songs, votes. The songs
+  appear at the top of your Up next in vote order and play; a song that starts playing leaves the guests' list.
+- Kick a guest: their page asks for a name again and their songs go. End party: guests' pages say it is off.
+- Another phone with the Gufy app and its own Gufy account: Home > Party > Join with the code (or open the page link): vote, add.
+- Search a line of a song you never opened (a day after the first library send): "Lyrics in your library" finds it.
+
 Phone checks for Batch 7 (2026-12-07, branch `b7` merged into `next`; then Share log and send it):
 - Settings > Downloads > Storage: sizes look plausible; Clear Covers, Lyrics and Songs kept ready while a song plays: it keeps
   playing and the next song still starts; lyric sync offsets are kept. "Use mobile data" on: "Download quality on mobile data"
@@ -302,8 +310,13 @@ Wanted, in build batches (S small, M medium, L large):
       The wishlist page could not be read, so these were built from the item names; say if a style or behaviour should differ.
       Left over: Smooth order moves songs one by one (`PlayerModel+Sets.swift`); give PlayerModel one "set upcoming order"
       call. After Play in More like this the More sheet stays open behind it.
-- [ ] Batch 5b: party queue (L) - guests add and vote on songs, build on the server's `/api/together` sessions (suggestions,
-      votes); work out the guest side first (mockup pick page). Library-wide lyric search on the Gufy server (M).
+- [x] Batch 5b, party queue and library-wide lyric search (built 2026-12-06 on branch `b5b`, merged into `next`, not released;
+      server branch `party-lyrics` NOT deployed yet; phone checks under "For Zima"). Picked: guests by web page AND in the app,
+      votes decide, lyrics from files/tags then lrclib. See DESIGN.md "Party queue" and "Library-wide lyric search".
+      Left over: a party song skipped within 3 s of starting is never reported played (stays in the guests' list until the host
+      removes it); a song the host swipes out of Up next stays open on the server; Search's server lyrics section keeps an
+      invisible row that may leave a small gap (check on a phone); the server's party Redis code was checked only by the box
+      smoke test, not by automatic tests.
 - [x] Batch 6, visualizers and lyrics (built 2026-12-06 on branch `b6`, merged into `next`, not released; phone checks under
       "For Zima"): favourite looks (star + Shuffle favourites), change look on the drop (song map), Cover Pulse / Cover Kaleido
       looks, screensaver, visualizer on a TV, per-song lyric sync, word-by-word highlight.

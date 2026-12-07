@@ -248,6 +248,9 @@ struct HomeView: View {
                     DownloadsEntry()
                         .padding(.horizontal, 16)
 
+                    PartyEntry()
+                        .padding(.horizontal, 16)
+
                     MadeForYouShelf()
                     BuildSetEntry()
                     YourWeekCard(open: { showStats = true })
@@ -1474,6 +1477,7 @@ struct SearchView: View {
                         Text("Searches lyrics you\u{2019}ve opened before.")
                     }
                 }
+                ServerLyricsSection(query: query, shownKeys: Set(lyricTracks.map(\.key)))
             }
             .listStyle(.plain)
             .velvetPlayerWash(isList: true)

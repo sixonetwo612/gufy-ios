@@ -16,4 +16,6 @@ final class AppRouter: ObservableObject {
     @Published var openSearch = false
     // A shared link was opened (gufy://...). The tab view finds the album in the library and shows it.
     @Published var link: GufyLink?
+    // A party link was opened (gufy://party/CODE or the party page's https address): the party join sheet shows for it (Batch 5b).
+    @Published var partyCode: String?
 }
