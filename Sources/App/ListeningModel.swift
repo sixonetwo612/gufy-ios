@@ -13,6 +13,16 @@ final class ListeningModel: ObservableObject {
     @Published private(set) var historyVersion = 0
     @Published private(set) var stats: ListeningStats?
     @Published private(set) var isComputing = false
+    // Batch 7 facts, worked out together with the stats (off the main thread, cached the same way).
+    @Published private(set) var firstHeard = FirstHeardIndex()
+    @Published private(set) var artistCount = 0
+    @Published private(set) var reachedMilestones: [Milestone] = []
+    @Published private(set) var nextMilestones: [Milestone] = []
+    @Published private(set) var reviewYears: [Int] = []       // years with plays, newest first
+    // A milestone reached since the user last saw the list (Home shows a banner for it).
+    @Published private(set) var newMilestone: Milestone?
+    // The history the facts were worked out from, for the artist and year pages.
+    private var snapshot: FactsSnapshot?
     // The user's likes as they are now (a song missing here uses Plex's own rating).
     @Published private(set) var likes: [String: Bool] = [:]
     @Published private(set) var likeMessage: String?
@@ -234,15 +244,111 @@ final class ListeningModel: ObservableObject {
         let store = history
         // Demo mode: wait for the made-up history, or the stats come out empty and get cached.
         await seedTask?.value
-        let result = await Task.detached(priority: .utility) { () async -> ListeningStats in
-            let snapshot = await store.snapshot()
-            return StatsMath.compute(records: snapshot.records, archive: snapshot.archive,
-                                     now: Date(), calendar: calendar)
+        let result = await Task.detached(priority: .utility) { () async -> FactsResult in
+            let snap = await store.snapshot()
+            let stats = StatsMath.compute(records: snap.records, archive: snap.archive,
+                                          now: Date(), calendar: calendar)
+            let count = ListeningFacts.artistCount(records: snap.records, archive: snap.archive)
+            return FactsResult(
+                stats: stats,
+                firstHeard: ListeningFacts.firstHeard(records: snap.records, archive: snap.archive),
+                artistCount: count,
+                reached: ListeningFacts.reached(stats: stats, artistCount: count),
+                next: ListeningFacts.next(stats: stats, artistCount: count),
+                years: ListeningFacts.yearsWithPlays(records: snap.records, calendar: calendar),
+                snapshot: FactsSnapshot(records: snap.records, archive: snap.archive))
         }.value
-        stats = result
+        snapshot = result.snapshot
+        firstHeard = result.firstHeard
+        artistCount = result.artistCount
+        reachedMilestones = result.reached
+        nextMilestones = result.next
+        reviewYears = result.years
+        noteMilestones(result.reached)
+        stats = result.stats
         computedKey = key
         isComputing = false
     }
+
+    // MARK: milestones, artist and year pages
+
+    static let milestonesSeenKey = "milestones.seen"
+
+    // First run after the update: remember what is already reached, say nothing.
+    // Later: the highest rung not seen before becomes the banner.
+    private func noteMilestones(_ reached: [Milestone]) {
+        let defaults = UserDefaults.standard
+        guard let seen = defaults.stringArray(forKey: ListeningModel.milestonesSeenKey) else {
+            defaults.set(reached.map(\.id), forKey: ListeningModel.milestonesSeenKey)
+            return
+        }
+        let fresh = reached.filter { !seen.contains($0.id) }
+        // The list is in ladder order with values ascending, so the last new one is the highest.
+        newMilestone = fresh.last
+    }
+
+    // The banner was dismissed (or opened): never show these again.
+    func dismissMilestone() {
+        let defaults = UserDefaults.standard
+        var seen = defaults.stringArray(forKey: ListeningModel.milestonesSeenKey) ?? []
+        for item in reachedMilestones where !seen.contains(item.id) { seen.append(item.id) }
+        defaults.set(seen, forKey: ListeningModel.milestonesSeenKey)
+        newMilestone = nil
+    }
+
+    // One artist's numbers for the artist page (worked out off the main thread).
+    func artistListening(_ name: String) async -> ArtistListening {
+        await refreshStats()
+        guard let snap = snapshot else { return ArtistListening() }
+        let calendar = Calendar.current
+        return await Task.detached(priority: .utility) {
+            ListeningFacts.artist(name, records: snap.records, archive: snap.archive,
+                                  now: Date(), calendar: calendar)
+        }.value
+    }
+
+    // One year in review (nil when that year has no plays).
+    func yearReview(_ year: Int) async -> YearReview? {
+        await refreshStats()
+        guard let snap = snapshot else { return nil }
+        let calendar = Calendar.current
+        return await Task.detached(priority: .utility) {
+            ListeningFacts.yearReview(year: year, records: snap.records, archive: snap.archive,
+                                      calendar: calendar)
+        }.value
+    }
+}
+
+extension FirstHeard {
+    // "12 Mar 2025", or "over 2 years ago" for plays from before rows kept dates.
+    var dateText: String {
+        switch self {
+        case .at(let time):
+            return Date(timeIntervalSince1970: Double(time)).formatted(.dateTime.day().month(.abbreviated).year())
+        case .longAgo:
+            return "over 2 years ago"
+        }
+    }
+
+    // "First heard 12 Mar 2025".
+    var sentence: String { "First heard " + dateText }
+}
+
+// What one stats pass works out (handed from the background task to the main actor in one piece).
+private struct FactsResult: @unchecked Sendable {
+    var stats: ListeningStats
+    var firstHeard: FirstHeardIndex
+    var artistCount: Int
+    var reached: [Milestone]
+    var next: [Milestone]
+    var years: [Int]
+    var snapshot: FactsSnapshot
+}
+
+// A copy of the history records and archive.
+struct FactsSnapshot: @unchecked Sendable {
+    var records: [PlayRecord]
+    var archive: HistoryArchive
 }
 
 // The "Smart shuffle" choice in Settings (on unless switched off).
