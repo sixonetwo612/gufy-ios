@@ -638,11 +638,12 @@ struct AlbumsView: View {
     // Everything that should trigger a new sort: the choices and the library.
     private struct WorkKey: Hashable {
         let sort: String, genre: String, decade: Int, downloaded: Bool
-        let albums: Int, songs: Int, downloadRevision: Int
+        let albums: Int, songs: Int, plays: Int, downloadRevision: Int
     }
     private var workKey: WorkKey {
         WorkKey(sort: sortRaw, genre: genreRaw, decade: decadeRaw, downloaded: downloadedOnly,
                 albums: model.index.albums.count, songs: model.index.tracks.count,
+                plays: sort == .mostPlayed ? model.index.playsStamp : 0,
                 downloadRevision: downloadedOnly ? downloads.revision : 0)
     }
 
@@ -849,7 +850,7 @@ struct AlbumView: View {
 // MARK: Artists
 
 private struct ArtistKey: Hashable {
-    let sort: String, artists: Int, songs: Int
+    let sort: String, artists: Int, songs: Int, plays: Int
 }
 
 struct ArtistsView: View {
@@ -914,7 +915,8 @@ struct ArtistsView: View {
                     .accessibilityIdentifier("artistSortMenu")
                 }
             }
-            .task(id: ArtistKey(sort: sortRaw, artists: model.index.artists.count, songs: model.index.tracks.count)) {
+            .task(id: ArtistKey(sort: sortRaw, artists: model.index.artists.count, songs: model.index.tracks.count,
+                                   plays: sort == .mostPlayed ? model.index.playsStamp : 0)) {
                 await refresh()
             }
             .navigationDestination(for: PageRoute.self) { PageDestination(route: $0) }

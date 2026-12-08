@@ -94,3 +94,19 @@ final class LibrarySortTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(start), 0.5)
     }
 }
+
+// The play-count stamp the Albums and Artists pages use to re-sort "Most played".
+final class PlaysStampTests: XCTestCase {
+    private func index(plays: [Int?]) -> LibraryIndex {
+        let tracks = plays.enumerated().map { i, p in
+            Track(key: "\(i)", title: "t\(i)", artist: "a", album: "b", albumKey: "k", viewCount: p)
+        }
+        return LibraryIndex(library: MusicLibrary(tracks: tracks, playlists: [], fetchedAt: Date(timeIntervalSince1970: 0)))
+    }
+
+    func testStampChangesWhenOnlyAPlayCountChanges() {
+        XCTAssertEqual(index(plays: [1, 2, 3]).playsStamp, index(plays: [1, 2, 3]).playsStamp)
+        XCTAssertNotEqual(index(plays: [1, 2, 3]).playsStamp, index(plays: [1, 2, 4]).playsStamp)
+        XCTAssertNotEqual(index(plays: [1, nil, 3]).playsStamp, index(plays: [1, 5, 3]).playsStamp)
+    }
+}
