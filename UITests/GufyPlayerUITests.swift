@@ -284,9 +284,10 @@ final class GufyPlayerUITests: XCTestCase {
         waitForExpectations(timeout: 10)
     }
 
-    // The hidden Close button (what VoiceOver users get) also closes Now Playing, and so does the demo alias.
+    // The hidden Close button (what VoiceOver users get) also closes Now Playing, also after a visit to the visualizer.
     func testNowPlayingHiddenCloseButtons() {
-        for id in ["nowPlayingClose", "nowPlayingDone"] {
+        for afterVisualizer in [false, true] {
+            let id = "nowPlayingClose"
             let app = launchFake()
             XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 60))
             tapTab(app, "Albums")
@@ -299,7 +300,7 @@ final class GufyPlayerUITests: XCTestCase {
             XCTAssertTrue(element(app, "miniPlayer").waitForExistence(timeout: 30))
             app.buttons["miniPlayerOpen"].firstMatch.tap()
             XCTAssertTrue(element(app, "nowPlayingTitle").waitForExistence(timeout: 30))
-            if id == "nowPlayingDone" {
+            if afterVisualizer {
                 // Same as the visualizer test: go through the visualizer first.
                 app.buttons["milkButton"].firstMatch.tap()
                 XCTAssertTrue(element(app, "milkPicture").waitForExistence(timeout: 10))
@@ -309,14 +310,14 @@ final class GufyPlayerUITests: XCTestCase {
                 XCTAssertTrue(element(app, "nowPlayingTitle").waitForExistence(timeout: 10))
             }
             app.buttons[id].firstMatch.tap()
-            XCTAssertTrue(app.buttons["miniPlayerOpen"].firstMatch.waitForExistence(timeout: 30), id)
+            XCTAssertTrue(app.buttons["miniPlayerOpen"].firstMatch.waitForExistence(timeout: 30), "\(id) \(afterVisualizer)")
             let gone = NSPredicate(format: "exists == false")
             expectation(for: gone, evaluatedWith: element(app, "nowPlayingTitle"))
             waitForExpectations(timeout: 10)
             tapTab(app, "Home")
             let ok = element(app, "settingsButton").waitForExistence(timeout: 10)
             if !ok { print("DEBUGTREE " + app.debugDescription) }
-            XCTAssertTrue(ok, "settings button after \(id)")
+            XCTAssertTrue(ok, "settings button after \(id) \(afterVisualizer)")
             app.terminate()
         }
     }

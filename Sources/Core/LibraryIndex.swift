@@ -36,12 +36,17 @@ struct LibraryIndex {
     let albums: [Album]           // A to Z by title
     let artists: [Artist]         // A to Z by name
     let recentlyAdded: [Album]    // newest first, at most 20
+    // Changes whenever any song's play count changes (made once here, so a screen can compare it cheaply).
+    let playsStamp: Int
 
     var tracks: [Track] { library.tracks }
     var playlists: [Playlist] { library.playlists }
 
     init(library: MusicLibrary) {
         self.library = library
+        var hasher = Hasher()
+        for track in library.tracks { hasher.combine(track.viewCount ?? 0) }
+        playsStamp = hasher.finalize()
         let grouped = LibraryIndex.groupAlbums(library.tracks)
         albums = grouped.sorted { a, b in
             let (x, y) = (LibraryIndex.fold(a.title), LibraryIndex.fold(b.title))

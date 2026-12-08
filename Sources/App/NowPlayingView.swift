@@ -355,12 +355,6 @@ struct NowPlayingView: View {
             Button(action: close) { Color.clear.frame(width: 120, height: 60).contentShape(Rectangle()) }
                 .accessibilityLabel("Close")
                 .accessibilityIdentifier("nowPlayingClose")
-            // The demo library only: the older id the Milk screen test still taps. Remove with that test's update.
-            if model.isFake {
-                Button(action: close) { Color.clear.frame(width: 120, height: 60).contentShape(Rectangle()) }
-                    .accessibilityLabel("Close")
-                    .accessibilityIdentifier("nowPlayingDone")
-            }
         }
         // It lies over the cover, so a finger only reaches it when it is needed; otherwise a double
         // tap on that part of the cover would close the page.
@@ -399,7 +393,7 @@ private struct NowPlayingSheets: ViewModifier {
                 NowPlayingMoreSheet(choose: { choice in
                     afterMore = choice
                     showMore = false
-                })
+                }, close: { showMore = false })
                 .environmentObject(player)
                 .environmentObject(listening)
                 .environmentObject(mixes)
@@ -465,6 +459,7 @@ private struct NowPlayingMoreSheet: View {
     @EnvironmentObject private var stemMixer: StemMixerModel
     @EnvironmentObject private var automix: AutoMixModel
     let choose: (NowPlayingView.MoreChoice) -> Void
+    let close: () -> Void
     @State private var similarSeed: Track?
 
     var body: some View {
@@ -529,7 +524,7 @@ private struct NowPlayingMoreSheet: View {
             .tint(accent)
         }
         .accessibilityIdentifier("nowPlayingMore")
-        .sheet(item: $similarSeed) { SimilarView(seed: $0) }
+        .sheet(item: $similarSeed) { SimilarView(seed: $0, onPlay: close) }
     }
 
     private func row(_ symbol: String, _ title: String, id: String, on: Bool, accent: Color,

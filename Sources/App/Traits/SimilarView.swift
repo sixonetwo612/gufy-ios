@@ -8,6 +8,8 @@ struct SimilarView: View {
     @Environment(\.dismiss) private var dismiss
 
     let seed: Track
+    // Called after a Play, so a page underneath (Now Playing > More) can close too.
+    var onPlay: (() -> Void)? = nil
     @State private var results: [Track] = []
     @State private var playOrder: [Track] = []
     @State private var lines: [String: String] = [:]
@@ -124,17 +126,23 @@ struct SimilarView: View {
 
     private func playAll() {
         player.play(tracks: playOrder, from: 0, shuffle: false)
-        dismiss()
+        finish()
     }
 
     private func shuffle() {
         player.playShuffled(tracks: [seed] + results)
-        dismiss()
+        finish()
     }
 
     private func playFrom(_ track: Track) {
         guard let at = results.firstIndex(where: { $0.key == track.key }) else { return }
         player.play(tracks: results, from: at, shuffle: false)
+        finish()
+    }
+
+    // After any Play: close this page, and whatever page it was opened from.
+    private func finish() {
         dismiss()
+        onPlay?()
     }
 }

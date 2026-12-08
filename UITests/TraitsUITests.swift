@@ -131,5 +131,9 @@ final class TraitsUITests: XCTestCase {
         // The page closes and the songs play.
         expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: play)
         waitForExpectations(timeout: 30)
+        // The More sheet underneath is closed too: Now Playing is what shows.
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: element(app, "nowPlayingMore"))
+        waitForExpectations(timeout: 30)
+        XCTAssertTrue(element(app, "nowPlayingTitle").waitForExistence(timeout: 10))
     }
 }

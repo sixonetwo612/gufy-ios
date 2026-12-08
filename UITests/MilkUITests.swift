@@ -78,7 +78,7 @@ final class MilkUITests: XCTestCase {
 
         // Back out of Now Playing and look at Settings.
         XCTAssertTrue(element(app, "nowPlayingTitle").waitForExistence(timeout: 10))
-        app.buttons["nowPlayingDone"].firstMatch.tap()
+        app.buttons["nowPlayingClose"].firstMatch.tap()
         tapTab(app, "Home")
         let settings = element(app, "settingsButton")
         XCTAssertTrue(settings.waitForExistence(timeout: 20))
