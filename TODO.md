@@ -340,7 +340,25 @@ Wanted, in build batches (S small, M medium, L large):
       Home: Unreleased shelf (the `*Album` eras), mood tiles, albums not finished, on this day.
       Sound, offline, polish: even volume across songs, auto-download favourites, keep recent songs offline, control haptics,
       VoiceOver check, listening clock.
-      Still to pick: Batch 9 pick page https://claude.ai/artifact/GBRArrCbYZzNLLLHu6evXB (db doc picks/batch9): desktop-player features and new ideas.
+- [ ] Batch 9, picked 2026-12-08 on the Batch 9 page (https://claude.ai/artifact/GBRArrCbYZzNLLLHu6evXB, db doc picks/batch9; no note).
+      Build after Batch 8, in this order (sizes from the page; "desktop:" = the PC player's file to copy behaviour from):
+      9a, from the desktop player (artists and eras): Era browser (L, grid of unreleased eras with song counts, what's new,
+      Playable filter; desktop: tracker_rich_era.rs, era_images.rs), Leak tracker and news (L, each artist's tracker sheets
+      in tabs plus a news feed of new finds; tracker_rich.rs, tracker_news.rs), Sheet GIFs (M, sheet_gif.rs), Fans also like
+      (M, also_like.rs), Artist fan counts (S, artist_fans.json), Fire badge (S, flame on the server's top 10 of 30 days; fire.rs),
+      Alternate covers slideshow (M, own pictures/GIFs cycling; alt_covers.rs).
+      9b, imports and sound: Playlist import (M, Spotify/Apple Music/YouTube exports, M3U, pasted "Artist - Title";
+      playlist_import.rs), Listening history import (M, Spotify, Last.fm, ListenBrainz; history_import.rs), Crossfeed for
+      headphones (M, crossfeed.rs), Sleep soundbed (S, last song melts into rain/soft noise at sleep timer end).
+      9c, friends on the Gufy server (needs server work): Friends now playing (M), Listen along (L, in sync, emoji reactions on
+      the beat), Blend with a friend (M, weekly, AutoMix order).
+      9d, daily and share: Daily rediscovery (S, one forgotten song a day with why, share card), Song DNA card (S, tempo/key/
+      mood/energy from the song map), Song moments (M, save 15 s, reel, share as video with the visualizer), Weather and time
+      mixes (M, mood analysis plus local weather).
+      9e, play and make: Beat pads (M, loop a bar / jump a beat / drop vocals on the beat grid and stems), Sing and record
+      (M), Album story mode (M, era photos and facts between songs), Step tempo (L, match step rate, AutoMix keeps the beat),
+      Hum to find (L, server song analysis).
+      Not picked: Games arcade, Practice mode, Missing-cover finder, Lyric export, Gufy DJ voice.
 Maybe later: decade shelves, karaoke score, Apple Watch app (needs the paid Apple account).
 Not wanted: Gufy's island on by default, live now-playing web page. CarPlay not picked.
 
