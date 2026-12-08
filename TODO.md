@@ -13,6 +13,8 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
 - Job limit is 75 minutes: a full run plus one rerun went over 45.
 
 ## For Zima
+- Lyric highlight freeze fixed 2026-12-08 (`next` cd3b663, not yet released): the line ticker sat inside the lazy lyric list and was thrown away once the list scrolled, so the highlight stopped a few lines in (or never moved when opened mid-song). Tapping a line now seeks with the per-song sync offset. UI test `testHighlightKeepsMovingAfterScrolling` fails on the old code (stuck at line 12), passes on the fix (CI 47993883357). Phone check: open lyrics mid-song and let it play 2+ minutes; the highlight keeps following.
+
 Phone checks for Batch 5b (2026-12-06, branch `b5b` merged into `next`; gufy_server `party-lyrics` installed 2026-12-06; then Share log):
 - Home > Party > Start a party (signed in to the Gufy server): QR code and code show. A friend scans it on any phone (on home Wi-Fi
   if the QR holds the home address, else over the Away address): types a name, searches your music, adds songs, votes. The songs
