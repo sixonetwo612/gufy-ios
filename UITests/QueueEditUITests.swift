@@ -47,15 +47,23 @@ final class QueueEditUITests: XCTestCase {
         let before = upNext(app)
         XCTAssertGreaterThanOrEqual(before.count, 3)
         let rows = app.buttons.matching(identifier: "queueRow")
-        // iOS 27: press and drag the row itself.
-        rows.element(boundBy: 0).press(forDuration: 1.0, thenDragTo: rows.element(boundBy: 2))
+        // iOS 27: press, hold and drag the row itself, slowly, to just below the third row.
+        let start = rows.element(boundBy: 0).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let end = rows.element(boundBy: 2).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
+        start.press(forDuration: 1.0, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 1.0)
+        sleep(1)
         var after = upNext(app)
         if after == before {
             // Older iOS: Edit shows a drag handle on every row.
             app.buttons["Edit"].firstMatch.tap()
+            sleep(1)
             let handles = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reorder'"))
             if handles.firstMatch.waitForExistence(timeout: 10), handles.count >= 3 {
-                handles.element(boundBy: 0).press(forDuration: 0.5, thenDragTo: handles.element(boundBy: 2))
+                let from = handles.element(boundBy: 0).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                let to = handles.element(boundBy: 2).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
+                from.press(forDuration: 0.5, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.5)
+            } else {
+                print("DEBUGTREE " + app.debugDescription)
             }
             let done = app.buttons["Done"].firstMatch
             if done.exists { done.tap() }
