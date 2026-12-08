@@ -340,7 +340,7 @@ Wanted, in build batches (S small, M medium, L large):
       Home: Unreleased shelf (the `*Album` eras), mood tiles, albums not finished, on this day.
       Sound, offline, polish: even volume across songs, auto-download favourites, keep recent songs offline, control haptics,
       VoiceOver check, listening clock.
-      Still to pick (pick page 2026-12-08): features from the desktop player (secret_player) and new unique ideas.
+      Still to pick: Batch 9 pick page https://claude.ai/artifact/GBRArrCbYZzNLLLHu6evXB (db doc picks/batch9): desktop-player features and new ideas.
 Maybe later: decade shelves, karaoke score, Apple Watch app (needs the paid Apple account).
 Not wanted: Gufy's island on by default, live now-playing web page. CarPlay not picked.
 
