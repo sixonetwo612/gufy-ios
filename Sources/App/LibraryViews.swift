@@ -1144,6 +1144,8 @@ enum SearchKeyPick: Hashable {
 struct SearchView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var player: PlayerModel
+    @EnvironmentObject private var account: GufyAccountModel
+    @StateObject private var serverLyrics = ServerLyricsLoader()
     @ObservedObject private var traitsStore = TraitsStore.shared
     @State private var query = ""
     @State private var recents = RecentSearches()
@@ -1477,13 +1479,16 @@ struct SearchView: View {
                         Text("Searches lyrics you\u{2019}ve opened before.")
                     }
                 }
-                ServerLyricsSection(query: query, shownKeys: Set(lyricTracks.map(\.key)))
+                ServerLyricsSection(loader: serverLyrics, shownKeys: Set(lyricTracks.map(\.key)))
             }
             .listStyle(.plain)
             .velvetPlayerWash(isList: true)
             .navigationTitle("Search")
             .onAppear { recents = RecentSearches.load() }
             .task(id: request) { await run(request) }
+            .task(id: query) {
+                await serverLyrics.search(query: query, shownKeys: Set(lyricTracks.map(\.key)), model: model, account: account)
+            }
         }
         .undoBanner()
     }

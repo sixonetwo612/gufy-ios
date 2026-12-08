@@ -198,7 +198,8 @@ final class PartyModel: ObservableObject {
             view = seen
             if lookFailed { message = nil; lookFailed = false }
             applyLook(seen)
-            await reportPlaying(code: code)
+            await reportStarted(code: code)
+            await closeGoneSongs(code: code)
             await sendUpdate(code: code)
         } catch let error as GufyError where error == .server(404) {
             guard stillHosting(code) else { return }
@@ -227,24 +228,47 @@ final class PartyModel: ObservableObject {
         }
     }
 
-    // When a placed party song is the one playing, tell the server once.
-    private func reportPlaying(code: String) async {
-        guard let id = PartyPlan.playing(playingPlace: player.queue.current?.id, placed: placed),
-              !reported.contains(id) else { return }
-        reported.insert(id)
-        do {
-            let seen = try await service.partyPlayed(code: code, id: id)
+    // Tells the server (once each) about every placed party song that has started, even one skipped before a look saw it playing.
+    private func reportStarted(code: String) async {
+        let ids = PartyPlan.started(playingPlace: player.queue.current?.id,
+                                    historyPlaces: Set(player.queue.history.map { $0.id }), placed: placed)
+        for id in ids where !reported.contains(id) {
             guard stillHosting(code) else { return }
-            placed[id] = nil
-            view = seen
-        } catch let error as GufyError where error == .server(404) {
-            // Not open any more (taken back): nothing to report.
+            reported.insert(id)
+            do {
+                let seen = try await service.partyPlayed(code: code, id: id)
+                guard stillHosting(code) else { return }
+                placed[id] = nil
+                view = seen
+            } catch let error as GufyError where error == .server(404) {
+                // Not open any more (taken back): nothing to report.
+                guard stillHosting(code) else { return }
+                placed[id] = nil
+            } catch {
+                guard stillHosting(code) else { return }
+                reported.remove(id)        // try again at the next look
+                message = friendly(error)
+            }
+        }
+    }
+
+    // A party song the host took out of the queue (swipe, remove, clear) is closed on the server with its remove call.
+    private func closeGoneSongs(code: String) async {
+        let ids = PartyPlan.goneFromQueue(queuePlaces: Set(player.queue.items.map { $0.id }), placed: placed)
+        for id in ids {
             guard stillHosting(code) else { return }
-            placed[id] = nil
-        } catch {
-            guard stillHosting(code) else { return }
-            reported.remove(id)        // try again at the next look
-            message = friendly(error)
+            do {
+                let seen = try await service.partyRemove(code: code, id: id)
+                guard stillHosting(code) else { return }
+                placed[id] = nil
+                view = seen
+            } catch let error as GufyError where error == .server(404) {
+                guard stillHosting(code) else { return }
+                placed[id] = nil           // already closed on the server
+            } catch {
+                guard stillHosting(code) else { return }
+                message = friendly(error)  // placed stays: tried again at the next look
+            }
         }
     }
 

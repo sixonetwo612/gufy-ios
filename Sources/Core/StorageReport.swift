@@ -57,6 +57,24 @@ enum StorageReport {
     // Caches items that "Other" never deletes: the sleep tone that may be playing.
     static let keptOtherItems: Set<String> = ["tone.wav"]
 
+    // The top-level names Gufy itself makes in Caches that are not a named kind (so "Other" may delete them): the headphone list,
+    // the traits file, and the demo's made-up files. Anything else in Caches belongs to someone else and is left alone.
+    static let knownOtherCacheItems: Set<String> = ["autoeq-index.md", "traits.json", "faketones", "fake-motion-cover.mp4"]
+    static let knownOtherCachePrefixes: [String] = ["fake-motion-cover-"]
+
+    // The names Gufy makes in the temp folder: share cards, the wake clips being made, and the demo's made-up files.
+    static let knownTempItems: Set<String> = ["gufy-share", "FakeDownloads", "FakeDownloadTones"]
+    static let knownTempPrefixes: [String] = ["gufy-fake-", "wake-"]
+
+    static func isKnownOtherCacheItem(_ name: String) -> Bool {
+        if keptOtherItems.contains(name) { return false }
+        return knownOtherCacheItems.contains(name) || knownOtherCachePrefixes.contains(where: { name.hasPrefix($0) })
+    }
+
+    static func isKnownTempItem(_ name: String) -> Bool {
+        return knownTempItems.contains(name) || knownTempPrefixes.contains(where: { name.hasPrefix($0) })
+    }
+
     // The files and folders that make up one kind (Other has no fixed list: see otherItems).
     static func locations(for kind: StorageKind) -> [URL] {
         switch kind {
@@ -80,13 +98,13 @@ enum StorageReport {
         }
     }
 
-    // Every top-level item in Caches that no named kind owns, plus everything in the temp folder.
+    // The top-level items in Caches and the temp folder that Gufy is known to make and no named kind owns.
     static func otherItems() -> [URL] {
         let fm = FileManager.default
         let inCaches = (try? fm.contentsOfDirectory(at: caches, includingPropertiesForKeys: nil)) ?? []
         let inTemp = (try? fm.contentsOfDirectory(at: URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true),
                                                   includingPropertiesForKeys: nil)) ?? []
-        return inCaches.filter { !namedCacheItems.contains($0.lastPathComponent) } + inTemp
+        return inCaches.filter { isKnownOtherCacheItem($0.lastPathComponent) } + inTemp.filter { isKnownTempItem($0.lastPathComponent) }
     }
 
     // Size on disk of a file, or of everything under a folder. A missing path is 0.
@@ -113,11 +131,14 @@ enum StorageReport {
     // Deletes everything inside a folder but keeps the folder itself, and skips items whose names are in `keeping`
     // and (when `skipNewerThan` is set) items changed within that many seconds. Returns how many items went.
     @discardableResult
-    static func empty(folder: URL, keeping: Set<String> = [], skipNewerThan: TimeInterval? = nil) -> Int {
+    // `only`, when given, limits the clearing to names it accepts; every other item is left alone.
+    static func empty(folder: URL, keeping: Set<String> = [], skipNewerThan: TimeInterval? = nil,
+                      only: ((String) -> Bool)? = nil) -> Int {
         let fm = FileManager.default
         var removed = 0
         for item in (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] {
             if keeping.contains(item.lastPathComponent) { continue }
+            if let only, !only(item.lastPathComponent) { continue }
             // Never Apple's own caches or the app's URLCache folder (Caches/<bundle id>): they may be open right now,
             // and background download sessions keep their files there.
             let name = item.lastPathComponent

@@ -36,6 +36,16 @@ final class EdgeVizModel: ObservableObject {
         }
     }
 
+    // After a settings restore: read the saved line settings again (the demo saves nothing, so it keeps its own).
+    func reloadFromDefaults() {
+        guard persists else { return }
+        if let data = defaults.data(forKey: Self.saveKey), let saved = try? JSONDecoder().decode(EdgeVizSettings.self, from: data) {
+            settings = saved.cleaned
+        } else {
+            settings = EdgeVizSettings()
+        }
+    }
+
     private static func launchLook() -> EdgeVizStyle? {
         let args = ProcessInfo.processInfo.arguments
         guard let at = args.firstIndex(of: "-EdgeVizLook"), at + 1 < args.count else { return nil }

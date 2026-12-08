@@ -55,6 +55,16 @@ final class AutoMixModel: ObservableObject {
         }
     }
 
+    // After a settings restore: read the five AutoMix switches again (the demo keeps its own).
+    func reloadFromDefaults() {
+        guard !isFake else { return }
+        enabled = defaults.object(forKey: Self.enabledKey) as? Bool ?? true
+        gapless = defaults.object(forKey: Self.gaplessKey) as? Bool ?? false
+        longBlends = defaults.object(forKey: Self.longKey) as? Bool ?? false
+        style = (defaults.string(forKey: Self.styleKey)).flatMap(AutoMixStyle.init(rawValue:)) ?? .smooth
+        mobileData = defaults.object(forKey: Self.mobileDataKey) as? Bool ?? false
+    }
+
     // A blend is asked for once the song has this many seconds left. The demo asks at once.
     var testWindow: Double?      // tests: a normal window (the demo's is endless)
     var window: Double {

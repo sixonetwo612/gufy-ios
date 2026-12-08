@@ -55,4 +55,15 @@ enum PartyPlan {
         guard let playingPlace else { return nil }
         return placed.first(where: { $0.value == playingPlace })?.key
     }
+
+    // Every placed party song that has started: the playing one, and the ones already behind it (skipped in under a look's time).
+    // Sorted by party id so the reports go out in a steady order.
+    static func started(playingPlace: Int?, historyPlaces: Set<Int>, placed: [Int: Int]) -> [Int] {
+        placed.filter { _, place in place == playingPlace || historyPlaces.contains(place) }.map(\.key).sorted()
+    }
+
+    // Placed party songs whose place is no longer in the queue at all (the host swiped or cleared them): the server must close them.
+    static func goneFromQueue(queuePlaces: Set<Int>, placed: [Int: Int]) -> [Int] {
+        placed.filter { _, place in !queuePlaces.contains(place) }.map(\.key).sorted()
+    }
 }

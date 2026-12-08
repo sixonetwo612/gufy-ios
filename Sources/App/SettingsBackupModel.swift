@@ -70,6 +70,8 @@ final class SettingsBackupModel: ObservableObject {
     private let now: () -> Date
     // Set when the server answered 404 to a write: no more tries until the next app start.
     private var serverTooOld = false
+    // The one "apply restored settings" step: the app sets it to reload every live model from storage. Called after a good restore.
+    var onRestored: (@MainActor () -> Void)?
 
     init(client: GufyServerClient?, isSignedIn: @escaping () -> Bool, isFake: Bool? = nil,
          store: SettingsSyncStore? = nil, defaults: UserDefaults = .standard, now: @escaping () -> Date = { Date() }) {
@@ -169,7 +171,7 @@ final class SettingsBackupModel: ObservableObject {
         Task { await doRestore() }
     }
 
-    private func doRestore() async {
+    func doRestore() async {
         isWorking = true
         defer { isWorking = false }
         do {
@@ -192,6 +194,7 @@ final class SettingsBackupModel: ObservableObject {
             defaults.set(found.version, forKey: Self.versionKey)
             defaults.set(SettingsBackup.fingerprint(fresh), forKey: Self.fingerprintKey)
             markDone()
+            onRestored?()
             message = "Restored \(written) settings. Some take effect after reopening the app."
             Log.shared.write("settings restore applied count=\(written)")
         } catch let error as GufyError {

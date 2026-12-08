@@ -34,6 +34,7 @@ actor FakePartyServer: PartyService {
     private(set) var lookCount = 0
     private(set) var settingsCalls = 0
     private(set) var playedIDs: [Int] = []
+    private(set) var removedIDs: [Int] = []
     private(set) var updateCount = 0
     private(set) var endCount = 0
 
@@ -169,6 +170,7 @@ actor FakePartyServer: PartyService {
         guard code == currentCode, !ended, let at = rows.firstIndex(where: { $0.id == id }) else { throw GufyError.server(404) }
         guard hosting || rows[at].by == me else { throw GufyError.server(403) }
         rows.remove(at: at)
+        removedIDs.append(id)
         return makeView()
     }
 

@@ -45,6 +45,19 @@ final class LookStore {
 
     var palette: LookPalette { theme.palette }
 
+    // After a settings restore: read the four look settings from storage again (each changes only when it differs).
+    func reloadFromDefaults() {
+        let newTheme = LookTheme.resolve(defaults.string(forKey: LookKeys.theme))
+        let newFont = LookFont.resolve(defaults.string(forKey: LookKeys.font))
+        if theme != newTheme { theme = newTheme }
+        if font != newFont { font = newFont }
+        let newFlat = defaults.bool(forKey: LookKeys.flat)
+        if flat != newFlat { flat = newFlat }
+        let newTint = defaults.bool(forKey: LookKeys.coverTint)
+        if coverTint != newTint { coverTint = newTint }
+        refreshAppTint()
+    }
+
     func setTheme(_ value: LookTheme) {
         defaults.set(value.rawValue, forKey: LookKeys.theme)
         if theme != value { theme = value }

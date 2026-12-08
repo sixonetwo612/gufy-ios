@@ -4,34 +4,18 @@ import SwiftUI
 // characters, debounced), minus songs the phone's own Lyrics section already shows (`shownKeys`), mapped to local tracks by key and
 // played like the rows above. Shows nothing when signed out, offline, or the server is too old.
 // Logs hold a status number only, never the search text or a song.
+// The search runs in `ServerLyricsLoader`, started by SearchView's own `.task`, so the section itself is only drawn when there are hits
+// (no invisible row, no gap).
 struct ServerLyricsSection: View {
-    let query: String
+    @ObservedObject var loader: ServerLyricsLoader
     let shownKeys: Set<String>
 
-    @EnvironmentObject private var model: AppModel
-    @EnvironmentObject private var account: GufyAccountModel
-    @State private var tracks: [Track] = []
-    @State private var lines: [String: String] = [:]      // song key -> the line that matched
-    @State private var status: ServerLyricStatus?
-    @State private var askedStatus = false                // the status is asked once per Search visit
-    @State private var kickedUpload = false               // so is the library upload
-
     var body: some View {
-        // The empty row only gives the `.task` below something to hang on, so it runs even when there are no hits.
-        Section {
-            Color.clear
-                .frame(height: 0)
-                .listRowInsets(EdgeInsets())
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
-                .accessibilityHidden(true)
-                .task(id: query) { await search() }
-        }
-        let shown = tracks.filter { !shownKeys.contains($0.key) }
+        let shown = loader.tracks.filter { !shownKeys.contains($0.key) }
         if !shown.isEmpty {
             Section {
                 ForEach(Array(shown.indices), id: \.self) { index in
-                    PlayableRow(queue: shown, index: index, detail: lines[shown[index].key])
+                    PlayableRow(queue: shown, index: index, detail: loader.lines[shown[index].key])
                 }
             } header: {
                 Text("Lyrics in your library").accessibilityIdentifier("serverLyricsHeader")
@@ -43,14 +27,24 @@ struct ServerLyricsSection: View {
 
     private var footerText: String {
         var text = "Found by your Gufy server"
-        if let status = status, status.songs > 0 {
+        if let status = loader.status, status.songs > 0 {
             text += " \u{00B7} lyrics checked for \(status.checked) of \(status.songs) songs"
         }
         return text
     }
+}
+
+// Holds the server hits for Search. `search` is called from SearchView's `.task(id:)`; a new query cancels the old call.
+@MainActor
+final class ServerLyricsLoader: ObservableObject {
+    @Published private(set) var tracks: [Track] = []
+    @Published private(set) var lines: [String: String] = [:]      // song key -> the line that matched
+    @Published private(set) var status: ServerLyricStatus?
+    private var askedStatus = false                // the status is asked once per Search visit
+    private var kickedUpload = false               // so is the library upload
 
     // Waits for the typing to stop, asks the server, and keeps the hits the phone has. A new query cancels this one.
-    private func search() async {
+    func search(query: String, shownKeys: Set<String>, model: AppModel, account: GufyAccountModel) async {
         let usable = model.isFake || account.username != nil
         if usable && !kickedUpload {
             kickedUpload = true

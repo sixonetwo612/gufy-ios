@@ -71,6 +71,27 @@ final class PartyModelTests: XCTestCase {
         XCTAssertEqual(player.currentTrack?.key, key(1))   // the playing song stays
     }
 
+    func testASongSkippedBeforeALookStillCountsAsPlayed() async {
+        await party.startParty()
+        player.next()                                   // song 1 starts ...
+        player.next()                                   // ... and is skipped at once: song 2 plays
+        XCTAssertEqual(player.currentTrack?.key, key(2))
+        await party.hostLook()
+        await party.hostLook()
+        let played = await fake.playedIDs
+        XCTAssertEqual(played, [1, 2])
+    }
+
+    func testAPartySongSwipedOutOfUpNextIsRemovedOnTheServer() async {
+        await party.startParty()
+        player.removeUpcoming(atOffsets: IndexSet(integer: 0))   // the host swipes song 1 away
+        await party.hostLook()
+        await party.hostLook()
+        let removed = await fake.removedIDs
+        XCTAssertEqual(removed, [1])
+        XCTAssertEqual(upcomingKeys(), [key(2), key(3), key(4), tracks[11].key, tracks[12].key])
+    }
+
     func testEndingStopsTheLoop() async throws {
         await party.startParty()
         try await Task.sleep(nanoseconds: 300_000_000)

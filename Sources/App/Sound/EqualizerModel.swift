@@ -53,6 +53,18 @@ final class EqualizerModel: ObservableObject {
         publishToTaps()
     }
 
+    // After a settings restore: read the saved equalizer again and hand it to the audio side.
+    func reloadFromDefaults() {
+        guard persists else { return }
+        if let data = defaults.data(forKey: Self.saveKey), let saved = try? JSONDecoder().decode(EQSettings.self, from: data) {
+            settings = Self.cleaned(saved)
+        } else {
+            settings = EQSettings()
+        }
+        summary = settings.summary
+        publishToTaps()
+    }
+
     // PlayerModel calls this once for every AVPlayerItem it makes, with the item's number. When the EQ is
     // on or Karaoke is wanted it gives the item the audio mix (the tap); otherwise it leaves the item alone.
     func attach(to item: AVPlayerItem, token: Int) {

@@ -98,14 +98,13 @@ final class StorageModel: ObservableObject {
         }
     }
 
-    // Other: the unnamed items in Caches and the temp folder, except the sleep tone and anything touched in the
-    // last 10 minutes (something may be writing it).
+    // Other: only the items Gufy is known to make in Caches and the temp folder (see StorageReport), never the sleep tone or
+    // anything touched in the last 10 minutes (something may be writing it). Anything else is left alone.
     nonisolated private static func clearOther() {
         let recent: TimeInterval = 10 * 60
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        let named = StorageReport.namedCacheItems.union(StorageReport.keptOtherItems)
-        StorageReport.empty(folder: caches, keeping: named, skipNewerThan: recent)
+        StorageReport.empty(folder: caches, skipNewerThan: recent, only: StorageReport.isKnownOtherCacheItem)
         StorageReport.empty(folder: URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true),
-                            skipNewerThan: recent)
+                            skipNewerThan: recent, only: StorageReport.isKnownTempItem)
     }
 }
