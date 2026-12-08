@@ -30,6 +30,10 @@ enum LyricSync {
     // Example: line at 30.0 tapped at 31.25 -> 1.25 (lyrics were early by 1.25 s).
     static func tapped(lineTime: Double, playback: Double) -> Double { clean(playback - lineTime) }
 
+    // Where to seek so the line at `lineTime` (raw lyric time) is the one shown: the reverse of
+    // `shownTime`, never below 0. Examples: (30, 1.25) -> 31.25; (30, -2) -> 28; (0.5, -2) -> 0.
+    static func playbackTime(lineTime: Double, offset: Double) -> Double { max(0, lineTime + clean(offset)) }
+
     // For the sync control. 0 -> "In sync", 0.3 -> "0.3 s later", -1.25 -> "1.25 s earlier", 2 -> "2 s later".
     static func label(_ offset: Double) -> String {
         let value = clean(offset)

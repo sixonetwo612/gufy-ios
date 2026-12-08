@@ -20,6 +20,10 @@ final class Batch6RulesTests: XCTestCase {
         XCTAssertEqual(LyricSync.tapped(lineTime: 30, playback: 31.25), 1.25)
         XCTAssertEqual(LyricSync.shownTime(playback: 31.25, offset: 1.25), 30)
         XCTAssertEqual(LyricSync.key(for: "123"), "lyrics.offset.123")
+        XCTAssertEqual(LyricSync.playbackTime(lineTime: 30, offset: 1.25), 31.25)
+        XCTAssertEqual(LyricSync.playbackTime(lineTime: 30, offset: -2), 28)
+        XCTAssertEqual(LyricSync.playbackTime(lineTime: 0.5, offset: -2), 0)
+        XCTAssertEqual(LyricSync.shownTime(playback: LyricSync.playbackTime(lineTime: 42, offset: 0.7), offset: 0.7), 42, accuracy: 1e-9)
     }
 
     func testLyricSyncLabel() {

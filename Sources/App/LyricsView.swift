@@ -253,11 +253,6 @@ struct LyricsView: View {
                             .font(Velvet.Font.medium(14, relativeTo: .footnote))
                             .foregroundColor(Velvet.Color.muted)
                     }
-                    if synced {
-                        // Checks the song position and only updates `current` when the line changes.
-                        LyricsTicker(times: lines.map { $0.time ?? 0 }, paused: !player.isPlaying || scenePhase != .active,
-                                     current: $current, offset: offset)
-                    }
                     ForEach(lines.indices, id: \.self) { number in
                         lineRow(number: number, lines: lines, synced: synced)
                             .id(number)
@@ -267,6 +262,15 @@ struct LyricsView: View {
                 .padding(.vertical, 40)
             }
             .accessibilityIdentifier("lyricsScroll")
+            .background {
+                // Checks the song position and only updates `current` when the line changes. It sits
+                // outside the LazyVStack on purpose: a lazy row is thrown away once the list scrolls
+                // past it, and the highlight then froze a few lines into the song.
+                if synced {
+                    LyricsTicker(times: lines.map { $0.time ?? 0 }, paused: !player.isPlaying || scenePhase != .active,
+                                 current: $current, offset: offset)
+                }
+            }
             .safeAreaInset(edge: .bottom) {
                 if showSync { syncPanel }
             }
@@ -398,7 +402,7 @@ struct LyricsView: View {
                         setOffset(LyricSync.tapped(lineTime: time, playback: player.elapsed()))
                         tapMode = false
                     } else {
-                        player.seek(to: time); current = number
+                        player.seek(to: LyricSync.playbackTime(lineTime: time, offset: offset)); current = number
                     }
                 }) { row }
                     .buttonStyle(.plain)
