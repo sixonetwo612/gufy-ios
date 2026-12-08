@@ -333,10 +333,15 @@ Wanted, in build batches (S small, M medium, L large):
       review share picture and the Storage page's Clear buttons were only checked by UI tests, not looked at; restore now
       reloads EQ, edge line, AutoMix and looks at once (stem levels and pinned Home items still need a reopen). (Restore and
       Clear Other fixed 2026-12-08.)
-Maybe later (21): island sleep timer, up next in the big island, lyric line in the island, big home screen widget, lock screen
-mood button, swipe the cover to skip, cover pulses on the beat, even volume across songs, up next strip, decade shelves, mood
-tiles, albums not finished, on this day, mix point on the progress bar, karaoke score, auto-download favourites, keep recent
-songs offline, listening clock, control haptics, VoiceOver check, Apple Watch app.
+- [ ] Batch 8, picked 2026-12-08 from "Maybe later" (not started):
+      Island and lock screen, each its own on/off option in Settings: island sleep timer, up next in the big island, lyric line
+      in the island, big home screen widget, lock screen mood button, and (new) lyrics on the lock screen.
+      Now Playing: swipe the cover to skip, mix point on the progress bar; as options: cover pulses on the beat, up next strip.
+      Home: Unreleased shelf (the `*Album` eras), mood tiles, albums not finished, on this day.
+      Sound, offline, polish: even volume across songs, auto-download favourites, keep recent songs offline, control haptics,
+      VoiceOver check, listening clock.
+      Still to pick (pick page 2026-12-08): features from the desktop player (secret_player) and new unique ideas.
+Maybe later: decade shelves, karaoke score, Apple Watch app (needs the paid Apple account).
 Not wanted: Gufy's island on by default, live now-playing web page. CarPlay not picked.
 
 ## Now Playing redesign
