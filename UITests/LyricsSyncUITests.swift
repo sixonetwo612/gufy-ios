@@ -45,4 +45,37 @@ final class LyricsSyncUITests: XCTestCase {
         element(app, "lyricsSyncReset").tap()
         XCTAssertEqual(label.label, "In sync")
     }
+
+    // The highlight must keep following the song after the first rows have scrolled far out of view.
+    func testHighlightKeepsMovingAfterScrolling() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FakePlex", "-FakeLongLyrics"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 30))
+        let inBar = app.tabBars.buttons["Albums"]
+        if inBar.waitForExistence(timeout: 5) { inBar.tap() } else { app.buttons["Albums"].firstMatch.tap() }
+        let albumCell = element(app, "albumCell")
+        XCTAssertTrue(albumCell.waitForExistence(timeout: 30))
+        albumCell.tap()
+        let row = app.buttons.matching(identifier: "trackRow").firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 30))
+        row.tap()
+        XCTAssertTrue(element(app, "miniPlayer").waitForExistence(timeout: 30))
+        app.buttons["miniPlayerOpen"].firstMatch.tap()
+        let lyricsButton = app.buttons["lyricsButton"].firstMatch
+        XCTAssertTrue(lyricsButton.waitForExistence(timeout: 30))
+        lyricsButton.tap()
+        XCTAssertTrue(element(app, "lyricsScroll").waitForExistence(timeout: 30))
+
+        // Line 15 starts about 22 s into the song; allow generous time for it to be reached.
+        let current = element(app, "lyricsCurrentLine")
+        let reached = NSPredicate { _, _ in
+            let value = current.exists ? (current.value as? String ?? "") : ""
+            guard value.hasPrefix("line "), let n = Int(value.dropFirst(5)) else { return false }
+            return n >= 15
+        }
+        let wait = XCTNSPredicateExpectation(predicate: reached, object: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [wait], timeout: 50), .completed,
+                       "highlight stopped moving; last value: \(String(describing: current.value))")
+    }
 }

@@ -22,11 +22,13 @@ final class AppModel: ObservableObject {
 
     // True with the -FakePlex launch argument: a built-in library, no network.
     let isFake: Bool
+    // True with -FakeLongLyrics (UI tests only): the demo lyrics get 40 lines, one every 1.5 s.
+    let fakeLongLyrics: Bool
     private let cache = LibraryCache(folder: LibraryCache.defaultFolder())
     private let client = PlexClient(clientID: AppModel.clientID())
     // Finds song lyrics (a built-in fake one with -FakePlex, so tests never use the network).
     lazy var lyrics: LyricsProviding = {
-        if isFake { return FakeLyricsSource() }
+        if isFake { return FakeLyricsSource(long: fakeLongLyrics) }
         return LyricsLoader(
             store: LyricsStore(folder: LyricsStore.defaultFolder()),
             plex: client,
@@ -77,6 +79,7 @@ final class AppModel: ObservableObject {
     // depend on how the test app was launched.
     init(arguments: [String]) {
         isFake = arguments.contains("-FakePlex")
+        fakeLongLyrics = arguments.contains("-FakeLongLyrics")
         isFakeSignIn = arguments.contains("-FakeSignIn")
         if isFakeSignIn {
             pinCode = "fake7k2m9q4x8w3n5r6t1y0zab"

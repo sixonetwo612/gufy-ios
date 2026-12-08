@@ -82,6 +82,19 @@ struct LyricsLoader: LyricsProviding {
 // The song's words are timed from 1 s, one line every 4 s, so a screenshot a few seconds in
 // shows a highlighted line in the middle of the list.
 struct FakeLyricsSource: LyricsProviding {
+    // Test-only longer lyrics (-FakeLongLyrics): 40 lines, one every 1.5 s from 1 s.
+    var long = false
+
+    static var longLrc: String {
+        var out = "[ar:Fake Artist]\n[ti:Fake Song]\n"
+        for i in 0..<40 {
+            let at = 1.0 + 1.5 * Double(i)
+            let whole = Int(at)
+            out += String(format: "[%02d:%02d.%02d]Long line %d\n", whole / 60, whole % 60, Int((at - Double(whole)) * 100), i)
+        }
+        return out
+    }
+
     static let lines = [
         "Lanterns on the water tonight",
         "Slow tide pulling us toward the light",
@@ -122,6 +135,6 @@ struct FakeLyricsSource: LyricsProviding {
     }
 
     func lyrics(for track: Track, server: PlexServer?, online: Bool) async -> LyricsOutcome {
-        return .found(LyricsDocument(kind: .synced, text: FakeLyricsSource.lrc, source: "fake", savedAt: Date()))
+        return .found(LyricsDocument(kind: .synced, text: long ? FakeLyricsSource.longLrc : FakeLyricsSource.lrc, source: "fake", savedAt: Date()))
     }
 }

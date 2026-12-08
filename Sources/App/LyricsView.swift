@@ -407,6 +407,8 @@ struct LyricsView: View {
                 }) { row }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier(isCurrent ? "lyricsCurrentLine" : "lyricsLine")
+                    // Lets UI tests read which line is current (empty for every other line).
+                    .accessibilityValue(isCurrent ? "line \(number)" : "")
             } else {
                 row
             }
