@@ -13,6 +13,11 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
 - Job limit is 75 minutes: a full run plus one rerun went over 45.
 
 ## For Zima
+- Leftovers cleared 2026-12-08 (branches `lo-queue` + `lo-party` merged into `next`, full CI 48121462088 green; released with the lyric fix in the main build after it). Phone checks:
+  More like this > Play closes the More sheet. Party: skip a guest's song at once, and swipe another out of Up next: both leave the guests' list within 3 s.
+  Back up settings > change the equalizer or theme > Restore: it changes back at once, no reopen. Search a word with no library lyric hits: no gap under the sections.
+  Settings > Downloads > Storage > Clear Other: frees only Gufy's own files. Library sort Most played re-sorts after plays reach the server.
+  Note: replacing the whole queue during a party (play an album) closes the guests' unplayed songs on the server.
 - Lyric highlight freeze fixed 2026-12-08 (`next` cd3b663, not yet released): the line ticker sat inside the lazy lyric list and was thrown away once the list scrolled, so the highlight stopped a few lines in (or never moved when opened mid-song). Tapping a line now seeks with the per-song sync offset. UI test `testHighlightKeepsMovingAfterScrolling` fails on the old code (stuck at line 12), passes on the fix (CI 47993883357). Phone check: open lyrics mid-song and let it play 2+ minutes; the highlight keeps following.
 
 Phone checks for Batch 5b (2026-12-06, branch `b5b` merged into `next`; gufy_server `party-lyrics` installed 2026-12-06; then Share log):
@@ -304,21 +309,17 @@ Wanted, in build batches (S small, M medium, L large):
 - [x] Batch 4, playback and queue (built 2026-12-06 on branch `queue`, merged into `next`, released in the 2026-12-07 latest build (run 47886277580); phone checks under "For Zima"):
       simple crossfade when AutoMix is off (M), slowed and sped-up modes (M), save the queue as a playlist (S), earlier queues (M),
       make and edit playlists (M), sort and filter the library (M)
-      Left over: Most played sort only re-sorts when the library's song/album counts change (a play-count-only refresh keeps the
-      old order); karaoke stems at a speed other than 1× are not wired; reorder/remove/save-queue have no UI test.
+      Left over: karaoke stems at a speed other than 1× are not wired. (Most played sort and queue UI tests fixed 2026-12-08.)
 - [x] Batch 5a, AutoMix and sound (built 2026-12-06 on branch `b5`, merged into `next`, released in the 2026-12-07 latest build (run 47886277580); phone checks under "For Zima"):
       AutoMix countdown in the island, AutoMix styles (Quick, Long, Next mix style), mix into this song now, smooth order,
       build a set, more like this, search by tempo/key/mood, search inside lyrics (lyrics already on the phone only).
       The wishlist page could not be read, so these were built from the item names; say if a style or behaviour should differ.
-      Left over: Smooth order moves songs one by one (`PlayerModel+Sets.swift`); give PlayerModel one "set upcoming order"
-      call. After Play in More like this the More sheet stays open behind it.
+      Left overs fixed 2026-12-08 (Smooth order already used one `setUpcomingOrder` call; More like this closes More on Play).
 - [x] Batch 5b, party queue and library-wide lyric search (built 2026-12-06 on branch `b5b`, merged into `next`, released in the 2026-12-07 latest build (run 47886277580);
       server branch `party-lyrics` installed 2026-12-06; full CI run 47860839627 on `next` green 2026-12-07 (one UI test passed on retry); phone checks under "For Zima"). Picked: guests by web page AND in the app,
       votes decide, lyrics from files/tags then lrclib. See DESIGN.md "Party queue" and "Library-wide lyric search".
-      Left over: a party song skipped within 3 s of starting is never reported played (stays in the guests' list until the host
-      removes it); a song the host swipes out of Up next stays open on the server; Search's server lyrics section keeps an
-      invisible row that may leave a small gap (check on a phone); the server's party Redis code was checked only by the box
-      smoke test, not by automatic tests.
+      Left over: the server's party Redis code was checked only by the box smoke test, not by automatic tests. (Skipped and
+      swiped-out party songs, and the Search lyrics gap, fixed 2026-12-08.)
 - [x] Batch 6, visualizers and lyrics (built 2026-12-06 on branch `b6`, merged into `next`, released in the 2026-12-07 latest build (run 47886277580); phone checks under
       "For Zima"): favourite looks (star + Shuffle favourites), change look on the drop (song map), Cover Pulse / Cover Kaleido
       looks, screensaver, visualizer on a TV, per-song lyric sync, word-by-word highlight.
@@ -328,9 +329,10 @@ Wanted, in build batches (S small, M medium, L large):
 - [x] Batch 7, offline, stats and care (built 2026-12-07 on branch `b7`, merged into `next`, released in the 2026-12-07 latest build (run 47886277580); full CI 47860839627 green 2026-12-07; phone checks under
       "For Zima"): storage page, download quality on mobile data (the two qualities relabelled Streaming / Download),
       year in review, first heard, streaks and milestones, artist stats, back up settings to the Gufy server.
-      Left over: the server needs branch `phone-kind` of gufy_server deployed before backup works (404 until then); restore
-      does not reload live models (equalizer, looks) until the app reopens; the year review share picture and the
-      Storage page's Clear buttons were only checked by UI tests, not looked at; "Clear Other" deletes unknown Caches items.
+      Left over: the server needs branch `phone-kind` of gufy_server deployed before backup works (404 until then); the year
+      review share picture and the Storage page's Clear buttons were only checked by UI tests, not looked at; restore now
+      reloads EQ, edge line, AutoMix and looks at once (stem levels and pinned Home items still need a reopen). (Restore and
+      Clear Other fixed 2026-12-08.)
 Maybe later (21): island sleep timer, up next in the big island, lyric line in the island, big home screen widget, lock screen
 mood button, swipe the cover to skip, cover pulses on the beat, even volume across songs, up next strip, decade shelves, mood
 tiles, albums not finished, on this day, mix point on the progress bar, karaoke score, auto-download favourites, keep recent
@@ -340,7 +342,6 @@ Not wanted: Gufy's island on by default, live now-playing web page. CarPlay not 
 ## Now Playing redesign
 - DONE (2026-12-02, branch np-pull, not checked on a phone): art-first Now Playing that closes by pulling it down (no Done buttons anywhere; Queue, Lyrics, Song info, Settings and Stats pull down too). Full-width cover melting into a slow-drifting blur (or Black, Settings > Covers), song shape progress bar, back/play/next, icon row (Lyrics, Queue, Visualizer, More), optional lyric line under the title (Settings > Lyrics). See DESIGN.md "Now Playing".
 - TODO (needs the server): the song-shape bar only has loudness numbers after the Song info sheet has loaded the song's map (no new network calls on purpose). To draw it for every song, the server would need to send the per-song energy list (the `energy` array of the song map, one 0..1 number per bar) with the library listing or the AutoMix analysis state, so the phone knows it without opening Song info.
-- Milk test tidy-up: MilkUITests still taps `nowPlayingDone`; the demo library keeps a hidden alias with that id. Change the test to `nowPlayingClose` (or a pull-down) and delete the alias in NowPlayingView.closeButtons.
 
 ## Later
 - Apple Watch app: AltStore cannot install watch apps (its signing ignores the Watch folder), so it needs the paid account and TestFlight. Until then the watch's built-in Now Playing already controls Gufy. If built: streams on its own over Bluetooth headphones, or works as a remote.
