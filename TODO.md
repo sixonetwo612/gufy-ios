@@ -340,6 +340,33 @@ Wanted, in build batches (S small, M medium, L large):
       Home: Unreleased shelf (the `*Album` eras), mood tiles, albums not finished, on this day.
       Sound, offline, polish: even volume across songs, auto-download favourites, keep recent songs offline, control haptics,
       VoiceOver check, listening clock.
+      PLAN (2026-12-08). No Swift on Zima, so every check is CI: `gh workflow run build.yml --ref <branch> -f quick=true`
+      (compile, ~8 min), test classes via the class-filter input; poll every 5 min. Branch `b8` from `next`, builders branch off `b8`.
+      Step 0, contract (main session, one commit on b8): new optional ContentState fields in Sources/Shared/GufyActivityAttributes.swift
+        (sleepEnd: Date?, nextTitle/nextArtist: String?, lyricLine: String?; old payloads must still decode); one key enum
+        Sources/Core/Batch8Options.swift (island sleep, island up next, island lyric, lock lyrics, cover pulse, up next strip,
+        even volume, auto-download favourites, keep recent N, control haptics) next to NowPlayingLook's style; the whole Settings
+        section for them in SettingsView.swift (so no builder touches it); empty Core helper stubs + `#if`-free XCTest stubs;
+        widget-bundle entries for two new widget files. Unreleased era rule: album title starts with `*` (DESIGN.md "Moving covers").
+      Wave 1, local worker (Zima lane, check = file exists + CI later), one Core file + its test file each, exact examples given:
+        L1 EvenVolume.swift gainDB(lufs:target:) clamp -12...+6, nil -> 0, linear factor; L2 HomeShelfMath.swift isUnreleasedEra,
+        albumsNotFinished(played track ids per album, track counts, min share); L3 MoodTiles.swift counts per Mood from songs;
+        L4 DownloadPlan wanted-offline set (liked, recent, keep N, auto-favs on/off); L5 MixPointMath fraction clamp 0...1.
+      Wave 1, builders in parallel (worktrees, one file set each):
+        B1 HARD island + lock screen: WidgetViews.swift, GufyWidgets.swift (island regions), WidgetSync.swift. Sleep countdown,
+           up next, lyric line in the big island, lyrics on the lock-screen banner. Rule: lyric updates only on line change and
+           throttled (Live Activity update budget), nothing pushed when the option is off.
+        B2 widgets in NEW files only: big home widget (large: cover, controls, next 3 songs) and lock-screen mood button
+           (accessory widget + App Intent that starts a mood mix).
+        B3 Now Playing: CoverTouchLayer.swift (sideways swipe skips; must not fight pull-down, pinch, hold), NowPlayingView.swift
+           (mix point tick on the song-shape bar, up next strip and cover beat pulse as options).
+        B4 Home: LibraryViews.swift HomeView + new HomeShelves views: Unreleased, mood tiles, albums not finished, on this day
+           (date maths, so builder-written with tests).
+      Wave 2: B5 HARD even volume in Sound/EqualizerTap.swift (gain from L1 ramped on song change, limiter stays last) +
+        DownloadsModel.swift auto-download favourites / keep recent (uses L4).
+      Wave 3 (after merges, touches many files): shared Haptics helper honouring the haptics option, call sites switched;
+        listening clock view from StatsMath's hour grid; VoiceOver pass (labels on every new control). Then full CI on b8, merge to next.
+      Not checkable here: lyric island/lock look, widget sizes, haptics feel, VoiceOver by ear: phone checks under "For Zima".
 - [ ] Batch 9, picked 2026-12-08 on the Batch 9 page (https://claude.ai/artifact/GBRArrCbYZzNLLLHu6evXB, db doc picks/batch9; no note).
       Build after Batch 8, in this order (sizes from the page; "desktop:" = the PC player's file to copy behaviour from):
       9a, from the desktop player (artists and eras): Era browser (L, grid of unreleased eras with song counts, what's new,
