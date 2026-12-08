@@ -82,15 +82,15 @@ struct LyricsLoader: LyricsProviding {
 // The song's words are timed from 1 s, one line every 4 s, so a screenshot a few seconds in
 // shows a highlighted line in the middle of the list.
 struct FakeLyricsSource: LyricsProviding {
-    // Test-only longer lyrics (-FakeLongLyrics): 40 lines, one every 1.5 s from 1 s.
+    // Test-only longer lyrics (-FakeLongLyrics): 60 lines, one every 1 s from 1 s, each long enough to wrap onto 2-3 rows.
     var long = false
 
     static var longLrc: String {
         var out = "[ar:Fake Artist]\n[ti:Fake Song]\n"
-        for i in 0..<40 {
-            let at = 1.0 + 1.5 * Double(i)
+        for i in 0..<60 {
+            let at = 1.0 + Double(i)
             let whole = Int(at)
-            out += String(format: "[%02d:%02d.%02d]Long line %d\n", whole / 60, whole % 60, Int((at - Double(whole)) * 100), i)
+            out += String(format: "[%02d:%02d.%02d]Long line %d: the lanterns drift slowly across the dark and quiet harbour tonight\n", whole / 60, whole % 60, Int((at - Double(whole)) * 100), i)
         }
         return out
     }

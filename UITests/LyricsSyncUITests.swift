@@ -67,15 +67,15 @@ final class LyricsSyncUITests: XCTestCase {
         lyricsButton.tap()
         XCTAssertTrue(element(app, "lyricsScroll").waitForExistence(timeout: 30))
 
-        // Line 15 starts about 22 s into the song; allow generous time for it to be reached.
+        // Line 30 starts about 31 s into the song (the first rows are then many screens away); allow generous time for it to be reached.
         let current = element(app, "lyricsCurrentLine")
         let reached = NSPredicate { _, _ in
             let value = current.exists ? (current.value as? String ?? "") : ""
             guard value.hasPrefix("line "), let n = Int(value.dropFirst(5)) else { return false }
-            return n >= 15
+            return n >= 30
         }
         let wait = XCTNSPredicateExpectation(predicate: reached, object: nil)
-        XCTAssertEqual(XCTWaiter().wait(for: [wait], timeout: 50), .completed,
+        XCTAssertEqual(XCTWaiter().wait(for: [wait], timeout: 60), .completed,
                        "highlight stopped moving; last value: \(String(describing: current.value))")
     }
 }

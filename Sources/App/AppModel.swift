@@ -22,7 +22,7 @@ final class AppModel: ObservableObject {
 
     // True with the -FakePlex launch argument: a built-in library, no network.
     let isFake: Bool
-    // True with -FakeLongLyrics (UI tests only): the demo lyrics get 40 lines, one every 1.5 s.
+    // True with -FakeLongLyrics (UI tests only): the demo lyrics get 60 long lines, one every 1 s.
     let fakeLongLyrics: Bool
     private let cache = LibraryCache(folder: LibraryCache.defaultFolder())
     private let client = PlexClient(clientID: AppModel.clientID())
