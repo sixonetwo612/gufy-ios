@@ -355,16 +355,11 @@ final class TrackerStore: ObservableObject {
     nonisolated static func download(_ url: URL) async throws -> Data {
         var request = URLRequest(url: url)
         request.timeoutInterval = 25
-        let (bytes, response) = try await session.bytes(for: request)
+        let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw TrackerFetchError.badStatus
         }
-        if response.expectedContentLength > Int64(maxBytes) { throw TrackerFetchError.tooBig }
-        var data = Data()
-        for try await byte in bytes {
-            data.append(byte)
-            if data.count > maxBytes { throw TrackerFetchError.tooBig }
-        }
+        if response.expectedContentLength > Int64(maxBytes) || data.count > maxBytes { throw TrackerFetchError.tooBig }
         return data
     }
 
