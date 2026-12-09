@@ -47,6 +47,15 @@ enum SettingsIndex {
         SettingsEntry(id: "artists.fire", title: "Fire on hot songs", section: "Artists and trackers", words: "flame popular trending top most played"),
         SettingsEntry(id: "artists.fans", title: "Fan counts", section: "Artists and trackers", words: "deezer followers listeners underground mainstream"),
         SettingsEntry(id: "artists.alsoLike", title: "Fans also like", section: "Artists and trackers", words: "similar related artists deezer"),
+        // Import, headphones and sleep (Batch 9b)
+        SettingsEntry(id: "import.playlist", title: "Import a playlist", section: "Import", words: "spotify apple music youtube m3u csv exportify transfer move playlist"),
+        SettingsEntry(id: "import.history", title: "Import listening history", section: "Import", words: "spotify last.fm lastfm listenbrainz scrobbles plays stats history takeout"),
+        SettingsEntry(id: "sound.crossfeed", title: "Crossfeed", section: "Headphones and sleep", words: "headphones stereo speakers bs2b blend sides fatigue"),
+        SettingsEntry(id: "sound.crossfeedStrength", title: "Crossfeed strength", section: "Headphones and sleep", words: "headphones light normal strong amount"),
+        SettingsEntry(id: "sound.crossfeedHeadphones", title: "Only on headphones", section: "Headphones and sleep", words: "crossfeed bluetooth airpods wired"),
+        SettingsEntry(id: "sleep.soundbed", title: "Sleep soundbed", section: "Headphones and sleep", words: "sleep timer rain noise white brown fade bedtime"),
+        SettingsEntry(id: "sleep.soundbedKind", title: "Soundbed sound", section: "Headphones and sleep", words: "rain soft noise brown sleep"),
+        SettingsEntry(id: "sleep.soundbedMinutes", title: "Soundbed length", section: "Headphones and sleep", words: "minutes sleep rain noise long"),
         // Looks
         SettingsEntry(id: "looks.open", title: "Looks", section: "Looks", words: "theme colour color dark black oled font text flat plain icon app icon tint cover sideways landscape rotate turn"),
         // Shuffle

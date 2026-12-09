@@ -7,9 +7,12 @@ struct PlayRecord: Codable, Equatable {
     let album: String     // Plex key of its album
     let artist: String    // the album's artist
     let seconds: Int      // how long it was really played
+    // Batch 9b: true for a play read from another service's history export (HistoryImport). nil for the app's own
+    // plays, and then left out of the JSON line, so own lines are byte for byte what they were before.
+    var imported: Bool? = nil
 
     enum CodingKeys: String, CodingKey {
-        case time = "t", track = "k", album = "a", artist = "r", seconds = "s"
+        case time = "t", track = "k", album = "a", artist = "r", seconds = "s", imported = "i"
     }
 }
 

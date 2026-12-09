@@ -190,6 +190,7 @@ final class PlayerModel: ObservableObject {
         // The sleep timer asks for "stop after this song" through these two.
         sleepTimer.arm = { [weak self] in self?.armSleepStop() ?? false }
         sleepTimer.disarm = { [weak self] in self?.disarmSleepStop() }
+        sleepTimer.meltIntoSoundbed = { [weak self] in self?.meltIntoSoundbed() ?? false }
 
         // Shaking the phone (UIWindow tells us) shuffles the whole library.
         NotificationCenter.default.publisher(for: .gufyDeviceShaken)
@@ -402,6 +403,7 @@ final class PlayerModel: ObservableObject {
 
     func play() {
         guard hasSong else { return }
+        SoundbedPlayer.shared.stop()    // playing again ends the sleep soundbed
         inInterruption = false
         lastPausedAt = nil
         // The player lost the song (it failed or was dropped while the app was suspended):
@@ -430,7 +432,8 @@ final class PlayerModel: ObservableObject {
     }
 
     // `soft: false` pauses at once (a call, headphones pulled out).
-    func pause(soft: Bool = true) {
+    // `fadeSeconds` overrides the Settings fade length (the sleep soundbed melts the song out over 20 s).
+    func pause(soft: Bool = true, fadeSeconds: Double? = nil) {
         lastPausedAt = Date()
         disarm()
         if fadeOutTask != nil {
@@ -439,7 +442,7 @@ final class PlayerModel: ObservableObject {
             fadeOutTask = nil
         }
         if player.currentItem != nil { savedPosition = elapsed() }
-        let seconds = softSeconds
+        let seconds = fadeSeconds ?? softSeconds
         if soft, seconds > 0, isPlaying, hasTap {
             // The audio tap eases the sound to silence; the player really pauses once that is done.
             SoftFadeAudio.fadeOut(seconds: seconds)
@@ -1129,6 +1132,14 @@ final class PlayerModel: ObservableObject {
     private func armSleepStop() -> Bool {
         guard hasSong, isPlaying else { return false }
         stopAfter = .thisSong
+        return true
+    }
+
+    // Sleep soundbed: start it and ease the song out over its fade-in time, then the player pauses as usual.
+    private func meltIntoSoundbed() -> Bool {
+        guard hasSong, isPlaying else { return false }
+        SoundbedPlayer.shared.startFromSettings()
+        pause(soft: true, fadeSeconds: SoundbedMath.fadeInSeconds)
         return true
     }
 

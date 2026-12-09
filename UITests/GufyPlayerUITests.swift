@@ -408,7 +408,7 @@ final class GufyPlayerUITests: XCTestCase {
         settings.tap()
         let link = app.buttons["widgetPreviewLink"]
         var tries = 0
-        while !link.isHittable && tries < 5 { app.swipeUp(); tries += 1 }
+        while !link.isHittable && tries < 12 { app.swipeUp(); tries += 1 }
         XCTAssertTrue(link.waitForExistence(timeout: 5))
         link.tap()
         sleep(1)

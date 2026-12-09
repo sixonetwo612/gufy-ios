@@ -28,7 +28,7 @@ final class SettingsBackupUITests: XCTestCase {
 
         let link = element(app, "settingsBackupLink")
         var tries = 0
-        while !(link.exists && link.isHittable) && tries < 10 { app.swipeUp(); tries += 1 }
+        while !(link.exists && link.isHittable) && tries < 20 { app.swipeUp(); tries += 1 }
         XCTAssertTrue(link.waitForExistence(timeout: 10))
         link.tap()
 

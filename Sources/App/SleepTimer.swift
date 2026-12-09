@@ -16,6 +16,9 @@ final class SleepTimer: ObservableObject {
     var arm: (@MainActor () -> Bool)?
     var disarm: (@MainActor () -> Void)?
 
+    // Set by PlayerModel. Used when the soundbed is on: starts it and eases the song out (false when nothing plays).
+    var meltIntoSoundbed: (@MainActor () -> Bool)?
+
     private var wait: Task<Void, Never>?
 
     var isActive: Bool { endsAt != nil || waitingForSongEnd }
@@ -50,6 +53,7 @@ final class SleepTimer: ObservableObject {
 
     // The same as cancel, without telling the Live Activity (start tells it once, at the end).
     private func reset() {
+        SoundbedPlayer.shared.stop()    // a new, changed or cancelled timer ends the soundbed
         wait?.cancel()
         wait = nil
         endsAt = nil
@@ -66,7 +70,12 @@ final class SleepTimer: ObservableObject {
     private func timeIsUp() {
         wait = nil
         endsAt = nil
-        waitingForSongEnd = arm?() ?? false
+        let soundbedOn = UserDefaults.standard.object(forKey: Batch9Keys.soundbed) as? Bool ?? Batch9Keys.soundbedDefault
+        if soundbedOn, meltIntoSoundbed?() == true {
+            waitingForSongEnd = false       // the song is easing out into the soundbed, nothing to wait for
+        } else {
+            waitingForSongEnd = arm?() ?? false
+        }
         WidgetSync.shared.sleepTimerChanged(nil)    // time is up: the countdown is over
     }
 }
