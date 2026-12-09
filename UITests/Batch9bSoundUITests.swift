@@ -13,11 +13,11 @@ final class Batch9bSoundUITests: XCTestCase {
     // Toggles are switches: flip one only when it is not already in the wanted state.
     private func setToggle(_ app: XCUIApplication, _ id: String, on: Bool) {
         let toggle = app.switches[id]
+        // Rows off screen are not in the tree: look downwards, then back upwards.
         var tries = 0
-        while !toggle.exists && tries < 10 {
-            app.swipeUp()
-            tries += 1
-        }
+        while !toggle.exists && tries < 8 { app.swipeUp(); tries += 1 }
+        tries = 0
+        while !toggle.exists && tries < 16 { app.swipeDown(); tries += 1 }
         XCTAssertTrue(toggle.exists, id)
         if (toggle.value as? String == "1") != on { toggle.tap() }
     }
