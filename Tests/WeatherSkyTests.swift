@@ -3,10 +3,6 @@ import XCTest
 
 // Batch 9d, L2: pins WeatherSky. Skipped until L2 builds it (remove the skip line in setUpWithError).
 final class WeatherSkyTests: XCTestCase {
-    override func setUpWithError() throws {
-        throw XCTSkip("9d L2: WeatherSky not built yet")
-    }
-
     func testSky() {
         let cases: [(Int, Sky)] = [(0, .clear), (1, .clear), (2, .cloudy), (3, .cloudy), (45, .fog), (48, .fog),
                                    (51, .drizzle), (57, .drizzle), (61, .rain), (67, .rain), (80, .rain), (82, .rain),
