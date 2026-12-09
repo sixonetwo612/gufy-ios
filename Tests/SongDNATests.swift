@@ -3,10 +3,6 @@ import XCTest
 
 // Batch 9d, L1: pins SongDNAMath. Skipped until L1 builds it (remove the skip line in setUpWithError).
 final class SongDNATests: XCTestCase {
-    override func setUpWithError() throws {
-        throw XCTSkip("9d L1: SongDNAMath not built yet")
-    }
-
     private func traits(bpm: Double?, key: Int?, lufs: Double?) -> SongTraits {
         SongTraits(bpm: bpm, key: key, level: 0.1, low: 0.4, mid: 0.4, high: 0.2, zcr: 0.05, lufs: lufs)
     }
