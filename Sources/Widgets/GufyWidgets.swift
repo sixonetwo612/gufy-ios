@@ -18,6 +18,8 @@ struct GufyWidgetsBundle: WidgetBundle {
         GufyPreviousControl()
         GufyLikeControl()
         GufyShuffleControl()
+        GufyBigHomeWidget()
+        GufyMoodButtonWidget()
         // The wake-up alarm's lock screen look needs iOS 26.
         if #available(iOS 26, *) {
             GufyWakeAlarmActivity()

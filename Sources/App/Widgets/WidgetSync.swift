@@ -322,6 +322,12 @@ final class WidgetSync {
 
     // Called when "Close it when paused" changes. Turning it on while paused closes the activity;
     // turning it on or off while playing changes nothing visible. Never starts one while paused.
+    // Batch 8: one of the island / lock screen options (Batch8Keys) changed in Settings.
+    // Pushes the Live Activity again so the change shows at once; nothing when the activity is off.
+    func islandOptionsChanged() {
+        // TODO(B1): push the activity with the new fields (see liveActivityCloseSettingChanged).
+    }
+
     func liveActivityCloseSettingChanged() {
         guard WidgetSync.liveActivityEnabled, lastSong != nil else { return }
         if lastPlaying == true || WidgetSync.liveActivityClosesOnPause { pushActivity(isFake: false) }
@@ -456,6 +462,8 @@ enum WidgetBridgeSetup {
                 let tracks = app.index.tracks
                 guard !tracks.isEmpty else { throw GufyIntentError.notFound }
                 player.playShuffled(tracks: tracks)
+            case .playMood(let raw):
+                try await MoodMixStarter.start(moodRaw: raw)
             }
             Log.shared.write("widget button ok")
         }

@@ -22,6 +22,8 @@ enum WidgetKinds {
     static let previousControl = "xyz.gufy.player.control.previous"
     static let likeControl = "xyz.gufy.player.control.like"
     static let shuffleControl = "xyz.gufy.player.control.shuffle"
+    static let bigHome = "xyz.gufy.player.bighome"          // Batch 8: large home screen widget
+    static let moodButton = "xyz.gufy.player.moodbutton"    // Batch 8: lock screen mood button
 }
 
 struct WidgetSong: Codable, Equatable, Hashable {
@@ -40,6 +42,9 @@ struct WidgetSnapshot: Codable, Equatable {
     var topMixName: String?      // the first "Made for you" mix
     var topMixID: String?
     var isLiked: Bool?           // the current song's heart; nil = not known
+    var upNext: [WidgetSong]? = nil  // Batch 8: up to 3 songs after the current one, in play order; nil = older app version
+
+    static let upNextLimit = 3
 
     static let recentLimit = 4
     static let empty = WidgetSnapshot(current: nil, isPlaying: false, recent: [], topMixName: nil, topMixID: nil)

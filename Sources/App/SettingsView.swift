@@ -40,6 +40,16 @@ struct SettingsView: View {
     @AppStorage(MilkDrops.settingKey) private var milkChangeOnDrop = true
     @AppStorage(WidgetSync.liveActivityKey) private var liveActivity = false
     @AppStorage(WidgetSync.liveActivityClosesOnPauseKey) private var liveActivityClosesOnPause = true
+    @AppStorage(Batch8Keys.islandSleep) private var islandSleep = Batch8Keys.islandSleepDefault
+    @AppStorage(Batch8Keys.islandUpNext) private var islandUpNext = Batch8Keys.islandUpNextDefault
+    @AppStorage(Batch8Keys.islandLyric) private var islandLyric = Batch8Keys.islandLyricDefault
+    @AppStorage(Batch8Keys.lockLyrics) private var lockLyrics = Batch8Keys.lockLyricsDefault
+    @AppStorage(Batch8Keys.coverPulse) private var coverPulse = Batch8Keys.coverPulseDefault
+    @AppStorage(Batch8Keys.upNextStrip) private var upNextStrip = Batch8Keys.upNextStripDefault
+    @AppStorage(Batch8Keys.evenVolume) private var evenVolume = Batch8Keys.evenVolumeDefault
+    @AppStorage(Batch8Keys.autoFavourites) private var autoFavourites = Batch8Keys.autoFavouritesDefault
+    @AppStorage(Batch8Keys.keepRecent) private var keepRecent = Batch8Keys.keepRecentDefault
+    @AppStorage(Batch8Keys.controlHaptics) private var controlHaptics = Batch8Keys.controlHapticsDefault
     @Environment(\.dismiss) private var dismiss
     @State private var showSearch = false
 
@@ -73,7 +83,7 @@ struct SettingsView: View {
             return downloadMobileData ? entry.id : "downloads.mobileData"
         case "plex.signout":
             return (!model.isFake && model.phase != .signedOut) ? entry.id : "plex.songs"
-        case "widgets.pause":
+        case "widgets.pause", "widgets.islandSleep", "widgets.islandUpNext", "widgets.islandLyric", "widgets.lockLyrics":
             return liveActivity ? entry.id : "widgets.liveActivity"
         case "sound.gapless", "sound.style", "sound.mobileData":
             return automix.enabled ? entry.id : "sound.automix"
@@ -180,10 +190,13 @@ struct SettingsView: View {
                     .accessibilityIdentifier("songsAheadPicker")
                     .id("playback.songsAhead")
                     .onChange(of: songsAhead) { _, _ in player.playbackSettingsChanged() }
+                    Toggle("Even volume", isOn: $evenVolume)
+                        .accessibilityIdentifier("evenVolumeToggle")
+                        .id("playback.evenVolume")
                 } header: {
                     Text("Playback")
                 } footer: {
-                    Text("Automatic plays the original on Wi-Fi, high quality (320 kbps) on mobile data, and a smaller version in Low Data Mode.\n\nGapless playback starts the next song the moment this one ends. Skip silence cuts the quiet at the end and start of songs, but never between neighbouring album tracks. Songs kept ready are downloaded ahead of time: more songs use more storage and, away from Wi-Fi, more mobile data. In Low Data Mode only 2 are kept.\n\nCrossfade blends the end of a song into the next one when AutoMix has no mix for the change; neighbouring album tracks are never crossfaded. Speed plays everything slower or faster; the pitch follows the speed unless Keep pitch is on.")
+                    Text("Automatic plays the original on Wi-Fi, high quality (320 kbps) on mobile data, and a smaller version in Low Data Mode.\n\nGapless playback starts the next song the moment this one ends. Skip silence cuts the quiet at the end and start of songs, but never between neighbouring album tracks. Songs kept ready are downloaded ahead of time: more songs use more storage and, away from Wi-Fi, more mobile data. In Low Data Mode only 2 are kept.\n\nCrossfade blends the end of a song into the next one when AutoMix has no mix for the change; neighbouring album tracks are never crossfaded. Speed plays everything slower or faster; the pitch follows the speed unless Keep pitch is on.\n\nEven volume turns loud songs down and quiet songs up a little, so every song plays about as loud.")
                 }
 
                 Section {
@@ -213,6 +226,18 @@ struct SettingsView: View {
                         .accessibilityIdentifier("offlineToggle")
                         .id("downloads.offline")
                         .onChange(of: offlineMode) { _, _ in downloads.settingsChanged() }
+                    Toggle("Download liked songs", isOn: $autoFavourites)
+                        .accessibilityIdentifier("autoFavouritesToggle")
+                        .id("downloads.autoFavourites")
+                        .onChange(of: autoFavourites) { _, _ in downloads.settingsChanged() }
+                    Picker("Keep recent songs offline", selection: $keepRecent) {
+                        ForEach(Batch8Keys.keepRecentChoices, id: \.self) { count in
+                            Text(count == 0 ? "Off" : "Last \(count)").tag(count)
+                        }
+                    }
+                    .accessibilityIdentifier("keepRecentPicker")
+                    .id("downloads.keepRecent")
+                    .onChange(of: keepRecent) { _, _ in downloads.settingsChanged() }
                     NavigationLink {
                         DownloadsView()
                     } label: {
@@ -230,7 +255,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Downloads")
                 } footer: {
-                    Text("Offline mode plays only music on this phone. Downloads never use Low Data Mode.")
+                    Text("Offline mode plays only music on this phone. Downloads never use Low Data Mode. Liked songs and recent songs are downloaded by themselves when those are on, and removed again when no longer liked or recent.")
                 }
 
                 Section {
@@ -301,6 +326,22 @@ struct SettingsView: View {
                             .onChange(of: liveActivityClosesOnPause) { _, _ in
                                 WidgetSync.shared.liveActivityCloseSettingChanged()
                             }
+                        Toggle("Sleep timer in the island", isOn: $islandSleep)
+                            .accessibilityIdentifier("islandSleepToggle")
+                            .id("widgets.islandSleep")
+                            .onChange(of: islandSleep) { _, _ in WidgetSync.shared.islandOptionsChanged() }
+                        Toggle("Up next in the island", isOn: $islandUpNext)
+                            .accessibilityIdentifier("islandUpNextToggle")
+                            .id("widgets.islandUpNext")
+                            .onChange(of: islandUpNext) { _, _ in WidgetSync.shared.islandOptionsChanged() }
+                        Toggle("Lyric line in the island", isOn: $islandLyric)
+                            .accessibilityIdentifier("islandLyricToggle")
+                            .id("widgets.islandLyric")
+                            .onChange(of: islandLyric) { _, _ in WidgetSync.shared.islandOptionsChanged() }
+                        Toggle("Lyrics on the lock screen", isOn: $lockLyrics)
+                            .accessibilityIdentifier("lockLyricsToggle")
+                            .id("widgets.lockLyrics")
+                            .onChange(of: lockLyrics) { _, _ in WidgetSync.shared.islandOptionsChanged() }
                     }
                     NavigationLink("Widget preview") { WidgetPreviewView() }
                         .accessibilityIdentifier("widgetPreviewLink")
@@ -309,6 +350,22 @@ struct SettingsView: View {
                     Text("Widgets")
                 } footer: {
                     Text("Add the Gufy widgets from the home screen, lock screen or Control Center. This page shows how they look. The Gufy player always shows on the lock screen and in the Dynamic Island together; iOS cannot split them. When off, the iPhone's own player is used, and it leaves the Dynamic Island by itself after you pause.")
+                }
+
+                Section {
+                    Toggle("Cover pulses on the beat", isOn: $coverPulse)
+                        .accessibilityIdentifier("coverPulseToggle")
+                        .id("np.coverPulse")
+                    Toggle("Up next strip", isOn: $upNextStrip)
+                        .accessibilityIdentifier("upNextStripToggle")
+                        .id("np.upNextStrip")
+                    Toggle("Haptics on buttons", isOn: $controlHaptics)
+                        .accessibilityIdentifier("controlHapticsToggle")
+                        .id("np.controlHaptics")
+                } header: {
+                    Text("Now Playing")
+                } footer: {
+                    Text("The cover pulse follows the song's beat. The up next strip shows the next songs under the controls. Haptics on buttons gives a light tap when you press play, skip and the other player buttons.")
                 }
 
                 Section {

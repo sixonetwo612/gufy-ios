@@ -26,11 +26,14 @@ enum SettingsIndex {
         SettingsEntry(id: "playback.speed", title: "Speed", section: "Playback", words: "slowed sped up nightcore tempo faster slower rate"),
         SettingsEntry(id: "playback.keepPitch", title: "Keep pitch", section: "Playback", words: "pitch tempo speed chipmunk time stretch"),
         SettingsEntry(id: "playback.songsAhead", title: "Songs kept ready", section: "Playback", words: "download ahead cache buffer preload storage songs"),
+        SettingsEntry(id: "playback.evenVolume", title: "Even volume", section: "Playback", words: "loudness normalize normalise replaygain same level quiet loud"),
         // Downloads
         SettingsEntry(id: "downloads.quality", title: "Download quality", section: "Downloads", words: "bitrate size offline"),
         SettingsEntry(id: "downloads.mobileData", title: "Use mobile data", section: "Downloads", words: "cellular 4g 5g wifi"),
         SettingsEntry(id: "downloads.mobileQuality", title: "Download quality on mobile data", section: "Downloads", words: "cellular 4g 5g bitrate smaller size"),
         SettingsEntry(id: "downloads.offline", title: "Offline mode", section: "Downloads", words: "airplane no internet only downloaded"),
+        SettingsEntry(id: "downloads.autoFavourites", title: "Download liked songs", section: "Downloads", words: "favourites favorites hearts auto offline"),
+        SettingsEntry(id: "downloads.keepRecent", title: "Keep recent songs offline", section: "Downloads", words: "recently played auto offline history"),
         SettingsEntry(id: "downloads.music", title: "Downloaded music", section: "Downloads", words: "storage space delete saved offline"),
         SettingsEntry(id: "downloads.storage", title: "Storage", section: "Downloads", words: "space cache clear free delete size covers lyrics full"),
         // Covers
@@ -46,7 +49,15 @@ enum SettingsIndex {
         // Widgets
         SettingsEntry(id: "widgets.liveActivity", title: "Gufy player on lock screen and Dynamic Island", section: "Widgets", words: "live activity island"),
         SettingsEntry(id: "widgets.pause", title: "Close it when paused", section: "Widgets", words: "live activity island lock screen"),
+        SettingsEntry(id: "widgets.islandSleep", title: "Sleep timer in the island", section: "Widgets", words: "dynamic island countdown sleep"),
+        SettingsEntry(id: "widgets.islandUpNext", title: "Up next in the island", section: "Widgets", words: "dynamic island next song queue"),
+        SettingsEntry(id: "widgets.islandLyric", title: "Lyric line in the island", section: "Widgets", words: "dynamic island lyrics words"),
+        SettingsEntry(id: "widgets.lockLyrics", title: "Lyrics on the lock screen", section: "Widgets", words: "lock screen lyrics words banner"),
         SettingsEntry(id: "widgets.preview", title: "Widget preview", section: "Widgets", words: "home screen standby control center"),
+        // Now Playing
+        SettingsEntry(id: "np.coverPulse", title: "Cover pulses on the beat", section: "Now Playing", words: "beat bounce pulse cover animation"),
+        SettingsEntry(id: "np.upNextStrip", title: "Up next strip", section: "Now Playing", words: "queue next songs strip"),
+        SettingsEntry(id: "np.controlHaptics", title: "Haptics on buttons", section: "Now Playing", words: "vibration vibrate tap feel buttons"),
         // Lyrics
         SettingsEntry(id: "lyrics.online", title: "Find lyrics online", section: "Lyrics", words: "words songs lrclib internet"),
         SettingsEntry(id: "lyrics.line", title: "Lyric line under the song", section: "Lyrics", words: "words now playing karaoke"),

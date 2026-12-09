@@ -6,10 +6,11 @@ import Foundation
 // runs in the APP's process (AudioPlaybackIntent). The app plugs its player in here at launch;
 // inside the extension nothing is plugged in, so `perform` there does nothing.
 
-enum PlaybackCommand {
+enum PlaybackCommand: Equatable, Sendable {
     case play, pause, toggle, next, previous, playTopMix
     case like, unlike          // the heart of the song playing now
     case shuffleLibrary
+    case playMood(String)      // Batch 8: start a mood mix; the String is a Mood raw value ("chill", ...)
 }
 
 @MainActor
