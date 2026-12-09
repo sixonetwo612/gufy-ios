@@ -63,7 +63,7 @@ actor WidgetSnapshotWriter {
         snapshot.isLiked = isLiked      // the new song's heart, never the old one's
 
         if let thumb = info.thumb, let server = info.server, let store = store {
-            let name = "cover-" + Format.fnv1a64Hex("\(server.machine)|\(thumb)") + ".jpg"
+            let name = WidgetSnapshotWriter.coverName(thumb: thumb, server: server)
             let all = [snapshot.current].compactMap { $0 } + snapshot.recent
             let known = all.first(where: { $0.coverFile == name })?.tint
             if store.hasCover(name), let tint = known {
@@ -80,6 +80,32 @@ actor WidgetSnapshotWriter {
         if snapshot.current?.id == song.id { snapshot.current = song }
         persist()
         return song
+    }
+
+    // The file name of a song's small cover picture in the shared folder.
+    static func coverName(thumb: String, server: PlexServer) -> String {
+        return "cover-" + Format.fnv1a64Hex("\(server.machine)|\(thumb)") + ".jpg"
+    }
+
+    // Batch 8: the next songs in the queue, for the big home widget. A cover is used only if its file
+    // is already there (nothing is fetched for these); otherwise the picture is nil.
+    func upNextChanged(_ infos: [WidgetSongInfo]) {
+        loadIfNeeded()
+        let known = [snapshot.current].compactMap { $0 } + snapshot.recent + (snapshot.upNext ?? [])
+        var list: [WidgetSong] = []
+        for info in infos.prefix(WidgetSnapshot.upNextLimit) {
+            var cover: String?
+            if let thumb = info.thumb, let server = info.server, let store = store {
+                let name = WidgetSnapshotWriter.coverName(thumb: thumb, server: server)
+                if store.hasCover(name) { cover = name }
+            }
+            let tint = cover.flatMap { name in known.first(where: { $0.coverFile == name })?.tint }
+            list.append(WidgetSong(id: info.key, title: info.title, artist: info.artist, album: info.album,
+                                   coverFile: cover, tint: tint))
+        }
+        guard snapshot.upNext != list else { return }
+        snapshot.upNext = list
+        persist()
     }
 
     func playingChanged(_ isPlaying: Bool) {
@@ -112,7 +138,7 @@ actor WidgetSnapshotWriter {
         guard let store = store else { return }
         do {
             try store.write(snapshot)
-            store.removeCovers(keeping: snapshot)
+            store.removeCovers(keeping: snapshot, extra: Set((snapshot.upNext ?? []).compactMap { $0.coverFile }))
         } catch {
             Log.shared.write("widget snapshot write failed")
             return
@@ -170,6 +196,19 @@ final class WidgetSync {
     private var lastLiked: Bool?
     private var lastMixAt: Date?       // when the lined-up AutoMix blend starts (nil = none)
     private var lastFake = false
+    private var lastTrack: Track?
+    private var lastServer: PlexServer?
+    private var lastSleepEnd: Date?    // the sleep timer's stop time as last told (nil = none)
+
+    // Batch 8 lyric line state. The line is looked up once per song; one sleeping task wakes at the
+    // next line (no polling). What is pushed follows LyricPushThrottle.
+    private let lyricModel = LyricsModel()
+    private var lyricTimes: [Double] = []
+    private var lyricTexts: [String] = []
+    private var lyricLoad: Task<Void, Never>?
+    private var lyricWake: Task<Void, Never>?
+    private var lastLyricText: String?     // the line last pushed (nil = none)
+    private var lastLyricPushAt: Date?
 
     private var activity: Activity<GufyActivityAttributes>?
     private var activityBegan: Date?
@@ -215,6 +254,8 @@ final class WidgetSync {
         lastElapsed = elapsed
         lastDuration = duration
         lastFake = isFake
+        lastTrack = track
+        lastServer = isFake ? nil : server
 
         if isPlaying {
             pauseTask?.cancel()
@@ -242,10 +283,13 @@ final class WidgetSync {
             lastSong = WidgetSong(id: track.key, title: track.title, artist: track.shownArtist, album: track.album,
                                   coverFile: sameAlbum ? lastSong?.coverFile : nil,
                                   tint: sameAlbum ? lastSong?.tint : nil)
+            startLyrics(for: track)
             pushActivity(isFake: isFake)
             Task { [weak self] in
                 guard let self = self else { return }
                 let song = await self.writer.songStarted(info, isPlaying: wasPlaying, isLiked: liked)
+                guard self.lastKey == key else { return }
+                await self.writer.upNextChanged(self.upcomingInfos())
                 guard self.lastKey == key else { return }
                 self.lastSong = song
                 // The play/pause state may have flipped while the cover was made.
@@ -256,6 +300,8 @@ final class WidgetSync {
             if playChanged { Task { await writer.playingChanged(isPlaying) } }
             pushActivity(isFake: isFake)
         }
+        // Lyrics: follow the new position, or stop waiting while paused.
+        if isPlaying { lyricStep() } else { lyricWake?.cancel() }
     }
 
     // The queue was cleared (sign-out): the Live Activity goes away, the widget keeps the last song.
@@ -264,6 +310,8 @@ final class WidgetSync {
         lastPlaying = nil
         lastSong = nil
         lastLiked = nil
+        lastTrack = nil
+        resetLyrics()
         pauseTask?.cancel()
         pausedSince = nil
         endActivity()
@@ -315,6 +363,7 @@ final class WidgetSync {
     func liveActivitySettingChanged() {
         if WidgetSync.liveActivityEnabled {
             if lastPlaying == true, lastSong != nil { pushActivity(isFake: false) }
+            ensureLyrics()
         } else {
             endActivity()
         }
@@ -325,7 +374,25 @@ final class WidgetSync {
     // Batch 8: one of the island / lock screen options (Batch8Keys) changed in Settings.
     // Pushes the Live Activity again so the change shows at once; nothing when the activity is off.
     func islandOptionsChanged() {
-        // TODO(B1): push the activity with the new fields (see liveActivityCloseSettingChanged).
+        if WidgetSync.lyricsWanted {
+            ensureLyrics()
+        } else {
+            resetLyrics()
+        }
+        guard WidgetSync.liveActivityEnabled, lastSong != nil, !lastFake else { return }
+        pushActivity(isFake: false)
+        lyricStep()
+    }
+
+    // The sleep timer started, changed, was cancelled or ran out. `end` is its stop time (nil = no fixed time).
+    // The island counts down by itself; this only sends the new end time, once.
+    func sleepTimerChanged(_ end: Date?) {
+        if let old = lastSleepEnd, let new = end, abs(old.timeIntervalSince(new)) < 1 { return }
+        if lastSleepEnd == nil && end == nil { return }
+        lastSleepEnd = end
+        guard WidgetSync.option(Batch8Keys.islandSleep, Batch8Keys.islandSleepDefault),
+              WidgetSync.liveActivityEnabled, lastSong != nil, lastPlaying == true else { return }
+        pushActivity(isFake: lastFake)
     }
 
     func liveActivityCloseSettingChanged() {
@@ -341,15 +408,134 @@ final class WidgetSync {
             return
         }
         guard let song = lastSong else { return }
+        let islandLyric = WidgetSync.option(Batch8Keys.islandLyric, Batch8Keys.islandLyricDefault)
+        let lockLyric = WidgetSync.option(Batch8Keys.lockLyrics, Batch8Keys.lockLyricsDefault)
+        let next = WidgetSync.option(Batch8Keys.islandUpNext, Batch8Keys.islandUpNextDefault)
+            ? upcomingTracks().first : nil
         let state = GufyActivityAttributes.ContentState(
             title: song.title, artist: song.artist, coverFile: song.coverFile, tint: song.tint,
             isPlaying: lastPlaying ?? false, elapsed: lastElapsed, duration: lastDuration,
             start: lastStart ?? Date(), liked: lastLiked, speed: lastSpeed,
-            mixAt: (lastPlaying ?? false) ? lastMixAt : nil)
+            mixAt: (lastPlaying ?? false) ? lastMixAt : nil,
+            sleepEnd: sleepEndForState(), nextTitle: next?.title, nextArtist: next?.shownArtist,
+            lyricLine: lyricForState(), lyricInIsland: islandLyric ? true : nil, lyricOnLock: lockLyric ? true : nil)
         if !state.isPlaying && WidgetSync.liveActivityClosesOnPause {
             submit(.endAfterPause(state))
         } else {
             submit(.show(state))
+        }
+    }
+
+    // MARK: Batch 8 extras
+
+    private static func option(_ key: String, _ fallback: Bool) -> Bool {
+        UserDefaults.standard.object(forKey: key) as? Bool ?? fallback
+    }
+
+    // The sleep timer's stop time for the island; nil when the option is off, no timer, or it has passed.
+    private func sleepEndForState() -> Date? {
+        guard WidgetSync.option(Batch8Keys.islandSleep, Batch8Keys.islandSleepDefault),
+              let end = AppServices.player?.sleepTimer.endsAt, end > Date() else { return nil }
+        return end
+    }
+
+    // The songs after the current one, in play order.
+    private func upcomingTracks() -> [Track] {
+        guard let queue = AppServices.player?.queue else { return [] }
+        return queue.upcoming.prefix(WidgetSnapshot.upNextLimit).map { $0.track }
+    }
+
+    private func upcomingInfos() -> [WidgetSongInfo] {
+        let server = lastFake ? nil : lastServer
+        return upcomingTracks().map {
+            WidgetSongInfo(key: $0.key, title: $0.title, artist: $0.shownArtist, album: $0.album,
+                           thumb: $0.thumb, server: server)
+        }
+    }
+
+    private static var lyricsWanted: Bool {
+        option(Batch8Keys.islandLyric, Batch8Keys.islandLyricDefault)
+            || option(Batch8Keys.lockLyrics, Batch8Keys.lockLyricsDefault)
+    }
+
+    // The lyric line to send: only while playing, and only when a lyric option is on.
+    private func lyricForState() -> String? {
+        guard WidgetSync.lyricsWanted, lastPlaying == true else { return nil }
+        return lastLyricText
+    }
+
+    private func resetLyrics() {
+        lyricLoad?.cancel()
+        lyricLoad = nil
+        lyricWake?.cancel()
+        lyricWake = nil
+        lyricTimes = []
+        lyricTexts = []
+        lastLyricText = nil
+        lastLyricPushAt = nil
+    }
+
+    // Looks the timed lyrics of the song up (once), then starts following them.
+    private func startLyrics(for track: Track) {
+        resetLyrics()
+        guard WidgetSync.lyricsWanted, WidgetSync.liveActivityEnabled, !lastFake,
+              let provider = AppServices.app?.lyrics else { return }
+        let server = lastServer
+        let key = track.key
+        lyricLoad = Task { [weak self] in
+            guard let self = self else { return }
+            await self.lyricModel.load(track: track, server: server, provider: provider)
+            guard !Task.isCancelled, self.lastKey == key else { return }
+            guard case .ready(let lines, let synced) = self.lyricModel.state, synced else { return }
+            self.lyricTimes = lines.map { $0.time ?? 0 }
+            self.lyricTexts = lines.map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) }
+            self.lyricStep()
+        }
+    }
+
+    // Starts the lyric lookup for the current song if an option is on and it was not started yet.
+    private func ensureLyrics() {
+        guard WidgetSync.lyricsWanted, lyricLoad == nil, let track = lastTrack else { return }
+        startLyrics(for: track)
+    }
+
+    // Works out the line to show now, pushes it if LyricPushThrottle allows, and sleeps until the next
+    // line (or until the throttle window ends). Only the newest line is ever pushed.
+    private func lyricStep() {
+        lyricWake?.cancel()
+        lyricWake = nil
+        guard WidgetSync.lyricsWanted, WidgetSync.liveActivityEnabled, lastPlaying == true, !lastFake,
+              !lyricTimes.isEmpty, let start = lastStart else { return }
+        let now = Date()
+        // Song seconds now = wall seconds since `start` times the speed. The song's saved sync offset applies.
+        let offset = LyricSync.clean(UserDefaults.standard.double(forKey: LyricSync.key(for: lastKey ?? "")))
+        let position = now.timeIntervalSince(start) * lastSpeed
+        let index = LRC.currentIndex(times: lyricTimes, at: LyricSync.shownTime(playback: position, offset: offset))
+        let text: String? = index.flatMap { lyricTexts[$0].isEmpty ? nil : lyricTexts[$0] }
+
+        var wake: Date?
+        switch LyricPushThrottle.decide(now: now, lastPushAt: lastLyricPushAt, lastText: lastLyricText, newText: text) {
+        case .skip:
+            break
+        case .pushNow:
+            lastLyricText = text
+            lastLyricPushAt = now
+            pushActivity(isFake: lastFake)
+        case .pushAt(let when):
+            wake = when
+        }
+        let nextIndex = (index ?? -1) + 1
+        if lyricTimes.indices.contains(nextIndex) {
+            let songSeconds = max(lyricTimes[nextIndex] + offset - position, 0.05)
+            let at = now.addingTimeInterval(PlaybackSpeed.wallSeconds(songSeconds, speed: lastSpeed))
+            wake = wake.map { min($0, at) } ?? at
+        }
+        guard let when = wake?.addingTimeInterval(0.01) else { return }
+        lyricWake = Task { [weak self] in
+            let wait = when.timeIntervalSinceNow
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            guard !Task.isCancelled else { return }
+            self?.lyricStep()
         }
     }
 

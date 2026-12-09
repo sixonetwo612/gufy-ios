@@ -399,6 +399,77 @@ struct MixInLabel: View {
     }
 }
 
+// Batch 8: "moon 12:30": the system counts down to the sleep timer's stop. Shows nothing without
+// a stop time or once it has passed. Sits next to the mix countdown when both are there.
+struct SleepInLabel: View {
+    let state: GufyActivityAttributes.ContentState
+
+    var body: some View {
+        if let end = state.sleepEnd, end > Date() {
+            HStack(spacing: 4) {
+                Image(systemName: "moon.fill").font(.system(size: 11))
+                Text(timerInterval: Date()...end, countsDown: true, showsHours: true)
+                    .font(WidgetStyle.medium(12))
+                    .monospacedDigit()
+            }
+            .foregroundColor(WidgetStyle.accent(state.tint))
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Sleep timer")
+        }
+    }
+}
+
+// The mix countdown and the sleep countdown on one row. Nothing at all when neither is there.
+struct ActivityCountdowns: View {
+    let state: GufyActivityAttributes.ContentState
+
+    var body: some View {
+        let showsMix = state.isPlaying && (state.mixAt.map { $0 > Date() } ?? false)
+        let showsSleep = state.sleepEnd.map { $0 > Date() } ?? false
+        if showsMix || showsSleep {
+            HStack(spacing: 12) {
+                MixInLabel(state: state)
+                SleepInLabel(state: state)
+                if !showsMix { Spacer(minLength: 0) }
+            }
+        }
+    }
+}
+
+// Batch 8: "Next: Title - Artist" on one line (big island only).
+struct UpNextLine: View {
+    let state: GufyActivityAttributes.ContentState
+
+    var body: some View {
+        if let title = state.nextTitle, !title.isEmpty {
+            let artist = state.nextArtist ?? ""
+            Text(artist.isEmpty ? "Next: \(title)" : "Next: \(title) - \(artist)")
+                .font(WidgetStyle.medium(12))
+                .foregroundColor(WidgetStyle.muted)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityLabel("Up next")
+        }
+    }
+}
+
+// Batch 8: the current lyric line, one line, cut off with "..." when long.
+struct LyricLineLabel: View {
+    let line: String
+    var size: CGFloat = 13
+
+    var body: some View {
+        Text(line)
+            .font(WidgetStyle.medium(size))
+            .foregroundColor(WidgetStyle.muted)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityLabel("Lyric line")
+    }
+}
+
 // The heart: iOS flips it the moment it is tapped, like the play button.
 struct LikeToggleStyle: ToggleStyle {
     var tint: WidgetTint?
@@ -452,6 +523,9 @@ struct LiveActivityBannerView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(state.title).font(WidgetStyle.serif(19)).foregroundColor(WidgetStyle.text).lineLimit(1)
                     Text(state.artist).font(WidgetStyle.medium(13)).foregroundColor(WidgetStyle.muted).lineLimit(1)
+                    if state.lyricOnLock == true, state.isPlaying, let line = state.lyricLine, !line.isEmpty {
+                        LyricLineLabel(line: line, size: 12).padding(.top, 2)
+                    }
                 }
                 Spacer(minLength: 0)
             }

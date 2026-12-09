@@ -138,7 +138,12 @@ struct GufyLiveActivityWidget: Widget {
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: 8) {
-                        MixInLabel(state: context.state)
+                        ActivityCountdowns(state: context.state)
+                        if context.state.lyricInIsland == true, context.state.isPlaying,
+                           let line = context.state.lyricLine, !line.isEmpty {
+                            LyricLineLabel(line: line)
+                        }
+                        UpNextLine(state: context.state)
                         ActivityProgress(state: context.state)
                         ActivityButtons(state: context.state)
                     }
