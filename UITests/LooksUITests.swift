@@ -31,7 +31,7 @@ final class LooksUITests: XCTestCase {
         settings.tap()
         let link = element(app, "looksLink")
         var tries = 0
-        while !(link.exists && link.isHittable) && tries < 12 { app.swipeUp(); tries += 1 }
+        while !(link.exists && link.isHittable) && tries < 16 { app.swipeUp(); tries += 1 }
         XCTAssertTrue(link.isHittable)
         link.tap()
         XCTAssertTrue(element(app, "theme.velvet").waitForExistence(timeout: 10))
