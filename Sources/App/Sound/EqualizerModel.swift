@@ -67,21 +67,34 @@ final class EqualizerModel: ObservableObject {
 
     // PlayerModel calls this once for every AVPlayerItem it makes, with the item's number. When the EQ is
     // on or Karaoke is wanted it gives the item the audio mix (the tap); otherwise it leaves the item alone.
-    func attach(to item: AVPlayerItem, token: Int) {
+    // `track`: the song the item plays (for even volume; nil = no level change).
+    func attach(to item: AVPlayerItem, token: Int, track: Track? = nil) {
         items.setObject(NSNumber(value: token), forKey: item)
-        if needsTap { install(on: item) }
+        if needsTap { install(on: item, track: track) }
+    }
+
+    // Even volume (Batch 8): the dB for this song, and for a blend item the dB of the song before it.
+    // Reads the setting now, so a change applies from the next song that gets a tap.
+    private func evenLevels(track: Track?, previous: Track?, continuesPrevious: Bool) -> (db: Double, fromDB: Double?) {
+        let on = defaults.object(forKey: Batch8Keys.evenVolume) as? Bool ?? Batch8Keys.evenVolumeDefault
+        return EvenVolumePlan.levels(optionOn: on, lufs: track.flatMap { TraitsStore.shared.traits(for: $0)?.lufs },
+                                     previousLufs: previous.flatMap { TraitsStore.shared.traits(for: $0)?.lufs },
+                                     continuesPrevious: continuesPrevious)
     }
 
     // Like `attach`, but waits until the song has its audio mix. PlayerModel uses it for a blend item
     // BEFORE putting it into the player's queue, so the mix is never added to an item that is already
     // lined up or playing (that would rebuild its audio chain and can drop the sound for a moment).
-    func attachAndWait(to item: AVPlayerItem, token: Int, continuesPrevious: Bool = false) async {
+    func attachAndWait(to item: AVPlayerItem, token: Int, continuesPrevious: Bool = false,
+                           song: Track? = nil, previous: Track? = nil) async {
         items.setObject(NSNumber(value: token), forKey: item)
         guard needsTap else { return }
         guard let tracks = try? await item.asset.loadTracks(withMediaType: .audio), let track = tracks.first else { return }
         // A blend item carries on from the song before it, so its tap must not fade the sound in from silence.
+        let even = evenLevels(track: song, previous: previous, continuesPrevious: continuesPrevious)
         guard EQMixPolicy.shouldAssign(needsTap: needsTap, hasMix: item.audioMix != nil, tokenKnown: true),
-              let mix = EQTap.makeMix(for: track, token: token, continuesPreviousAudio: continuesPrevious) else { return }
+              let mix = EQTap.makeMix(for: track, token: token, continuesPreviousAudio: continuesPrevious,
+                                      evenDB: even.db, evenFromDB: even.fromDB) else { return }
         item.audioMix = mix
     }
 
@@ -206,7 +219,7 @@ final class EqualizerModel: ObservableObject {
 
     // Puts the equalizer on one song. The audio track loads in the background; if anything
     // goes wrong the song just plays without the EQ.
-    private func install(on item: AVPlayerItem) {
+    private func install(on item: AVPlayerItem, track song: Track?) {
         Task { [weak self, weak item] in
             guard let item = item else { return }
             var failure: String?
@@ -217,7 +230,8 @@ final class EqualizerModel: ObservableObject {
                       EQMixPolicy.shouldAssign(needsTap: self.needsTap, hasMix: item.audioMix != nil,
                                                tokenKnown: token != nil),
                       let token = token else { return }
-                if let track = tracks.first, let mix = EQTap.makeMix(for: track, token: token) {
+                let evenDB = self.evenLevels(track: song, previous: nil, continuesPrevious: false).db
+                if let track = tracks.first, let mix = EQTap.makeMix(for: track, token: token, evenDB: evenDB) {
                     item.audioMix = mix
                     return
                 }

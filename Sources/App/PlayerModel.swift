@@ -742,31 +742,31 @@ final class PlayerModel: ObservableObject {
     // song's one download, played while it arrives.
     private func makeCurrentItem(for track: Track) -> (item: AVPlayerItem, how: String)? {
         if let file = readyFile(for: track) {
-            return (register(localItem(file)).item, "file")
+            return (register(localItem(file), song: track).item, "file")
         }
         guard let source = source(for: track, variant: variant(for: track)) else { return nil }
         guard let download = cache.startDownload(source) else {
             // The file landed just now.
-            if let file = readyFile(for: track) { return (register(localItem(file)).item, "file") }
+            if let file = readyFile(for: track) { return (register(localItem(file), song: track).item, "file") }
             return nil
         }
         let loader = SongStreamLoader(download: download)
         let item = AVPlayerItem(asset: loader.makeAsset())
         loaders[ObjectIdentifier(item)] = loader
-        return (register(item).item, "download")
+        return (register(item, song: track).item, "download")
     }
 
     // Gives the item a number and watches it for failure.
     // `presetToken`: the item already has its number and its audio mix (a blend item is prepared
     // completely before it is queued), so the equalizer is not asked again.
-    private func register(_ item: AVPlayerItem, presetToken: Int? = nil) -> (item: AVPlayerItem, token: Int) {
+    private func register(_ item: AVPlayerItem, presetToken: Int? = nil, song: Track? = nil) -> (item: AVPlayerItem, token: Int) {
         // Every song item comes through here (file, download or preloaded): the equalizer
         // gives it its audio mix when it is on, and remembers it so it can be switched on later.
         if let preset = presetToken {
             tokenCounter = max(tokenCounter, preset)
         } else {
             tokenCounter += 1
-            AppServices.equalizer?.attach(to: item, token: tokenCounter)
+            AppServices.equalizer?.attach(to: item, token: tokenCounter, track: song)
         }
         applyPitch(to: item)
         let key = ObjectIdentifier(item)
@@ -837,10 +837,12 @@ final class PlayerModel: ObservableObject {
             tokenCounter += 1
             let token = tokenCounter
             let wanted = upcoming.id
+            let previousTrack = queue.current?.track   // for even volume: where the level comes from
             pendingPreload = (token, wanted, Date())
             preloadTask = Task { [weak self] in
                 // The next song follows straight on from this one (gapless albums), so no fade-in from silence.
-                await equalizer.attachAndWait(to: item, token: token, continuesPrevious: true)
+                await equalizer.attachAndWait(to: item, token: token, continuesPrevious: true,
+                                               song: upcoming.track, previous: previousTrack)
                 guard let self = self, !Task.isCancelled, self.pendingPreload?.token == token,
                       self.player.currentItem != nil else { return }
                 self.installQueued(item, loader: loader, presetToken: token, id: wanted)
@@ -1991,7 +1993,8 @@ final class PlayerModel: ObservableObject {
         // Give it its number and audio mix now, while it is not in the queue.
         tokenCounter += 1
         let token = tokenCounter
-        if let equalizer = AppServices.equalizer { await equalizer.attachAndWait(to: blendItem, token: token, continuesPrevious: true) }
+        if let equalizer = AppServices.equalizer { await equalizer.attachAndWait(to: blendItem, token: token, continuesPrevious: true,
+                                                                  song: queue.itemAfterEnd()?.track, previous: queue.current?.track) }
         // Things may have changed while the item was built.
         if let reason = stale(outItem) {
             blendInFlight = []

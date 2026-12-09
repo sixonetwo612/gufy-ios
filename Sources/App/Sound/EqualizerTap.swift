@@ -112,6 +112,12 @@ struct EQTapContext {
     // Soft pause and play (SoftFadeAudio.swift): this tap's own volume factor, and which epoch it has seen.
     var softGain: Float = 1
     var softEpochSeen: Int = 0
+    // Even volume (Batch 8): the song's own level factor, applied after the EQ and before the limiter.
+    // The numbers come from makeMix; `even` is rebuilt in prepare (never on the audio thread).
+    var even: EvenGainRamp = EvenGainRamp(steady: 1)
+    var evenTarget: Float = 1                      // this song's factor
+    var evenFrom: Float = 1                        // the song before's factor (blend items only)
+    var hasEvenFrom: Bool = false
 }
 
 private let eqMaxChannels = 8
@@ -147,10 +153,17 @@ private let eqTapInit: MTAudioProcessingTapInitCallback = { _, clientInfo, stora
     // clientInfo is a small Int made by EQTap.makeMix: the item's number. Read it and free it here.
     var token = 0
     var continues = false
+    var evenTarget: Float = 1
+    var evenFrom: Float = 1
+    var hasEvenFrom = false
     if let raw = clientInfo {
+        // Slots: token, continues, even dB (Float bits), has-from, from dB (Float bits).
         let box = raw.assumingMemoryBound(to: Int.self)
         token = box[0]
         continues = box[1] != 0
+        evenTarget = EvenVolume.factor(db: Double(Float(bitPattern: UInt32(truncatingIfNeeded: box[2]))))
+        hasEvenFrom = box[3] != 0
+        evenFrom = EvenVolume.factor(db: Double(Float(bitPattern: UInt32(truncatingIfNeeded: box[4]))))
         box.deallocate()
     }
     let channelPointers = UnsafeMutablePointer<UnsafeMutablePointer<Float>>.allocate(capacity: eqMaxChannels)
@@ -181,6 +194,10 @@ private let eqTapInit: MTAudioProcessingTapInitCallback = { _, clientInfo, stora
                                     badBuffers: 0, limiterGain: limiterGain,
                                     limiterRelease: EQMath.limiterRelease(sampleRate: 44100),
                                     continuesPrevious: continues, fadeDone: 0, fadeTotal: 0))
+    ctx.pointee.evenTarget = evenTarget
+    ctx.pointee.evenFrom = evenFrom
+    ctx.pointee.hasEvenFrom = hasEvenFrom
+    ctx.pointee.even = EvenGainRamp(steady: evenTarget)
     storageOut.pointee = UnsafeMutableRawPointer(ctx)
 }
 
@@ -227,6 +244,14 @@ private let eqTapPrepare: MTAudioProcessingTapPrepareCallback = { tap, _, format
     // The limiter starts fresh for each song and format.
     ctx.pointee.limiterGain.pointee = 1
     ctx.pointee.limiterRelease = EQMath.limiterRelease(sampleRate: f.mSampleRate)
+    // Even volume: a blend item moves from the song before's level to its own; any other item starts at its own
+    // level (the fade-in hides the start).
+    if ctx.pointee.continuesPrevious && ctx.pointee.hasEvenFrom {
+        ctx.pointee.even = EvenGainRamp(from: ctx.pointee.evenFrom, to: ctx.pointee.evenTarget,
+                                        frames: EvenGainRamp.rampFrames(sampleRate: f.mSampleRate))
+    } else {
+        ctx.pointee.even = EvenGainRamp(steady: ctx.pointee.evenTarget)
+    }
     ctx.pointee.state.update(repeating: 0, count: eqMaxChannels * EQMath.maxSections * 2)
     ctx.pointee.seen = UInt64.max
     // The filters start cold (empty memory), so they must not jump to the settings: start flat and fade
@@ -452,11 +477,13 @@ private let eqTapProcess: MTAudioProcessingTapProcessCallback = { tap, frames, _
     eqRefresh(ctx, wait: false)
     let slots = EQMath.maxSections
     let frameCount = Int(framesOut.pointee)
-    // Flat settings: the audio passes untouched (and the filter memory is cleared for next time).
-    if EQMath.isFlat(current: ctx.pointee.current, slots: slots, rampLeft: ctx.pointee.rampLeft) {
+    let flat = EQMath.isFlat(current: ctx.pointee.current, slots: slots, rampLeft: ctx.pointee.rampLeft)
+    if flat && ctx.pointee.even.isUnity {
+        // Flat settings and no even-volume change: the audio passes untouched (and the filter memory is cleared).
         ctx.pointee.state.update(repeating: 0, count: eqMaxChannels * slots * 2)
         ctx.pointee.limiterGain.pointee = 1
     } else {
+        if flat { ctx.pointee.state.update(repeating: 0, count: eqMaxChannels * slots * 2) }
         let list = UnsafeMutableAudioBufferListPointer(bufferList)
         var channel = 0
         var limitCount = frameCount
@@ -469,28 +496,35 @@ private let eqTapProcess: MTAudioProcessingTapProcessCallback = { tap, frames, _
                 limitCount = min(limitCount, count)
                 ctx.pointee.channelPointers[limitChannels] = floats
                 limitChannels += 1
-                EQMath.processChannelRamped(samples: floats, count: count,
-                                            current: ctx.pointee.current, step: ctx.pointee.step,
-                                            rampLeft: ctx.pointee.rampLeft,
-                                            state: ctx.pointee.state + channel * slots * 2, slots: slots)
-                // Fail open: a broken filter must never mute the song. Bad numbers become silence for
-                // that buffer, the filter memory is cleared, and after 3 bad buffers the EQ stops for this song.
-                if EQSafety.scrub(floats, count: count) > 0 {
-                    ctx.pointee.state.update(repeating: 0, count: eqMaxChannels * slots * 2)
-                    ctx.pointee.badBuffers += 1
-                    if ctx.pointee.badBuffers >= 3 { ctx.pointee.active = false }
+                if !flat {
+                    EQMath.processChannelRamped(samples: floats, count: count,
+                                                current: ctx.pointee.current, step: ctx.pointee.step,
+                                                rampLeft: ctx.pointee.rampLeft,
+                                                state: ctx.pointee.state + channel * slots * 2, slots: slots)
+                    // Fail open: a broken filter must never mute the song. Bad numbers become silence for
+                    // that buffer, the filter memory is cleared, and after 3 bad buffers the EQ stops for this song.
+                    if EQSafety.scrub(floats, count: count) > 0 {
+                        ctx.pointee.state.update(repeating: 0, count: eqMaxChannels * slots * 2)
+                        ctx.pointee.badBuffers += 1
+                        if ctx.pointee.badBuffers >= 3 { ctx.pointee.active = false }
+                    }
                 }
             }
             channel += 1
         }
-        // Peak limiter over all channels together, then the soft limiter as a last backstop.
+        // Even volume: after the filters, before the limiter (so a boost can never clip).
         if limitChannels > 0 {
+            ctx.pointee.even.apply(channels: UnsafePointer(ctx.pointee.channelPointers),
+                                   channelCount: limitChannels, count: limitCount)
+            // Peak limiter over all channels together, then the soft limiter as a last backstop.
             EQMath.limit(channels: UnsafePointer(ctx.pointee.channelPointers), channelCount: limitChannels,
                          count: limitCount, gain: ctx.pointee.limiterGain, release: ctx.pointee.limiterRelease)
         }
-        ctx.pointee.rampLeft = EQMath.advanceRamp(current: ctx.pointee.current, step: ctx.pointee.step,
-                                                  target: ctx.pointee.target, slots: slots,
-                                                  rampLeft: ctx.pointee.rampLeft, frames: frameCount)
+        if !flat {
+            ctx.pointee.rampLeft = EQMath.advanceRamp(current: ctx.pointee.current, step: ctx.pointee.step,
+                                                      target: ctx.pointee.target, slots: slots,
+                                                      rampLeft: ctx.pointee.rampLeft, frames: frameCount)
+        }
     }
     fadeInStage(ctx, bufferList, frameCount: frameCount)
     softFadeStage(ctx, bufferList, frameCount: frameCount)
@@ -502,10 +536,16 @@ enum EQTap {
     // An audio mix that runs the voice stage and the equalizer on this track, or nil if the tap could
     // not be made. `token` is the item's number (PlayerModel's), so only the right item gets the voice.
     // `continuesPreviousAudio`: this item carries on from the song before (an AutoMix blend), so no fade-in.
-    static func makeMix(for track: AVAssetTrack, token: Int, continuesPreviousAudio: Bool = false) -> AVAudioMix? {
-        let box = UnsafeMutablePointer<Int>.allocate(capacity: 2)
+    static func makeMix(for track: AVAssetTrack, token: Int, continuesPreviousAudio: Bool = false,
+                        evenDB: Double = 0, evenFromDB: Double? = nil) -> AVAudioMix? {
+        // The small box the tap reads in its init callback (and frees there): token, continues,
+        // even dB, has-from, from dB. The dB values travel as Float bit patterns.
+        let box = UnsafeMutablePointer<Int>.allocate(capacity: 5)
         box.initialize(to: token)
         (box + 1).initialize(to: continuesPreviousAudio ? 1 : 0)
+        (box + 2).initialize(to: Int(Float(evenDB).bitPattern))
+        (box + 3).initialize(to: evenFromDB != nil ? 1 : 0)
+        (box + 4).initialize(to: Int(Float(evenFromDB ?? 0).bitPattern))
         var callbacks = MTAudioProcessingTapCallbacks(
             version: kMTAudioProcessingTapCallbacksVersion_0,
             clientInfo: UnsafeMutableRawPointer(box),
