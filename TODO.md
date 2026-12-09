@@ -13,6 +13,13 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
 - Job limit is 75 minutes: a full run plus one rerun went over 45.
 
 ## For Zima
+- Batch 8 built 2026-12-09 (`next`, not yet released). Phone checks: island sleep countdown, up next and lyric line in the big island (height not clipped);
+  lyrics on the lock screen follow the song; big home widget and lock-screen mood button look right and start a mix; swipe the cover sideways to skip
+  (must not fight double-tap, hold menu, pull-down); up next strip, beat pulse, mix point tick; Home shelves (Unreleased, mood tiles, albums not finished,
+  on this day refreshes after plays); listening clock bars centred; even volume by ear (loud and quiet songs, AutoMix blend glides over 1 s, no clicks);
+  Downloads "Kept automatically" (liked + recent N, a failed download retries); button haptics on/off; VoiceOver by ear (sleep timer reads
+  "12 minutes left" without the raw digits, cover rotor has Next/Previous song, mood button hint, "Up next:" not too repetitive).
+  Flaky UI tests: AutoMixSettingsUITests (Natural option) and QueueEditUITests drag fail first try and pass on Xcode's retry; need a hierarchy dump to fix.
 - Leftovers cleared 2026-12-08 (branches `lo-queue` + `lo-party` merged into `next`, full CI 48121462088 green; released with the lyric fix in the main build after it). Phone checks:
   More like this > Play closes the More sheet. Party: skip a guest's song at once, and swipe another out of Up next: both leave the guests' list within 3 s.
   Back up settings > change the equalizer or theme > Restore: it changes back at once, no reopen. Search a word with no library lyric hits: no gap under the sections.
@@ -333,7 +340,7 @@ Wanted, in build batches (S small, M medium, L large):
       review share picture and the Storage page's Clear buttons were only checked by UI tests, not looked at; restore now
       reloads EQ, edge line, AutoMix and looks at once (stem levels and pinned Home items still need a reopen). (Restore and
       Clear Other fixed 2026-12-08.)
-- [ ] Batch 8, picked 2026-12-08 from "Maybe later" (not started):
+- [x] Batch 8, picked 2026-12-08 from "Maybe later" (built 2026-12-09 on branch `b8`, merged into `next`; full CI 48207652878: 83 of 86 green, the 3 UI test fixes green in 48220530700; not yet released; phone checks under "For Zima"):
       Island and lock screen, each its own on/off option in Settings: island sleep timer, up next in the big island, lyric line
       in the island, big home screen widget, lock screen mood button, and (new) lyrics on the lock screen.
       Now Playing: swipe the cover to skip, mix point on the progress bar; as options: cover pulses on the beat, up next strip.
