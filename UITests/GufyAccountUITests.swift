@@ -29,7 +29,8 @@ final class GufyAccountUITests: XCTestCase {
 
         let link = element(app, "gufyAccountLink")
         var tries = 0
-        while !(link.exists && link.isHittable) && tries < 8 { app.swipeUp(); tries += 1 }
+        // Settings has grown (Batch 8 added about ten rows), so allow plenty of swipes.
+        while !(link.exists && link.isHittable) && tries < 30 { app.swipeUp(); tries += 1 }
         XCTAssertTrue(link.waitForExistence(timeout: 10))
         link.tap()
 

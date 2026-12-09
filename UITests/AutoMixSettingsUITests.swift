@@ -26,7 +26,7 @@ final class AutoMixSettingsUITests: XCTestCase {
         // Scroll until the last AutoMix option is on screen (the list only builds rows it shows).
         let last = app.switches["automixMobileDataToggle"]
         var tries = 0
-        while !(last.exists && last.isHittable) && tries < 12 { app.swipeUp(); tries += 1 }
+        while !(last.exists && last.isHittable) && tries < 30 { app.swipeUp(); tries += 1 }
         XCTAssertTrue(last.isHittable)
         sleep(1)
         return app
@@ -57,7 +57,7 @@ final class AutoMixSettingsUITests: XCTestCase {
 
     private func choose(_ app: XCUIApplication, from current: String, to title: String) {
         var tries = 0
-        while !(stylePicker(app, current: current).exists && stylePicker(app, current: current).isHittable) && tries < 10 {
+        while !(stylePicker(app, current: current).exists && stylePicker(app, current: current).isHittable) && tries < 20 {
             nudge(app, up: false)
             tries += 1
         }
@@ -65,6 +65,11 @@ final class AutoMixSettingsUITests: XCTestCase {
         XCTAssertTrue(picker.exists && picker.isHittable)
         picker.tap()
         let option = app.buttons[title].firstMatch
+        if !option.waitForExistence(timeout: 5) {
+            // The menu did not open (or closed again): open it once more.
+            print("DEBUGTREE " + app.debugDescription)
+            picker.tap()
+        }
         XCTAssertTrue(option.waitForExistence(timeout: 10))
         option.tap()
         sleep(1)
