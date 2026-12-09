@@ -12,9 +12,16 @@ struct HistoryArchive: Codable, Equatable {
         // Earliest play of this song folded in (seconds since 1970). nil in rows written before batch 7: their first
         // play is unknown ("over 2 years ago") and stays unknown, even when newer plays are folded in later.
         var first: Int? = nil
+        // Batch 9b: how many of `plays` / `seconds` came from imported plays (nil = none), so "Remove imported
+        // plays" can take them out of the archive again. Always <= plays / seconds.
+        var importedPlays: Int? = nil
+        var importedSeconds: Int? = nil
     }
     var rows: [Row] = []
     var days: [String] = []      // "yyyy-MM-dd", sorted, no repeats
+    // Batch 9b: days in `days` that only imported plays gave (sorted, nil = none). A day leaves this list as soon as
+    // one of the app's own plays is folded into it; removing imported plays drops these days from `days`.
+    var importedDays: [String]? = nil
 
     var plays: Int { rows.reduce(0) { $0 + $1.plays } }
     var seconds: Int { rows.reduce(0) { $0 + $1.seconds } }
@@ -62,6 +69,23 @@ actor HistoryStore {
         try? handle.write(contentsOf: data)
     }
 
+    // Batch 9b (B2). Adds imported plays (every record has `imported == true`). Rules that must always hold:
+    //  - history.jsonl stays in time order (compact() reads only its first line): the new records are merged into
+    //    the file by time (equal times: the plays already there first), and the file is written once, atomically.
+    //  - Nothing already in the file changes or is lost; own lines are written back byte for byte as decoded+encoded.
+    //  - Afterwards compact(now:) runs, so imported plays older than keepDays go to the archive like any other play
+    //    (merge counts them in importedPlays/importedSeconds/importedDays).
+    func addImported(_ records: [PlayRecord], now: Date, calendar: Calendar = .current) {
+        // TODO(B2)
+    }
+
+    // Batch 9b (B2). Takes every imported play out again: drops `imported == true` lines from history.jsonl
+    // (one atomic write), subtracts importedPlays/importedSeconds from archive rows (a row left with 0 plays goes),
+    // removes `importedDays` from `days` and clears it. Returns how many plays were removed (file + archive).
+    func removeImported() -> Int {
+        return 0 // TODO(B2)
+    }
+
     func snapshot() -> HistorySnapshot {
         return HistorySnapshot(records: readRecords(), archive: readArchive())
     }
@@ -90,6 +114,8 @@ actor HistoryStore {
     }
 
     // Adds old plays to an archive (pure, so it can be tested).
+    // Batch 9b (B2): an imported record also adds to the row's importedPlays/importedSeconds, and its day joins
+    // importedDays when that day was not in `days` before; an own record's day leaves importedDays.
     static func merge(archive: HistoryArchive, old: [PlayRecord], calendar: Calendar) -> HistoryArchive {
         var result = archive
         var index: [String: Int] = [:]

@@ -92,6 +92,8 @@ struct GufyApp: App {
         stems.player = playing
         _stemMixer = StateObject(wrappedValue: stems)
         AppServices.stem = stems
+        // Crossfeed for headphones (Batch 9b): follows its settings and the audio output, at events only.
+        CrossfeedAudio.start()
         // The user's own moving covers: the store gets the server client (not in the demo).
         if !demo {
             OwnMotionCoverStore.shared.configure(client: signedIn.client, isSignedIn: { [weak signedIn] in signedIn?.username != nil })

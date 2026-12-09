@@ -1,6 +1,6 @@
 import Foundation
 
-// Phase 12 batch 9a: where the new choices are saved (UserDefaults.standard, read with @AppStorage).
+// Phase 12 batch 9a and 9b: where the new choices are saved (UserDefaults.standard, read with @AppStorage).
 // The Settings rows for all of them live in SettingsView.swift (written once, in the contract commit).
 enum Batch9Keys {
     // Trackers (fan-made Google Sheets of an artist's unreleased songs).
@@ -13,6 +13,22 @@ enum Batch9Keys {
     // Pictures.
     static let sheetGifs = "b9.sheetGifs"                     // Bool: tracker tiles show the sheet's moving glow. Default true
     static let altCoverSeconds = "b9.altCoverSeconds"         // Int, one of altCoverChoices: seconds per alternate cover, 0 = off. Default 8
+
+    // Batch 9b: headphones and sleep.
+    static let crossfeed = "b9.crossfeed"                     // Bool: crossfeed for headphones. Default false
+    static let crossfeedStrength = "b9.crossfeedStrength"     // Double, one of CrossfeedMath.strengths. Default 0.3
+    static let crossfeedHeadphonesOnly = "b9.crossfeedHeadphonesOnly" // Bool: only while headphones are the output. Default true
+    static let soundbed = "b9.soundbed"                       // Bool: the sleep timer's last song melts into a soundbed. Default false
+    static let soundbedKind = "b9.soundbedKind"               // String, SoundbedKind.rawValue ("rain", "noise"). Default "rain"
+    static let soundbedMinutes = "b9.soundbedMinutes"         // Int, one of soundbedMinuteChoices: how long it holds. Default 10
+
+    static let crossfeedDefault = false
+    static let crossfeedStrengthDefault = 0.3
+    static let crossfeedHeadphonesOnlyDefault = true
+    static let soundbedDefault = false
+    static let soundbedKindDefault = "rain"
+    static let soundbedMinutesDefault = 10
+    static let soundbedMinuteChoices = [5, 10, 20, 30]
 
     static let fireBadgeDefault = true
     static let fanCountsDefault = true

@@ -424,6 +424,41 @@ Wanted, in build batches (S small, M medium, L large):
       9b NEXT, imports and sound: Playlist import (M, Spotify/Apple Music/YouTube exports, M3U, pasted "Artist - Title";
       playlist_import.rs), Listening history import (M, Spotify, Last.fm, ListenBrainz; history_import.rs), Crossfeed for
       headphones (M, crossfeed.rs), Sleep soundbed (S, last song melts into rain/soft noise at sleep timer end).
+      9b PLAN (2026-12-09). Branch `b9b` from `next`, builders branch off `b9b`; every check is CI (quick compile, then
+      the class filter, poll every 5 min). Desktop facts: playlist_import.rs reads CSV/TSV (UTF-8/16 BOM, heading lists),
+      M3U (#EXTINF) and pasted lines only; Spotify JSON, Apple Music XML and YouTube are new here. history_import.rs:
+      Spotify extended + yearly, ListenBrainz JSON/JSONL, Last.fm CSV; 30 s minimum; dedupe 120 s against own plays.
+      The desktop has no sleep timer or noise: the soundbed is designed fresh (generated noise, no sound files).
+      Decisions: playlists are made on Plex (`AppModel.createPlaylist`). Imported plays are matched to library tracks
+      and appended to history.jsonl as normal `PlayRecord`s with a new optional `i: true` flag (old lines still decode);
+      unmatched plays are counted, not stored; imported plays never scrobble; "Remove imported plays" drops the `i` ones.
+      No zip reading (iOS has no zip API): pick the .json/.csv files (several at once). YouTube Takeout playlist files only
+      hold video ids: say so and suggest a TuneMyMusic/Exportify CSV. Crossfeed = desktop maths (one pole at 700 Hz,
+      amount 0.3, scale 1/(1+amount)), strengths 0.2/0.3/0.45, "Only on headphones" (default on), a stage in the EQ tap
+      right after the stem stage, stereo only, amount glides over 1024 frames so switching never clicks.
+      Soundbed: when the sleep timer ends the last song, rain or soft (brown) noise fades in over its last 20 s while the
+      song plays out, holds for 5/10/20/30 min, then fades out over 30 s and the engine stops (no work after that).
+      Step 0, contract (main session, one commit on b9b): Batch9Options keys (crossfeed, strength, headphones only,
+        soundbed, kind, minutes), PlayRecord `i` flag + decode test, Core/ImportModels.swift, Core stubs with exact doc
+        comments (ImportText, PlaylistImport, ImportMatch, ImportTime, HistoryImport, SoundbedMath) and skipped pinning
+        tests, CrossfeedMath.swift + CrossfeedAudio.swift + the tap hook written in full with CrossfeedMathTests, App
+        view stubs, and all hook lines in shared files (SettingsView sections + SettingsIndex entries, RootView routes
+        `-OpenPage import:playlist|history`), so no builder touches a shared file.
+      Wave 1, local worker (check = file exists, CI later), exact examples given:
+        L1 ImportText.swift: list-number strip, "Artist - Title" split (- – —), duration text (ms/s/m:ss).
+        L2 SoundbedMath.swift envelope: gain at time t for fade-in / hold / fade-out.
+      Wave 1, builders in parallel (worktrees, one file set each):
+        B1 HARD Core PlaylistImport.swift (CSV/TSV, M3U, lines, Spotify Playlist*.json, Apple Music XML plist, YouTube
+           detection) + ImportMatch.swift (desktop scoring on Track: title key, artist names, length within 25 s,
+           +5 album, +2 lossless, first wins a tie); un-skip PlaylistImportTests, ImportMatchTests.
+        B2 HARD Core HistoryImport.swift + ImportTime.swift (Spotify extended/yearly, ListenBrainz, Last.fm CSV, the five
+           date forms, 30 s minimum, dedupe) + HistoryStore import/remove-imported; un-skip HistoryImportTests.
+        B3 App/Imports/*: playlist import page (file picker + paste box, preview matched/unmatched, name, make on Plex),
+           history import page (pick files, summary, add, remove imported), ImportUITests (paste + fixture, no network).
+        B4 App/Sleep/* + SleepTimer.swift: SoundbedPlayer (AVAudioEngine source node, rain/brown noise from
+           SoundbedMath generators), sleep-timer hook, Low Power safe; SoundbedMathTests generators; Batch9bSound UI test.
+      After merges: full CI on b9b, merge into next. Not checkable here: real exports from Spotify/Last.fm/ListenBrainz,
+      how crossfeed and the soundbed sound, the file picker.
       9c, friends on the Gufy server (needs server work): Friends now playing (M), Listen along (L, in sync, emoji reactions on
       the beat), Blend with a friend (M, weekly, AutoMix order).
       9d, daily and share: Daily rediscovery (S, one forgotten song a day with why, share card), Song DNA card (S, tempo/key/

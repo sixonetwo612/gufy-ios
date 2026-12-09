@@ -23,6 +23,13 @@ struct SettingsView: View {
     @AppStorage(Batch9Keys.fanCounts) private var fanCounts = Batch9Keys.fanCountsDefault
     @AppStorage(Batch9Keys.alsoLike) private var alsoLike = Batch9Keys.alsoLikeDefault
     @AppStorage(Batch9Keys.sheetGifs) private var sheetGifs = Batch9Keys.sheetGifsDefault
+    // Batch 9b
+    @AppStorage(Batch9Keys.crossfeed) private var crossfeed = Batch9Keys.crossfeedDefault
+    @AppStorage(Batch9Keys.crossfeedStrength) private var crossfeedStrength = Batch9Keys.crossfeedStrengthDefault
+    @AppStorage(Batch9Keys.crossfeedHeadphonesOnly) private var crossfeedHeadphonesOnly = Batch9Keys.crossfeedHeadphonesOnlyDefault
+    @AppStorage(Batch9Keys.soundbed) private var soundbed = Batch9Keys.soundbedDefault
+    @AppStorage(Batch9Keys.soundbedKind) private var soundbedKind = Batch9Keys.soundbedKindDefault
+    @AppStorage(Batch9Keys.soundbedMinutes) private var soundbedMinutes = Batch9Keys.soundbedMinutesDefault
     @AppStorage(GaplessRules.gaplessKey) private var gapless = true
     @AppStorage(GaplessRules.skipSilenceKey) private var skipSilence = true
     @AppStorage(SongsAhead.key) private var songsAhead = SongsAhead.standard
@@ -83,6 +90,10 @@ struct SettingsView: View {
         switch entry.id {
         case "alarm.wake":
             return wake.isSupported ? entry.id : nil
+        case "sound.crossfeedStrength", "sound.crossfeedHeadphones":
+            return crossfeed ? entry.id : "sound.crossfeed"
+        case "sleep.soundbedKind", "sleep.soundbedMinutes":
+            return soundbed ? entry.id : "sleep.soundbed"
         case "plex.refresh":
             return (!model.isFake && model.phase == .ready) ? entry.id : "plex.songs"
         case "downloads.mobileQuality":
@@ -318,6 +329,57 @@ struct SettingsView: View {
                     Text("Artists and trackers")
                 } footer: {
                     Text("Trackers are public Google Sheets that list an artist's songs by era, with leaks and news. Fire marks the server's most played songs of the last 30 days. Fan counts and Fans also like come from Deezer.")
+                }
+
+                // Batch 9b
+                Section {
+                    NavigationLink("Import a playlist") { ImportPlaylistView() }
+                        .accessibilityIdentifier("importPlaylistLink")
+                        .id("import.playlist")
+                    NavigationLink("Import listening history") { ImportHistoryView() }
+                        .accessibilityIdentifier("importHistoryLink")
+                        .id("import.history")
+                } header: {
+                    Text("Import")
+                } footer: {
+                    Text("Playlists from Spotify, Apple Music, YouTube Music (via a converter), M3U or a plain list of songs become Plex playlists. Listening history from Spotify, Last.fm or ListenBrainz joins your stats; only songs in your library count.")
+                }
+
+                Section {
+                    Toggle("Crossfeed", isOn: $crossfeed)
+                        .accessibilityIdentifier("crossfeedToggle")
+                        .id("sound.crossfeed")
+                    if crossfeed {
+                        Picker("Crossfeed strength", selection: $crossfeedStrength) {
+                            ForEach(CrossfeedMath.strengths.indices, id: \.self) { i in
+                                Text(CrossfeedMath.strengthLabels[i]).tag(CrossfeedMath.strengths[i])
+                            }
+                        }
+                        .accessibilityIdentifier("crossfeedStrengthPicker")
+                        .id("sound.crossfeedStrength")
+                        Toggle("Only on headphones", isOn: $crossfeedHeadphonesOnly)
+                            .accessibilityIdentifier("crossfeedHeadphonesToggle")
+                            .id("sound.crossfeedHeadphones")
+                    }
+                    Toggle("Sleep soundbed", isOn: $soundbed)
+                        .accessibilityIdentifier("soundbedToggle")
+                        .id("sleep.soundbed")
+                    if soundbed {
+                        Picker("Soundbed sound", selection: $soundbedKind) {
+                            ForEach(SoundbedKind.allCases) { kind in Text(kind.label).tag(kind.rawValue) }
+                        }
+                        .accessibilityIdentifier("soundbedKindPicker")
+                        .id("sleep.soundbedKind")
+                        Picker("Soundbed length", selection: $soundbedMinutes) {
+                            ForEach(Batch9Keys.soundbedMinuteChoices, id: \.self) { m in Text("\(m) min").tag(m) }
+                        }
+                        .accessibilityIdentifier("soundbedMinutesPicker")
+                        .id("sleep.soundbedMinutes")
+                    }
+                } header: {
+                    Text("Headphones and sleep")
+                } footer: {
+                    Text("Crossfeed mixes a little of each side into the other, so music on headphones sounds more like speakers. Sleep soundbed: when the sleep timer ends, the last song melts into rain or soft noise, which then fades away.")
                 }
 
                 Section {

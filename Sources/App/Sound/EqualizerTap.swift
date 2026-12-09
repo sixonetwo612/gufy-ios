@@ -118,6 +118,8 @@ struct EQTapContext {
     var evenTarget: Float = 1                      // this song's factor
     var evenFrom: Float = 1                        // the song before's factor (blend items only)
     var hasEvenFrom: Bool = false
+    // Crossfeed for headphones (Batch 9b, CrossfeedAudio.swift): stereo only, right after the stem stage.
+    var crossfeed = CrossfeedState()
 }
 
 private let eqMaxChannels = 8
@@ -241,6 +243,9 @@ private let eqTapPrepare: MTAudioProcessingTapPrepareCallback = { tap, _, format
     if ctx.pointee.active, channels == 2, let layout = StemRates.layout(rate: Int(f.mSampleRate)) {
         ctx.pointee.stem = StemProcessor(size: layout.size, hop: layout.hop)
     }
+    // Crossfeed: cold filters, the amount wanted right now (no glide at a song start).
+    ctx.pointee.crossfeed.reset(sampleRate: f.mSampleRate,
+                                amount: Float(bitPattern: crossfeedAmountBits.load(ordering: .relaxed)))
     // The limiter starts fresh for each song and format.
     ctx.pointee.limiterGain.pointee = 1
     ctx.pointee.limiterRelease = EQMath.limiterRelease(sampleRate: f.mSampleRate)
@@ -414,6 +419,20 @@ private func meterStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList:
 }
 
 // Fades the first ~20 ms after prepare in from silence (pure maths: SmoothTransition). Nothing allocates.
+// Crossfeed (Batch 9b): stereo items only; passes untouched while off (CrossfeedState's rules).
+private func crossfeedStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList: UnsafeMutablePointer<AudioBufferList>,
+                            frameCount: Int) {
+    guard ctx.pointee.channels == 2, frameCount > 0 else { return }
+    let target = Float(bitPattern: crossfeedAmountBits.load(ordering: .relaxed))
+    if target == 0 && ctx.pointee.crossfeed.amount == 0 { return }
+    let list = UnsafeMutableAudioBufferListPointer(bufferList)
+    guard list.count >= 2, let left = list[0].mData, let right = list[1].mData else { return }
+    let count = min(frameCount, Int(list[0].mDataByteSize) / MemoryLayout<Float>.size,
+                    Int(list[1].mDataByteSize) / MemoryLayout<Float>.size)
+    ctx.pointee.crossfeed.process(left: left.assumingMemoryBound(to: Float.self),
+                                  right: right.assumingMemoryBound(to: Float.self), count: count, target: target)
+}
+
 private func fadeInStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList: UnsafeMutablePointer<AudioBufferList>,
                          frameCount: Int) {
     let total = ctx.pointee.fadeTotal
@@ -474,6 +493,7 @@ private let eqTapProcess: MTAudioProcessingTapProcessCallback = { tap, frames, _
     if !ctx.pointee.active { return }
     voiceStage(ctx, bufferList, frameCount: Int(framesOut.pointee), range: range)
     stemStage(ctx, bufferList, frameCount: Int(framesOut.pointee), range: range)
+    crossfeedStage(ctx, bufferList, frameCount: Int(framesOut.pointee))
     eqRefresh(ctx, wait: false)
     let slots = EQMath.maxSections
     let frameCount = Int(framesOut.pointee)
