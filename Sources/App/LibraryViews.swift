@@ -291,6 +291,8 @@ struct HomeView: View {
                         }
                     }
 
+                    HomeShelves()
+
                     if !model.index.playlists.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {
                             VelvetSectionTitle("Playlists")

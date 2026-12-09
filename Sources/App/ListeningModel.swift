@@ -95,6 +95,12 @@ final class ListeningModel: ObservableObject {
         return usage
     }
 
+    // The whole play history once it has finished loading (Home shelves read it).
+    func historySnapshot() async -> HistorySnapshot {
+        await seedTask?.value
+        return await history.snapshot()
+    }
+
     // What smart shuffle needs for these songs, or nil when the user chose plain shuffle.
     func shuffleContext(for tracks: [Track]) -> SmartShuffleContext? {
         guard SmartShuffleSetting.isOn else { return nil }
