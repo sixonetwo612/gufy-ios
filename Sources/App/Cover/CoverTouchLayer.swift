@@ -62,7 +62,7 @@ struct CoverTouchLayer: View {
             .contextMenu(menuItems: { menu }, preview: { stillCover })
             .overlay { heart }
             .overlay(alignment: .bottom) { messageLine }
-            .sensoryFeedback(.impact(weight: .light), trigger: tick)
+            .controlHaptic(trigger: tick)
             .onChange(of: listening.likeMessage) { _, text in showMessage(text) }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Cover of \(track.album), \(track.artist)")

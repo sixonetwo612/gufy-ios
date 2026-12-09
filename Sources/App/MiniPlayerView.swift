@@ -82,8 +82,8 @@ struct MiniPlayerView: View {
             .reportsEdgeBarFrame()
             .padding(.horizontal, inAccessory ? 0 : 12)
             .padding(.bottom, inAccessory ? 0 : 4)
-            .sensoryFeedback(.impact(weight: .light), trigger: player.isPlaying)
-            .sensoryFeedback(.impact(weight: .light), trigger: skipTick)
+            .controlHaptic(trigger: player.isPlaying)
+            .controlHaptic(trigger: skipTick)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("miniPlayer")
         }

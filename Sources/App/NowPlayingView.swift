@@ -335,8 +335,8 @@ struct NowPlayingView: View {
             .buttonStyle(.plain)
             .foregroundColor(Velvet.Color.text)
         }
-        .sensoryFeedback(.impact(weight: .light), trigger: player.isPlaying)
-        .sensoryFeedback(.impact(weight: .light), trigger: skipTick)
+        .controlHaptic(trigger: player.isPlaying)
+        .controlHaptic(trigger: skipTick)
     }
 
     // One row of small icons along the bottom.

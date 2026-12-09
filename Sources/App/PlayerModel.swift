@@ -1175,7 +1175,7 @@ final class PlayerModel: ObservableObject {
         let tracks = app.index.tracks
         guard !tracks.isEmpty else { return }
         lastShake = now
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        Haptics.lightTap()
         Log.shared.write("shake shuffle")
         playShuffled(tracks: tracks)
     }

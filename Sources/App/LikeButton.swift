@@ -21,7 +21,7 @@ struct LikeButton: View {
                 .frame(width: 44, height: 44)
         }
         .buttonStyle(.plain)
-        .sensoryFeedback(.impact(weight: .light), trigger: tick)
+        .controlHaptic(trigger: tick)
         .accessibilityLabel(liked ? "Unlike" : "Like")
         .accessibilityIdentifier("likeButton")
         .accessibilityValue(liked ? "liked" : "not liked")
