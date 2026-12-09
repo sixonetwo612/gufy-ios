@@ -58,10 +58,6 @@ final class MomentMathTests: XCTestCase {
 
 // Batch 9d, B3: pins MomentMath.levels. Skipped until B3 builds it (remove the skip line in setUpWithError).
 final class MomentLevelsTests: XCTestCase {
-    override func setUpWithError() throws {
-        throw XCTSkip("9d B3: MomentMath.levels not built yet")
-    }
-
     private func sine(hz: Double, seconds: Double, rate: Double = 44_100, amp: Float = 1) -> [Float] {
         (0..<Int(seconds * rate)).map { amp * Float(sin(2 * Double.pi * hz * Double($0) / rate)) }
     }

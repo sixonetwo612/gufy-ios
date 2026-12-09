@@ -1351,7 +1351,7 @@ final class PlayerModel: ObservableObject {
 
     // The song's file when it is on disk. An original file is good whatever the quality
     // setting is now; the smaller version only counts when it is what we want.
-    private func readyFile(for track: Track) -> URL? {
+    func readyFile(for track: Track) -> URL? {   // Batch 9d: moments read the song's local file
         // A downloaded file always comes first (no prefetch is needed for it).
         if let saved = downloads?.store.file(forTrack: track.key) { return saved }
         if app.isFake { return FakeTone.file(for: track, in: fakeFolder) }
