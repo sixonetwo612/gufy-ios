@@ -62,7 +62,7 @@ enum TrackerParse {
 
     // The eras of a tab, in the order each era name first appears. `rows` come from CSVTable.parse.
     // Columns: the first row for which columns(fromHeader:) is non-nil, else Columns.standard. Headings: that row's
-    // cells' first lines, trimmed, else standardHeadings; a missing heading is "Column N" (N = column index + 1).
+    // cells' first lines, trimmed, else standardHeadings; a missing or empty heading is "Column N" (N = column index + 1).
     // For each row, in order:
     //  1. If isSummaryRow(first cell trimmed): remember a pending summary for the NEXT new era —
     //     names = the name cell's lines after the first, trimmed, empty ones dropped; subtitle = names joined ", ";
@@ -148,7 +148,8 @@ enum TrackerParse {
             for index in 0..<row.count {
                 let value = sheetValue(row[index])
                 if value.isEmpty || isNA(value) { continue }
-                let heading = index < headings.count ? headings[index] : "Column \(index + 1)"
+                let named = index < headings.count ? headings[index] : ""
+                let heading = named.isEmpty ? "Column \(index + 1)" : named
                 cells.append(TrackerCell(heading: heading, value: value))
             }
             let song = TrackerSong(
