@@ -15,13 +15,17 @@ final class Batch9bSoundUITests: XCTestCase {
         let toggle = app.switches[id]
         // Rows off screen are not in the tree: look downwards, then back upwards.
         var tries = 0
-        while !toggle.exists && tries < 8 { app.swipeUp(); tries += 1 }
+        while !(toggle.exists && toggle.isHittable) && tries < 8 { app.swipeUp(); tries += 1 }
         tries = 0
-        while !toggle.exists && tries < 16 { app.swipeDown(); tries += 1 }
+        while !(toggle.exists && toggle.isHittable) && tries < 16 { app.swipeDown(); tries += 1 }
         XCTAssertTrue(toggle.exists, id)
-        if (toggle.value as? String == "1") != on {
-            // Tap the switch itself at the right edge of the row, not the label.
-            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        // Let the list stop moving, then tap the switch itself at the row's right side; tap once more if it missed.
+        Thread.sleep(forTimeInterval: 1.5)
+        let want = on ? "1" : "0"
+        for _ in 0..<2 where toggle.exists && (toggle.value as? String) != want {
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+            let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", want), object: toggle)
+            _ = XCTWaiter().wait(for: [done], timeout: 4)
         }
     }
 
