@@ -3,8 +3,6 @@ import XCTest
 
 // Batch 9a, L1: pins FanCount. Skipped until L1 builds it.
 final class FanCountTests: XCTestCase {
-    override func setUpWithError() throws { throw XCTSkip("until L1") }
-
     func testShort() {
         let cases: [(Int, String)] = [
             (-5, "0"), (0, "0"), (950, "950"), (999, "999"), (1000, "1K"), (1234, "1.2K"), (1299, "1.2K"),

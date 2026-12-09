@@ -9,8 +9,11 @@ enum ArtistReach: String, CaseIterable {
 
     // "Underground", "Rising", "Mainstream".
     var label: String {
-        // TODO(L1)
-        return ""
+        switch self {
+        case .underground: return "Underground"
+        case .rising: return "Rising"
+        case .mainstream: return "Mainstream"
+        }
     }
 }
 
@@ -23,21 +26,36 @@ enum FanCount {
     // 25_999 -> "25.9K", 250_400 -> "250K", 999_999 -> "999K", 1_000_000 -> "1M", 1_234_567 -> "1.2M",
     // 12_000_000 -> "12M", 150_500_000 -> "150M", 1_500_000_000 -> "1.5B".
     static func short(_ count: Int) -> String {
-        // TODO(L1)
-        return ""
+        if count < 0 { return "0" }
+        if count < 1000 { return String(count) }
+        // Pick the unit (1,000 / 1,000,000 / 1,000,000,000) and its letter suffix.
+        let (unit, suffix): (Int, String)
+        if count < 1_000_000 {
+            (unit, suffix) = (1_000, "K")
+        } else if count < 1_000_000_000 {
+            (unit, suffix) = (1_000_000, "M")
+        } else {
+            (unit, suffix) = (1_000_000_000, "B")
+        }
+        let tenths = count / (unit / 10)
+        if tenths >= 1000 || tenths % 10 == 0 {
+            return "\(tenths / 10)" + suffix
+        }
+        return "\(tenths / 10).\(tenths % 10)" + suffix
     }
 
     // Below 25,000 fans -> .underground; below 500,000 -> .rising; else .mainstream.
     // 0 -> underground, 24_999 -> underground, 25_000 -> rising, 499_999 -> rising, 500_000 -> mainstream.
     static func reach(fans: Int) -> ArtistReach {
-        // TODO(L1)
-        return .underground
+        if fans < 25_000 { return .underground }
+        if fans < 500_000 { return .rising }
+        return .mainstream
     }
 
     // The line under an artist's name: "<short> fans · <reach label>", "fan" when the count is exactly 1.
     // 1 -> "1 fan · Underground", 1_234_567 -> "1.2M fans · Mainstream", 30_000 -> "30K fans · Rising".
     static func fansLine(_ fans: Int) -> String {
-        // TODO(L1)
-        return ""
+        let count = fans == 1 ? "1 fan" : short(fans) + " fans"
+        return count + " · " + reach(fans: fans).label
     }
 }

@@ -3,8 +3,6 @@ import XCTest
 
 // Batch 9a, L3: pins FireMatch. Skipped until L3 builds it.
 final class FireMatchTests: XCTestCase {
-    override func setUpWithError() throws { throw XCTSkip("until L3") }
-
     private func hot(_ rank: Int, _ title: String, _ artist: String) -> HotSong {
         HotSong(rank: rank, title: title, artist: artist, plays: 10 * rank, listeners: rank)
     }

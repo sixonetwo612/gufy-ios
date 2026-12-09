@@ -19,8 +19,8 @@ enum FireMatch {
 
     // The first line of a text, trimmed, lowercased. "  Woah \nalt" -> "woah"; "" -> "".
     static func firstLine(_ text: String) -> String {
-        // TODO(L3)
-        return ""
+        let first = text.components(separatedBy: "\n").first ?? ""
+        return first.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
     // Which library songs are hot: track key -> its hot song, the FIRST in list order for which
@@ -28,8 +28,22 @@ enum FireMatch {
     // contained in, firstLine(track.trackArtist) or firstLine(track.artist). Built once each time the list or the
     // library changes, so a row only looks itself up.
     static func matches(_ hot: [HotSong], library: [Track]) -> [String: HotSong] {
-        // TODO(L3)
-        return [:]
+        var out: [String: HotSong] = [:]
+        for track in library {
+            let title = firstLine(track.title)
+            let trackArtist = firstLine(track.trackArtist)
+            let artist = firstLine(track.artist)
+            for song in hot {
+                guard firstLine(song.title) == title else { continue }
+                let a = firstLine(song.artist)
+                guard !a.isEmpty else { continue }
+                if a == trackArtist || a == artist || trackArtist.contains(a) || artist.contains(a) {
+                    out[track.key] = song
+                    break
+                }
+            }
+        }
+        return out
     }
 
     // Whether to read the list again: not while a read is running; yes when never read, when freshSeconds have passed
@@ -37,7 +51,9 @@ enum FireMatch {
     // (nil, 0, false) -> true; (100, 699, false) -> false; (100, 700, false) -> true; (100, 50, false) -> true;
     // (nil, 0, true) -> false.
     static func isDue(fetchedAt: Double?, now: Double, loading: Bool) -> Bool {
-        // TODO(L3)
-        return false
+        if loading { return false }
+        guard let at = fetchedAt else { return true }
+        if now < at { return true }
+        return now - at >= freshSeconds
     }
 }
