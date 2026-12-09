@@ -421,7 +421,7 @@ Wanted, in build batches (S small, M medium, L large):
         fallback, 10 MB cap, 3 tries).
         Full CI run 48239130698 green. New first-try flake (passed on Xcode's retry, 9a did not touch the player):
         GaplessHandoverSimTests.testAutoMixThenGaplessWithBothOn ("the AutoMix change did not..." after 60 s).
-      9b DONE (2026-12-09), imports and sound: Playlist import (M, Spotify/Apple Music/YouTube exports, M3U, pasted "Artist - Title";
+      9b DONE (2026-12-09, merged into next as 3ddc17f), imports and sound: Playlist import (M, Spotify/Apple Music/YouTube exports, M3U, pasted "Artist - Title";
       playlist_import.rs), Listening history import (M, Spotify, Last.fm, ListenBrainz; history_import.rs), Crossfeed for
       headphones (M, crossfeed.rs), Sleep soundbed (S, last song melts into rain/soft noise at sleep timer end).
       9b PLAN (2026-12-09). Branch `b9b` from `next`, builders branch off `b9b`; every check is CI (quick compile, then
@@ -467,6 +467,9 @@ Wanted, in build batches (S small, M medium, L large):
         at time-up the song eases out over 20 s while the bed fades in; nothing playing = old stop-after path.
         Follow-ups (night queue or small): check the bed keeps the app alive in the background on a real phone;
         CI had long "no runner" waits on the xcode-27 image this day (retry script: dispatch, wait 20 min, retry).
+        Full run 48374984675 hit the 110 min cap (slow runner); the rest + fixed settings tests green in 48397605051
+        (new Settings sections sit above Widgets/Equalizer/Backup: those tests now swipe further). 1587 tests passed.
+        First-try flakes seen: AutoMixSettings, QueueEdit drag, Gapless x2, BlendHandover late wake-up, Screensaver.
       9c, friends on the Gufy server (needs server work, so 9d goes first): Friends now playing (M), Listen along (L, in sync, emoji reactions on
       the beat), Blend with a friend (M, weekly, AutoMix order).
       9d NEXT, daily and share: Daily rediscovery (S, one forgotten song a day with why, share card), Song DNA card (S, tempo/key/
