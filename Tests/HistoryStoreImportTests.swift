@@ -3,7 +3,6 @@ import XCTest
 
 // Batch 9b, B2: pins HistoryStore.addImported / removeImported (rules in HistoryStore.swift). Skipped until B2.
 final class HistoryStoreImportTests: XCTestCase {
-    override func setUpWithError() throws { throw XCTSkip("until B2") }
 
     private let day = 86_400
     private var utc: Calendar {

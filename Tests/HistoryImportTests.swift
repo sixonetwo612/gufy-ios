@@ -3,7 +3,6 @@ import XCTest
 
 // Batch 9b, B2: pins HistoryImport and ImportTime (rules in HistoryImport.swift). Skipped until B2 builds them.
 final class HistoryImportTests: XCTestCase {
-    override func setUpWithError() throws { throw XCTSkip("until B2") }
 
     // 2021-01-31 12:34:56 UTC
     private let t0 = 1_612_096_496.0
