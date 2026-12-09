@@ -73,6 +73,9 @@ struct StatsView: View {
                     .padding(.horizontal, 16)
             }
 
+            ListeningClockView(grid: stats.grid)
+                .padding(.horizontal, 16)
+
             list("Top artists", stats.topArtists.map { ($0.id, $0.id, $0) })
             list("Top albums", stats.topAlbums.map { item in
                 let album = albums[item.id]
