@@ -20,7 +20,7 @@ struct RediscoveryShelf: View {
     private var stamp: String { "\(enabled)-\(model.index.tracks.count)" }
 
     var body: some View {
-        Group {
+        VStack(spacing: 0) {   // not Group: an empty Group never runs its .task, so nothing would ever load
             if enabled, let track = track, let pick = pick {
                 card(track: track, pick: pick)
             }
