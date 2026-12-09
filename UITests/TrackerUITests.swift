@@ -56,8 +56,16 @@ final class TrackerUITests: XCTestCase {
         let app = launch("tracker:news:\(sheet)")
         XCTAssertTrue(element(app, "trackerNews").waitForExistence(timeout: 30))
         XCTAssertTrue(element(app, "trackerNewsItem", containing: "Glass Coast Demos").waitForExistence(timeout: 10))
-        XCTAssertTrue(element(app, "trackerNewsItem", containing: "Afterglow").exists)
-        XCTAssertTrue(element(app, "trackerNewsItem", containing: "Golden Hour").exists)
+        // The list is lazy: scroll until the later items exist.
+        for title in ["Afterglow", "Golden Hour"] {
+            let item = element(app, "trackerNewsItem", containing: title)
+            var tries = 0
+            while !item.exists && tries < 5 {
+                app.swipeUp()
+                tries += 1
+            }
+            XCTAssertTrue(item.waitForExistence(timeout: 5), "missing news item \(title)")
+        }
     }
 
     func testArtistPageShowsTheTrackerRow() {
