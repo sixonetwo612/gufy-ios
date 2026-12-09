@@ -3,7 +3,6 @@ import XCTest
 
 // Batch 9a, B2: pins TrackerNews (desktop tracker_news.rs). Skipped until B2 builds it.
 final class TrackerNewsTests: XCTestCase {
-    override func setUpWithError() throws { throw XCTSkip("until B2") }
 
     // A song as TrackerParse would give it: displayTitle = first line, cells = Era + Name + the given ones.
     private func song(_ title: String, era: String = "A", _ extra: [(String, String)] = [],

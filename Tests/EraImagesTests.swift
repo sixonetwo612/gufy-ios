@@ -3,7 +3,6 @@ import XCTest
 
 // Batch 9a, B2: pins EraImages (desktop era_images.rs). Skipped until B2 builds it.
 final class EraImagesTests: XCTestCase {
-    override func setUpWithError() throws { throw XCTSkip("until B2") }
 
     // Shaped like a tab's htmlview page: a "th" row number, then "td" cells.
     private let page = """
