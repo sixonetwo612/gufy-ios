@@ -33,6 +33,9 @@ struct NowPlayingView: View {
     @State private var afterMore: MoreChoice?
     @State private var skipTick = 0
     @State private var scrubbing = false
+    @State private var coverShift: CGFloat = 0   // the cover slides sideways with a swipe (skip)
+    @AppStorage(Batch8Keys.coverPulse) private var coverPulse = Batch8Keys.coverPulseDefault
+    @AppStorage(Batch8Keys.upNextStrip) private var upNextStrip = Batch8Keys.upNextStripDefault
     @State private var coverBusy = false      // two fingers are pinching the cover
     @State private var feelBeat = false       // "Feel the beat": off again whenever this page closes
     @State private var viewing: Track?        // the cover shown full size
@@ -48,6 +51,11 @@ struct NowPlayingView: View {
         CoverTintReader(thumb: track?.thumb, title: track?.album ?? "") { tint in
             screen(track: track, tint: tint)
         }
+    }
+
+    // The Up next strip: the option is on and there is a song after this one (upright layout only).
+    private var showUpNext: Bool {
+        upNextStrip && !player.queue.upcoming.isEmpty
     }
 
     private func screen(track: Track?, tint: RGBColor?) -> some View {
@@ -94,7 +102,8 @@ struct NowPlayingView: View {
                                 width: CGFloat, height: CGFloat) -> some View {
         let bottomInset = Self.safeInsets.bottom
         // The cover is as wide as the screen; on a short phone it is cropped so the controls still fit.
-        let artHeight = min(width, max(height - 400, width * 0.6))
+        let stripHeight: CGFloat = showUpNext ? 76 : 0   // the Up next strip takes room from the cover
+        let artHeight = min(width, max(height - 400 - stripHeight, width * 0.6))
         return ZStack(alignment: .top) {
             background(track: track)
             if let track = track {
@@ -113,6 +122,9 @@ struct NowPlayingView: View {
                     }
                     Spacer(minLength: 8)
                     iconRow(accent: accent)
+                    if showUpNext {
+                        UpNextStrip().padding(.top, 10)
+                    }
                 }
                 .padding(.horizontal, 28)
                 .padding(.top, artHeight - 28)
@@ -191,12 +203,14 @@ struct NowPlayingView: View {
                   motion: MotionAlbum(track: track))
             .frame(width: side, height: side)
             .shadow(color: Velvet.Color.glowShadow(tint), radius: 13, x: 0, y: 12)
+            .modifier(CoverBeatPulse(enabled: coverPulse, bpm: TraitsStore.shared.traits(for: track)?.bpm))
             .scaleEffect(player.isPlaying ? 1 : 0.94)
+            .offset(x: coverShift)
             .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.62), value: player.isPlaying)
             .accessibilityHidden(true)
             .overlay {
                 CoverTouchLayer(track: track, accent: Velvet.Color.accent(tint), busy: $coverBusy,
-                                feelBeat: $feelBeat, open: { openFromCover($0, track: track) })
+                                feelBeat: $feelBeat, shift: $coverShift, open: { openFromCover($0, track: track) })
             }
     }
 
@@ -237,6 +251,7 @@ struct NowPlayingView: View {
         CoverView(thumb: track.thumb, title: track.album, pixels: 600, corner: 0,
                   motion: MotionAlbum(track: track))
             .frame(width: width, height: width)
+            .modifier(CoverBeatPulse(enabled: coverPulse, bpm: TraitsStore.shared.traits(for: track)?.bpm, anchor: .top))
             .frame(width: width, height: height, alignment: .top)
             .clipped()
             .mask(
@@ -247,12 +262,13 @@ struct NowPlayingView: View {
             )
             .scaleEffect(player.isPlaying ? 1 : 0.94, anchor: .top)
             .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.62), value: player.isPlaying)
+            .offset(x: coverShift)
             .accessibilityHidden(true)
             // Its own layer, so the menu and the gestures never touch the moving cover.
             // It stops where the song's title block starts.
             .overlay(alignment: .top) {
                 CoverTouchLayer(track: track, accent: Velvet.Color.accent(tint), busy: $coverBusy,
-                                feelBeat: $feelBeat, open: { openFromCover($0, track: track) })
+                                feelBeat: $feelBeat, shift: $coverShift, open: { openFromCover($0, track: track) })
                     .frame(width: width, height: max(height - 28, 0))
             }
     }
@@ -729,6 +745,17 @@ private struct SongShapeBar: View {
     @State private var dragging = false
     @State private var dragValue = 0.0
 
+    // Where the AutoMix blend starts, as 0...1 along the bar (nil = none lined up).
+    private var mixFraction: Double? {
+        MixPointMath.fraction(mixAt: player.plannedMixSeconds, duration: player.duration)
+    }
+
+    // "mix at 3:12" for VoiceOver, or nothing.
+    private var mixSpoken: String {
+        guard let at = player.plannedMixSeconds, mixFraction != nil else { return "" }
+        return ", mix at \(Format.duration(ms: Int(at * 1000)))"
+    }
+
     var body: some View {
         VStack(spacing: 4) {
             bar
@@ -745,6 +772,7 @@ private struct SongShapeBar: View {
                 GeometryReader { geo in
                     Canvas { context, size in
                         draw(&context, size: size, levels: levels, fraction: now / total)
+                        drawMixPoint(&context, size: size)
                     }
                     .contentShape(Rectangle())
                     .gesture(
@@ -775,7 +803,7 @@ private struct SongShapeBar: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Song position")
-            .accessibilityValue("\(Format.duration(ms: Int(now * 1000))) of \(Format.duration(ms: Int(total * 1000)))")
+            .accessibilityValue("\(Format.duration(ms: Int(now * 1000))) of \(Format.duration(ms: Int(total * 1000)))\(mixSpoken)")
             .accessibilityIdentifier("progressSlider")
             .accessibilityAdjustableAction { direction in
                 let step = direction == .increment ? 10.0 : -10.0
@@ -790,6 +818,14 @@ private struct SongShapeBar: View {
         if case .ready(let found) = songInfo.status { map = found }
         let same = songInfo.loadedIdentity != nil && songInfo.loadedIdentity == player.currentSong?.identity
         return SongShape.levels(map: map, mapIsForThisSong: same, playerDuration: player.duration)
+    }
+
+    // A small tick where the AutoMix blend will start.
+    private func drawMixPoint(_ context: inout GraphicsContext, size: CGSize) {
+        guard let fraction = mixFraction else { return }
+        let x = min(max(CGFloat(fraction) * size.width, 1.5), size.width - 1.5)
+        let tick = CGRect(x: x - 1.5, y: 2, width: 3, height: size.height - 4)
+        context.fill(Path(roundedRect: tick, cornerRadius: 1.5), with: .color(accent))
     }
 
     private func draw(_ context: inout GraphicsContext, size: CGSize, levels: [Double]?, fraction: Double) {
