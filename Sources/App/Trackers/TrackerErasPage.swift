@@ -43,7 +43,7 @@ private struct TrackerErasContent: View {
                 if store.failed.contains(key) {
                     TrackerNote(text: "Could not reach the sheet. Showing the copy saved on this phone.")
                 }
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)],
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 14, alignment: .top), GridItem(.flexible(), spacing: 14, alignment: .top)],
                           spacing: 18) {
                     ForEach(shown) { era in
                         tile(era, isNew: unseenEras.contains(era.name))

@@ -144,7 +144,7 @@ enum ArtistExtras {
             let n = artist.listeners
             out.append(AlsoLikeCard(
                 key: k, name: artist.name,
-                under: "\(n) listener\(n == 1 ? "" : "s") on your server",
+                under: "\(n) server listener\(n == 1 ? "" : "s")",
                 inLibrary: libraryKeys.contains(k),
                 picture: other?.picture,
                 link: other.flatMap(pageURL) ?? searchURL(artist.name)))

@@ -821,10 +821,15 @@ struct AlbumView: View {
                         .buttonStyle(VelvetPillStyle(filled: true))
                         .accessibilityIdentifier("albumPlay")
                         Button(action: { player.playShuffled(tracks: album.tracks) }) {
-                            Label("Shuffle", systemImage: "shuffle")
-                                .frame(maxWidth: .infinity)
+                            // With the alternate covers button the row is tight: just the icon if the word won't fit.
+                            ViewThatFits(in: .horizontal) {
+                                Label("Shuffle", systemImage: "shuffle")
+                                Image(systemName: "shuffle")
+                            }
+                            .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(VelvetPillStyle(filled: false))
+                        .accessibilityLabel("Shuffle")
                         .accessibilityIdentifier("albumShuffle")
                         DownloadButton(kind: .album, key: album.id, start: { downloads.downloadAlbum(album) })
                         AltCoversButton(album: album)
