@@ -332,6 +332,8 @@ struct MainTabView: View {
             route = .mix(id); tab = .home
         case .tracker(let trackerRoute):
             route = .tracker(trackerRoute); tab = .home
+        case .importPage(let importRoute):
+            route = .importPage(importRoute); tab = .home
         }
         switch tab {
         case .home: homePath = [route]
