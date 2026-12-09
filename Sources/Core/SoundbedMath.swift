@@ -20,11 +20,20 @@ enum SoundbedMath {
     /// fade-out = y*y*(3-2y) with y = 1 - x. Before 0: 0. Examples (hold 600): t 0 -> 0, 5 -> 0.15625, 10 -> 0.5,
     /// 20 -> 1, 620 -> 1, 627.5 -> 0.84375, 635 -> 0.5, 650 -> 0, 700 -> 0.
     static func gain(at t: Double, holdSeconds: Double) -> Float {
-        return 0 // TODO(L2)
+        guard t > 0 else { return 0 }
+        if t < fadeInSeconds {
+            let x = t / fadeInSeconds
+            return Float(x * x * (3 - 2 * x))
+        }
+        let outStart = fadeInSeconds + holdSeconds
+        if t <= outStart { return 1 }
+        if t >= outStart + fadeOutSeconds { return 0 }
+        let y = 1 - (t - outStart) / fadeOutSeconds
+        return Float(y * y * (3 - 2 * y))
     }
 
     /// (L2) fadeInSeconds + holdSeconds + fadeOutSeconds.
     static func totalSeconds(holdSeconds: Double) -> Double {
-        return 0 // TODO(L2)
+        fadeInSeconds + holdSeconds + fadeOutSeconds
     }
 }

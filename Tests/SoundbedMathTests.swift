@@ -3,8 +3,6 @@ import XCTest
 
 // Batch 9b, L2: pins the soundbed's volume envelope. Skipped until L2 builds it.
 final class SoundbedMathTests: XCTestCase {
-    override func setUpWithError() throws { throw XCTSkip("until L2") }
-
     func testGain() {
         let cases: [(Double, Float)] = [(-1, 0), (0, 0), (5, 0.15625), (10, 0.5), (20, 1), (300, 1), (620, 1),
                                         (627.5, 0.84375), (635, 0.5), (650, 0), (700, 0)]
