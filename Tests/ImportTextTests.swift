@@ -3,7 +3,6 @@ import XCTest
 
 // Batch 9b, L1: pins ImportText. Skipped until L1 builds it.
 final class ImportTextTests: XCTestCase {
-    override func setUpWithError() throws { throw XCTSkip("until L1") }
 
     func testStripListNumber() {
         XCTAssertEqual(ImportText.stripListNumber("1. Yeat - Cmon"), "Yeat - Cmon")
