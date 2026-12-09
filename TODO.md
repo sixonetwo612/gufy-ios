@@ -407,7 +407,19 @@ Wanted, in build batches (S small, M medium, L large):
         B5 pictures (App/AltCovers/*, App/Pictures/*): AnimatedImageView, SheetGlow GIF maker + tile, AltCoverStore,
            pick sheet (PhotosPicker, max 10), AltCoverFrame slideshow (dissolve, only on screen, not in Low Power Mode).
       After merges: full CI on b9a, merge into next. Not checkable here: real sheet fetch on a phone, GIF looks, photo picker.
-      9b, imports and sound: Playlist import (M, Spotify/Apple Music/YouTube exports, M3U, pasted "Artist - Title";
+      9a DONE 2026-12-09 (b9a merged into next). L1 FanCount and L3 FireMatch by the local worker; AltCoverMath by the
+        main session (the Zima lane printed CHECK: PASS but wrote nothing); B1-B5 as planned; B6 added the tracker add /
+        Playable filter / song play UI tests and `Batch9aScreenshotUITests` (7 screenshots; run alone with
+        `-f only=GufyPlayerUITests/Batch9aScreenshotUITests`, the artifact is made after any `only` run). Fixed from the
+        screenshots: era tiles line up at the top, Shuffle shrinks to its icon when the album row is tight, also-like
+        line reads "N server listeners".
+        Not checked by hand: a real sheet fetch on a phone (CSV/gviz/htmlview from Google), GIF looks and motion, the photo
+        picker, the Safari link from an also-like card, real Deezer answers, and the server stats shape
+        ({"artists":[{"name","listeners"}]} is assumed; a 404 shows nothing).
+        Leftover tests (CI only, no Swift on Zima so not the night queue): a UI test for the Safari link from an also-like
+        card, EraImages.cellText with unclosed tags, TrackerStore network paths if TrackerStoreTests miss them (gviz
+        fallback, 10 MB cap, 3 tries).
+      9b NEXT, imports and sound: Playlist import (M, Spotify/Apple Music/YouTube exports, M3U, pasted "Artist - Title";
       playlist_import.rs), Listening history import (M, Spotify, Last.fm, ListenBrainz; history_import.rs), Crossfeed for
       headphones (M, crossfeed.rs), Sleep soundbed (S, last song melts into rain/soft noise at sleep timer end).
       9c, friends on the Gufy server (needs server work): Friends now playing (M), Listen along (L, in sync, emoji reactions on
