@@ -3,10 +3,6 @@ import XCTest
 
 // Batch 9d, B1: pins Rediscovery. Skipped until B1 builds it (remove the skip line in setUpWithError).
 final class RediscoveryTests: XCTestCase {
-    override func setUpWithError() throws {
-        throw XCTSkip("9d B1: Rediscovery not built yet")
-    }
-
     private func utc(_ id: String = "UTC") -> Calendar {
         var c = Calendar(identifier: .gregorian)
         c.timeZone = TimeZone(identifier: id)!

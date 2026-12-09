@@ -11,8 +11,12 @@ enum Rediscovery {
 
     // "yyyy-MM-dd" of `date` in `calendar` (its time zone), e.g. "2026-12-09". Gregorian digits, never localised.
     static func dayKey(_ date: Date, calendar: Calendar) -> String {
-        // TODO(B1)
-        return ""
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: date)
     }
 
     // Today's pick, or nil when no song is forgotten.
@@ -23,15 +27,40 @@ enum Rediscovery {
     // plays = total, lastPlayed = lastPlayed, reason = reason(plays:lastPlayed:calendar:).
     static func pick(usage: [String: TrackUsage], playable: Set<String>, day: String, now: Int,
                      calendar: Calendar) -> RediscoveryPick? {
-        // TODO(B1)
-        return nil
+        // Forgotten songs that are in the library.
+        let candidates = usage.filter { key, u in
+            playable.contains(key) && u.total >= minPlays && u.lastPlayed > 0
+                && now - u.lastPlayed >= quietSeconds && u.last30 == 0
+        }
+        // Most played first, ties by key; keep the top poolSize.
+        let sorted = candidates.sorted { a, b in
+            a.value.total != b.value.total ? a.value.total > b.value.total : a.key < b.key
+        }
+        let pool = Array(sorted.prefix(poolSize))
+        guard !pool.isEmpty else { return nil }
+        let chosen = pool[Int(Format.fnv1a64(day) % UInt64(pool.count))]
+        return RediscoveryPick(day: day, trackKey: chosen.key, plays: chosen.value.total,
+                               lastPlayed: chosen.value.lastPlayed,
+                               reason: reason(plays: chosen.value.total, lastPlayed: chosen.value.lastPlayed,
+                                              calendar: calendar))
     }
 
     // "Played 12 times, last in November 2023." Month in English (en_US_POSIX "MMMM yyyy") in calendar's time zone.
     // One play: "Played once, last in ..."; two: "Played twice, last in ...".
     // Example (UTC): plays 12, lastPlayed 1_700_000_000 -> "Played 12 times, last in November 2023."
     static func reason(plays: Int, lastPlayed: Int, calendar: Calendar) -> String {
-        // TODO(B1)
-        return ""
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "MMMM yyyy"
+        let month = formatter.string(from: Date(timeIntervalSince1970: TimeInterval(lastPlayed)))
+        let times: String
+        switch plays {
+        case 1: times = "once"
+        case 2: times = "twice"
+        default: times = "\(plays) times"
+        }
+        return "Played \(times), last in \(month)."
     }
 }
