@@ -23,7 +23,7 @@ final class SleepTimer: ObservableObject {
     // Count down `minutes`, then let the song finish and stop.
     func start(minutes: Int) {
         guard minutes > 0 else { return }
-        cancel()
+        reset()
         let end = Date().addingTimeInterval(Double(minutes) * 60)
         endsAt = end
         wait = Task { [weak self] in
@@ -32,16 +32,24 @@ final class SleepTimer: ObservableObject {
             guard let self = self, !Task.isCancelled else { return }
             self.timeIsUp()
         }
+        WidgetSync.shared.sleepTimerChanged(endsAt)
     }
 
     // No countdown: just stop when the song playing now ends.
     func startEndOfSong() {
-        cancel()
+        reset()
         waitingForSongEnd = arm?() ?? false
+        WidgetSync.shared.sleepTimerChanged(nil)    // no fixed stop time
     }
 
     // Turn it off (also takes back a "stop after this song" it asked for).
     func cancel() {
+        reset()
+        WidgetSync.shared.sleepTimerChanged(nil)
+    }
+
+    // The same as cancel, without telling the Live Activity (start tells it once, at the end).
+    private func reset() {
         wait?.cancel()
         wait = nil
         endsAt = nil
@@ -59,5 +67,6 @@ final class SleepTimer: ObservableObject {
         wait = nil
         endsAt = nil
         waitingForSongEnd = arm?() ?? false
+        WidgetSync.shared.sleepTimerChanged(nil)    // time is up: the countdown is over
     }
 }
