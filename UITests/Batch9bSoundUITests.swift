@@ -22,6 +22,16 @@ final class Batch9bSoundUITests: XCTestCase {
         if (toggle.value as? String == "1") != on { toggle.tap() }
     }
 
+    // Rows below the screen are not in the tree yet: scroll down until the row shows up.
+    private func reveal(_ app: XCUIApplication, _ id: String) -> Bool {
+        var tries = 0
+        while !element(app, id).exists && tries < 6 {
+            app.swipeUp()
+            tries += 1
+        }
+        return element(app, id).exists
+    }
+
     func testHeadphonesAndSleepSection() {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex"]
@@ -37,8 +47,8 @@ final class Batch9bSoundUITests: XCTestCase {
         XCTAssertFalse(element(app, "crossfeedHeadphonesToggle").exists)
 
         setToggle(app, "crossfeedToggle", on: true)
-        XCTAssertTrue(element(app, "crossfeedStrengthPicker").waitForExistence(timeout: 10))
-        XCTAssertTrue(element(app, "crossfeedHeadphonesToggle").exists)
+        XCTAssertTrue(reveal(app, "crossfeedStrengthPicker"), "crossfeedStrengthPicker")
+        XCTAssertTrue(reveal(app, "crossfeedHeadphonesToggle"))
 
         setToggle(app, "crossfeedToggle", on: false)
         let gone = NSPredicate(format: "exists == false")
@@ -47,12 +57,12 @@ final class Batch9bSoundUITests: XCTestCase {
         waitForExpectations(timeout: 10)
 
         setToggle(app, "soundbedToggle", on: true)
-        XCTAssertTrue(element(app, "soundbedKindPicker").waitForExistence(timeout: 10))
-        XCTAssertTrue(element(app, "soundbedMinutesPicker").exists)
+        XCTAssertTrue(reveal(app, "soundbedKindPicker"), "soundbedKindPicker")
+        XCTAssertTrue(reveal(app, "soundbedMinutesPicker"))
 
         // Both on for the picture.
         setToggle(app, "crossfeedToggle", on: true)
-        XCTAssertTrue(element(app, "crossfeedStrengthPicker").waitForExistence(timeout: 10))
+        XCTAssertTrue(reveal(app, "crossfeedStrengthPicker"), "crossfeedStrengthPicker")
         attach("settings-headphones-sleep")
 
         // Put both back to off.
