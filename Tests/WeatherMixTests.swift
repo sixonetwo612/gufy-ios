@@ -1,12 +1,8 @@
 import XCTest
 @testable import GufyPlayer
 
-// Batch 9d, B4: pins WeatherMix and OpenMeteo. Skipped until B4 builds it (remove the skip line in setUpWithError).
+// Batch 9d, B4: pins WeatherMix and OpenMeteo.
 final class WeatherMixTests: XCTestCase {
-    override func setUpWithError() throws {
-        throw XCTSkip("9d B4: WeatherMix not built yet")
-    }
-
     // Traits that land on a mood (see Mood.of).
     private func traits(_ mood: Mood) -> SongTraits {
         func t(_ bpm: Double, _ key: Int, _ lufs: Double) -> SongTraits {
