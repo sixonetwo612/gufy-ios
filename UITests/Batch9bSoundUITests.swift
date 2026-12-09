@@ -24,11 +24,11 @@ final class Batch9bSoundUITests: XCTestCase {
 
     // Rows below the screen are not in the tree yet: scroll down until the row shows up.
     private func reveal(_ app: XCUIApplication, _ id: String) -> Bool {
+        if element(app, id).waitForExistence(timeout: 5) { return true }
         var tries = 0
-        while !element(app, id).exists && tries < 6 {
-            app.swipeUp()
-            tries += 1
-        }
+        while !element(app, id).exists && tries < 6 { app.swipeUp(); tries += 1 }
+        tries = 0
+        while !element(app, id).exists && tries < 12 { app.swipeDown(); tries += 1 }
         return element(app, id).exists
     }
 
