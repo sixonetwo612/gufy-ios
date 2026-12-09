@@ -12,18 +12,26 @@ enum OfflineKeepPlan {
     //   same, keepRecent 0, auto false -> {}
     //   liked ["a"], recent ["a","f"], keepRecent 1, auto false -> {"a"}
     static func wanted(liked: [String], recent: [String], keepRecent: Int, autoFavourites: Bool) -> Set<String> {
-        [] // TODO(L4)
+        // Start with liked songs (only if auto-downloading favourites is on).
+        let out = autoFavourites ? Set(liked) : Set<String>()
+        // Add the first keepRecent distinct recently-played keys (newest first).
+        var seen = Set<String>()
+        for key in recent {
+            if seen.count >= keepRecent { break }
+            seen.insert(key)
+        }
+        return out.union(seen)
     }
 
     // Auto-downloaded songs that are no longer wanted: autoDownloaded minus wanted.
     // Example: auto {"a","b","c"}, wanted {"b","z"} -> {"a","c"}.
     static func toRemove(autoDownloaded: Set<String>, wanted: Set<String>) -> Set<String> {
-        [] // TODO(L4)
+        autoDownloaded.subtracting(wanted)
     }
 
     // Songs to fetch: wanted minus what is already on the phone (any kind of download).
     // Example: wanted {"a","b"}, onPhone {"b"} -> {"a"}.
     static func toFetch(wanted: Set<String>, onPhone: Set<String>) -> Set<String> {
-        [] // TODO(L4)
+        wanted.subtracting(onPhone)
     }
 }

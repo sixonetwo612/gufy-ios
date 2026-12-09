@@ -6,12 +6,19 @@ enum HomeShelfMath {
     // (the user's tag style, DESIGN.md "Moving covers").
     // Examples: "*Midnights" -> true, "  *Lover" -> true, "Midnights" -> false, "*" -> false, "* " -> false, "Lover*" -> false, "" -> false.
     static func isUnreleasedEra(_ albumTitle: String) -> Bool {
-        false // TODO(L2)
+        let t = albumTitle.trimmingCharacters(in: .whitespaces)
+        guard t.hasPrefix("*") else { return false }
+        let rest = String(t.dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines)
+        return !rest.isEmpty
     }
 
     // The name without the star and surrounding spaces. Examples: "*Midnights" -> "Midnights", " * Lover " -> "Lover", "Red" -> "Red".
     static func eraName(_ albumTitle: String) -> String {
-        albumTitle // TODO(L2)
+        var name = albumTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        if name.hasPrefix("*") {
+            name = String(name.dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return name
     }
 
     // Albums started but not finished, best first.
@@ -28,6 +35,20 @@ enum HomeShelfMath {
     //   same with limit 2 -> ["y", "x"]
     static func albumsNotFinished(played: [String: Set<String>], trackCounts: [String: Int],
                                   minShare: Double = 0.25, limit: Int = 12) -> [String] {
-        [] // TODO(L2)
+        // Keep albums that are started (share >= minShare) but not finished (share < 1).
+        var kept: [(album: String, share: Double)] = []
+        for (album, songs) in played {
+            guard let n = trackCounts[album], n > 0 else { continue }
+            let share = Double(songs.count) / Double(n)
+            if share >= minShare && share < 1 {
+                kept.append((album, share))
+            }
+        }
+        // Higher share first; ties broken by album key ascending.
+        kept.sort { a, b in
+            if a.share != b.share { return a.share > b.share }
+            return a.album < b.album
+        }
+        return Array(kept.prefix(max(limit, 0)).map { $0.album })
     }
 }

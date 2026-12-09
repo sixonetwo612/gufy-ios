@@ -13,6 +13,13 @@ enum MoodTiles {
     // Examples: [.chill, .happy, .chill] -> [happy 1, chill 2]; [] -> [];
     //   [.dark, .dark, .calm] with minCount 2 -> [dark 2].
     static func tiles(moods: [Mood], minCount: Int = 1) -> [MoodTile] {
-        [] // TODO(L3)
+        let counts = moods.reduce(into: [Mood: Int]()) { counts, mood in
+            counts[mood, default: 0] += 1
+        }
+
+        return Mood.allCases.compactMap { mood in
+            let c = counts[mood] ?? 0
+            return c >= max(minCount, 1) ? MoodTile(mood: mood, count: c) : nil
+        }
     }
 }
