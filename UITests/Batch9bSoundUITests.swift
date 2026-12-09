@@ -19,7 +19,10 @@ final class Batch9bSoundUITests: XCTestCase {
         tries = 0
         while !toggle.exists && tries < 16 { app.swipeDown(); tries += 1 }
         XCTAssertTrue(toggle.exists, id)
-        if (toggle.value as? String == "1") != on { toggle.tap() }
+        if (toggle.value as? String == "1") != on {
+            // Tap the switch itself at the right edge of the row, not the label.
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        }
     }
 
     // Rows below the screen are not in the tree yet: scroll down until the row shows up.
