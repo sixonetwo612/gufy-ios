@@ -3,7 +3,6 @@ import XCTest
 
 // Batch 9a, B2: pins TrackerMatch (desktop matching.rs likeness). Skipped until B2 builds it.
 final class TrackerMatchTests: XCTestCase {
-    override func setUpWithError() throws { throw XCTSkip("until B2") }
 
     private func track(_ key: String, _ title: String, artist: String = "Yeat", trackArtist: String = "") -> Track {
         Track(key: key, title: title, artist: artist, trackArtist: trackArtist)
