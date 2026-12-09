@@ -192,6 +192,7 @@ struct SettingsView: View {
                     .onChange(of: songsAhead) { _, _ in player.playbackSettingsChanged() }
                     Toggle("Even volume", isOn: $evenVolume)
                         .accessibilityIdentifier("evenVolumeToggle")
+                        .accessibilityHint("Makes loud and quiet songs play at about the same volume.")
                         .id("playback.evenVolume")
                 } header: {
                     Text("Playback")
@@ -228,6 +229,7 @@ struct SettingsView: View {
                         .onChange(of: offlineMode) { _, _ in downloads.settingsChanged() }
                     Toggle("Download liked songs", isOn: $autoFavourites)
                         .accessibilityIdentifier("autoFavouritesToggle")
+                        .accessibilityHint("Keeps your liked songs on this phone for offline play.")
                         .id("downloads.autoFavourites")
                         .onChange(of: autoFavourites) { _, _ in downloads.settingsChanged() }
                     Picker("Keep recent songs offline", selection: $keepRecent) {
@@ -236,6 +238,7 @@ struct SettingsView: View {
                         }
                     }
                     .accessibilityIdentifier("keepRecentPicker")
+                    .accessibilityHint("Keeps your most recently played songs on this phone.")
                     .id("downloads.keepRecent")
                     .onChange(of: keepRecent) { _, _ in downloads.settingsChanged() }
                     NavigationLink {
@@ -328,18 +331,22 @@ struct SettingsView: View {
                             }
                         Toggle("Sleep timer in the island", isOn: $islandSleep)
                             .accessibilityIdentifier("islandSleepToggle")
+                            .accessibilityHint("Shows the sleep timer countdown in the Dynamic Island.")
                             .id("widgets.islandSleep")
                             .onChange(of: islandSleep) { _, _ in WidgetSync.shared.islandOptionsChanged() }
                         Toggle("Up next in the island", isOn: $islandUpNext)
                             .accessibilityIdentifier("islandUpNextToggle")
+                            .accessibilityHint("Shows the next song in the Dynamic Island.")
                             .id("widgets.islandUpNext")
                             .onChange(of: islandUpNext) { _, _ in WidgetSync.shared.islandOptionsChanged() }
                         Toggle("Lyric line in the island", isOn: $islandLyric)
                             .accessibilityIdentifier("islandLyricToggle")
+                            .accessibilityHint("Shows the current lyric line in the Dynamic Island.")
                             .id("widgets.islandLyric")
                             .onChange(of: islandLyric) { _, _ in WidgetSync.shared.islandOptionsChanged() }
                         Toggle("Lyrics on the lock screen", isOn: $lockLyrics)
                             .accessibilityIdentifier("lockLyricsToggle")
+                            .accessibilityHint("Shows the current lyric line on the lock screen.")
                             .id("widgets.lockLyrics")
                             .onChange(of: lockLyrics) { _, _ in WidgetSync.shared.islandOptionsChanged() }
                     }
@@ -355,12 +362,15 @@ struct SettingsView: View {
                 Section {
                     Toggle("Cover pulses on the beat", isOn: $coverPulse)
                         .accessibilityIdentifier("coverPulseToggle")
+                        .accessibilityHint("Makes the cover gently pulse on the beat of the song.")
                         .id("np.coverPulse")
                     Toggle("Up next strip", isOn: $upNextStrip)
                         .accessibilityIdentifier("upNextStripToggle")
+                        .accessibilityHint("Shows the next songs under the player controls.")
                         .id("np.upNextStrip")
                     Toggle("Haptics on buttons", isOn: $controlHaptics)
                         .accessibilityIdentifier("controlHapticsToggle")
+                        .accessibilityHint("Gives a light tap when you press the player buttons.")
                         .id("np.controlHaptics")
                 } header: {
                     Text("Now Playing")

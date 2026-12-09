@@ -24,7 +24,9 @@ struct UpNextStrip: View {
                             }
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("Play \(item.track.title) next")
+                        .accessibilityLabel("Up next: \(item.track.title) by \(item.track.artist)")
+                        .accessibilityHint("Plays this song now")
+                        .accessibilityAddTraits(.isButton)
                     }
                 }
                 .padding(.horizontal, 2)

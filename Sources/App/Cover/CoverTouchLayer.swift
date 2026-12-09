@@ -71,6 +71,8 @@ struct CoverTouchLayer: View {
             .accessibilityIdentifier("nowPlayingCover")
             .accessibilityAction { open(.fullSize) }
             .accessibilityActions {
+                Button("Next song") { change(.next) }
+                Button("Previous song") { change(.previous) }
                 Button("Like") { like() }
                 if albumID != nil { Button("Go to album") { goToAlbum() } }
                 if artistName != nil { Button("Go to artist") { goToArtist() } }

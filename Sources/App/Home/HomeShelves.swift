@@ -43,7 +43,7 @@ struct HomeShelves: View {
 
     private func albumShelf(title: String, albums: [Album], id: String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            VelvetSectionTitle(title)
+            VelvetSectionTitle(title).accessibilityAddTraits(.isHeader)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 14) {
                     ForEach(albums) { album in
@@ -74,7 +74,7 @@ struct HomeShelves: View {
 
     private var moodShelf: some View {
         VStack(alignment: .leading, spacing: 12) {
-            VelvetSectionTitle("Moods")
+            VelvetSectionTitle("Moods").accessibilityAddTraits(.isHeader)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 12) {
                     ForEach(moodTiles) { tile in
@@ -98,6 +98,7 @@ struct HomeShelves: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("\(tile.mood.title) mix, \(tile.count) songs")
+                        .accessibilityHint("Starts a \(tile.mood.title.lowercased()) mix")
                         .accessibilityIdentifier("moodTile-\(tile.mood.rawValue)")
                     }
                 }
@@ -110,7 +111,7 @@ struct HomeShelves: View {
     private var onThisDayShelf: some View {
         let queue = onThisDay.map { $0.track }
         return VStack(alignment: .leading, spacing: 12) {
-            VelvetSectionTitle("On this day")
+            VelvetSectionTitle("On this day").accessibilityAddTraits(.isHeader)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 14) {
                     ForEach(Array(onThisDay.enumerated()), id: \.offset) { index, item in

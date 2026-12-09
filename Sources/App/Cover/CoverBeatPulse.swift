@@ -21,6 +21,7 @@ struct CoverBeatPulse: ViewModifier {
         // The timeline stays in place (so the cover is never rebuilt) but is paused when not active.
         TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !active)) { _ in
             content.scaleEffect(scale(), anchor: anchor)
+                .accessibilityHidden(true)   // the pulse is only decoration
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)
             .receive(on: RunLoop.main)) { _ in

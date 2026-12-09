@@ -404,6 +404,13 @@ struct MixInLabel: View {
 struct SleepInLabel: View {
     let state: GufyActivityAttributes.ContentState
 
+    // "12 minutes left" (rounded up), or "less than a minute left", so VoiceOver does not read raw digits.
+    static func spoken(minutesLeft seconds: TimeInterval) -> String {
+        let minutes = Int((max(seconds, 0) / 60).rounded(.up))
+        if minutes <= 1 { return "less than a minute left" }
+        return "\(minutes) minutes left"
+    }
+
     var body: some View {
         if let end = state.sleepEnd, end > Date() {
             HStack(spacing: 4) {
@@ -415,6 +422,7 @@ struct SleepInLabel: View {
             .foregroundColor(WidgetStyle.accent(state.tint))
             .accessibilityElement(children: .combine)
             .accessibilityLabel("Sleep timer")
+            .accessibilityValue(Self.spoken(minutesLeft: end.timeIntervalSinceNow))
         }
     }
 }
@@ -449,7 +457,7 @@ struct UpNextLine: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityLabel("Up next")
+                .accessibilityLabel(artist.isEmpty ? "Up next: \(title)" : "Up next: \(title) by \(artist)")
         }
     }
 }
@@ -466,7 +474,7 @@ struct LyricLineLabel: View {
             .lineLimit(1)
             .truncationMode(.tail)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityLabel("Lyric line")
+            .accessibilityLabel("Lyric: \(line)")
     }
 }
 

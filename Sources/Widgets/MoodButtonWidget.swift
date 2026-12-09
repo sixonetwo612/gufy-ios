@@ -45,7 +45,8 @@ struct MoodButtonView: View {
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Play \(mood.title) mix")
+        .accessibilityLabel(mood.title)
+        .accessibilityHint("Starts a \(mood.title.lowercased()) mix")
     }
 }
 

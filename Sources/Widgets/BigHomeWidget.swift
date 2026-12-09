@@ -23,6 +23,7 @@ struct BigHomeView: View {
                 HStack(spacing: 14) {
                     WidgetCover(song: song, folder: folder, corner: 14)
                         .frame(width: 88, height: 88).fixedSize()
+                        .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(song.title)
                             .font(WidgetStyle.serif(22)).foregroundColor(WidgetStyle.text)
@@ -34,18 +35,23 @@ struct BigHomeView: View {
                 }
                 controls(song: song)
                 Rectangle().fill(WidgetStyle.muted.opacity(0.25)).frame(height: 1)
+                    .accessibilityHidden(true)
                 Text(listTitle).font(WidgetStyle.bold(10)).foregroundColor(WidgetStyle.muted)
+                    .accessibilityAddTraits(.isHeader)
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(listSongs, id: \.id) { item in
                         HStack(spacing: 10) {
                             WidgetCover(song: item, folder: folder, corner: 6)
                                 .frame(width: 32, height: 32).fixedSize()
+                                .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(item.title).font(WidgetStyle.bold(13)).foregroundColor(WidgetStyle.text).lineLimit(1)
                                 Text(item.artist).font(WidgetStyle.medium(11)).foregroundColor(WidgetStyle.muted).lineLimit(1)
                             }
                             Spacer(minLength: 0)
                         }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel("\(listTitle == "UP NEXT" ? "Up next" : "Recently played"): \(item.title) by \(item.artist)")
                     }
                     if listSongs.isEmpty {
                         Text("Songs you play show up here.")
