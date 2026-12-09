@@ -3,7 +3,6 @@ import XCTest
 
 // Batch 9a, L2: pins AltCoverMath. Skipped until L2 builds it.
 final class AltCoverMathTests: XCTestCase {
-    override func setUpWithError() throws { throw XCTSkip("until L2") }
 
     func testInterval() {
         XCTAssertNil(AltCoverMath.interval(seconds: 0))
