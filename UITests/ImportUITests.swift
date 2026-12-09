@@ -34,7 +34,7 @@ final class ImportUITests: XCTestCase {
         attachScreenshot(named: "import-playlist")
     }
 
-    func testPastedNonsenseFindsNoSongs() {
+    func testPastedUnknownSongIsNotFound() {
         let app = launch("import:playlist")
         XCTAssertTrue(element(app, "importPlaylistPage").waitForExistence(timeout: 60))
         let field = element(app, "importPasteField")
@@ -46,7 +46,8 @@ final class ImportUITests: XCTestCase {
         var tries = 0
         while !(button.exists && button.isHittable) && tries < 5 { app.swipeUp(); tries += 1 }
         button.tap()
-        XCTAssertTrue(app.staticTexts["No songs found in that file"].waitForExistence(timeout: 15))
+        // "zzqx" reads as one wanted song (plain line) that is not in the library.
+        XCTAssertTrue(app.staticTexts["0 of 1 songs found"].waitForExistence(timeout: 15))
     }
 
     func testHistoryPageControls() {
