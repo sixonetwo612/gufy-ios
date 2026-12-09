@@ -130,7 +130,7 @@ enum ImportMatch {
             }
             let albumKey = song.album.isEmpty ? "" : ImportMatch.titleKey(song.album)
             var best: (score: Double, position: Int)?
-            for key in ImportMatch.titleKeys(song.title) {
+            for key in ImportMatch.titleKeys(song.title) where !key.isEmpty {   // an empty key matches nothing
                 for position in byKey[key] ?? [] {
                     let track = tracks[position]
                     var score = 100.0
