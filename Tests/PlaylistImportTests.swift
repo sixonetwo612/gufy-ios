@@ -3,7 +3,6 @@ import XCTest
 
 // Batch 9b, B1: pins PlaylistImport (format rules in PlaylistImport.swift). Skipped until B1 builds it.
 final class PlaylistImportTests: XCTestCase {
-    override func setUpWithError() throws { throw XCTSkip("until B1") }
 
     private func parse(_ text: String, _ fileName: String) throws -> [ImportedList] {
         try PlaylistImport.parse(data: Data(text.utf8), fileName: fileName)

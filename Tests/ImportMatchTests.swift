@@ -3,7 +3,6 @@ import XCTest
 
 // Batch 9b, B1: pins ImportMatch (rules in ImportMatch.swift). Skipped until B1 builds it.
 final class ImportMatchTests: XCTestCase {
-    override func setUpWithError() throws { throw XCTSkip("until B1") }
 
     private func track(_ key: String, _ title: String, artist: String = "Yeat", trackArtist: String = "",
                        album: String = "", ms: Int? = nil, codec: String = "mp3", file: String? = nil) -> Track {
