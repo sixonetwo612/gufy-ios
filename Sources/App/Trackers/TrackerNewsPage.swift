@@ -27,12 +27,13 @@ private struct TrackerNewsContent: View {
                     .accessibilityIdentifier("trackerNewsEmpty")
             }
             LazyVStack(alignment: .leading, spacing: 8) {
-                ForEach(groups) { group in
-                    Text(group.day.formatted(date: .abbreviated, time: .omitted))
-                        .font(Velvet.Font.caps)
-                        .foregroundColor(Velvet.Color.muted)
-                        .padding(.top, 8)
-                    ForEach(Array(group.items.enumerated()), id: \.offset) { _, item in
+                ForEach(entries(groups)) { entry in
+                    if let day = entry.day {
+                        Text(day.formatted(date: .abbreviated, time: .omitted))
+                            .font(Velvet.Font.caps)
+                            .foregroundColor(Velvet.Color.muted)
+                            .padding(.top, 8)
+                    } else if let item = entry.item {
                         row(item)
                     }
                 }
@@ -43,6 +44,24 @@ private struct TrackerNewsContent: View {
             await store.prepare([source])
             store.markSeen(source)
         }
+    }
+
+    // Day headings and items as one flat list, so the lazy stack has a single kind of loop.
+    private struct Entry: Identifiable {
+        let id: String
+        var day: Date?
+        var item: TrackerNewsItem?
+    }
+
+    private func entries(_ groups: [TrackerNewsDay]) -> [Entry] {
+        var out: [Entry] = []
+        for (g, group) in groups.enumerated() {
+            out.append(Entry(id: "day\(g)", day: group.day, item: nil))
+            for (i, item) in group.items.enumerated() {
+                out.append(Entry(id: "item\(g)-\(i)", day: nil, item: item))
+            }
+        }
+        return out
     }
 
     private func row(_ item: TrackerNewsItem) -> some View {
