@@ -5,7 +5,6 @@ import XCTest
 // without changing them). The sheet shape copies the real Yeat tracker export.
 final class TrackerParseTests: XCTestCase {
     override func setUpWithError() throws {
-        throw XCTSkip("until B1")
     }
 
     // Writes rows as CSV, quoting cells with commas, quotes or line breaks.
