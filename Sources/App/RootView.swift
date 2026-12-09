@@ -330,6 +330,8 @@ struct MainTabView: View {
             if mixes.mixes.isEmpty { return }
             guard mixes.mixes.contains(where: { $0.id == id }) else { router.pending = nil; return }
             route = .mix(id); tab = .home
+        case .tracker(let trackerRoute):
+            route = .tracker(trackerRoute); tab = .home
         }
         switch tab {
         case .home: homePath = [route]
@@ -406,6 +408,7 @@ enum PageRoute: Hashable {
     case artist(String)     // Artist.name
     case playlist(String)   // Playlist.key
     case mix(String)        // Mix.id
+    case tracker(TrackerRoute)   // Batch 9a
 }
 
 // Shows the page for a PageRoute, looking the real thing up in the library.
@@ -424,12 +427,16 @@ struct PageDestination: View {
             if let playlist = model.index.playlists.first(where: { $0.key == key }) { PlaylistView(playlist: playlist) }
         case .mix(let id):
             if let mix = mixes.mixes.first(where: { $0.id == id }) { MixView(mix: mix) }
+        case .tracker(let trackerRoute):
+            TrackerDestination(route: trackerRoute)
         }
     }
 }
 
 // UI tests only: `-FakePlex -OpenPage album:<id>` (also artist:, playlist:, mix:) asks for a
 // page once at launch, as if a Spotlight result had been tapped.
+// Trackers (Batch 9a): tracker:list, tracker:sheet:<sheet id>, tracker:eras:<sheet id>,
+// tracker:era:<sheet id>:<era name>, tracker:news:<sheet id>.
 @MainActor
 enum LaunchPage {
     private static var done = false
@@ -448,7 +455,21 @@ enum LaunchPage {
         case "artist": router.pending = .artist(rest)
         case "playlist": router.pending = .playlist(rest)
         case "mix": router.pending = .mix(rest)
+        case "tracker": if let route = trackerRoute(rest) { router.pending = .tracker(route) }
         default: break
+        }
+    }
+
+    // "list", "sheet:<id>", "eras:<id>", "era:<id>:<era name>" (the era name may hold ':'), "news:<id>".
+    static func trackerRoute(_ text: String) -> TrackerRoute? {
+        let parts = text.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+        switch (parts.first ?? "", parts.count) {
+        case ("list", 1): return .list
+        case ("sheet", 2): return .sheet(parts[1])
+        case ("eras", 2): return .eras(parts[1])
+        case ("news", 2): return .news(parts[1])
+        case ("era", 3): return .era(sheet: parts[1], era: parts[2])
+        default: return nil
         }
     }
 }

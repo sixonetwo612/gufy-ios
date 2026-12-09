@@ -26,6 +26,7 @@ struct HomeShelves: View {
             if !unreleased.isEmpty {
                 albumShelf(title: "Unreleased", albums: unreleased, id: "shelfUnreleased")
             }
+            TrackerLinks(artist: nil)   // Batch 9a: leak trackers shelf
             if !moodTiles.isEmpty {
                 moodShelf
             }

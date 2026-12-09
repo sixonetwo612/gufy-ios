@@ -40,6 +40,13 @@ enum SettingsIndex {
         SettingsEntry(id: "covers.moving", title: "Moving covers", section: "Covers", words: "animated apple music video"),
         SettingsEntry(id: "covers.fillLock", title: "Fill the lock screen", section: "Covers", words: "wallpaper full cover artwork"),
         SettingsEntry(id: "covers.background", title: "Now Playing background", section: "Covers", words: "blur black oled dark"),
+        SettingsEntry(id: "covers.altSeconds", title: "Alternate covers", section: "Covers", words: "pictures photos slideshow album art change turns"),
+        // Artists and trackers (Batch 9a)
+        SettingsEntry(id: "trackers.open", title: "Trackers", section: "Artists and trackers", words: "leaks sheet google eras unreleased news tracker"),
+        SettingsEntry(id: "trackers.gifs", title: "Moving tracker tiles", section: "Artists and trackers", words: "gif glow animated sheet"),
+        SettingsEntry(id: "artists.fire", title: "Fire on hot songs", section: "Artists and trackers", words: "flame popular trending top most played"),
+        SettingsEntry(id: "artists.fans", title: "Fan counts", section: "Artists and trackers", words: "deezer followers listeners underground mainstream"),
+        SettingsEntry(id: "artists.alsoLike", title: "Fans also like", section: "Artists and trackers", words: "similar related artists deezer"),
         // Looks
         SettingsEntry(id: "looks.open", title: "Looks", section: "Looks", words: "theme colour color dark black oled font text flat plain icon app icon tint cover sideways landscape rotate turn"),
         // Shuffle

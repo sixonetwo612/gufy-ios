@@ -9,6 +9,7 @@ final class AppRouter: ObservableObject {
         case artist(String)     // Artist.name
         case playlist(String)   // Playlist.key
         case mix(String)        // Mix.id ("onrepeat", "rediscover", "deepcuts", "liked")
+        case tracker(TrackerRoute)   // Batch 9a: a leak tracker page (opens on Home)
     }
 
     @Published var pending: Destination?

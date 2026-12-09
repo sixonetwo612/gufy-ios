@@ -78,6 +78,7 @@ struct TrackRow: View {
                 .font(Velvet.Font.medium(12, relativeTo: .caption))
                 .monospacedDigit()
                 .foregroundColor(Velvet.Color.muted)
+            FireBadge(track: track)   // Batch 9a: hot on the server lately
             // A small mark when this song is saved on the phone.
             if downloads.isDownloaded(trackKey: track.key) {
                 Image(systemName: "arrow.down.circle.fill")
@@ -794,8 +795,10 @@ struct AlbumView: View {
                 .padding(.horizontal, 20)
 
                 VStack(spacing: 8) {
-                    CoverView(thumb: album.thumb, title: album.title, pixels: 600, corner: Velvet.Shape.cover,
-                              motion: MotionAlbum(album: album), motionIdSuffix: ".header")
+                    AltCoverFrame(albumKey: album.id) {   // Batch 9a: alternate covers take turns
+                        CoverView(thumb: album.thumb, title: album.title, pixels: 600, corner: Velvet.Shape.cover,
+                                  motion: MotionAlbum(album: album), motionIdSuffix: ".header")
+                    }
                         .frame(width: 220)
                         .shadow(color: Velvet.Color.glowShadow(tint), radius: 13, x: 0, y: 12)
                         .padding(.bottom, 12)
@@ -818,12 +821,18 @@ struct AlbumView: View {
                         .buttonStyle(VelvetPillStyle(filled: true))
                         .accessibilityIdentifier("albumPlay")
                         Button(action: { player.playShuffled(tracks: album.tracks) }) {
-                            Label("Shuffle", systemImage: "shuffle")
-                                .frame(maxWidth: .infinity)
+                            // With the alternate covers button the row is tight: just the icon if the word won't fit.
+                            ViewThatFits(in: .horizontal) {
+                                Label("Shuffle", systemImage: "shuffle")
+                                Image(systemName: "shuffle")
+                            }
+                            .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(VelvetPillStyle(filled: false))
+                        .accessibilityLabel("Shuffle")
                         .accessibilityIdentifier("albumShuffle")
                         DownloadButton(kind: .album, key: album.id, start: { downloads.downloadAlbum(album) })
+                        AltCoversButton(album: album)
                     }
                     .padding(.top, 10)
                 }
@@ -1028,6 +1037,8 @@ struct ArtistView: View {
                 .background(HeroBackground(tint: tint))
                 .padding(.horizontal, 16)
 
+                TrackerLinks(artist: artist.name)   // Batch 9a: the artist's leak trackers
+
                 // "Top" means most played (Plex's count plus plays since); the first five when none.
                 if !songs.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
@@ -1047,6 +1058,8 @@ struct ArtistView: View {
                 if !appearsOn.isEmpty {
                     albumShelf("Appears on", albums: appearsOn)
                 }
+
+                ArtistExtrasSection(artist: artist)   // Batch 9a: fan count and "Fans also like"
             }
             .padding(.vertical, 8)
             .padding(.bottom, 24)
