@@ -1712,6 +1712,12 @@ final class PlayerModel: ObservableObject {
         jump(toQueueID: waiting.queueID)
     }
 
+    // Where the lined-up AutoMix blend starts, in seconds of the song playing now (nil = none lined up).
+    var plannedMixSeconds: Double? {
+        guard let queued = queuedBlend, !queued.gapless else { return nil }
+        return queued.outgoingEnd
+    }
+
     // Tells the lock screen / Dynamic Island when the lined-up blend starts. Called only when something
     // changes (lined up, dropped, started, pause/resume, seek); the system counts down by itself.
     // Song seconds are divided by the playback speed (PlaybackSpeed) to get wall-clock seconds.

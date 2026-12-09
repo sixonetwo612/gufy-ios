@@ -2,18 +2,20 @@ import SwiftUI
 import UIKit
 
 // The invisible layer over the Now Playing cover that takes the finger:
-// double-tap = like, hold = menu, pinch = full size. It never draws the cover itself.
+// double-tap = like, hold = menu, pinch = full size, swipe sideways = next / previous song. It never draws the cover itself.
 // `busy` is true while two fingers are pinching, so the page does not pull down.
 struct CoverTouchLayer: View {
     let track: Track
     let accent: Color
     @Binding var busy: Bool
     @Binding var feelBeat: Bool
+    @Binding var shift: CGFloat      // how far the cover is pushed sideways (the page draws the cover with it)
     let open: (CoverChoice) -> Void
 
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var listening: ListeningModel
     @EnvironmentObject private var router: AppRouter
+    @EnvironmentObject private var player: PlayerModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @GestureState private var pinching = false     // goes back to false also when a pinch is cancelled
@@ -21,6 +23,10 @@ struct CoverTouchLayer: View {
     @State private var heartPop = 0                // 0 = no heart; each double tap gives a new number
     @State private var heartTask: Task<Void, Never>?
     @State private var tick = 0
+    @GestureState private var dragging = false     // goes back to false also when a drag is cancelled
+    @State private var dragDecided = false         // the drag's first moves have been looked at
+    @State private var dragSideways = false        // this drag is a sideways one (so it may skip)
+    @State private var skipping = false            // the slide-out / slide-in is running
     @State private var message: String?
     @State private var messageTask: Task<Void, Never>?
 
@@ -38,6 +44,17 @@ struct CoverTouchLayer: View {
             }
             .onTapGesture(count: 2) { doubleTap() }
             .simultaneousGesture(pinch)
+            .simultaneousGesture(swipe)
+            .onChange(of: dragging) { _, now in
+                guard !now else { return }
+                // A cancelled drag (the hold menu opened) never calls onEnded: put the cover back.
+                Task { @MainActor in
+                    guard !dragging, !skipping, shift != 0 else { return }
+                    dragDecided = false
+                    dragSideways = false
+                    springBack()
+                }
+            }
             .onChange(of: pinching) { _, now in
                 busy = now
                 if !now { pinchOpened = false }
@@ -76,6 +93,66 @@ struct CoverTouchLayer: View {
                     open(.fullSize)
                 }
             }
+    }
+
+    // MARK: swipe
+
+    // Sideways drag: the cover follows a little; far enough (see CoverSwipeRules) skips the song.
+    // Mostly-vertical drags are left alone for the pull-down to close.
+    private var swipe: some Gesture {
+        DragGesture(minimumDistance: 20)
+            .updating($dragging) { _, state, _ in state = true }
+            .onChanged { value in
+                if !dragDecided {
+                    dragDecided = true
+                    dragSideways = abs(value.translation.width) > abs(value.translation.height)
+                }
+                guard dragSideways, !pinching, !skipping else { return }
+                shift = CoverSwipeRules.follow(dx: value.translation.width)
+            }
+            .onEnded { value in
+                let wasSideways = dragSideways
+                dragDecided = false
+                dragSideways = false
+                guard wasSideways, !skipping else { return }
+                // The hold menu cancels the drag by itself, so it is never open here.
+                let verdict = CoverSwipeRules.decide(
+                    dx: value.translation.width, dy: value.translation.height,
+                    predictedDx: value.predictedEndTranslation.width, pinching: pinching, menuOpen: false)
+                if verdict == .none { springBack() } else { skip(verdict) }
+            }
+    }
+
+    private func springBack() {
+        withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.75)) { shift = 0 }
+    }
+
+    // Slides the cover out, changes the song, then the new cover comes in from the other side.
+    private func skip(_ direction: CoverSwipe) {
+        skipping = true
+        let out: CGFloat = direction == .next ? -1 : 1
+        if reduceMotion {
+            shift = 0
+            change(direction)
+            skipping = false
+            return
+        }
+        withAnimation(.easeIn(duration: 0.15)) { shift = out * 420 }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 160_000_000)
+            change(direction)
+            var instant = Transaction()
+            instant.disablesAnimations = true
+            withTransaction(instant) { shift = -out * 420 }
+            try? await Task.sleep(nanoseconds: 40_000_000)
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) { shift = 0 }
+            skipping = false
+        }
+    }
+
+    private func change(_ direction: CoverSwipe) {
+        tick += 1
+        if direction == .next { player.next() } else { player.previous() }
     }
 
     // MARK: menu
