@@ -421,7 +421,7 @@ Wanted, in build batches (S small, M medium, L large):
         fallback, 10 MB cap, 3 tries).
         Full CI run 48239130698 green. New first-try flake (passed on Xcode's retry, 9a did not touch the player):
         GaplessHandoverSimTests.testAutoMixThenGaplessWithBothOn ("the AutoMix change did not..." after 60 s).
-      9b NEXT, imports and sound: Playlist import (M, Spotify/Apple Music/YouTube exports, M3U, pasted "Artist - Title";
+      9b DONE (2026-12-09), imports and sound: Playlist import (M, Spotify/Apple Music/YouTube exports, M3U, pasted "Artist - Title";
       playlist_import.rs), Listening history import (M, Spotify, Last.fm, ListenBrainz; history_import.rs), Crossfeed for
       headphones (M, crossfeed.rs), Sleep soundbed (S, last song melts into rain/soft noise at sleep timer end).
       9b PLAN (2026-12-09). Branch `b9b` from `next`, builders branch off `b9b`; every check is CI (quick compile, then
@@ -459,9 +459,17 @@ Wanted, in build batches (S small, M medium, L large):
            SoundbedMath generators), sleep-timer hook, Low Power safe; SoundbedMathTests generators; Batch9bSound UI test.
       After merges: full CI on b9b, merge into next. Not checkable here: real exports from Spotify/Last.fm/ListenBrainz,
       how crossfeed and the soundbed sound, the file picker.
-      9c, friends on the Gufy server (needs server work): Friends now playing (M), Listen along (L, in sync, emoji reactions on
+        DONE 2026-12-09 on b9b (B1-B4 merged, all four by builders; Ollama was down on both machines, so the local
+        pieces L1/L2 went to B1/B4). Class runs green: PlaylistImport/ImportMatch/ImportText (39), HistoryImport +
+        HistoryStoreImport + HistoryStore + ImportFlag, SoundbedNoise/SoundbedMath/CrossfeedMath, ImportUITests (4),
+        Batch9bSoundUITests. Not checked by hand: real Spotify/Last.fm/ListenBrainz/Apple Music files, crossfeed and
+        the soundbed by ear on a phone, the file pickers, the real "make on Plex", Add and Remove flows. Assumed (B4):
+        at time-up the song eases out over 20 s while the bed fades in; nothing playing = old stop-after path.
+        Follow-ups (night queue or small): check the bed keeps the app alive in the background on a real phone;
+        CI had long "no runner" waits on the xcode-27 image this day (retry script: dispatch, wait 20 min, retry).
+      9c, friends on the Gufy server (needs server work, so 9d goes first): Friends now playing (M), Listen along (L, in sync, emoji reactions on
       the beat), Blend with a friend (M, weekly, AutoMix order).
-      9d, daily and share: Daily rediscovery (S, one forgotten song a day with why, share card), Song DNA card (S, tempo/key/
+      9d NEXT, daily and share: Daily rediscovery (S, one forgotten song a day with why, share card), Song DNA card (S, tempo/key/
       mood/energy from the song map), Song moments (M, save 15 s, reel, share as video with the visualizer), Weather and time
       mixes (M, mood analysis plus local weather).
       9e, play and make: Beat pads (M, loop a bar / jump a beat / drop vocals on the beat grid and stems), Sing and record
