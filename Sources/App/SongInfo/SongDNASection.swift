@@ -6,8 +6,10 @@ struct SongDNASection: View {
     let map: SongMap
     @State private var shareFile: URL?
 
-    // The song's traits are not handed to this view, so the map is the only source here.
-    private var dna: SongDNA { SongDNAMath.make(map: map, traits: nil) }
+    @EnvironmentObject private var player: PlayerModel
+    @ObservedObject private var traitsStore = TraitsStore.shared
+    // The sheet shows the playing song, so its traits come from the traits store (mood, fallbacks).
+    private var dna: SongDNA { SongDNAMath.make(map: map, traits: player.currentTrack.flatMap { traitsStore.traits(for: $0) }) }
 
     var body: some View {
         let dna = self.dna
