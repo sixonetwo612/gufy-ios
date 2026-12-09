@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 // Plays are only stored in the local history. Nothing is ever scrobbled or sent to Last.fm or ListenBrainz.
 struct ImportHistoryView: View {
     @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var listening: ListeningModel
 
     @State private var showPicker = false
     @State private var working = false
@@ -15,16 +16,6 @@ struct ImportHistoryView: View {
 
     private var fileTypes: [UTType] {
         HistoryImport.extensions.compactMap { UTType(filenameExtension: $0) } + [.plainText]
-    }
-
-    // The same history files the ListeningModel uses (the demo keeps its own throw-away folder).
-    private func openStore() -> HistoryStore {
-        if model.isFake {
-            let fake = FileManager.default.temporaryDirectory
-                .appendingPathComponent("gufy-fake-history", isDirectory: true)
-            return HistoryStore(folder: fake)
-        }
-        return HistoryStore(folder: LibraryCache.defaultFolder())
     }
 
     var body: some View {
@@ -74,7 +65,7 @@ struct ImportHistoryView: View {
         parsed = nil
         let name = url.lastPathComponent
         let tracks = model.index.tracks
-        let store = openStore()
+        let listening = self.listening
         Task {
             let opened = url.startAccessingSecurityScopedResource()
             let data = try? Data(contentsOf: url)
@@ -84,7 +75,7 @@ struct ImportHistoryView: View {
                 message = "That file could not be read."
                 return
             }
-            let existing = await store.snapshot().records
+            let existing = await listening.historySnapshot().records
             let result = await Task.detached(priority: .userInitiated) { () -> (HistoryParsed, HistoryImportSummary) in
                 let read = HistoryImport.parse(data: data, fileName: name)
                 return (read, HistoryImport.prepare(plays: read.plays, tracks: tracks, existing: existing))
@@ -96,10 +87,9 @@ struct ImportHistoryView: View {
     }
 
     private func add(_ summary: HistoryImportSummary) {
-        let store = openStore()
         let records = summary.records
         Task {
-            await store.addImported(records, now: Date())
+            await listening.addImported(records)
             message = "Added \(records.count) plays"
             self.summary = nil
             self.parsed = nil
@@ -107,9 +97,8 @@ struct ImportHistoryView: View {
     }
 
     private func removeAll() {
-        let store = openStore()
         Task {
-            let count = await store.removeImported()
+            let count = await listening.removeImported()
             message = "Removed \(count) plays"
         }
     }

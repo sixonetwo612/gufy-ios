@@ -101,6 +101,22 @@ final class ListeningModel: ObservableObject {
         return await history.snapshot()
     }
 
+    // Batch 9b: history import. Wrappers around the private store, so stats and usage refresh afterwards.
+    func addImported(_ records: [PlayRecord]) async {
+        await seedTask?.value
+        await history.addImported(records, now: Date())
+        historyVersion += 1
+        reloadUsage()
+    }
+
+    func removeImported() async -> Int {
+        await seedTask?.value
+        let count = await history.removeImported()
+        historyVersion += 1
+        reloadUsage()
+        return count
+    }
+
     // What smart shuffle needs for these songs, or nil when the user chose plain shuffle.
     func shuffleContext(for tracks: [Track]) -> SmartShuffleContext? {
         guard SmartShuffleSetting.isOn else { return nil }
