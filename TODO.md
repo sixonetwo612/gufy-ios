@@ -419,6 +419,8 @@ Wanted, in build batches (S small, M medium, L large):
         Leftover tests (CI only, no Swift on Zima so not the night queue): a UI test for the Safari link from an also-like
         card, EraImages.cellText with unclosed tags, TrackerStore network paths if TrackerStoreTests miss them (gviz
         fallback, 10 MB cap, 3 tries).
+        Full CI run 48239130698 green. New first-try flake (passed on Xcode's retry, 9a did not touch the player):
+        GaplessHandoverSimTests.testAutoMixThenGaplessWithBothOn ("the AutoMix change did not..." after 60 s).
       9b NEXT, imports and sound: Playlist import (M, Spotify/Apple Music/YouTube exports, M3U, pasted "Artist - Title";
       playlist_import.rs), Listening history import (M, Spotify, Last.fm, ListenBrainz; history_import.rs), Crossfeed for
       headphones (M, crossfeed.rs), Sleep soundbed (S, last song melts into rain/soft noise at sleep timer end).
