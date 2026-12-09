@@ -64,7 +64,8 @@ final class TrackerUITests: XCTestCase {
                 app.swipeUp()
                 tries += 1
             }
-            XCTAssertTrue(item.waitForExistence(timeout: 5), "missing news item \(title)")
+            let labels = app.descendants(matching: .any).matching(identifier: "trackerNewsItem").allElementsBoundByIndex.map { $0.label }
+            XCTAssertTrue(item.waitForExistence(timeout: 5), "missing news item \(title); rows: \(labels)")
         }
     }
 
