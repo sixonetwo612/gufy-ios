@@ -1,4 +1,5 @@
 import Foundation
+import Accelerate
 
 // Batch 9d: song moments (pure). Pinned by MomentMathTests. window, bar and MomentList are written in the
 // contract; levels is builder B3's.
@@ -42,8 +43,69 @@ enum MomentMath {
     // every value is in 0...1; no frames for fewer samples than one frame; sampleRate <= 0 -> [].
     static func levels(samples: [Float], sampleRate: Double, fps: Int = MomentMath.fps,
                        bars: Int = MomentMath.bars) -> [[Float]] {
-        // TODO(B3)
-        return []
+        guard sampleRate > 0, fps > 0, bars > 0 else { return [] }
+        let frames = Int((Double(samples.count) / sampleRate * Double(fps)).rounded(.down))
+        guard frames > 0 else { return [] }
+
+        let n = fftSize
+        let half = n / 2
+        let log2n = vDSP_Length(log2(Double(n)))
+        guard let setup = vDSP_create_fftsetup(log2n, FFTRadix(kFFTRadix2)) else { return [] }
+        defer { vDSP_destroy_fftsetup(setup) }
+
+        // Hann window: 0.5 - 0.5 cos(2 pi i / N).
+        let window: [Float] = (0..<n).map { Float(0.5 - 0.5 * cos(2 * Double.pi * Double($0) / Double(n))) }
+        // Which bar each FFT bin (1..<half) belongs to.
+        var barOfBin = [Int](repeating: 0, count: half)
+        for k in 1..<half { barOfBin[k] = bar(forHz: Double(k) * sampleRate / Double(n), bars: bars) }
+
+        var frame = [Float](repeating: 0, count: n)
+        var real = [Float](repeating: 0, count: half)
+        var imag = [Float](repeating: 0, count: half)
+        var previous = [Float](repeating: 0, count: bars)
+        var rows: [[Float]] = []
+        rows.reserveCapacity(frames)
+
+        for f in 0..<frames {
+            // Copy the samples for this frame (zero padded past the end) and apply the window.
+            let from = Int(Double(f) * sampleRate / Double(fps))
+            for i in 0..<n {
+                let at = from + i
+                frame[i] = at < samples.count ? samples[at] * window[i] : 0
+            }
+            // Pack the real samples as pairs and run the real FFT in place.
+            real.withUnsafeMutableBufferPointer { realPtr in
+                imag.withUnsafeMutableBufferPointer { imagPtr in
+                    var split = DSPSplitComplex(realp: realPtr.baseAddress!, imagp: imagPtr.baseAddress!)
+                    frame.withUnsafeBufferPointer { framePtr in
+                        framePtr.baseAddress!.withMemoryRebound(to: DSPComplex.self, capacity: half) {
+                            vDSP_ctoz($0, 2, &split, 1, vDSP_Length(half))
+                        }
+                    }
+                    vDSP_fft_zrip(setup, &split, 1, log2n, FFTDirection(kFFTDirection_Forward))
+                }
+            }
+            // Biggest magnitude per bar (the zrip output is scaled by 2, so divide it out).
+            var peak = [Float](repeating: 0, count: bars)
+            for k in 1..<half {
+                let magnitude = (real[k] * real[k] + imag[k] * imag[k]).squareRoot() / 2
+                let b = barOfBin[k]
+                if magnitude > peak[b] { peak[b] = magnitude }
+            }
+            var row = [Float](repeating: 0, count: bars)
+            for b in 0..<bars {
+                var height: Float = 0
+                if peak[b] > 0 {
+                    let db = 20 * log10(peak[b] / Float(half))
+                    height = min(1, max(0, (db + 60) / 60))
+                }
+                if f > 0 { height = max(height, previous[b] * fallPerFrame) }
+                row[b] = height
+            }
+            previous = row
+            rows.append(row)
+        }
+        return rows
     }
 }
 
