@@ -381,6 +381,32 @@ Wanted, in build batches (S small, M medium, L large):
       in tabs plus a news feed of new finds; tracker_rich.rs, tracker_news.rs), Sheet GIFs (M, sheet_gif.rs), Fans also like
       (M, also_like.rs), Artist fan counts (S, artist_fans.json), Fire badge (S, flame on the server's top 10 of 30 days; fire.rs),
       Alternate covers slideshow (M, own pictures/GIFs cycling; alt_covers.rs).
+      9a PLAN (2026-12-09). Branch `b9a` from `next`, builders branch off `b9a`; every check is CI (quick compile, then
+      the class filter, poll every 5 min). Playable on the phone = the sheet song is in the library (TrackerMatch), played by
+      the normal player; songs with only a web link get "Open link" (playing pillows links needs a web-song kind: not built).
+      Step 0, contract (main session, one commit on b9a): Core/Batch9Options.swift (keys: trackers JSON, fire badge, fan
+        counts, fans also like, sheet GIFs, alt cover seconds 0/5/8/15/30), Core/CSVTable.swift written in full with
+        CSVTableTests, Core/TrackerModels.swift (TrackerSource, SheetTab, TrackerSong, TrackerEra, news types, TrackerRoute),
+        Core stubs with exact doc comments, skipped pinning tests (TrackerParseTests, TrackerNewsTests, TrackerMatchTests),
+        App view stubs, and all hook lines in shared files (LibraryViews TrackRow/AlbumView/ArtistView, NowPlayingView,
+        HomeShelves, RootView routes + `-OpenPage tracker:`, Settings section "Artists and trackers" + index entries),
+        so no builder touches a shared file.
+      Wave 1, local worker (check = file exists, CI later), one Core file + its tests each, exact examples given:
+        L1 FanCount.swift short count (1.2M, 25K) + reach tier (Underground/Rising/Mainstream); L2 AltCoverMath.swift
+        next slide, seconds clamp, centre square, room left of 10; L3 FireMatch.swift first-line match + 10-min refresh rule.
+      Wave 1, builders in parallel (worktrees, one file set each):
+        B1 HARD TrackerParse.swift: header columns, eras from CSV (summary rows, tags, links, cells), tab list from the
+           sheet page, sheet id from a link; un-skip TrackerParseTests.
+        B2 HARD TrackerNews.swift (diff old/new eras into news, feed keep 500, "laid out again" over 300), EraImages.swift
+           (era -> image from the sheet page), TrackerMatch.swift (title likeness 0-100, library match); un-skip their tests.
+        B3 tracker app (App/Trackers/*): TrackerStore (fetch with gviz fallback, 10 MB cap, 3 tries, caches, news, 30-min
+           freshness, 6 h background refresh on Wi-Fi only), tracker list, tabs view, era grid (counts, New badge, Playable
+           filter), era page, news page, tracker settings (add by link), TrackerUITests with fixture data (no network).
+        B4 artist extras + fire (App/Artist/*): AlsoLike.swift decode/merge, Deezer fans, 7-day cache, ArtistExtrasSection
+           (fans line with reach, "Fans also like" cards), FireStore + FireBadge, ArtistExtrasUITests.
+        B5 pictures (App/AltCovers/*, App/Pictures/*): AnimatedImageView, SheetGlow GIF maker + tile, AltCoverStore,
+           pick sheet (PhotosPicker, max 10), AltCoverFrame slideshow (dissolve, only on screen, not in Low Power Mode).
+      After merges: full CI on b9a, merge into next. Not checkable here: real sheet fetch on a phone, GIF looks, photo picker.
       9b, imports and sound: Playlist import (M, Spotify/Apple Music/YouTube exports, M3U, pasted "Artist - Title";
       playlist_import.rs), Listening history import (M, Spotify, Last.fm, ListenBrainz; history_import.rs), Crossfeed for
       headphones (M, crossfeed.rs), Sleep soundbed (S, last song melts into rain/soft noise at sleep timer end).

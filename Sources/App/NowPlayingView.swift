@@ -199,8 +199,10 @@ struct NowPlayingView: View {
 
     // The square cover for the sideways layout: rounded, glowing, same moving cover and touches.
     private func sidewaysCover(track: Track, tint: RGBColor?, side: CGFloat) -> some View {
-        CoverView(thumb: track.thumb, title: track.album, pixels: 600, corner: Velvet.Shape.cover,
-                  motion: MotionAlbum(track: track))
+        AltCoverFrame(albumKey: track.albumKey) {   // Batch 9a: alternate covers take turns
+            CoverView(thumb: track.thumb, title: track.album, pixels: 600, corner: Velvet.Shape.cover,
+                      motion: MotionAlbum(track: track))
+        }
             .frame(width: side, height: side)
             .shadow(color: Velvet.Color.glowShadow(tint), radius: 13, x: 0, y: 12)
             .modifier(CoverBeatPulse(enabled: coverPulse, bpm: TraitsStore.shared.traits(for: track)?.bpm))
@@ -248,8 +250,10 @@ struct NowPlayingView: View {
     // The cover, full width from the top edge, melting into the background over its bottom 30%.
     // Paused, it shrinks a little; playing, it springs back.
     private func art(track: Track, tint: RGBColor?, width: CGFloat, height: CGFloat) -> some View {
-        CoverView(thumb: track.thumb, title: track.album, pixels: 600, corner: 0,
-                  motion: MotionAlbum(track: track))
+        AltCoverFrame(albumKey: track.albumKey, corner: 0) {   // Batch 9a: alternate covers take turns
+            CoverView(thumb: track.thumb, title: track.album, pixels: 600, corner: 0,
+                      motion: MotionAlbum(track: track))
+        }
             .frame(width: width, height: width)
             .modifier(CoverBeatPulse(enabled: coverPulse, bpm: TraitsStore.shared.traits(for: track)?.bpm, anchor: .top))
             .frame(width: width, height: height, alignment: .top)

@@ -17,6 +17,12 @@ struct SettingsView: View {
     @AppStorage(MobileDownloadQuality.storageKey) private var downloadMobileQuality = MobileDownloadQuality.same.rawValue
     @AppStorage(DownloadSettings.offlineKey) private var offlineMode = false
     @AppStorage(PlaybackQuality.storageKey) private var quality = PlaybackQuality.automatic.rawValue
+    // Batch 9a
+    @AppStorage(Batch9Keys.altCoverSeconds) private var altCoverSeconds = Batch9Keys.altCoverSecondsDefault
+    @AppStorage(Batch9Keys.fireBadge) private var fireBadge = Batch9Keys.fireBadgeDefault
+    @AppStorage(Batch9Keys.fanCounts) private var fanCounts = Batch9Keys.fanCountsDefault
+    @AppStorage(Batch9Keys.alsoLike) private var alsoLike = Batch9Keys.alsoLikeDefault
+    @AppStorage(Batch9Keys.sheetGifs) private var sheetGifs = Batch9Keys.sheetGifsDefault
     @AppStorage(GaplessRules.gaplessKey) private var gapless = true
     @AppStorage(GaplessRules.skipSilenceKey) private var skipSilence = true
     @AppStorage(SongsAhead.key) private var songsAhead = SongsAhead.standard
@@ -279,10 +285,39 @@ struct SettingsView: View {
                     }
                     .accessibilityIdentifier("nowPlayingBackgroundPicker")
                     .id("covers.background")
+                    Picker("Alternate covers", selection: $altCoverSeconds) {
+                        ForEach(Batch9Keys.altCoverChoices, id: \.self) { seconds in
+                            Text(seconds == 0 ? "Off" : "Every \(seconds) s").tag(seconds)
+                        }
+                    }
+                    .accessibilityIdentifier("altCoverSecondsPicker")
+                    .id("covers.altSeconds")
                 } header: {
                     Text("Covers")
                 } footer: {
-                    Text("Album covers that Apple Music animates move in the app, even with Reduce Motion on. New ones download only on Wi-Fi. Paused in Low Power Mode.\n\nMoving lock screen covers need iOS 26, Auto-Play Animated Images on (Settings › Accessibility › Motion), and Low Power Mode and Low Data Mode off.\n\nThe Now Playing background is a soft blur of the cover that drifts slowly while music plays (still when paused or in Low Power Mode). Black is pure black, best for OLED screens.")
+                    Text("Album covers that Apple Music animates move in the app, even with Reduce Motion on. New ones download only on Wi-Fi. Paused in Low Power Mode.\n\nMoving lock screen covers need iOS 26, Auto-Play Animated Images on (Settings › Accessibility › Motion), and Low Power Mode and Low Data Mode off.\n\nThe Now Playing background is a soft blur of the cover that drifts slowly while music plays (still when paused or in Low Power Mode). Black is pure black, best for OLED screens.\n\nAlternate covers: add pictures to an album from its page; they take turns with the cover.")
+                }
+
+                Section {
+                    NavigationLink("Trackers") { TrackerSettingsView() }
+                        .accessibilityIdentifier("trackersLink")
+                        .id("trackers.open")
+                    Toggle("Moving tracker tiles", isOn: $sheetGifs)
+                        .accessibilityIdentifier("sheetGifsToggle")
+                        .id("trackers.gifs")
+                    Toggle("Fire on hot songs", isOn: $fireBadge)
+                        .accessibilityIdentifier("fireBadgeToggle")
+                        .id("artists.fire")
+                    Toggle("Fan counts", isOn: $fanCounts)
+                        .accessibilityIdentifier("fanCountsToggle")
+                        .id("artists.fans")
+                    Toggle("Fans also like", isOn: $alsoLike)
+                        .accessibilityIdentifier("alsoLikeToggle")
+                        .id("artists.alsoLike")
+                } header: {
+                    Text("Artists and trackers")
+                } footer: {
+                    Text("Trackers are public Google Sheets that list an artist's songs by era, with leaks and news. Fire marks the server's most played songs of the last 30 days. Fan counts and Fans also like come from Deezer.")
                 }
 
                 Section {
