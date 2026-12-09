@@ -164,6 +164,7 @@ final class ListeningModel: ObservableObject {
         MixMath.add(record.time, to: &usage[record.track, default: TrackUsage()],
                     now: Int(Date().timeIntervalSince1970))
         plexCounts[record.track, default: 0] += 1
+        NotificationCenter.default.post(name: .gufyAutoKeepInputsChanged, object: nil)   // Batch 8: auto downloads
         // Also queue it for the user's own Gufy server (does nothing when signed out).
         if let song = app.index.tracks.first(where: { $0.key == record.track }) {
             AppServices.account?.recordListen(title: song.title,
@@ -220,6 +221,7 @@ final class ListeningModel: ObservableObject {
         let wasLiked = isLiked(track)
         likes[track.key] = !wasLiked
         likeMessage = nil
+        NotificationCenter.default.post(name: .gufyAutoKeepInputsChanged, object: nil)   // Batch 8: auto downloads
         WidgetSync.shared.likeChanged(key: track.key, liked: !wasLiked)
         guard !app.isFake, let server = app.server else { return }
         let rating = wasLiked ? -1 : 10
@@ -230,6 +232,7 @@ final class ListeningModel: ObservableObject {
             guard let self = self else { return }
             if outcome == .rejected {
                 self.likes[track.key] = wasLiked
+                NotificationCenter.default.post(name: .gufyAutoKeepInputsChanged, object: nil)
                 WidgetSync.shared.likeChanged(key: track.key, liked: wasLiked)
                 self.likeMessage = "Could not save that rating."
                 Log.shared.write("rating rejected by the server, reverted")

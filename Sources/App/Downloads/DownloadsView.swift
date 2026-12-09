@@ -10,18 +10,19 @@ struct DownloadsView: View {
         // Reading revision makes the list redraw when downloads change.
         _ = downloads.revision
         let groups = downloads.groups
+        let auto = downloads.autoSummary
         return Group {
-            if groups.isEmpty {
+            if groups.isEmpty && auto.songs == 0 {
                 empty
             } else {
-                list(groups)
+                list(groups, auto: auto)
             }
         }
-        .velvetPlayerWash(isList: !groups.isEmpty)
+        .velvetPlayerWash(isList: !groups.isEmpty || auto.songs > 0)
         .navigationTitle("Downloads")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if !groups.isEmpty {
+            if !groups.isEmpty || auto.songs > 0 {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Delete all", role: .destructive) { askDeleteAll = true }
                         .accessibilityIdentifier("downloadsDeleteAll")
@@ -52,7 +53,7 @@ struct DownloadsView: View {
         .accessibilityIdentifier("downloadsEmpty")
     }
 
-    private func list(_ groups: [DownloadGroup]) -> some View {
+    private func list(_ groups: [DownloadGroup], auto: (songs: Int, bytes: Int64)) -> some View {
         List {
             if let pause = downloads.pause {
                 Label(DownloadPlan.text(for: pause), systemImage: "pause.circle")
@@ -63,6 +64,27 @@ struct DownloadsView: View {
             }
             ForEach(groups) { group in
                 row(group)
+            }
+            if auto.songs > 0 {
+                // Songs kept by themselves (liked songs, recently played songs). Change this in Settings.
+                HStack(spacing: 12) {
+                    Image(systemName: "sparkles")
+                        .frame(width: 56)
+                        .foregroundColor(Velvet.Color.muted)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Kept automatically")
+                            .lineLimit(1)
+                        Text("\(auto.songs) songs · \(DownloadPlan.sizeText(auto.bytes))")
+                            .font(Velvet.Font.medium(12, relativeTo: .caption))
+                            .foregroundColor(Velvet.Color.muted)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .velvetRow()
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Kept automatically, \(auto.songs) songs")
+                .accessibilityIdentifier("downloadsAutoRow")
             }
             Text("Total: \(DownloadPlan.sizeText(downloads.totalBytes))")
                 .font(Velvet.Font.medium(13, relativeTo: .footnote))

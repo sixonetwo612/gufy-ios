@@ -12,11 +12,13 @@ final class DownloadStore: @unchecked Sendable {
     private struct Index: Codable {
         var groups: [DownloadGroup]
         var songs: [DownloadedSong]
+        var auto: [String]?      // songs kept automatically (Batch 8); missing in older files
     }
 
     private let lock = NSLock()
     private var groupList: [DownloadGroup] = []
     private var songMap: [String: DownloadedSong] = [:]   // by trackKey
+    private var autoSet = Set<String>()                   // songs kept automatically (liked / recently played)
 
     // Application Support/Gufy/Downloads (created if missing).
     static func defaultFolder() -> URL {
@@ -43,6 +45,7 @@ final class DownloadStore: @unchecked Sendable {
             loaded = index
         }
         groupList = loaded.groups
+        autoSet = Set(loaded.auto ?? [])
         // Drop songs whose file has gone from disk.
         var changed = false
         for song in loaded.songs {
@@ -72,6 +75,20 @@ final class DownloadStore: @unchecked Sendable {
     var groups: [DownloadGroup] { locked { groupList } }
     // By trackKey.
     var songs: [String: DownloadedSong] { locked { songMap } }
+
+    // Songs kept automatically (not asked for by album or playlist). A song may also be in a group.
+    var autoKeys: Set<String> { locked { autoSet } }
+
+    // Replaces the auto set. Files nobody lists any more (no group, not auto) are deleted; returns how many.
+    @discardableResult
+    func setAuto(_ keys: Set<String>) -> Int {
+        return locked {
+            autoSet = keys
+            let deleted = deleteUnusedSongs()
+            saveIndex()
+            return deleted
+        }
+    }
 
     func group(kind: DownloadKind, key: String) -> DownloadGroup? {
         return locked { groupList.first { $0.kind == kind && $0.key == key } }
@@ -118,6 +135,7 @@ final class DownloadStore: @unchecked Sendable {
         locked {
             let fm = FileManager.default
             groupList = []
+            autoSet = []
             songMap = [:]
             for dir in [songsFolder, coversFolder, motionFolder] {
                 for file in (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [] {
@@ -130,7 +148,7 @@ final class DownloadStore: @unchecked Sendable {
 
     // DownloadPlan.missing over the saved groups and songs.
     func missing() -> [String] {
-        return locked { DownloadPlan.missing(groups: groupList, done: Set(songMap.keys)) }
+        return locked { DownloadPlan.missing(groups: listing(), done: Set(songMap.keys)) }
     }
 
     // Puts a finished song file into songs/ and records it. Moves `source` (keepSource false: a URLSession temp
@@ -140,7 +158,7 @@ final class DownloadStore: @unchecked Sendable {
     func store(trackKey: String, variantTag: String, fileExtension: String, from source: URL,
                keepSource: Bool = false) -> Bool {
         return locked {
-            guard groupList.contains(where: { $0.trackKeys.contains(trackKey) }) else { return false }
+            guard listing().contains(where: { $0.trackKeys.contains(trackKey) }) else { return false }
             let fm = FileManager.default
             let name = Format.fnv1a64Hex("\(trackKey)|\(variantTag)") + "." + fileExtension
             let target = songsFolder.appendingPathComponent(name)
@@ -285,6 +303,15 @@ final class DownloadStore: @unchecked Sendable {
         }
     }
 
+    // The groups plus one made-up group for the auto songs, so the fetch and delete rules treat them like any
+    // other listed song. Call with the lock held. The made-up group is never shown or saved.
+    private func listing() -> [DownloadGroup] {
+        guard !autoSet.isEmpty else { return groupList }
+        let auto = DownloadGroup(kind: .playlist, key: "gufy.auto", title: "", subtitle: "", thumb: nil,
+                                 trackKeys: autoSet.sorted(), addedAt: Date.distantFuture)
+        return groupList + [auto]
+    }
+
     // Deletes kept moving-cover files no album group wants. Call with the lock held (or from init).
     private func pruneMotion() {
         let fm = FileManager.default
@@ -304,7 +331,7 @@ final class DownloadStore: @unchecked Sendable {
     // Deletes song files no group lists and forgets them. Call with the lock held. Returns how many were deleted.
     @discardableResult
     private func deleteUnusedSongs() -> Int {
-        let stale = DownloadPlan.unused(groups: groupList, songs: Array(songMap.values))
+        let stale = DownloadPlan.unused(groups: listing(), songs: Array(songMap.values))
         for song in stale {
             try? FileManager.default.removeItem(at: songsFolder.appendingPathComponent(song.fileName))
             songMap[song.trackKey] = nil
@@ -314,7 +341,7 @@ final class DownloadStore: @unchecked Sendable {
 
     // Writes index.json atomically. Call with the lock held (or from init).
     private func saveIndex() {
-        let index = Index(groups: groupList, songs: Array(songMap.values))
+        let index = Index(groups: groupList, songs: Array(songMap.values), auto: autoSet.sorted())
         if let data = try? JSONEncoder().encode(index) {
             try? data.write(to: indexFile, options: .atomic)
         }

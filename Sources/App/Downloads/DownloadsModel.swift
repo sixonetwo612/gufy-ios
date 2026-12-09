@@ -11,6 +11,11 @@ import SwiftUI
 // at a time, under the same network rule as the songs.
 // Battery: no timers and no polling. It only moves on when a song ends, the network changes, a setting changes or
 // the app comes to the front. Logs only counts, bytes and error codes.
+extension Notification.Name {
+    // Posted when a song is liked or unliked or a play is recorded: the auto downloads may need to change.
+    static let gufyAutoKeepInputsChanged = Notification.Name("gufy.autoKeepInputsChanged")
+}
+
 @MainActor
 final class DownloadsModel: ObservableObject {
     nonisolated static let backgroundIdentifier = "gufy.downloads"
@@ -38,6 +43,7 @@ final class DownloadsModel: ObservableObject {
     private var motionTried = Set<String>()    // kept moving covers attempted in this app run (by file name)
     private var motionTask: Task<Void, Never>? // the one moving cover being fetched now
     private var fakeTask: Task<Void, Never>?
+    private var autoKeepTask: Task<Void, Never>?   // the waiting (debounced) auto-keep refresh
 
     init(app: AppModel, store: DownloadStore = .shared) {
         self.app = app
@@ -47,6 +53,10 @@ final class DownloadsModel: ObservableObject {
             Task { @MainActor in self?.taskEnded(info, stored: stored, code: code) }
         }
         recomputePause()
+        // A like, unlike or recorded play: look again at what to keep (debounced).
+        NotificationCenter.default.addObserver(forName: .gufyAutoKeepInputsChanged, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.scheduleAutoKeep() }
+        }
         app.network.addListener { [weak self] in self?.networkChanged() }
         if app.isFake {
             reattached = true
@@ -129,6 +139,7 @@ final class DownloadsModel: ObservableObject {
         motionTried.removeAll()
         recomputePause()
         kick()
+        scheduleAutoKeep(after: 1)
     }
 
     // The app came to the front: a good moment to continue (the library may have loaded since launch).
@@ -136,6 +147,7 @@ final class DownloadsModel: ObservableObject {
         motionTried.removeAll()
         recomputePause()
         kick()
+        scheduleAutoKeep()
     }
 
     // From GufyApp's .backgroundTask(.urlSession(DownloadsModel.backgroundIdentifier)): reconnects the session and
@@ -143,6 +155,61 @@ final class DownloadsModel: ObservableObject {
     func handleBackgroundEvents() async {
         if session == nil && !app.isFake { session = makeSession() }
         await delegate.waitForEvents()
+    }
+
+    // MARK: kept automatically (Batch 8)
+
+    // Songs kept only by the auto rules (not part of a requested album or playlist): how many are on the phone, their size.
+    var autoSummary: (songs: Int, bytes: Int64) {
+        let songs = store.songs
+        let only = AutoKeepSets.autoOnly(auto: store.autoKeys, groups: store.groups)
+        var count = 0
+        var bytes: Int64 = 0
+        for key in only {
+            if let song = songs[key] { count += 1; bytes += song.bytes }
+        }
+        return (count, bytes)
+    }
+
+    // Looks again, after a pause, so a burst of changes runs once.
+    private func scheduleAutoKeep(after seconds: Double = 5) {
+        autoKeepTask?.cancel()
+        autoKeepTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            guard !Task.isCancelled, let self = self else { return }
+            await self.refreshAutoKeep()
+        }
+    }
+
+    // Works out which songs to keep by themselves (liked songs, recent songs) and puts that in the store. The
+    // normal download pipeline then fetches what is missing (same quality, mobile-data and pause rules), and
+    // songs nobody wants any more are deleted unless a requested album or playlist lists them.
+    func refreshAutoKeep() async {
+        let defaults = UserDefaults.standard
+        let autoFavourites = defaults.object(forKey: Batch8Keys.autoFavourites) as? Bool ?? Batch8Keys.autoFavouritesDefault
+        let keepRecent = defaults.object(forKey: Batch8Keys.keepRecent) as? Int ?? Batch8Keys.keepRecentDefault
+        var wanted = Set<String>()
+        if autoFavourites || keepRecent > 0 {
+            // Without the library or the history there is nothing to judge by: do not delete anything yet.
+            guard let listening = AppServices.listening, !app.index.tracks.isEmpty else { return }
+            let usage = await listening.usageSnapshot()
+            var lastPlayed: [String: Int] = [:]
+            for (key, item) in usage { lastPlayed[key] = item.lastPlayed }
+            let liked = autoFavourites ? app.index.tracks.filter { listening.isLiked($0) }.map { $0.key } : []
+            wanted = OfflineKeepPlan.wanted(liked: liked, recent: AutoKeepSets.recentKeys(lastPlayed: lastPlayed),
+                                            keepRecent: keepRecent, autoFavourites: autoFavourites)
+        }
+        let before = store.autoKeys
+        let onPhone = Set(store.songs.keys)
+        let fetch = OfflineKeepPlan.toFetch(wanted: wanted, onPhone: onPhone)
+        let remove = AutoKeepSets.removable(auto: before, wanted: wanted, groups: store.groups)
+        guard wanted != before else { return }
+        let deleted = store.setAuto(wanted)
+        for key in fetch { failed.remove(key) }
+        Log.shared.write("downloads auto kept=\(wanted.count) fetch=\(fetch.count) remove=\(remove.count) deleted=\(deleted)")
+        afterRemoval()
+        recomputePause()
+        kick()
     }
 
     // MARK: adding and removing
