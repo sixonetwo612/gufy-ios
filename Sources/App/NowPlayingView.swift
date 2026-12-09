@@ -531,6 +531,9 @@ private struct NowPlayingMoreSheet: View {
                         row("sparkles", "More like this", id: "moreLikeThisButton", on: false, accent: accent) {
                             similarSeed = track
                         }
+                        row("bookmark", "Save moment", id: "saveMomentButton", on: false, accent: accent) {
+                            MomentsModel.shared.saveNow(player: player)   // Batch 9d
+                        }
                         if automix.enabled { nextMixStyleRow(accent: accent) }
                     }
                     if let track = track {

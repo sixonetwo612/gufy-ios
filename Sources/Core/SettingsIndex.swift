@@ -56,6 +56,11 @@ enum SettingsIndex {
         SettingsEntry(id: "sleep.soundbed", title: "Sleep soundbed", section: "Headphones and sleep", words: "sleep timer rain noise white brown fade bedtime"),
         SettingsEntry(id: "sleep.soundbedKind", title: "Soundbed sound", section: "Headphones and sleep", words: "rain soft noise brown sleep"),
         SettingsEntry(id: "sleep.soundbedMinutes", title: "Soundbed length", section: "Headphones and sleep", words: "minutes sleep rain noise long"),
+        // Daily and share (Batch 9d)
+        SettingsEntry(id: "daily.rediscovery", title: "Daily rediscovery", section: "Daily and share", words: "forgotten old song day home share card"),
+        SettingsEntry(id: "daily.weatherMixes", title: "Weather and time mixes", section: "Daily and share", words: "rain sunny morning evening night mood mix home"),
+        SettingsEntry(id: "daily.weather", title: "Weather", section: "Daily and share", words: "location city place open-meteo forecast"),
+        SettingsEntry(id: "daily.moments", title: "Moments on Home", section: "Daily and share", words: "save clip 15 seconds reel video share"),
         // Looks
         SettingsEntry(id: "looks.open", title: "Looks", section: "Looks", words: "theme colour color dark black oled font text flat plain icon app icon tint cover sideways landscape rotate turn"),
         // Shuffle

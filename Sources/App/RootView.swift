@@ -334,6 +334,8 @@ struct MainTabView: View {
             route = .tracker(trackerRoute); tab = .home
         case .importPage(let importRoute):
             route = .importPage(importRoute); tab = .home
+        case .moments:
+            route = .moments; tab = .home
         }
         switch tab {
         case .home: homePath = [route]
@@ -412,6 +414,7 @@ enum PageRoute: Hashable {
     case mix(String)        // Mix.id
     case tracker(TrackerRoute)   // Batch 9a
     case importPage(ImportRoute) // Batch 9b
+    case moments                 // Batch 9d
 }
 
 // Shows the page for a PageRoute, looking the real thing up in the library.
@@ -434,6 +437,8 @@ struct PageDestination: View {
             TrackerDestination(route: trackerRoute)
         case .importPage(let importRoute):
             if importRoute == .playlist { ImportPlaylistView() } else { ImportHistoryView() }
+        case .moments:
+            MomentsView()
         }
     }
 }
@@ -464,6 +469,7 @@ enum LaunchPage {
         case "import":   // Batch 9b: import:playlist, import:history
             if rest == "playlist" { router.pending = .importPage(.playlist) }
             if rest == "history" { router.pending = .importPage(.history) }
+        case "moments": router.pending = .moments   // Batch 9d: moments:list
         default: break
         }
     }

@@ -1,6 +1,6 @@
 import Foundation
 
-// Phase 12 batch 9a and 9b: where the new choices are saved (UserDefaults.standard, read with @AppStorage).
+// Phase 12 batch 9a, 9b and 9d: where the new choices are saved (UserDefaults.standard, read with @AppStorage).
 // The Settings rows for all of them live in SettingsView.swift (written once, in the contract commit).
 enum Batch9Keys {
     // Trackers (fan-made Google Sheets of an artist's unreleased songs).
@@ -21,6 +21,21 @@ enum Batch9Keys {
     static let soundbed = "b9.soundbed"                       // Bool: the sleep timer's last song melts into a soundbed. Default false
     static let soundbedKind = "b9.soundbedKind"               // String, SoundbedKind.rawValue ("rain", "noise"). Default "rain"
     static let soundbedMinutes = "b9.soundbedMinutes"         // Int, one of soundbedMinuteChoices: how long it holds. Default 10
+
+    // Batch 9d: daily and share.
+    static let rediscovery = "b9.rediscovery"                 // Bool: Home shows one forgotten song a day. Default true
+    static let rediscoveryPick = "b9.rediscoveryPick"         // Data: JSON RediscoveryPick, today's pick (kept all day)
+    static let moments = "b9.moments"                         // Bool: Home shows "Your moments" when there are any. Default true
+    static let weatherMixes = "b9.weatherMixes"               // Bool: Home shows the weather and time mix. Default true
+    static let weatherSource = "b9.weatherSource"             // String, WeatherSource.rawValue ("off", "location", "city"). Default "off"
+    static let weatherPlace = "b9.weatherPlace"               // Data: JSON WeatherPlace, the city picked in Settings
+    static let weatherLast = "b9.weatherLast"                 // Data: JSON WeatherNow, the last answer (fresh for weatherFreshSeconds)
+
+    static let rediscoveryDefault = true
+    static let momentsDefault = true
+    static let weatherMixesDefault = true
+    static let weatherSourceDefault = "off"
+    static let weatherFreshSeconds: Double = 30 * 60
 
     static let crossfeedDefault = false
     static let crossfeedStrengthDefault = 0.3

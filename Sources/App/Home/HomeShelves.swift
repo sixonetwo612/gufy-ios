@@ -26,7 +26,9 @@ struct HomeShelves: View {
             if !unreleased.isEmpty {
                 albumShelf(title: "Unreleased", albums: unreleased, id: "shelfUnreleased")
             }
+            RediscoveryShelf()          // Batch 9d: one forgotten song a day
             TrackerLinks(artist: nil)   // Batch 9a: leak trackers shelf
+            WeatherMixShelf()           // Batch 9d: weather and time mix
             if !moodTiles.isEmpty {
                 moodShelf
             }
@@ -36,6 +38,7 @@ struct HomeShelves: View {
             if !onThisDay.isEmpty {
                 onThisDayShelf
             }
+            MomentsShelf()              // Batch 9d: saved song moments
         }
         .task(id: stamp) { await reload() }
     }

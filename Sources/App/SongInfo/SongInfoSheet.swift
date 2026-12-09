@@ -71,6 +71,7 @@ struct SongInfoSheet: View {
             chartCard(map, energy: energy)
         }
         rows(map)
+        SongDNASection(map: map)   // Batch 9d
         statusText("Worked out by your Gufy server")
             .font(Velvet.Font.medium(12, relativeTo: .caption))
     }

@@ -475,6 +475,19 @@ Wanted, in build batches (S small, M medium, L large):
       9d NEXT, daily and share: Daily rediscovery (S, one forgotten song a day with why, share card), Song DNA card (S, tempo/key/
       mood/energy from the song map), Song moments (M, save 15 s, reel, share as video with the visualizer), Weather and time
       mixes (M, mood analysis plus local weather).
+      9d PLAN (branch b9d, contract commit "Batch 9d: contract"; pieces by file, nobody edits another's files):
+        - Contract (done by the main session): Core/Batch9dModels.swift, Batch9Options keys, MomentMath.window/bar + MomentList,
+          stubs, all hooks in shared files (HomeShelves, SongInfoSheet, NowPlayingView "Save moment", AppRouter .moments,
+          RootView route + `-OpenPage moments`, Settings section "Daily and share" + SettingsIndex, location usage text in
+          project.yml), pinning tests (skipped until each piece lands).
+        - L1 local, easy: Core/SongDNA.swift (SongDNATests). L2 local, easy: Core/WeatherSky.swift (WeatherSkyTests).
+        - B1 builder, easy: Core/Rediscovery.swift, App/Rediscovery/*, App/SongInfo/SongDNASection.swift (UI + share card).
+        - B3 builder, HARD (FFT, AVAssetWriter): MomentMath.levels, App/Moments/* (moments.json, reel, 1080x1920 video with
+          24 visualizer bars and the 15 s clip). Diff review before merge.
+        - B4 builder: Core/WeatherMix.swift (pick, Open-Meteo), App/Weather/* (CoreLocation reduced accuracy or a city,
+          30-min cache, skipped on Low Data, -FakeWeather).
+        Decisions: forgotten = 5+ plays, none in 90 days; pick from the 30 most played by a hash of the day. Moments look back
+        12 s from the play head. Weather: Open-Meteo (free, no key), only lat/lon to 2 places sent; source off by default.
       9e, play and make: Beat pads (M, loop a bar / jump a beat / drop vocals on the beat grid and stems), Sing and record
       (M), Album story mode (M, era photos and facts between songs), Step tempo (L, match step rate, AutoMix keeps the beat),
       Hum to find (L, server song analysis).
