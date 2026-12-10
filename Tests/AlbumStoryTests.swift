@@ -3,10 +3,6 @@ import XCTest
 
 // Batch 9e, L2: pins AlbumStory. Skipped until L2 builds it (remove the skip line in setUpWithError).
 final class AlbumStoryTests: XCTestCase {
-    override func setUpWithError() throws {
-        throw XCTSkip("9e L2: AlbumStory not built yet")
-    }
-
     private func song(_ title: String, notes: String, row: Int) -> TrackerSong {
         TrackerSong(title: title, displayTitle: title, emoji: nil, length: nil, leakDate: nil, kind: nil,
                     tags: [], notes: notes, link: nil, playableLink: nil, row: row, cells: [])
