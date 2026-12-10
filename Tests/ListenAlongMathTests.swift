@@ -1,12 +1,8 @@
 import XCTest
 @testable import GufyPlayer
 
-// Batch 9c, L1: pins ListenAlongMath. Skipped until L1 builds it (remove the skip line in setUpWithError).
+// Batch 9c: pins ListenAlongMath.
 final class ListenAlongMathTests: XCTestCase {
-    override func setUpWithError() throws {
-        throw XCTSkip("until L1") // TODO(L1): remove this line
-    }
-
     func testClockOffset() {
         XCTAssertEqual(ListenAlongMath.clockOffset(sentMs: 1000, receivedMs: 1200, serverMs: 50_000), 48_900)
         XCTAssertEqual(ListenAlongMath.clockOffset(sentMs: 5000, receivedMs: 5000, serverMs: 5000), 0)

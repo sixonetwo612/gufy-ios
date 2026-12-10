@@ -18,7 +18,7 @@ enum ListenAlongMath {
     /// where sentMs/receivedMs are the phone times the request left and the answer came back (integer halving).
     /// clockOffset(sentMs: 1000, receivedMs: 1200, serverMs: 50_000) == 48_900.
     static func clockOffset(sentMs: Int64, receivedMs: Int64, serverMs: Int64) -> Int64 {
-        0 // TODO(L1)
+        serverMs - (sentMs + receivedMs) / 2
     }
 
     /// The host's play head in seconds at phone time nowMs. Server time now = nowMs + offsetMs.
@@ -27,13 +27,15 @@ enum ListenAlongMath {
     /// hostPosition(positionMs: 30_000, atMs: 100_000, playing: false, offsetMs: 48_900, nowMs: 51_600) == 30.0
     /// hostPosition(positionMs: 30_000, atMs: 100_000, playing: true,  offsetMs: 48_900, nowMs: 50_000) == 30.0 (never backwards)
     static func hostPosition(positionMs: Int, atMs: Int64, playing: Bool, offsetMs: Int64, nowMs: Int64) -> Double {
-        0 // TODO(L1)
+        guard playing else { return Double(positionMs) / 1000 }
+        let elapsed = max(0, nowMs + offsetMs - atMs)
+        return Double(Int64(positionMs) + elapsed) / 1000
     }
 
     /// True when |mine - host| > tolerance and secondsSinceLastSeek >= minSeekGap.
     /// (10, 10.5, 20) -> false; (10, 11, 20) -> true; (10, 11, 3) -> false; (12, 10.9, 6) -> true; (10, 10.75, 20) -> false.
     static func needsSeek(mine: Double, host: Double, secondsSinceLastSeek: Double) -> Bool {
-        false // TODO(L1)
+        abs(mine - host) > tolerance && secondsSinceLastSeek >= minSeekGap
     }
 
     /// Seconds to wait so a reaction lands on a beat: grid.nextBeat(after: now) - now when the grid isUsable and that
@@ -41,13 +43,20 @@ enum ListenAlongMath {
     /// Even grid at 120 BPM (beats every 0.5 s from 0): now 10.1 -> 0.4; now 10.0 -> 0.5 (next beat is strictly after).
     /// Even grid at 30 BPM (beats every 2 s): now 10.1 -> 0 (1.9 s is too long). Grid with 3 beats (not usable) -> 0.
     static func beatDelay(grid: BeatGrid?, now: Double) -> Double {
-        0 // TODO(L1)
+        guard let grid, grid.isUsable, let next = grid.nextBeat(after: now) else { return 0 }
+        let wait = next - now
+        return wait <= maxBeatWait ? wait : 0
     }
 
     /// The reactions to show: lines with kind == "react", from someone else (case-blind compare with `me`),
     /// nowServerMs - atMs <= reactionMaxAgeMs, and text a Reaction raw value. Keeps the lines' order.
     /// Pairs each line's id with its Reaction.
     static func freshReactions(lines: [TogetherLine], me: String, nowServerMs: Int64) -> [(id: Int, reaction: Reaction)] {
-        [] // TODO(L1)
+        let mine = me.lowercased()
+        return lines.compactMap { line in
+            guard line.kind == "react", line.from.lowercased() != mine, nowServerMs - line.atMs <= reactionMaxAgeMs,
+                  let reaction = Reaction(rawValue: line.text) else { return nil }
+            return (id: line.id, reaction: reaction)
+        }
     }
 }
