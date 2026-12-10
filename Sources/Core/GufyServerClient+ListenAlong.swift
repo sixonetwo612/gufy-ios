@@ -1,7 +1,7 @@
 import Foundation
 
 // Batch 9c (B2): the together calls Listen along needs on top of the party's (start, update, end).
-extension GufyServerClient {
+extension GufyServerClient: ListenAlongService {
     private struct ReactBody: Encodable {
         let kind: String
         let text: String
