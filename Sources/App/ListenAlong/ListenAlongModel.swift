@@ -412,7 +412,7 @@ final class ListenAlongModel: ObservableObject {
 
     // The listener's decision for one answer, as a pure function (tested without a player).
     // `matched` is the library match for seen.song; the caller only looks it up when the song differs from state.song.
-    static func decide(seen: TogetherSeen, state: ListenState, matched: Track?, phone: PhoneNow,
+    nonisolated static func decide(seen: TogetherSeen, state: ListenState, matched: Track?, phone: PhoneNow,
                        offsetMs: Int64) -> (actions: [ListenAction], state: ListenState) {
         var next = state
         var actions: [ListenAction] = []
