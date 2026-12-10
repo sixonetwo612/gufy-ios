@@ -135,6 +135,7 @@ jobs:
             cat build/retry.log >> build/test.log
           fi
           set -e
+          grep -A400 DEBUGTREE build/test.log | head -n 450 || true
           tail -n 60 build/test.log
           echo "---- failure lines ----"
           grep -nE "error:|failed|XCTAssert" build/test.log | head -n 80 || true
