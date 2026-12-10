@@ -85,6 +85,7 @@ struct NowPlayingView: View {
         .onChange(of: sideways) { _, newValue in OrientationLock.allowSideways(newValue) }
         .tint(accent)
         .overlay(alignment: .top) { StoryOverlay() }   // Batch 9e: album story cards
+        .overlay { ReactionOverlay() }                 // Batch 9c: friends' reactions while listening along
         .modifier(NowPlayingSheets(
             showQueue: $showQueue, showSongInfo: $showSongInfo, showKaraoke: $showKaraoke,
             showStemMixer: $showStemMixer, showMilk: $showMilk,

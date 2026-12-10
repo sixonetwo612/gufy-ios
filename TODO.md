@@ -530,7 +530,12 @@ Wanted, in build batches (S small, M medium, L large):
         arg sets the card time (0 = 8 s). Phone checks still to do: song-shape bar / Song DNA on a real song (SongMap energy
         fix), beat loop and jump feel, a take with headphones (latency offset, mix level), step tempo on a walk, story cards
         on a real album (eras and photos from the tracker).
-      9c and Hum to find still wait for Gufy server work (friends API, melody search).
+      9c IN PROGRESS (branch b9c, 2026-12-10): the server already has follows/presence, together sessions with reactions
+        and daily blends, so 9c is phone-only. Contract committed (Batch9cModels, WeeklyBlend + tests, ListenAlongMath stub
+        + tests skipped until L1, Settings > Friends, Home lines, Now Playing ReactionOverlay, gufy://listen/CODE, -FakeFriends).
+        Pieces: L1 ListenAlongMath bodies (local), B1 Friends + presence, B2 Listen along (hard, diff review), B3 Blends.
+        Server idea for later: an optional listen code in presence, so a friend's row can offer one-tap Listen along.
+      Hum to find still waits for Gufy server work (melody search).
       Not picked: Games arcade, Practice mode, Missing-cover finder, Lyric export, Gufy DJ voice.
 Maybe later: decade shelves, karaoke score, Apple Watch app (needs the paid Apple account).
 Not wanted: Gufy's island on by default, live now-playing web page. CarPlay not picked.

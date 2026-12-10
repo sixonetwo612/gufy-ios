@@ -21,4 +21,6 @@ final class AppRouter: ObservableObject {
     @Published var link: GufyLink?
     // A party link was opened (gufy://party/CODE or the party page's https address): the party join sheet shows for it (Batch 5b).
     @Published var partyCode: String?
+    // A listen-along link was opened (gufy://listen/CODE): the Listen along sheet shows for it (Batch 9c).
+    @Published var listenCode: String?
 }

@@ -27,6 +27,9 @@ struct HomeShelves: View {
                 albumShelf(title: "Unreleased", albums: unreleased, id: "shelfUnreleased")
             }
             RediscoveryShelf()          // Batch 9d: one forgotten song a day
+            FriendsShelf()              // Batch 9c: friends now playing
+            ListenAlongEntry()          // Batch 9c: listen along with a friend
+            BlendsShelf()               // Batch 9c: blends with friends
             TrackerLinks(artist: nil)   // Batch 9a: leak trackers shelf
             WeatherMixShelf()           // Batch 9d: weather and time mix
             StepTempoShelf()            // Batch 9e: songs that fit your steps

@@ -40,6 +40,11 @@ struct SettingsView: View {
     @AppStorage(Batch9Keys.storySeconds) private var storySeconds = Batch9Keys.storySecondsDefault
     @AppStorage(Batch9Keys.stepTempo) private var stepTempo = Batch9Keys.stepTempoDefault
     @AppStorage(Batch9Keys.stepHalfTime) private var stepHalfTime = Batch9Keys.stepHalfTimeDefault
+    // Batch 9c
+    @AppStorage(Batch9Keys.friendsShare) private var friendsShare = Batch9Keys.friendsShareDefault
+    @AppStorage(Batch9Keys.friendsShelf) private var friendsShelf = Batch9Keys.friendsShelfDefault
+    @AppStorage(Batch9Keys.blendsShelf) private var blendsShelf = Batch9Keys.blendsShelfDefault
+    @AppStorage(Batch9Keys.beatReactions) private var beatReactions = Batch9Keys.beatReactionsDefault
     @AppStorage(GaplessRules.gaplessKey) private var gapless = true
     @AppStorage(GaplessRules.skipSilenceKey) private var skipSilence = true
     @AppStorage(SongsAhead.key) private var songsAhead = SongsAhead.standard
@@ -446,6 +451,32 @@ struct SettingsView: View {
                     Text("Play and make")
                 } footer: {
                     Text("Beat pads loop and jump the song on its beats. Sing and record keeps your voice over the song (use headphones); takes stay on this phone until you share them. Album story mode shows a short card about each song. Step tempo picks songs that match your walking or running pace (uses Motion and Fitness).")
+                }
+
+                // Batch 9c
+                Section {
+                    NavigationLink("Friends") { FriendsListView() }
+                        .accessibilityIdentifier("friendsListLink")
+                        .id("friends.list")
+                    Toggle("Share what I'm playing", isOn: $friendsShare)
+                        .accessibilityIdentifier("friendsShareToggle")
+                        .id("friends.share")
+                        .onChange(of: friendsShare) { _, on in
+                            NotificationCenter.default.post(name: .friendsShareChanged, object: on)
+                        }
+                    Toggle("Friends on Home", isOn: $friendsShelf)
+                        .accessibilityIdentifier("friendsShelfToggle")
+                        .id("friends.shelf")
+                    Toggle("Blends on Home", isOn: $blendsShelf)
+                        .accessibilityIdentifier("blendsShelfToggle")
+                        .id("friends.blends")
+                    Toggle("Reactions on the beat", isOn: $beatReactions)
+                        .accessibilityIdentifier("beatReactionsToggle")
+                        .id("friends.beatReactions")
+                } header: {
+                    Text("Friends")
+                } footer: {
+                    Text("Friends are people on your Gufy server. Add them by their exact username. While sharing is on, friends you follow see the song you play now (it is forgotten 2 minutes after you stop). Listen along plays a friend's song from your own library, in time with them. A blend mixes your tastes and changes once a week.")
                 }
 
                 Section {
