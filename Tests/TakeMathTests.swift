@@ -3,9 +3,6 @@ import XCTest
 
 // Batch 9e, L1: pins TakeMath. Skipped until L1 builds it (remove the skip line in setUpWithError).
 final class TakeMathTests: XCTestCase {
-    override func setUpWithError() throws {
-        throw XCTSkip("9e L1: TakeMath not built yet")
-    }
 
     func testLatency() {
         XCTAssertEqual(TakeMath.latencySeconds(input: 0.005, output: 0.01, ioBuffer: 0.0116), 0.0266, accuracy: 1e-12)
