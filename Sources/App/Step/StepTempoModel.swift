@@ -94,7 +94,7 @@ final class StepTempoModel: ObservableObject {
 
     private func candidates() -> [(track: Track, bpm: Double?)] {
         libraryTracks().map { track in
-            (track: track, bpm: TraitsStore.shared.traits(for: track)?.bpm.map(Double.init))
+            (track: track, bpm: TraitsStore.shared.traits(for: track)?.bpm)
         }
     }
 
