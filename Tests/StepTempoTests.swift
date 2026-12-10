@@ -3,10 +3,6 @@ import XCTest
 
 // Batch 9e, L3: pins StepTempo. Skipped until L3 builds it (remove the skip line in setUpWithError).
 final class StepTempoTests: XCTestCase {
-    override func setUpWithError() throws {
-        throw XCTSkip("9e L3: StepTempo not built yet")
-    }
-
     func testStepsPerMinute() {
         XCTAssertEqual(StepTempo.stepsPerMinute(cadence: 2.8)!, 168, accuracy: 1e-9)
         XCTAssertEqual(StepTempo.stepsPerMinute(cadence: 1.0)!, 60, accuracy: 1e-9)
