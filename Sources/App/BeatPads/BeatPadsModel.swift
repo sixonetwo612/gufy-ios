@@ -141,10 +141,11 @@ final class BeatPadsModel: ObservableObject {
     }
 
     // One sleeping Task that wakes when the play head should reach the bar end.
-    private func armLoop() {
+    // `from`: where the play head is (just after a seek, the bar start; the player's clock may lag the seek).
+    private func armLoop(from: Double? = nil) {
         loopTask?.cancel()
         guard looping, let bar = loopBar, let player = player else { return }
-        let left = max(0, bar.end - player.elapsed())
+        let left = max(0, bar.end - (from ?? player.elapsed()))
         // A paused song does not move: look again after about a bar, not in a tight loop.
         let wait = max(PlaybackSpeed.wallSeconds(left, speed: PlaybackSpeed.chosen()), player.isPlaying ? 0 : 0.5)
         loopTask = Task { [weak self] in
@@ -161,6 +162,8 @@ final class BeatPadsModel: ObservableObject {
         if now < bar.start - 0.3 || now > bar.end + 0.5 { stopLoop(); return }
         if player.isPlaying && now >= bar.end - 0.15 {
             player.seek(to: bar.start)
+            armLoop(from: bar.start)
+            return
         }
         armLoop()
     }
@@ -184,7 +187,7 @@ final class BeatPadsModel: ObservableObject {
             // The loop moves to the bar at the new place.
             if let bar = grid?.bar(at: target) {
                 loopBar = bar
-                armLoop()
+                armLoop(from: target)
             } else {
                 stopLoop()
             }
