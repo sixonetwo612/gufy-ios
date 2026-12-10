@@ -472,7 +472,7 @@ Wanted, in build batches (S small, M medium, L large):
         First-try flakes seen: AutoMixSettings, QueueEdit drag, Gapless x2, BlendHandover late wake-up, Screensaver.
       9c, friends on the Gufy server (needs server work, so 9d goes first): Friends now playing (M), Listen along (L, in sync, emoji reactions on
       the beat), Blend with a friend (M, weekly, AutoMix order).
-      9d NEXT, daily and share: Daily rediscovery (S, one forgotten song a day with why, share card), Song DNA card (S, tempo/key/
+      9d DONE (2026-12-10, branch b9d merged into next, not checked on a phone), daily and share: Daily rediscovery (S, one forgotten song a day with why, share card), Song DNA card (S, tempo/key/
       mood/energy from the song map), Song moments (M, save 15 s, reel, share as video with the visualizer), Weather and time
       mixes (M, mood analysis plus local weather).
       9d PLAN (branch b9d, contract commit "Batch 9d: contract"; pieces by file, nobody edits another's files):
@@ -488,7 +488,12 @@ Wanted, in build batches (S small, M medium, L large):
           30-min cache, skipped on Low Data, -FakeWeather).
         Decisions: forgotten = 5+ plays, none in 90 days; pick from the 30 most played by a hash of the day. Moments look back
         12 s from the play head. Weather: Open-Meteo (free, no key), only lat/lon to 2 places sent; source off by default.
-      9e, play and make: Beat pads (M, loop a bar / jump a beat / drop vocals on the beat grid and stems), Sing and record
+      9d result: CI full run 48435079702 + reruns 48449834110/48453924057 green (only known flakes failed first: BlendHandover
+        late wake-up and three-in-a-row, QueueEdit drag, AutoMixSettings style menu). UI run caught a real bug: the Rediscover
+        shelf used an empty Group, which never ran its .task (now a VStack). Settings swipe limits raised for the new section.
+        Phone checks still to do: save a moment and share its video (look and sound), Song DNA rows on a real song, weather
+        mix with real location permission, the share cards.
+      9e NEXT, play and make: Beat pads (M, loop a bar / jump a beat / drop vocals on the beat grid and stems), Sing and record
       (M), Album story mode (M, era photos and facts between songs), Step tempo (L, match step rate, AutoMix keeps the beat),
       Hum to find (L, server song analysis).
       Not picked: Games arcade, Practice mode, Missing-cover finder, Lyric export, Gufy DJ voice.
