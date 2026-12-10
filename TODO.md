@@ -530,11 +530,20 @@ Wanted, in build batches (S small, M medium, L large):
         arg sets the card time (0 = 8 s). Phone checks still to do: song-shape bar / Song DNA on a real song (SongMap energy
         fix), beat loop and jump feel, a take with headphones (latency offset, mix level), step tempo on a walk, story cards
         on a real album (eras and photos from the tracker).
-      9c IN PROGRESS (branch b9c, 2026-12-10): the server already has follows/presence, together sessions with reactions
-        and daily blends, so 9c is phone-only. Contract committed (Batch9cModels, WeeklyBlend + tests, ListenAlongMath stub
-        + tests skipped until L1, Settings > Friends, Home lines, Now Playing ReactionOverlay, gufy://listen/CODE, -FakeFriends).
-        Pieces: L1 ListenAlongMath bodies (local), B1 Friends + presence, B2 Listen along (hard, diff review), B3 Blends.
+      9c BUILT (branch b9c, 2026-12-10; all three pieces merged, waiting for the full CI run before b9c -> next):
+        Friends now playing (follow by exact username, Friends shelf polled every 30 s only while on screen, presence sent
+        on song change/play, null on pause, refresh every 100 s), Listen along (Let friends listen -> gufy://listen/CODE;
+        listener plays the song from its own library, copies play/pause, seeks when >0.75 s off, at most once per 6 s;
+        6 reactions float on Now Playing on the beat), Blend with a friend (weekly snapshot of the server's daily mix,
+        Play = library matches in MixOrder.smoothOrder). Server semantics checked: `hosting` = the caller hosts; since=N
+        returns ids > N; sessions live 2 h after the last update.
+        Known limits (fix later if they bother): a listener's own pause is undone within 2 s (it keeps copying the host);
+        host or listener playback speed other than 1x drifts and re-seeks every 6 s; ListenAlongModel play/pause is only
+        tested through the pure `decide`. Phone checks still to do: two phones in sync for real, presence on a real
+        account, a real blend between two accounts.
         Server idea for later: an optional listen code in presence, so a friend's row can offer one-tap Listen along.
+      CI: the full test run outgrew 110 min (cancelled at the limit on 2026-12-10); now 180. Later: split UI tests into
+        parallel matrix jobs, and tee the test log so a timed-out run still shows how far it got.
       Hum to find still waits for Gufy server work (melody search).
       Not picked: Games arcade, Practice mode, Missing-cover finder, Lyric export, Gufy DJ voice.
 Maybe later: decade shelves, karaoke score, Apple Watch app (needs the paid Apple account).
