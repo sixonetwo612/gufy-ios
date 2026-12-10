@@ -21,7 +21,7 @@ final class AlbumStoryUITests: XCTestCase {
 
     func testPlayAsStoryShowsCard() {
         let app = XCUIApplication()
-        app.launchArguments = ["-FakePlex"]
+        app.launchArguments = ["-FakePlex", "-b9.storySeconds", "60"]   // the card must outlast opening Now Playing
         app.launch()
         XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 60))
         tapTab(app, "Albums")
@@ -44,6 +44,6 @@ final class AlbumStoryUITests: XCTestCase {
         }
         let card = element(app, "storyCard")
         XCTAssertTrue(card.waitForExistence(timeout: 20))
-        XCTAssertTrue(card.label.contains("Song 1 of"))
+        XCTAssertTrue(card.label.lowercased().contains("song 1 of"), card.label)   // the heading is shown in capitals
     }
 }

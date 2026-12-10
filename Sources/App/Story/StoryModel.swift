@@ -72,8 +72,10 @@ final class StoryModel: ObservableObject {
     // The song changed: show its card for a while, or end the story when it is not from the album.
     private func songChanged(_ key: String?) {
         guard albumKey != nil else { return }
+        // No song for a moment (the queue being refilled) is not the end of the story.
+        guard let key = key else { return }
         currentKey = key
-        guard let key = key, trackKeys.contains(key) else { stop(); return }
+        guard trackKeys.contains(key) else { stop(); return }
         hideTask?.cancel()
         guard let next = cards[key] else { card = nil; return }
         card = next
@@ -87,8 +89,9 @@ final class StoryModel: ObservableObject {
 
     // How long a card shows, from Settings.
     private static var seconds: Int {
-        let stored = UserDefaults.standard.object(forKey: Batch9Keys.storySeconds) as? Int
-        return max(1, stored ?? Batch9Keys.storySecondsDefault)
+        // integer(forKey:) also reads a launch argument ("-b9.storySeconds 60" in UI tests).
+        let stored = UserDefaults.standard.integer(forKey: Batch9Keys.storySeconds)
+        return stored > 0 ? stored : Batch9Keys.storySecondsDefault
     }
 
     private static func makeCards(album: Album, era: TrackerEra?, picture: String?, plays: [String: Int]) -> [String: StoryCard] {
