@@ -16,6 +16,7 @@ final class StepTempoUITests: XCTestCase {
         XCTAssertEqual(start.label, "Start")
         start.tap()
         XCTAssertTrue(app.staticTexts["168 steps a minute"].waitForExistence(timeout: 10))
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); shot.name = "step-tempo"; shot.lifetime = .keepAlways; add(shot)
         let stop = app.buttons["stepTempoStart"]
         XCTAssertEqual(stop.label, "Stop")
         stop.tap()

@@ -52,5 +52,6 @@ final class SingRecordUITests: XCTestCase {
         app.buttons["recordButton"].tap()
 
         XCTAssertTrue(element(app, "takeRow").waitForExistence(timeout: 15))
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); shot.name = "sing-record"; shot.lifetime = .keepAlways; add(shot)
     }
 }

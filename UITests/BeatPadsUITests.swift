@@ -45,6 +45,7 @@ final class BeatPadsUITests: XCTestCase {
 
         let loop = element(app, "padLoop")
         XCTAssertTrue(loop.waitForExistence(timeout: 10))
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); shot.name = "beat-pads"; shot.lifetime = .keepAlways; add(shot)
         // The grid loads in a moment; the pad is enabled once it is there.
         let enabled = NSPredicate(format: "isEnabled == true")
         expectation(for: enabled, evaluatedWith: loop)

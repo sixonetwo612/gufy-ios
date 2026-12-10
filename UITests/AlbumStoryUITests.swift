@@ -44,6 +44,7 @@ final class AlbumStoryUITests: XCTestCase {
         }
         let card = element(app, "storyCard")
         XCTAssertTrue(card.waitForExistence(timeout: 20))
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); shot.name = "album-story"; shot.lifetime = .keepAlways; add(shot)
         XCTAssertTrue(card.label.lowercased().contains("song 1 of"), card.label)   // the heading is shown in capitals
     }
 }
