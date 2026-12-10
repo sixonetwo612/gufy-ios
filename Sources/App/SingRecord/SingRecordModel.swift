@@ -49,6 +49,8 @@ final class SingRecordModel: ObservableObject {
     private var listenDelegate: ListenDelegate?
     private var resumeAfterListen = false
     private var rendered: [URL] = []
+    // Goes up on close(): work that was waiting (permission, a mix) must not start after the sheet is gone.
+    private var generation = 0
 
     // `folder` is only given by tests; the app uses Application Support/Gufy.
     init(folder: URL? = nil) {
@@ -83,6 +85,7 @@ final class SingRecordModel: ObservableObject {
 
     private func start(player: PlayerModel) async {
         guard !isRecording else { return }
+        let gen = generation
         message = nil
         micDenied = false
         guard let track = player.currentTrack else {
@@ -102,7 +105,7 @@ final class SingRecordModel: ObservableObject {
                 message = "Gufy needs the microphone to record. You can turn it on in Settings."
                 return
             }
-            guard !isRecording else { return }
+            guard !isRecording, gen == generation else { return }
         }
 
         self.player = player
@@ -245,10 +248,15 @@ final class SingRecordModel: ObservableObject {
         workingId = take.id
         let voice = voiceFile(of: take)
         let song = songFile(for: take, player: player)
+        let gen = generation
         Task {
             let result = await Task.detached(priority: .userInitiated) {
                 try? TakeRenderer.render(take: take, voice: voice, song: song)
             }.value
+            guard gen == generation else {
+                if let result = result { try? FileManager.default.removeItem(at: result.url) }
+                return
+            }
             workingId = nil
             guard let result = result else {
                 message = "The take could not be mixed."
@@ -307,6 +315,8 @@ final class SingRecordModel: ObservableObject {
 
     // Called when the sheet closes: stop everything and remove the temporary mixes.
     func close() {
+        generation += 1
+        workingId = nil
         stop()
         stopListening()
         for url in rendered { try? FileManager.default.removeItem(at: url) }
