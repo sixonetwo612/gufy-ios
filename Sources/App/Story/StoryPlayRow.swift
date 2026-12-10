@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Batch 9e (Album story mode): "Play as a story" under an album's Play and Shuffle. TODO(B3): stub.
+// Batch 9e (Album story mode): "Play as a story" under an album's Play and Shuffle.
 // Shown only when Batch9Keys.albumStory is on.
 struct StoryPlayRow: View {
     @EnvironmentObject private var player: PlayerModel
@@ -8,6 +8,18 @@ struct StoryPlayRow: View {
     let album: Album
 
     var body: some View {
-        VStack {}
+        VStack {
+            if albumStory && !album.tracks.isEmpty {
+                Button {
+                    StoryModel.shared.start(album: album, player: player)
+                } label: {
+                    Label("Play as a story", systemImage: "book")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(VelvetPillStyle(filled: false))
+                .accessibilityIdentifier("storyPlayButton")
+                .padding(.top, 8)
+            }
+        }
     }
 }
