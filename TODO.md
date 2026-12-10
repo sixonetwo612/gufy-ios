@@ -493,7 +493,7 @@ Wanted, in build batches (S small, M medium, L large):
         shelf used an empty Group, which never ran its .task (now a VStack). Settings swipe limits raised for the new section.
         Phone checks still to do: save a moment and share its video (look and sound), Song DNA rows on a real song, weather
         mix with real location permission, the share cards.
-      9e NEXT, play and make: Beat pads (M, loop a bar / jump a beat / drop vocals on the beat grid and stems), Sing and record
+      9e DONE (2026-12-10, branch b9e merged into next, not checked on a phone; Hum to find skipped), play and make: Beat pads (M, loop a bar / jump a beat / drop vocals on the beat grid and stems), Sing and record
       (M), Album story mode (M, era photos and facts between songs), Step tempo (L, match step rate, AutoMix keeps the beat),
       Hum to find (L, server song analysis).
       9e PLAN (branch b9e, contract commit "Batch 9e: contract"; pieces by file, nobody edits another's files):
@@ -520,6 +520,17 @@ Wanted, in build batches (S small, M medium, L large):
         latency offset); headphones advised. Step tempo: no playback-rate change in v1 (keeps the blend timing safe);
         picks songs whose BPM (or double, or half) is within 6% of the step rate, picks again when it moves more than 8%;
         AutoMix .natural becomes .smooth for those blends so they keep the beat.
+      9e result: CI quick compiles 48462313057/48462706764, unit run 48465776944 (TakeMath, AlbumStory, StepTempo, BeatGrid,
+        SongMap green), new UI tests green in 48487833242, full run 48472613704 117 UI tests with only BlendHandoverSimTests
+        failing (rerun 48484986083 green; testPauseSeekAndSkipJustBeforeASplice and testDroppingABlendNearTheEndDoesNotFreeze
+        TheSong are also first-try flakes now). Review caught: Beat pads seek loop (the play head lags an async seek, so the
+        loop now re-arms from the seek target), Sing and record close race (a generation counter drops a take when the sheet
+        closed during the mic prompt or a render), story card hid on a blank queue moment (nil song key now ignored).
+        L1 TakeMath by the local worker; L2 and L3 went to builders after Zima timeouts. Settings `-b9.storySeconds` launch
+        arg sets the card time (0 = 8 s). Phone checks still to do: song-shape bar / Song DNA on a real song (SongMap energy
+        fix), beat loop and jump feel, a take with headphones (latency offset, mix level), step tempo on a walk, story cards
+        on a real album (eras and photos from the tracker).
+      9c and Hum to find still wait for Gufy server work (friends API, melody search).
       Not picked: Games arcade, Practice mode, Missing-cover finder, Lyric export, Gufy DJ voice.
 Maybe later: decade shelves, karaoke score, Apple Watch app (needs the paid Apple account).
 Not wanted: Gufy's island on by default, live now-playing web page. CarPlay not picked.
