@@ -57,7 +57,14 @@ final class AutoMixSettingsUITests: XCTestCase {
 
     private func choose(_ app: XCUIApplication, from current: String, to title: String) {
         var tries = 0
-        while !(stylePicker(app, current: current).exists && stylePicker(app, current: current).isHittable) && tries < 20 {
+        // The row must sit clear of the navigation bar (top) and the screen bottom: a row half hidden
+        // under the bar still counts as "hittable", but a tap there lands on the bar and does nothing.
+        func comfortable() -> Bool {
+            let picker = stylePicker(app, current: current)
+            guard picker.exists && picker.isHittable else { return false }
+            return picker.frame.minY > 150 && picker.frame.maxY < app.frame.height - 100
+        }
+        while !comfortable() && tries < 20 {
             nudge(app, up: false)
             tries += 1
         }
