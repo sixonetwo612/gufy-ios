@@ -9,8 +9,9 @@ struct BlendPage: View {
     @Environment(\.dismiss) private var dismiss
     @State private var mix: BlendMix?
     @State private var loaded = false
+    @State private var ownedKeys: Set<String> = []   // worked out once per mix (matching the library is slow)
 
-    private var ownedKeys: Set<String> {
+    private func findOwned() -> Set<String> {
         guard let mix else { return [] }
         let wanted = mix.songs.map { WantedSong(title: $0.title, artist: $0.artist, album: $0.album) }
         let found = ImportMatch.Index(tracks: model.index.tracks).match(wanted)
@@ -84,6 +85,7 @@ struct BlendPage: View {
         .task {
             blends.clearMessage()
             mix = await blends.weeklyMix(id: blend.id)
+            ownedKeys = findOwned()
             loaded = true
         }
     }
