@@ -1,6 +1,6 @@
 import Foundation
 
-// Phase 12 batch 9a, 9b and 9d: where the new choices are saved (UserDefaults.standard, read with @AppStorage).
+// Phase 12 batch 9a, 9b, 9d and 9e: where the new choices are saved (UserDefaults.standard, read with @AppStorage).
 // The Settings rows for all of them live in SettingsView.swift (written once, in the contract commit).
 enum Batch9Keys {
     // Trackers (fan-made Google Sheets of an artist's unreleased songs).
@@ -30,6 +30,23 @@ enum Batch9Keys {
     static let weatherSource = "b9.weatherSource"             // String, WeatherSource.rawValue ("off", "location", "city"). Default "off"
     static let weatherPlace = "b9.weatherPlace"               // Data: JSON WeatherPlace, the city picked in Settings
     static let weatherLast = "b9.weatherLast"                 // Data: JSON WeatherNow, the last answer (fresh for weatherFreshSeconds)
+
+    // Batch 9e: play and make.
+    static let beatPads = "b9.beatPads"                       // Bool: "Beat pads" in Now Playing > More. Default true
+    static let singRecord = "b9.singRecord"                   // Bool: "Sing and record" in Now Playing > More. Default true
+    static let takes = "b9.takes"                             // (not UserDefaults) takes.json + takes/<id>.m4a in Application Support/Gufy
+    static let albumStory = "b9.albumStory"                   // Bool: albums get "Play as a story". Default true
+    static let storySeconds = "b9.storySeconds"               // Int, one of storySecondChoices: how long a story card shows. Default 8
+    static let stepTempo = "b9.stepTempo"                     // Bool: Home shows the Step tempo card (uses Motion and Fitness). Default false
+    static let stepHalfTime = "b9.stepHalfTime"               // Bool: songs at half the step rate count too (84 BPM for 168 steps). Default true
+
+    static let beatPadsDefault = true
+    static let singRecordDefault = true
+    static let albumStoryDefault = true
+    static let storySecondsDefault = 8
+    static let storySecondChoices = [5, 8, 12]
+    static let stepTempoDefault = false
+    static let stepHalfTimeDefault = true
 
     static let rediscoveryDefault = true
     static let momentsDefault = true

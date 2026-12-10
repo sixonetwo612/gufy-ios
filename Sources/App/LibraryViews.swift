@@ -835,6 +835,7 @@ struct AlbumView: View {
                         AltCoversButton(album: album)
                     }
                     .padding(.top, 10)
+                    StoryPlayRow(album: album)   // Batch 9e: "Play as a story"
                 }
                 .padding(20)
                 .frame(maxWidth: .infinity)

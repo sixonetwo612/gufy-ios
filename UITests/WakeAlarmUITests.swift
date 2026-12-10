@@ -29,7 +29,7 @@ final class WakeAlarmUITests: XCTestCase {
 
         let link = app.buttons["wakeAlarmLink"]
         var tries = 0
-        while !link.isHittable && tries < 16 { app.swipeUp(); tries += 1 }
+        while !link.isHittable && tries < 20 { app.swipeUp(); tries += 1 }
         XCTAssertTrue(link.waitForExistence(timeout: 10))
         link.tap()
 

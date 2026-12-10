@@ -81,6 +81,28 @@ final class SongInfoModel: ObservableObject {
         return nil
     }
 
+    // Batch 9e (Beat pads): the beat grid of a song, quietly like quietMap. Fake mode -> an even
+    // 120 bpm grid. Else the server's /beats (kept in beatCache), falling back to BeatGrid.fromMap of
+    // the song's map. nil when neither gives a usable grid; the pads then stay off.
+    private var beatCache: [String: BeatGrid] = [:]
+
+    func beatGrid(for song: BlendSong?) async -> BeatGrid? {
+        if isFake { return BeatGrid.even(bpm: 120, duration: song?.duration ?? 200) }
+        guard isSignedIn(), !notAllowed, let song = song,
+              let hash = await hashes.hash(identity: song.identity, file: song.file, isOriginal: song.isOriginal) else { return nil }
+        if let cached = beatCache[hash] { return cached }
+        if let grid = try? await client.beats(hash: hash), grid.isUsable {
+            beatCache[hash] = grid
+            return grid
+        }
+        if Task.isCancelled { return nil }
+        if let map = await quietMap(for: song), let grid = BeatGrid.fromMap(map), grid.isUsable {
+            beatCache[hash] = grid
+            return grid
+        }
+        return nil
+    }
+
     // The 403 rule, as AutoMix: the account may not analyse songs until the next sign-in.
     func accountSignedIn() {
         notAllowed = false

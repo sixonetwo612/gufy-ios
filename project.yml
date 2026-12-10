@@ -68,6 +68,8 @@ targets:
         NSLocalNetworkUsageDescription: "Gufy connects to your Plex server on your home network."
         NSAlarmKitUsageDescription: "Gufy wakes you up with your own music."
         NSLocationWhenInUseUsageDescription: "Gufy uses your rough position once in a while to fit a mix to the weather."
+        NSMicrophoneUsageDescription: "Gufy records your voice over a song when you use Sing and record."
+        NSMotionUsageDescription: "Gufy reads your step rate to pick songs that match your pace when Step tempo is on."
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         ITSAppUsesNonExemptEncryption: false

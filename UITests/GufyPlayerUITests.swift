@@ -381,7 +381,7 @@ final class GufyPlayerUITests: XCTestCase {
         // The list is longer now (shuffle and lyrics sections), so scroll to the test tone.
         _ = playButton.waitForExistence(timeout: 5)
         var swipes = 0
-        while !playButton.isHittable && swipes < 12 { app.swipeUp(); swipes += 1 }
+        while !playButton.isHittable && swipes < 16 { app.swipeUp(); swipes += 1 }
         XCTAssertTrue(playButton.waitForExistence(timeout: 10))
         attachScreenshot(named: "08-settings")
         // The Siri and Shortcuts section sits above the lyrics section; scroll up to it.
@@ -390,7 +390,7 @@ final class GufyPlayerUITests: XCTestCase {
         while !siriFooter.isHittable && tries < 6 { app.swipeDown(); tries += 1 }
         attachScreenshot(named: "23-settings-siri")
         var again = 0
-        while !playButton.isHittable && again < 14 { app.swipeUp(); again += 1 }
+        while !playButton.isHittable && again < 18 { app.swipeUp(); again += 1 }
         playButton.tap()
         sleep(1)
         attachScreenshot(named: "09-tone-playing")
@@ -408,7 +408,7 @@ final class GufyPlayerUITests: XCTestCase {
         settings.tap()
         let link = app.buttons["widgetPreviewLink"]
         var tries = 0
-        while !link.isHittable && tries < 16 { app.swipeUp(); tries += 1 }
+        while !link.isHittable && tries < 20 { app.swipeUp(); tries += 1 }
         XCTAssertTrue(link.waitForExistence(timeout: 5))
         link.tap()
         sleep(1)

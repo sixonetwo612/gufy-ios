@@ -29,7 +29,7 @@ final class EqualizerUITests: XCTestCase {
 
         let link = app.buttons["equalizerLink"]
         var tries = 0
-        while !link.isHittable && tries < 20 { app.swipeUp(); tries += 1 }
+        while !link.isHittable && tries < 24 { app.swipeUp(); tries += 1 }
         XCTAssertTrue(link.waitForExistence(timeout: 10))
         link.tap()
 

@@ -496,6 +496,30 @@ Wanted, in build batches (S small, M medium, L large):
       9e NEXT, play and make: Beat pads (M, loop a bar / jump a beat / drop vocals on the beat grid and stems), Sing and record
       (M), Album story mode (M, era photos and facts between songs), Step tempo (L, match step rate, AutoMix keeps the beat),
       Hum to find (L, server song analysis).
+      9e PLAN (branch b9e, contract commit "Batch 9e: contract"; pieces by file, nobody edits another's files):
+        - Skipped: Hum to find. The Gufy server has no melody or hum search (only /map, /beats, /vocals, stems), so it
+          needs server work first, like 9c.
+        - Contract (done by the main session): Core/Batch9eModels.swift (Take, TakeList, StoryCard, StepState), BeatGrid
+          (written in full + BeatGridTests), Batch9Options keys, GufyServerClient.beats + SongInfoModel.beatGrid,
+          App/Sound/AudioSessionPolicy (.playAndRecord only while recording; PlayerModel uses it), stubs, all hooks
+          (Now Playing More rows + sheets + StoryOverlay, AlbumView StoryPlayRow, HomeShelves StepTempoShelf, Settings
+          "Play and make" + SettingsIndex "play.*", mic and motion usage texts), skipped pinning tests, Settings UI swipe
+          limits +4. Also a real bug fix: the server's map `energy` is an object ({per, starts, values}), so every real
+          SongMap failed to decode (Song info, Song DNA, song-shape bar, edge, MilkDrop); SongMap now reads both shapes.
+        - L1 local, easy: Core/TakeMath.swift (TakeMathTests). L2 local, easy: Core/AlbumStory.swift (AlbumStoryTests).
+          L3 local, easy: Core/StepTempo.swift (StepTempoTests). Swift can't be checked on Zima: the main session reviews.
+        - B1 builder, HARD (timing on the play head, stems): App/BeatPads/* + UITests/BeatPadsUITests.swift. Diff review.
+        - B2 builder, HARD (mic, audio session, offline render): App/SingRecord/* + UITests/SingRecordUITests.swift
+          (-FakeMic). Diff review.
+        - B3 builder, easy: App/Story/* + UITests/AlbumStoryUITests.swift.
+        - B4 builder: App/Step/* (CMPedometer, -FakeSteps = 168 steps a minute) + UITests/StepTempoUITests.swift.
+        Decisions: beat grid from /beats, else 4/4 bars from the map's energy starts, else none (pads off); fake mode an
+        even 120 bpm grid. Loop = a bar, seek back at the bar end; jumps keep the place inside the beat; vocals drop on the
+        next downbeat, other stems mute on the next beat; closing the sheet undoes all of it. Takes: mic only, m4a in
+        App Support/Gufy/takes, at most 50; listen back and share are an offline mix (song x 0.8 + voice, soft clip,
+        latency offset); headphones advised. Step tempo: no playback-rate change in v1 (keeps the blend timing safe);
+        picks songs whose BPM (or double, or half) is within 6% of the step rate, picks again when it moves more than 8%;
+        AutoMix .natural becomes .smooth for those blends so they keep the beat.
       Not picked: Games arcade, Practice mode, Missing-cover finder, Lyric export, Gufy DJ voice.
 Maybe later: decade shelves, karaoke score, Apple Watch app (needs the paid Apple account).
 Not wanted: Gufy's island on by default, live now-playing web page. CarPlay not picked.

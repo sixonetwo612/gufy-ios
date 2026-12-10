@@ -29,6 +29,7 @@ struct HomeShelves: View {
             RediscoveryShelf()          // Batch 9d: one forgotten song a day
             TrackerLinks(artist: nil)   // Batch 9a: leak trackers shelf
             WeatherMixShelf()           // Batch 9d: weather and time mix
+            StepTempoShelf()            // Batch 9e: songs that fit your steps
             if !moodTiles.isEmpty {
                 moodShelf
             }

@@ -33,6 +33,13 @@ struct SettingsView: View {
     @AppStorage(Batch9Keys.rediscovery) private var rediscovery = Batch9Keys.rediscoveryDefault
     @AppStorage(Batch9Keys.moments) private var momentsShelf = Batch9Keys.momentsDefault
     @AppStorage(Batch9Keys.weatherMixes) private var weatherMixes = Batch9Keys.weatherMixesDefault
+    // Batch 9e
+    @AppStorage(Batch9Keys.beatPads) private var beatPads = Batch9Keys.beatPadsDefault
+    @AppStorage(Batch9Keys.singRecord) private var singRecord = Batch9Keys.singRecordDefault
+    @AppStorage(Batch9Keys.albumStory) private var albumStory = Batch9Keys.albumStoryDefault
+    @AppStorage(Batch9Keys.storySeconds) private var storySeconds = Batch9Keys.storySecondsDefault
+    @AppStorage(Batch9Keys.stepTempo) private var stepTempo = Batch9Keys.stepTempoDefault
+    @AppStorage(Batch9Keys.stepHalfTime) private var stepHalfTime = Batch9Keys.stepHalfTimeDefault
     @AppStorage(GaplessRules.gaplessKey) private var gapless = true
     @AppStorage(GaplessRules.skipSilenceKey) private var skipSilence = true
     @AppStorage(SongsAhead.key) private var songsAhead = SongsAhead.standard
@@ -407,6 +414,38 @@ struct SettingsView: View {
                     Text("Daily and share")
                 } footer: {
                     Text("Daily rediscovery brings back one song you loved and stopped playing. Weather and time mixes pick songs by mood for the time of day, and for the weather when you choose a place (only a rough position is sent to Open-Meteo). Save a moment from Now Playing to keep 15 seconds of a song and share it as a video.")
+                }
+
+                // Batch 9e
+                Section {
+                    Toggle("Beat pads", isOn: $beatPads)
+                        .accessibilityIdentifier("beatPadsToggle")
+                        .id("play.beatPads")
+                    Toggle("Sing and record", isOn: $singRecord)
+                        .accessibilityIdentifier("singRecordToggle")
+                        .id("play.singRecord")
+                    Toggle("Album story mode", isOn: $albumStory)
+                        .accessibilityIdentifier("albumStoryToggle")
+                        .id("play.albumStory")
+                    if albumStory {
+                        Picker("Story card time", selection: $storySeconds) {
+                            ForEach(Batch9Keys.storySecondChoices, id: \.self) { Text("\($0) s").tag($0) }
+                        }
+                        .accessibilityIdentifier("storySecondsPicker")
+                        .id("play.storySeconds")
+                    }
+                    Toggle("Step tempo", isOn: $stepTempo)
+                        .accessibilityIdentifier("stepTempoToggle")
+                        .id("play.stepTempo")
+                    if stepTempo {
+                        Toggle("Count half-speed songs", isOn: $stepHalfTime)
+                            .accessibilityIdentifier("stepHalfTimeToggle")
+                            .id("play.stepHalfTime")
+                    }
+                } header: {
+                    Text("Play and make")
+                } footer: {
+                    Text("Beat pads loop and jump the song on its beats. Sing and record keeps your voice over the song (use headphones); takes stay on this phone until you share them. Album story mode shows a short card about each song. Step tempo picks songs that match your walking or running pace (uses Motion and Fitness).")
                 }
 
                 Section {

@@ -30,6 +30,8 @@ struct NowPlayingView: View {
     @State private var showSongInfo = false
     @State private var showMilk = false
     @State private var showMore = false
+    @State private var showBeatPads = false    // Batch 9e
+    @State private var showSingRecord = false  // Batch 9e
     @State private var afterMore: MoreChoice?
     @State private var skipTick = 0
     @State private var scrubbing = false
@@ -44,7 +46,7 @@ struct NowPlayingView: View {
     @Environment(\.accessibilitySwitchControlEnabled) private var switchControl
 
     // What the "More" sheet can open next (it closes first, then this opens).
-    enum MoreChoice { case songInfo, karaoke, mixer }
+    enum MoreChoice { case songInfo, karaoke, mixer, beatPads, singRecord }
 
     var body: some View {
         let track = player.currentTrack
@@ -82,11 +84,13 @@ struct NowPlayingView: View {
         .onDisappear { OrientationLock.allowSideways(false) }
         .onChange(of: sideways) { _, newValue in OrientationLock.allowSideways(newValue) }
         .tint(accent)
+        .overlay(alignment: .top) { StoryOverlay() }   // Batch 9e: album story cards
         .modifier(NowPlayingSheets(
             showQueue: $showQueue, showSongInfo: $showSongInfo, showKaraoke: $showKaraoke,
             showStemMixer: $showStemMixer, showMilk: $showMilk,
             showLyrics: Binding(get: { showLyrics && !layoutSideways }, set: { showLyrics = $0 }),
-            showMore: $showMore, afterMore: $afterMore))
+            showMore: $showMore, afterMore: $afterMore,
+            showBeatPads: $showBeatPads, showSingRecord: $showSingRecord))
         .fullScreenCover(item: $viewing) { track in
             CoverViewer(track: track, close: { viewing = nil })
                 .environmentObject(model)
@@ -406,6 +410,8 @@ private struct NowPlayingSheets: ViewModifier {
     @Binding var showLyrics: Bool
     @Binding var showMore: Bool
     @Binding var afterMore: NowPlayingView.MoreChoice?
+    @Binding var showBeatPads: Bool      // Batch 9e
+    @Binding var showSingRecord: Bool    // Batch 9e
 
     func body(content: Content) -> some View {
         content
@@ -439,6 +445,19 @@ private struct NowPlayingSheets: ViewModifier {
                     .environmentObject(stemMixer)
                     .presentationDetents([.large]) // the medium height cut off the last row
             }
+            .sheet(isPresented: $showBeatPads) {      // Batch 9e
+                BeatPadsSheet()
+                    .environmentObject(player)
+                    .environmentObject(karaoke)
+                    .environmentObject(stemMixer)
+                    .environmentObject(songInfo)
+                    .presentationDetents([.large])
+            }
+            .sheet(isPresented: $showSingRecord) {    // Batch 9e
+                SingRecordSheet()
+                    .environmentObject(player)
+                    .presentationDetents([.large])
+            }
             .sheet(isPresented: $showQueue) {
                 QueueView()
                     .environmentObject(player)
@@ -466,6 +485,8 @@ private struct NowPlayingSheets: ViewModifier {
         case .songInfo: showSongInfo = true
         case .karaoke: showKaraoke = true
         case .mixer: showStemMixer = true
+        case .beatPads: showBeatPads = true
+        case .singRecord: showSingRecord = true
         }
     }
 }
@@ -481,6 +502,8 @@ private struct NowPlayingMoreSheet: View {
     let choose: (NowPlayingView.MoreChoice) -> Void
     let close: () -> Void
     @State private var similarSeed: Track?
+    @AppStorage(Batch9Keys.beatPads) private var beatPads = Batch9Keys.beatPadsDefault        // Batch 9e
+    @AppStorage(Batch9Keys.singRecord) private var singRecord = Batch9Keys.singRecordDefault  // Batch 9e
 
     var body: some View {
         let track = player.currentTrack
@@ -533,6 +556,12 @@ private struct NowPlayingMoreSheet: View {
                         }
                         row("bookmark", "Save moment", id: "saveMomentButton", on: false, accent: accent) {
                             MomentsModel.shared.saveNow(player: player)   // Batch 9d
+                        }
+                        if beatPads {   // Batch 9e
+                            row("square.grid.2x2", "Beat pads", id: "beatPadsButton", on: false, accent: accent) { choose(.beatPads) }
+                        }
+                        if singRecord {   // Batch 9e
+                            row("mic", "Sing and record", id: "singRecordButton", on: false, accent: accent) { choose(.singRecord) }
                         }
                         if automix.enabled { nextMixStyleRow(accent: accent) }
                     }

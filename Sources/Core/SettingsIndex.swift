@@ -61,6 +61,13 @@ enum SettingsIndex {
         SettingsEntry(id: "daily.weatherMixes", title: "Weather and time mixes", section: "Daily and share", words: "rain sunny morning evening night mood mix home"),
         SettingsEntry(id: "daily.weather", title: "Weather", section: "Daily and share", words: "location city place open-meteo forecast"),
         SettingsEntry(id: "daily.moments", title: "Moments on Home", section: "Daily and share", words: "save clip 15 seconds reel video share"),
+        // Play and make (Batch 9e)
+        SettingsEntry(id: "play.beatPads", title: "Beat pads", section: "Play and make", words: "loop jump beat bar drop vocals dj pads"),
+        SettingsEntry(id: "play.singRecord", title: "Sing and record", section: "Play and make", words: "karaoke microphone mic voice take record cover"),
+        SettingsEntry(id: "play.albumStory", title: "Album story mode", section: "Play and make", words: "story era card facts album listen"),
+        SettingsEntry(id: "play.storySeconds", title: "Story card time", section: "Play and make", words: "seconds card long story"),
+        SettingsEntry(id: "play.stepTempo", title: "Step tempo", section: "Play and make", words: "running walking run walk steps cadence bpm pace motion fitness"),
+        SettingsEntry(id: "play.stepHalfTime", title: "Count half-speed songs", section: "Play and make", words: "half time double steps bpm"),
         // Looks
         SettingsEntry(id: "looks.open", title: "Looks", section: "Looks", words: "theme colour color dark black oled font text flat plain icon app icon tint cover sideways landscape rotate turn"),
         // Shuffle

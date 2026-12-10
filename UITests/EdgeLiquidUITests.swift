@@ -76,7 +76,7 @@ final class EdgeLiquidUITests: XCTestCase {
         // can leave the colour row just under the screen's edge, where it does not exist yet.
         let colour = element(app, "edgeVizColourPicker")
         var swipes = 0
-        while !(colour.exists && colour.isHittable) && swipes < 18 { app.swipeUp(); swipes += 1 }
+        while !(colour.exists && colour.isHittable) && swipes < 22 { app.swipeUp(); swipes += 1 }
         XCTAssertTrue(motion.waitForExistence(timeout: 10))
         XCTAssertTrue(colour.exists)
         XCTAssertTrue(element(app, "edgeVizStrength").exists)

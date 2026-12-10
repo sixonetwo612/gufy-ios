@@ -52,14 +52,14 @@ final class IntegrationUITests: XCTestCase {
         settings.tap()
         let link = app.buttons["widgetPreviewLink"]
         var tries = 0
-        while !link.isHittable && tries < 10 { app.swipeUp(); tries += 1 }
+        while !link.isHittable && tries < 14 { app.swipeUp(); tries += 1 }
         link.tap()
         XCTAssertTrue(element(app, "widgetPreview").waitForExistence(timeout: 10))
         sleep(1)
         attachScreenshot(named: "widgets-top")
         let large = element(app, "widgetLargeHeading")
         var scrolls = 0
-        while !large.isHittable && scrolls < 10 { app.swipeUp(); scrolls += 1 }
+        while !large.isHittable && scrolls < 14 { app.swipeUp(); scrolls += 1 }
         sleep(1)
         attachScreenshot(named: "widgets-large")
         app.swipeUp()

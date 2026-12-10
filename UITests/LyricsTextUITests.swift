@@ -54,7 +54,7 @@ final class LyricsTextUITests: XCTestCase {
         let alignPicker = element(app, "lyricsAlignPicker")
         // Big swipes until the first lyric row exists (the list builds rows only near the screen) ...
         var swipes = 0
-        while !sizePicker.exists && swipes < 18 { app.swipeUp(); swipes += 1 }
+        while !sizePicker.exists && swipes < 22 { app.swipeUp(); swipes += 1 }
         XCTAssertTrue(sizePicker.waitForExistence(timeout: 10))
         // ... then short drags until all three rows are on screen together (up if they are below, down if past).
         func drag(from: CGFloat, to: CGFloat) {

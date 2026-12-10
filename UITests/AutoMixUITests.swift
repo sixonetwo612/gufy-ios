@@ -96,12 +96,12 @@ final class AutoMixUITests: XCTestCase {
         let toggle = app.switches["automixToggle"]
         let longer = app.switches["automixLongToggle"]
         var swipes = 0
-        while !(longer.exists && longer.isHittable) && swipes < 14 { app.swipeUp(); swipes += 1 }
+        while !(longer.exists && longer.isHittable) && swipes < 18 { app.swipeUp(); swipes += 1 }
         XCTAssertTrue(longer.waitForExistence(timeout: 10), "The Longer blends option never showed")
         attachScreenshot(named: "automix-settings")
         // Scroll back up until the AutoMix switch and the gapless option are both on screen.
         var back = 0
-        while !(toggle.exists && toggle.isHittable) && back < 14 { app.swipeDown(); back += 1 }
+        while !(toggle.exists && toggle.isHittable) && back < 18 { app.swipeDown(); back += 1 }
         XCTAssertTrue(toggle.waitForExistence(timeout: 10), "The AutoMix switch never showed")
         XCTAssertTrue(app.switches["automixGaplessToggle"].waitForExistence(timeout: 5))
 

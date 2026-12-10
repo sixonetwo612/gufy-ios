@@ -2351,7 +2351,7 @@ final class PlayerModel: ObservableObject {
     private func activateSession() {
         do {
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playback)
+            try AudioSessionPolicy.setCategory(session)
             try session.setActive(true)
         } catch {
             Log.shared.write("audio session error \((error as NSError).code)")
@@ -2611,7 +2611,7 @@ final class PlayerModel: ObservableObject {
         lastSnapshotSignature = PlaybackSnapshotRules.signature(of: restored)
         isPlaying = false
         // Only the category (no activation): other apps' audio is not interrupted by a restore.
-        try? AVAudioSession.sharedInstance().setCategory(.playback)
+        try? AudioSessionPolicy.setCategory()
         Log.shared.write("restored last session songs=\(restored.items.count) at=\(Int(savedPosition))s paused")
         publishNowPlaying()
         loadArtwork()

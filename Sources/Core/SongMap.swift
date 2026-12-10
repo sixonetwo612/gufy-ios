@@ -7,9 +7,12 @@ import Foundation
 // The JSON: {"version":1, "duration":212.4, "tempo":{"bpm":122.03,"steady":0.91} or null,
 //   "key":{"camelot":"8A","strength":0.71,"chroma":[12 numbers]} or null,
 //   "intro_end":15.2 or null, "outro_start":190.0 or null, "sections":[0.0, 16.0, 48.0] or null,
-//   "singing":[[12.0, 40.5], [60.0, 90.0]] or null, "energy":[0.42, 0.55, ...] or null}
+//   "singing":[[12.0, 40.5], [60.0, 90.0]] or null,
+//   "energy":{"per":"bar","starts":[0.5, 2.46, ...],"values":[0.42, 0.55, ...]} or null}
 // `sections` are start times in seconds, `singing` [start, end] stretches, `energy` one number
-// 0...1 per bar, the bars spread evenly over the song. Unknown fields are ignored.
+// 0...1 per bar and `energyStarts` where each bar begins (the server's bar lines = its downbeats).
+// Older maps (and the fakes) sent `energy` as a plain list; that still decodes, with no starts.
+// Unknown fields are ignored. (Batch 9e: before this fix a real map failed to decode at all.)
 struct SongMap: Decodable, Equatable {
     struct Tempo: Decodable, Equatable {
         var bpm: Double
@@ -30,6 +33,7 @@ struct SongMap: Decodable, Equatable {
     var sections: [Double]?
     var singing: [[Double]]?
     var energy: [Double]?
+    var energyStarts: [Double]?   // bar start times in seconds, same count as `energy`; nil for the old list form
 
     private enum CodingKeys: String, CodingKey {
         case version, duration, tempo, key, sections, singing, energy
@@ -37,9 +41,36 @@ struct SongMap: Decodable, Equatable {
         case outroStart = "outro_start"
     }
 
+    private struct EnergyObject: Decodable {
+        var starts: [Double]?
+        var values: [Double]
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = try c.decode(Int.self, forKey: .version)
+        duration = try c.decode(Double.self, forKey: .duration)
+        tempo = try c.decodeIfPresent(Tempo.self, forKey: .tempo)
+        key = try c.decodeIfPresent(Key.self, forKey: .key)
+        introEnd = try c.decodeIfPresent(Double.self, forKey: .introEnd)
+        outroStart = try c.decodeIfPresent(Double.self, forKey: .outroStart)
+        sections = try c.decodeIfPresent([Double].self, forKey: .sections)
+        singing = try c.decodeIfPresent([[Double]].self, forKey: .singing)
+        if let list = try? c.decodeIfPresent([Double].self, forKey: .energy) {
+            energy = list
+            energyStarts = nil
+        } else if let object = try? c.decodeIfPresent(EnergyObject.self, forKey: .energy) {
+            energy = object.values
+            energyStarts = object.starts.flatMap { $0.count == object.values.count ? $0 : nil }
+        } else {
+            energy = nil
+            energyStarts = nil
+        }
+    }
+
     init(version: Int = 1, duration: Double, tempo: Tempo? = nil, key: Key? = nil,
          introEnd: Double? = nil, outroStart: Double? = nil, sections: [Double]? = nil,
-         singing: [[Double]]? = nil, energy: [Double]? = nil) {
+         singing: [[Double]]? = nil, energy: [Double]? = nil, energyStarts: [Double]? = nil) {
         self.version = version
         self.duration = duration
         self.tempo = tempo
@@ -49,6 +80,7 @@ struct SongMap: Decodable, Equatable {
         self.sections = sections
         self.singing = singing
         self.energy = energy
+        self.energyStarts = energyStarts
     }
 }
 

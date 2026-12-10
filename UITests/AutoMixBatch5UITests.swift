@@ -81,7 +81,7 @@ final class AutoMixBatch5UITests: XCTestCase {
         settings.tap()
         let picker = element(app, "automixStylePicker")
         var tries = 0
-        while !(picker.exists && picker.isHittable) && tries < 16 { app.swipeUp(); tries += 1 }
+        while !(picker.exists && picker.isHittable) && tries < 20 { app.swipeUp(); tries += 1 }
         XCTAssertTrue(picker.exists && picker.isHittable, "The Style picker never showed")
         sleep(1)
         picker.tap()

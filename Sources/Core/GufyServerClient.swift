@@ -338,6 +338,15 @@ actor GufyServerClient {
         return try decodeAutoMix(SongMap.self, from: data, status: status)
     }
 
+    // Batch 9e: GET /api/analysis/{hash}/beats -> {"beats": [...], "downbeats": [...]} in seconds,
+    // returned sanitized(). 404 -> nil. Other failures as songMap.
+    func beats(hash: String) async throws -> BeatGrid? {
+        let (status, data) = try await authorized("/api/analysis/\(hash)/beats", body: nil, method: "GET")
+        if status == 404 { return nil }
+        try checkAutoMix(status, data)
+        return try decodeAutoMix(BeatGrid.self, from: data, status: status).sanitized()
+    }
+
     // GET /api/analysis/{hash}/vocals -> the song's voice file (see VoiceFile), about 20 MB.
     // 200 -> .ready(the raw bytes); 409 -> .notYet (the server has the song and has now queued
     // its voice; ask again later); 404 -> .unknown (the server has never seen the song: call

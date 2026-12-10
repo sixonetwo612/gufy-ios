@@ -119,4 +119,30 @@ final class SongMapTests: XCTestCase {
         XCTAssertEqual(map.energy?.count, 100)
         XCTAssertEqual(FakeSongMap.make(duration: 50).singing, [[14, 50]])
     }
+
+    // Batch 9e: the server's real form, "energy" as an object with bar starts (songmap.py energy()).
+    func testDecodesEnergyObjectWithStarts() throws {
+        let map = try decode(#"{"version":1,"duration":60,"tempo":{"bpm":120,"steady":0.9},"energy":{"per":"bar","starts":[0.5,2.5,4.5],"values":[0.4,1.0,0.7]}}"#)
+        XCTAssertEqual(map.energy, [0.4, 1.0, 0.7])
+        XCTAssertEqual(map.energyStarts, [0.5, 2.5, 4.5])
+        XCTAssertEqual(map.tempo?.bpm, 120)
+    }
+
+    func testEnergyObjectWithMismatchedStartsKeepsValues() throws {
+        let map = try decode(#"{"version":1,"duration":60,"energy":{"per":"bar","starts":[0.5],"values":[0.4,1.0]}}"#)
+        XCTAssertEqual(map.energy, [0.4, 1.0])
+        XCTAssertNil(map.energyStarts)
+    }
+
+    func testOldEnergyListHasNoStarts() throws {
+        let map = try decode(#"{"version":1,"duration":60,"energy":[0.1,0.2]}"#)
+        XCTAssertEqual(map.energy, [0.1, 0.2])
+        XCTAssertNil(map.energyStarts)
+    }
+
+    func testOddEnergyShapeIsDroppedNotFatal() throws {
+        let map = try decode(#"{"version":1,"duration":60,"energy":"loud"}"#)
+        XCTAssertNil(map.energy)
+        XCTAssertEqual(map.duration, 60)
+    }
 }
