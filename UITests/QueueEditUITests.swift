@@ -54,7 +54,11 @@ final class QueueEditUITests: XCTestCase {
 
     // Waits (up to `seconds`) until the Next up order differs from `before`. No fixed sleeps.
     private func waitForNewOrder(_ app: XCUIApplication, differentFrom before: [String], seconds: TimeInterval) -> Bool {
-        let changed = NSPredicate(block: { _, _ in self.upNext(app) != before })
+        // A real reorder: the same songs, in another order (an empty list mid-animation does not count).
+        let changed = NSPredicate(block: { _, _ in
+            let now = self.upNext(app)
+            return now.count == before.count && now != before && Set(now) == Set(before)
+        })
         let result = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: changed, object: nil)], timeout: seconds)
         return result == .completed
     }
