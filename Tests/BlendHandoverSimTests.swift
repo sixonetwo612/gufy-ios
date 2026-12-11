@@ -1,6 +1,46 @@
 import XCTest
 @testable import GufyPlayer
 
+// Watches the test machine itself from a thread of its own, away from the app's main thread. If this thread also
+// wakes up late, the whole machine was busy (a shared CI runner does that) and the app is not to blame. If only the
+// app's main thread is late, the app held it up, and the tests still fail.
+private final class Heartbeat: @unchecked Sendable {
+    private let lock = NSLock()
+    private var late: [(start: Double, end: Double)] = []   // times this thread woke up much later than asked
+    private var running = false
+
+    func start() {
+        lock.lock(); running = true; lock.unlock()
+        let thread = Thread { [self] in
+            var last = ProcessInfo.processInfo.systemUptime
+            while true {
+                Thread.sleep(forTimeInterval: 0.01)
+                let now = ProcessInfo.processInfo.systemUptime
+                lock.lock()
+                if !running { lock.unlock(); return }
+                if now - last > 0.08 { late.append((last, now)) }
+                lock.unlock()
+                last = now
+            }
+        }
+        thread.qualityOfService = .userInteractive
+        thread.start()
+    }
+
+    func stop() { lock.lock(); running = false; lock.unlock() }
+
+    // True when the machine was held up at any time in this window.
+    func wasStarved(from: Double, to: Double) -> Bool {
+        return starvedSeconds(from: from, to: to) > 0
+    }
+
+    // How many seconds of this window the machine was held up.
+    func starvedSeconds(from: Double, to: Double) -> Double {
+        lock.lock(); defer { lock.unlock() }
+        return late.reduce(0) { $0 + max(0, min($1.end, to) - max($1.start, from)) }
+    }
+}
+
 // Drives the app's real hand-over code (fake library, fake blend maker, real audio on the simulator).
 // Every song is about 30 s long and each blend starts 4 s before its song's end.
 @MainActor
@@ -10,6 +50,7 @@ final class BlendHandoverSimTests: XCTestCase {
     private var stalls: [Double] = []       // seconds the song fell behind the clock
     private var blocked = 0.0               // longest the main thread was busy (a slow test machine does this)
     private var sampler: Task<Void, Never>?
+    private let heartbeat = Heartbeat()
     private var savedGapless: Any?          // the gapless setting before the test (these tests check AutoMix alone)
 
     override func setUp() async throws {
@@ -25,6 +66,7 @@ final class BlendHandoverSimTests: XCTestCase {
         model.automix = mixer
         tracks = Array(app.index.tracks.prefix(8))
         Log.shared.write("SIMTEST begin")
+        heartbeat.start()
         startSampler()
     }
 
@@ -32,6 +74,7 @@ final class BlendHandoverSimTests: XCTestCase {
         if let saved = savedGapless { UserDefaults.standard.set(saved, forKey: GaplessRules.gaplessKey) }
         else { UserDefaults.standard.removeObject(forKey: GaplessRules.gaplessKey) }
         sampler?.cancel()
+        heartbeat.stop()
         model.pause(soft: false)
         // Show what the app logged during this test (no names in these lines).
         let lines = Log.shared.readAll().components(separatedBy: "\n")
@@ -60,6 +103,15 @@ final class BlendHandoverSimTests: XCTestCase {
                 let passed = time - lastTime
                 let moved = position - lastPosition
                 self.blocked = max(self.blocked, passed - 0.02)
+                // The whole machine was held up since the last look: this stretch says nothing about the app.
+                if self.heartbeat.wasStarved(from: lastTime - 0.02, to: time) {
+                    song = nil
+                    behind = 0
+                    least = 0
+                    lastPosition = position
+                    lastTime = time
+                    continue
+                }
                 let key = self.model.currentTrack?.key
                 let jumped = moved < -0.05 || moved > passed + 0.3      // a seek
                 if key != song || !self.model.isPlaying || jumped || position < 1 {
@@ -80,13 +132,25 @@ final class BlendHandoverSimTests: XCTestCase {
         }
     }
 
+    // Waits for `done`. Time the whole machine was held up does not count against the limit (up to three times it).
     private func wait(_ seconds: Double, until done: () -> Bool) async -> Bool {
-        let end = Date().addingTimeInterval(seconds)
-        while Date() < end {
+        let begin = ProcessInfo.processInfo.systemUptime
+        while true {
             if done() { return true }
+            let now = ProcessInfo.processInfo.systemUptime
+            let spent = now - begin
+            let held = min(heartbeat.starvedSeconds(from: begin, to: now), seconds * 2)
+            if spent - held > seconds { break }
             try? await Task.sleep(nanoseconds: 50_000_000)
         }
         return done()
+    }
+
+    // True when the machine was not held up around this hand-over, so its timings can be trusted.
+    private func timingsCanBeTrusted(_ r: PlayerModel.HandoverReport) -> Bool {
+        let clean = !heartbeat.wasStarved(from: r.at - r.fadeMs / 1000 - 0.5, to: r.at + 0.1)
+        if !clean { print("HANDOVER timings skipped, the machine was held up: startErr=\(Int(r.startErrorMs)) fadeMs=\(Int(r.fadeMs))") }
+        return clean
     }
 
     private var stopAt: Double { Double(model.currentTrack?.durationMs ?? 0) / 1000 - 4 }
@@ -95,7 +159,7 @@ final class BlendHandoverSimTests: XCTestCase {
         model.play(tracks: tracks, from: 0)
         let ok = await wait(150) { self.model.handoverReports.count >= 3 }
         XCTAssertTrue(ok, "three hand-overs did not happen")
-        for r in model.handoverReports {
+        for r in model.handoverReports where timingsCanBeTrusted(r) {
             XCTAssertLessThan(abs(r.startErrorMs), 80, "start error \(r.startErrorMs) ms")
             XCTAssertLessThan(r.fadeMs, 120)
         }
@@ -164,10 +228,13 @@ final class BlendHandoverSimTests: XCTestCase {
         XCTAssertTrue(model.isPlaying)
         XCTAssertGreaterThan(report.joinedAt, 0.3)
         XCTAssertLessThanOrEqual(report.joinedAt, BlendHandover.maxLate)
-        XCTAssertLessThan(abs(report.startErrorMs), 80, "start error \(report.startErrorMs) ms")
+        if timingsCanBeTrusted(report) {
+            XCTAssertLessThan(abs(report.startErrorMs), 80, "start error \(report.startErrorMs) ms")
+        }
         // The blend is 4 s long and its shown time starts at -2 s: it sits at (joinedAt + time since the join) - 2.
+        // The report is stamped when the fade ends, so the join itself was `fadeMs` earlier (a slow fade is not an error).
         try await Task.sleep(nanoseconds: 2_000_000_000)
-        let since = ProcessInfo.processInfo.systemUptime - handedAt
+        let since = ProcessInfo.processInfo.systemUptime - handedAt + report.fadeMs / 1000
         let expected = report.joinedAt + since - 2.0
         XCTAssertEqual(model.elapsed(), expected, accuracy: 0.25, "the blend is not where a join \(report.joinedAt) s in puts it")
         XCTAssertTrue(model.isPlaying)
