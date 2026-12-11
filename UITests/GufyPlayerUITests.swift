@@ -414,18 +414,7 @@ final class GufyPlayerUITests: XCTestCase {
         let settings = element(app, "settingsButton")
         XCTAssertTrue(settings.waitForExistence(timeout: 20))
         settings.tap()
-        // Settings is a very long list; swiping through it is slow on a busy runner (each
-        // swipe took up to 45 s and the test timed out). Jump there with Settings search.
-        let searchButton = element(app, "settingsSearchButton")
-        XCTAssertTrue(searchButton.waitForExistence(timeout: 15))
-        searchButton.tap()
-        let field = element(app, "settingsSearchField")
-        XCTAssertTrue(field.waitForExistence(timeout: 15))
-        field.typeText("widget preview")
-        let result = element(app, "settingsSearchResult-widgets.preview")
-        if !result.waitForExistence(timeout: 20) { attachTree(app, "search-no-result") }
-        XCTAssertTrue(result.exists)
-        result.tap()
+        jumpToSetting(app, search: "widget preview", resultId: "widgets.preview")
         let link = app.buttons["widgetPreviewLink"]
         if !link.waitForExistence(timeout: 20) { attachTree(app, "no-widget-link") }
         XCTAssertTrue(link.exists)

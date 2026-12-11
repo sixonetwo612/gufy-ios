@@ -83,10 +83,15 @@ final class MilkUITests: XCTestCase {
         let settings = element(app, "settingsButton")
         XCTAssertTrue(settings.waitForExistence(timeout: 20))
         settings.tap()
+        jumpToSetting(app, search: "quality", resultId: "viz.quality")
         let quality = element(app, "milkQualityPicker")
-        var swipes = 0
-        while !(quality.exists && quality.isHittable) && swipes < 20 { app.swipeUp(); swipes += 1 }
-        XCTAssertTrue(quality.waitForExistence(timeout: 10))
+        if !quality.waitForExistence(timeout: 20) {
+            let a = XCTAttachment(string: app.debugDescription)
+            a.name = "no-milk-quality"
+            a.lifetime = .keepAlways
+            add(a)
+        }
+        XCTAssertTrue(quality.exists)
         sleep(1)
         attachScreenshot(named: "30c-milk-settings")
     }
