@@ -3,6 +3,17 @@
 Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN.md`.
 
 ## CI notes
+- Sharded CI (2026-12-11, branches `ci-shards` + `ci-flaky` merged into `next`): build once (build-for-testing), 4 test shards in parallel
+  (`Config/ci/shard_tests.py`, balanced by `Config/ci/test_times.json`; the last shard runs everything not given to the others, so new
+  classes never get lost), package (IPA) alongside, publish after all pass. Full run 51 min wall (was ~2 h). Each shard's log, retry log
+  and screenshots are in artifact `tests-shard-N` even when a job times out. `only=` runs all on shard 0. Refresh times now and then:
+  download the 4 shard logs, cat them, `python3 Config/ci/shard_tests.py --root . --times-from-log all.log > Config/ci/test_times.json`.
+- Flaky fixes (2026-12-11): BlendHandoverSimTests ignore stretches where the whole runner was held up (a Heartbeat thread) and skip
+  timing checks when the main thread was late, but a main-thread hold-up of 1 s+ on an idle machine still fails. QueueEdit drag retries
+  up to 3 drags; AutoMix style test waits on state (allowance 240 s; runs 170-235 s, close to the cap). Queue remove test waits for the
+  next song to reach the top (the row count never drops when only on-screen rows exist). Failures attach the element tree.
+  Open question: the 0.2-0.6 s main-thread blocks at hand-overs (log shows AVAudioSession "Hang Risk") may be the app calling
+  AVAudioSession on the main thread; if so, move it off and drop the main-late skip in the sim tests.
 - UI tests are retried once on failure (`-retry-tests-on-failure -test-iterations 2` in build.yml, 2026-12-01): the CI simulator stalls now and then (late keyboard, slow first query). A test that fails twice in a row is a real fault. If one test keeps needing the retry, fix that test.
 - A test that hits the 3-minute limit is skipped by Xcode's own retry, so `Config/ci/timed_out_tests.py` reruns just those once (2026-12-02). It does nothing if any other test failed.
 
@@ -542,8 +553,8 @@ Wanted, in build batches (S small, M medium, L large):
         tested through the pure `decide`. Phone checks still to do: two phones in sync for real, presence on a real
         account, a real blend between two accounts.
         Server idea for later: an optional listen code in presence, so a friend's row can offer one-tap Listen along.
-      CI: the full test run outgrew 110 min (cancelled at the limit on 2026-12-10); now 180 (9c run: tests took 89 min). Later: split UI tests into
-        parallel matrix jobs, and tee the test log so a timed-out run still shows how far it got.
+      CI: the full test run outgrew 110 min (cancelled at the limit on 2026-12-10); now 180 (9c run: tests took 89 min). Split into 4 parallel shards
+        with tee'd logs on 2026-12-11 (see CI notes).
       Hum to find still waits for Gufy server work (melody search).
       Not picked: Games arcade, Practice mode, Missing-cover finder, Lyric export, Gufy DJ voice.
 Maybe later: decade shelves, karaoke score, Apple Watch app (needs the paid Apple account).
