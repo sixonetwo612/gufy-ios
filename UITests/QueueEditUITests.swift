@@ -129,11 +129,15 @@ final class QueueEditUITests: XCTestCase {
         let delete = app.buttons["Delete"].firstMatch
         XCTAssertTrue(delete.waitForExistence(timeout: 10))
         delete.tap()
-        let gone = NSPredicate(block: { _, _ in self.upNext(app).count == before.count - 1 })
-        expectation(for: gone, evaluatedWith: nil)
+        // Only the rows on screen exist, so a row from below can slide in: check the top moved up by one,
+        // not the row count. One cheap label read per poll (reading every row could hang the wait).
+        let first = app.buttons.matching(identifier: "queueRow").element(boundBy: 0)
+        let moved = NSPredicate(format: "label == %@", before[1])
+        expectation(for: moved, evaluatedWith: first)
         waitForExpectations(timeout: 15)
-        XCTAssertEqual(upNext(app), Array(before.dropFirst()))
-        XCTAssertFalse(upNext(app).contains(victim))
+        let after = upNext(app)
+        XCTAssertEqual(Array(after.prefix(before.count - 2)), Array(before.dropFirst().prefix(before.count - 2)))
+        XCTAssertFalse(after.contains(victim))
     }
 
     func testSaveTheQueueAsAPlaylist() {
