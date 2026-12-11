@@ -24,7 +24,7 @@ final class StorageUITests: XCTestCase {
         XCTAssertTrue(item.exists && item.isHittable)
     }
 
-    func testStoragePageAndMobileQuality() {
+    func testStoragePage() {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex"]
         app.launch()
@@ -53,9 +53,19 @@ final class StorageUITests: XCTestCase {
         sleep(2)
         XCTAssertTrue(element(app, "storageRow-covers").waitForExistence(timeout: 20))
         XCTAssertTrue(element(app, "storageClear-covers").exists)
+    }
 
-        // Back to Settings: turn "Use mobile data" on and look for the quality picker.
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+    // A test of its own: in one test with the Storage page it ran 107-140 s on CI and hit the 3-minute
+    // limit on a slow runner (run 48883993194).
+    func testMobileQualityPicker() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FakePlex"]
+        app.launch()
+        let settings = element(app, "settingsButton")
+        XCTAssertTrue(settings.waitForExistence(timeout: 60))
+        settings.tap()
+
+        // Turn "Use mobile data" on and look for the quality picker.
         let toggle = app.switches["downloadMobileDataToggle"]
         jumpTo(app, toggle, search: "use mobile data", id: "downloads.mobileData")
         let wasOn = (toggle.value as? String) == "1"

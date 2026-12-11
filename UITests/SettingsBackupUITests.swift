@@ -27,9 +27,11 @@ final class SettingsBackupUITests: XCTestCase {
         settings.tap()
 
         let link = element(app, "settingsBackupLink")
-        var tries = 0
-        while !(link.exists && link.isHittable) && tries < 28 { app.swipeUp(); tries += 1 }
-        XCTAssertTrue(link.waitForExistence(timeout: 10))
+        // Jump with Settings search: swiping down the long list is slow on CI (both tries hit the
+        // 3-minute limit in run 48883993194).
+        jumpToSetting(app, search: "back up settings", resultId: "server.backup")
+        XCTAssertTrue(link.waitForExistence(timeout: 20))
+        sleep(1)   // let the jump's scroll settle
         link.tap()
 
         XCTAssertTrue(app.navigationBars["Back up settings"].waitForExistence(timeout: 10))
