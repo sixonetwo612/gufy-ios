@@ -2,7 +2,10 @@ import XCTest
 
 // Screenshots of the AutoMix settings (Settings > Sound): the default style and each other style.
 final class AutoMixSettingsUITests: XCTestCase {
-    override func setUp() { continueAfterFailure = false }
+    override func setUp() {
+        continueAfterFailure = false
+        executionTimeAllowance = 240      // the most the CI settings allow (the default there is 3 minutes)
+    }
 
     private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: id).firstMatch
@@ -28,7 +31,7 @@ final class AutoMixSettingsUITests: XCTestCase {
         var tries = 0
         while !(last.exists && last.isHittable) && tries < 30 { app.swipeUp(); tries += 1 }
         XCTAssertTrue(last.isHittable)
-        sleep(1)
+        waitUntilSteady(last)
         return app
     }
 
@@ -43,7 +46,7 @@ final class AutoMixSettingsUITests: XCTestCase {
     private func shoot(_ app: XCUIApplication, _ name: String) {
         attachScreenshot(named: name)
         nudge(app, up: true)
-        sleep(1)
+        waitUntilSteady(app.switches["automixMobileDataToggle"])
         attachScreenshot(named: name + "-lower")
     }
 
@@ -55,31 +58,77 @@ final class AutoMixSettingsUITests: XCTestCase {
             .matching(NSPredicate(format: "label == 'Style' OR value == %@ OR label == %@", current, current)).firstMatch
     }
 
-    private func choose(_ app: XCUIApplication, from current: String, to title: String) {
-        var tries = 0
-        // The row must sit clear of the navigation bar (top) and the screen bottom: a row half hidden
-        // under the bar still counts as "hittable", but a tap there lands on the bar and does nothing.
-        func comfortable() -> Bool {
+    // Keeps the page's element tree with the test result, and prints it, so a failure shows what was on screen.
+    private func attachTree(_ app: XCUIApplication, named name: String) {
+        let tree = app.debugDescription
+        print("DEBUGTREE " + name + " " + tree)
+        let attachment = XCTAttachment(string: tree)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    // Waits until the element stops moving (a scroll or an animation is over).
+    private func waitUntilSteady(_ element: XCUIElement) {
+        var last = CGRect.null
+        var steady = 0
+        let end = Date().addingTimeInterval(10)
+        while steady < 2 && Date() < end {
+            let frame = element.exists ? element.frame : CGRect.zero
+            if frame == last { steady += 1 } else { steady = 0 }
+            last = frame
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+    }
+
+    // Scrolls so the Style row sits in the middle part of the screen, clear of the navigation bar and the bottom.
+    // Each drag moves by what is really missing and ends with a hold, so the list does not fling on.
+    private func centreThePicker(_ app: XCUIApplication, current: String) {
+        let height = app.frame.height
+        for _ in 0..<12 {
             let picker = stylePicker(app, current: current)
-            guard picker.exists && picker.isHittable else { return false }
-            return picker.frame.minY > 150 && picker.frame.maxY < app.frame.height - 100
+            if picker.exists && picker.isHittable {
+                let mid = picker.frame.midY
+                if mid > height * 0.3 && mid < height * 0.7 && picker.frame.minY > 150 { return }
+                // Move the content by (target - mid), at most half a screen per drag.
+                let delta = max(-height * 0.5, min(height * 0.5, height * 0.45 - mid))
+                let startY = max(0.2, min(0.8, 0.5 - delta / height / 2))
+                let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: startY))
+                let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: startY + delta / height))
+                from.press(forDuration: 0.1, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.3)
+                waitUntilSteady(picker)
+            } else {
+                // The row is not built yet (or is off screen): scroll a little and look again.
+                nudge(app, up: false)
+            }
         }
-        while !comfortable() && tries < 20 {
-            nudge(app, up: false)
-            tries += 1
-        }
-        let picker = stylePicker(app, current: current)
-        XCTAssertTrue(picker.exists && picker.isHittable)
-        picker.tap()
+    }
+
+    // Opens the Style menu and taps `title`. The menu is waited for, not slept for; if it does not show,
+    // the page is re-centred and it is opened again (up to three times).
+    private func choose(_ app: XCUIApplication, from current: String, to title: String) {
         let option = app.buttons[title].firstMatch
-        if !option.waitForExistence(timeout: 5) {
-            // The menu did not open (or closed again): open it once more.
-            print("DEBUGTREE " + app.debugDescription)
+        var opened = false
+        for attempt in 1...3 {
+            centreThePicker(app, current: current)
+            let picker = stylePicker(app, current: current)
+            XCTAssertTrue(picker.exists && picker.isHittable, "the Style row is not on screen")
             picker.tap()
+            if option.waitForExistence(timeout: 8) { opened = true; break }
+            print("STYLEMENU attempt \(attempt): the menu did not show")
+            attachTree(app, named: "style-menu-missing-\(attempt)")
+            // If a menu is open but its items are named differently, a second tap on the row closes it.
+            if picker.exists && picker.isHittable && !option.exists { Thread.sleep(forTimeInterval: 1) }
         }
-        XCTAssertTrue(option.waitForExistence(timeout: 10))
+        XCTAssertTrue(opened, "the Style menu never showed \(title)")
         option.tap()
-        sleep(1)
+        // Wait until the row shows the new style (its label reads "Style, <name>").
+        let picker = stylePicker(app, current: title)
+        let shown = NSPredicate(format: "label CONTAINS %@", title)
+        let result = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: shown, object: picker)], timeout: 10)
+        if result != .completed { attachTree(app, named: "style-not-changed") }
+        XCTAssertEqual(result, .completed, "the Style row did not change to \(title)")
+        waitUntilSteady(picker)
     }
 
     func testAutoMixStylePages() {
