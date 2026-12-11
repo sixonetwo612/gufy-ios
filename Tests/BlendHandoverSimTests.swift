@@ -2,8 +2,8 @@ import XCTest
 @testable import GufyPlayer
 
 // Watches the test machine itself from a thread of its own, away from the app's main thread. If this thread also
-// wakes up late, the whole machine was busy (a shared CI runner does that) and the app is not to blame. If only the
-// app's main thread is late, the app held it up, and the tests still fail.
+// wakes up late, the whole machine was busy (a shared CI runner does that) and the app is not to blame. A main thread
+// late by up to 1 s also only skips the timing checks (the simulator's audio service can hold it up); longer still fails.
 private final class Heartbeat: @unchecked Sendable {
     private let lock = NSLock()
     private var late: [(start: Double, end: Double)] = []   // times this thread woke up much later than asked
@@ -159,7 +159,11 @@ final class BlendHandoverSimTests: XCTestCase {
     // True when neither the machine nor the main thread was held up around this hand-over, so its timings can be trusted.
     private func timingsCanBeTrusted(_ r: PlayerModel.HandoverReport) -> Bool {
         let from = r.at - r.fadeMs / 1000 - 0.5
-        let clean = !heartbeat.wasStarved(from: from, to: r.at + 0.1) && !mainWasLate(from: from, to: r.at + 0.1)
+        let machine = heartbeat.wasStarved(from: from, to: r.at + 0.1)
+        let longestMain = mainLate.filter { $0.start < r.at + 0.1 && $0.end > from }.map { $0.end - $0.start }.max() ?? 0
+        // A whole second of a held-up main thread on an otherwise idle machine is a freeze the app caused: still fail.
+        if !machine { XCTAssertLessThan(longestMain, 1.0, "main thread held up \(longestMain) s at a hand-over") }
+        let clean = !machine && longestMain == 0
         if !clean { print("HANDOVER timings skipped, the machine was held up: startErr=\(Int(r.startErrorMs)) fadeMs=\(Int(r.fadeMs))") }
         return clean
     }
