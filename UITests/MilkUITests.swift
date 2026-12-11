@@ -83,10 +83,15 @@ final class MilkUITests: XCTestCase {
         waitForStar(star, "not starred")
         app.buttons["milkClose"].tap()
 
-        // Back out of Now Playing and look at Settings.
-        XCTAssertTrue(element(app, "nowPlayingTitle").waitForExistence(timeout: 10))
-        app.buttons["nowPlayingClose"].firstMatch.tap()
-        tapTab(app, "Home")
+    }
+
+    // The Milk settings row, in its own test: with the picture test it took 150-180 s on CI
+    // (the picture is drawn in software there), right at the time limit.
+    func testMilkSettings() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FakePlex"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 30))
         let settings = element(app, "settingsButton")
         XCTAssertTrue(settings.waitForExistence(timeout: 20))
         settings.tap()

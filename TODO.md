@@ -11,7 +11,8 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
 - Sim warm-up (2026-12-11, run 48781411581): each shard's simulator was cold, so the first UI tests failed with "does not have a process ID".
   `Config/ci/warm_sim.sh` now boots it, waits for bootstatus, installs the app and launches/terminates it once (time-limited, never fails the job);
   the timed-out-retry path runs it again after its shutdown. `testWidgetPreviews` hung because swiping through the long Settings list got
-  slow (swipes took up to 45 s on a busy runner, 20 of them); it now jumps with Settings search, waits with bounded timeouts and attaches the element tree.
+  slow (swipes took up to 45 s on a busy runner, 20 of them); it now jumps with Settings search (`jumpToSetting` in UITests/SettingsJump.swift), waits with bounded timeouts and attaches the element tree.
+  MilkUITests was split in two (picture, settings): together they ran 150-180 s, at the 3 min limit, because Milk draws in software on CI.
 - Flaky fixes (2026-12-11): BlendHandoverSimTests ignore stretches where the whole runner was held up (a Heartbeat thread) and skip
   timing checks when the main thread was late, but a main-thread hold-up of 1 s+ on an idle machine still fails. QueueEdit drag retries
   up to 3 drags; AutoMix style test waits on state (allowance 240 s; runs 170-235 s, close to the cap). Queue remove test waits for the
