@@ -80,9 +80,9 @@ final class AutoMixBatch5UITests: XCTestCase {
         XCTAssertTrue(settings.waitForExistence(timeout: 60))
         settings.tap()
         let picker = element(app, "automixStylePicker")
-        var tries = 0
-        while !(picker.exists && picker.isHittable) && tries < 20 { app.swipeUp(); tries += 1 }
-        XCTAssertTrue(picker.exists && picker.isHittable, "The Style picker never showed")
+        // Settings search instead of swiping through the long list (slow on CI).
+        jumpToSetting(app, search: "style automix", resultId: "sound.style")
+        XCTAssertTrue(picker.waitForExistence(timeout: 20), "The Style picker never showed")
         sleep(1)
         picker.tap()
         XCTAssertTrue(app.buttons["Quick"].firstMatch.waitForExistence(timeout: 10))

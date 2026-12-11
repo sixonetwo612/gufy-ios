@@ -15,10 +15,12 @@ final class StorageUITests: XCTestCase {
         add(attachment)
     }
 
-    // Scrolls until the element can be tapped.
-    private func scrollTo(_ app: XCUIApplication, _ item: XCUIElement) {
-        var tries = 0
-        while !(item.exists && item.isHittable) && tries < 14 { app.swipeUp(); tries += 1 }
+    // Brings a Settings row on screen with Settings search (no swiping, which is slow on CI), unless it
+    // already is, then waits until it can be tapped.
+    private func jumpTo(_ app: XCUIApplication, _ item: XCUIElement, search: String, id: String) {
+        if !(item.exists && item.isHittable) { jumpToSetting(app, search: search, resultId: id) }
+        let end = Date().addingTimeInterval(20)
+        while !(item.exists && item.isHittable) && Date() < end { Thread.sleep(forTimeInterval: 0.3) }
         XCTAssertTrue(item.exists && item.isHittable)
     }
 
@@ -32,7 +34,7 @@ final class StorageUITests: XCTestCase {
 
         // Open the Storage page.
         let link = element(app, "storageLink")
-        scrollTo(app, link)
+        jumpTo(app, link, search: "storage", id: "downloads.storage")
         sleep(1)
         link.tap()
         XCTAssertTrue(element(app, "storageRow-covers").waitForExistence(timeout: 20))
@@ -55,20 +57,20 @@ final class StorageUITests: XCTestCase {
         // Back to Settings: turn "Use mobile data" on and look for the quality picker.
         app.navigationBars.buttons.element(boundBy: 0).tap()
         let toggle = app.switches["downloadMobileDataToggle"]
-        scrollTo(app, toggle)
+        jumpTo(app, toggle, search: "use mobile data", id: "downloads.mobileData")
         let wasOn = (toggle.value as? String) == "1"
         if !wasOn {
             toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         }
         let picker = element(app, "downloadMobileQualityPicker")
         XCTAssertTrue(picker.waitForExistence(timeout: 10))
-        scrollTo(app, picker)
+        jumpTo(app, picker, search: "download quality mobile", id: "downloads.mobileQuality")
         attachScreenshot(named: "download-quality")
 
         // Put the switch back the way it was.
         if !wasOn {
             let again = app.switches["downloadMobileDataToggle"]
-            scrollTo(app, again)
+            jumpTo(app, again, search: "use mobile data", id: "downloads.mobileData")
             again.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         }
     }

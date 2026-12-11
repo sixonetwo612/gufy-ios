@@ -5,9 +5,15 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
 ## CI notes
 - Sharded CI merged into main 2026-12-11 (user's choice; about 1 run in 2 still fails one shard on a random slow UI query).
   When a shard fails: `gh run rerun <run id> --failed -R sixonetwo612/gufy-ios` (re-runs only that shard; publish then follows).
-  Next CI work: move the last Settings-swipe tests to `jumpToSetting` (UITests/SettingsJump.swift): AutoMixUITests,
-  AutoMixSettingsUITests, AutoMixBatch5UITests, EdgeLiquidUITests, StorageUITests; and ListeningFactsUITests (swipe loop at
-  lines 29-33; timed out twice in run 48842898023). Retry step: `simctl shutdown` is async, so warm_sim.sh's boot may race it.
+  Settings-swipe clean-up (2026-12-11, on `next`, NOT yet proven on CI): AutoMixUITests, AutoMixSettingsUITests, AutoMixBatch5UITests,
+  EdgeLiquidUITests and StorageUITests now use `jumpToSetting` (UITests/SettingsJump.swift). Still owed before merging `next` into main:
+  two full CI runs on `next`, each with no test failing on both tries, and no first-try timeouts in the `tests-shard-N` logs.
+  ListeningFactsUITests left as is: Stats has no search, and its one swipe (3-5 s) was not the cause. In run 48842898023 both tries
+  froze AFTER tapping `yearReviewRow-2026`: every UI query timed out for 100+ s (app main thread busy); the same step took 0.2 s in
+  run 48853897078. OPEN: find the Year review freeze. Guess, unproven: `ShareControls` renders the 1080x1920 share card with
+  ImageRenderer on the main thread (Sources/App/Cover/ShareCardImage.swift:25-35, 102-105), slow with software drawing on CI.
+  CI does not collect the app's gufy.log, so add that to the shard artifact first.
+  Retry step: `simctl shutdown` is async, so warm_sim.sh's boot may race it.
 - Sharded CI (2026-12-11, branches `ci-shards` + `ci-flaky` merged into `next`): build once (build-for-testing), 4 test shards in parallel
   (`Config/ci/shard_tests.py`, balanced by `Config/ci/test_times.json`; the last shard runs everything not given to the others, so new
   classes never get lost), package (IPA) alongside, publish after all pass. Full run 51 min wall (was ~2 h). Each shard's log, retry log

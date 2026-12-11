@@ -18,7 +18,7 @@ final class AutoMixSettingsUITests: XCTestCase {
         add(attachment)
     }
 
-    // Opens Settings and scrolls until the AutoMix style picker is on screen.
+    // Opens Settings and jumps to the AutoMix style picker.
     private func openAutoMixSettings() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex", "-FakeAutoMix"]
@@ -26,11 +26,12 @@ final class AutoMixSettingsUITests: XCTestCase {
         let settings = element(app, "settingsButton")
         XCTAssertTrue(settings.waitForExistence(timeout: 60))
         settings.tap()
-        // Scroll until the last AutoMix option is on screen (the list only builds rows it shows).
+        // Jump to the Style row with Settings search (no swiping, which is slow on CI). It lands at the top
+        // with the last AutoMix option a few rows under it (the list only builds rows it shows).
+        jumpToSetting(app, search: "style automix", resultId: "sound.style")
         let last = app.switches["automixMobileDataToggle"]
-        var tries = 0
-        while !(last.exists && last.isHittable) && tries < 30 { app.swipeUp(); tries += 1 }
-        XCTAssertTrue(last.isHittable)
+        if !last.waitForExistence(timeout: 20) { attachTree(app, named: "no-mobile-data-toggle") }
+        XCTAssertTrue(last.exists && last.isHittable)
         waitUntilSteady(last)
         return app
     }

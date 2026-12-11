@@ -95,17 +95,16 @@ final class AutoMixUITests: XCTestCase {
         // screen together. So check the options first, then scroll back up to the switch.
         let toggle = app.switches["automixToggle"]
         let longer = app.switches["automixLongToggle"]
-        var swipes = 0
-        while !(longer.exists && longer.isHittable) && swipes < 18 { app.swipeUp(); swipes += 1 }
-        XCTAssertTrue(longer.waitForExistence(timeout: 10), "The Longer blends option never showed")
+        // Both moves use Settings search (jumpToSetting), not swipes: swiping this long list is slow on CI.
+        jumpToSetting(app, search: "longer blends", resultId: "sound.long")
+        XCTAssertTrue(longer.waitForExistence(timeout: 20), "The Longer blends option never showed")
         attachScreenshot(named: "automix-settings")
-        // Scroll back up until the AutoMix switch and the gapless option are both on screen.
-        var back = 0
-        while !(toggle.exists && toggle.isHittable) && back < 18 { app.swipeDown(); back += 1 }
-        XCTAssertTrue(toggle.waitForExistence(timeout: 10), "The AutoMix switch never showed")
+        // Jump back to the AutoMix switch: it lands at the top with the gapless option right under it.
+        jumpToSetting(app, search: "automix", resultId: "sound.automix")
+        XCTAssertTrue(toggle.waitForExistence(timeout: 20), "The AutoMix switch never showed")
         XCTAssertTrue(app.switches["automixGaplessToggle"].waitForExistence(timeout: 5))
 
-        // Let the list stop moving after the last swipe, then check the switch is still where we think.
+        // Let the list stop moving after the jump, then check the switch is still where we think.
         Thread.sleep(forTimeInterval: 1.5)
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         let gapless = app.switches["automixGaplessToggle"]
