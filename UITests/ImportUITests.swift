@@ -60,17 +60,16 @@ final class ImportUITests: XCTestCase {
     }
 
     func testPagesOpenFromSettings() {
-        for (link, page) in [("importPlaylistLink", "importPlaylistPage"), ("importHistoryLink", "importHistoryPage")] {
+        for (link, page, entry) in [("importPlaylistLink", "importPlaylistPage", "import.playlist"), ("importHistoryLink", "importHistoryPage", "import.history")] {
             let app = XCUIApplication()
             app.launchArguments = ["-FakePlex"]
             app.launch()
             let settings = element(app, "settingsButton")
             XCTAssertTrue(settings.waitForExistence(timeout: 60))
             settings.tap()
+            jumpToSetting(app, search: "import", resultId: entry)
             let row = element(app, link)
-            var tries = 0
-            while !(row.exists && row.isHittable) && tries < 12 { app.swipeUp(); tries += 1 }
-            XCTAssertTrue(row.waitForExistence(timeout: 10))
+            XCTAssertTrue(row.waitForExistence(timeout: 20))
             row.tap()
             XCTAssertTrue(element(app, page).waitForExistence(timeout: 10))
             app.terminate()

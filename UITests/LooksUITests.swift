@@ -29,10 +29,9 @@ final class LooksUITests: XCTestCase {
         let settings = element(app, "settingsButton")
         XCTAssertTrue(settings.waitForExistence(timeout: 60))
         settings.tap()
+        jumpToSetting(app, search: "looks", resultId: "looks.open")
         let link = element(app, "looksLink")
-        var tries = 0
-        while !(link.exists && link.isHittable) && tries < 20 { app.swipeUp(); tries += 1 }
-        XCTAssertTrue(link.isHittable)
+        XCTAssertTrue(link.waitForExistence(timeout: 20))
         link.tap()
         XCTAssertTrue(element(app, "theme.velvet").waitForExistence(timeout: 10))
     }

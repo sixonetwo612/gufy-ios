@@ -40,10 +40,9 @@ final class FriendsUITests: XCTestCase {
         let settings = element(app, "settingsButton")
         XCTAssertTrue(settings.waitForExistence(timeout: 60))
         settings.tap()
+        jumpToSetting(app, search: "friends", resultId: "friends.list")
         let link = element(app, "friendsListLink")
-        var tries = 0
-        while !(link.exists && link.isHittable) && tries < 30 { app.swipeUp(); tries += 1 }
-        XCTAssertTrue(link.isHittable)
+        XCTAssertTrue(link.waitForExistence(timeout: 20))
         link.tap()
 
         let field = app.textFields["addFriendField"]

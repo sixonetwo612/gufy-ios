@@ -50,9 +50,9 @@ final class IntegrationUITests: XCTestCase {
         let settings = element(app, "settingsButton")
         XCTAssertTrue(settings.waitForExistence(timeout: 60))
         settings.tap()
+        jumpToSetting(app, search: "widget preview", resultId: "widgets.preview")
         let link = app.buttons["widgetPreviewLink"]
-        var tries = 0
-        while !link.isHittable && tries < 14 { app.swipeUp(); tries += 1 }
+        XCTAssertTrue(link.waitForExistence(timeout: 20))
         link.tap()
         XCTAssertTrue(element(app, "widgetPreview").waitForExistence(timeout: 10))
         sleep(1)

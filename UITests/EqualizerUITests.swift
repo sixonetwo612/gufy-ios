@@ -27,10 +27,9 @@ final class EqualizerUITests: XCTestCase {
         XCTAssertTrue(settings.waitForExistence(timeout: 60))
         settings.tap()
 
+        jumpToSetting(app, search: "equalizer", resultId: "sound.equalizer")
         let link = app.buttons["equalizerLink"]
-        var tries = 0
-        while !link.isHittable && tries < 24 { app.swipeUp(); tries += 1 }
-        XCTAssertTrue(link.waitForExistence(timeout: 10))
+        XCTAssertTrue(link.waitForExistence(timeout: 20))
         link.tap()
 
         XCTAssertTrue(app.navigationBars["Equalizer"].waitForExistence(timeout: 10))
