@@ -21,6 +21,9 @@ struct GufyApp: App {
     @StateObject private var downloads: DownloadsModel
     @StateObject private var settingsBackup: SettingsBackupModel
     @StateObject private var party: PartyModel
+    @StateObject private var friends: FriendsModel          // Batch 9c
+    @StateObject private var listenAlong: ListenAlongModel  // Batch 9c
+    @StateObject private var blends: BlendsModel            // Batch 9c
     @Environment(\.scenePhase) private var scenePhase
 
     // The player needs the app model, so both are made together.
@@ -127,7 +130,7 @@ struct GufyApp: App {
         // The party queue (Batch 5b): the real Gufy server, or a made-up party in memory with -FakeParty.
         let fakeParty = ProcessInfo.processInfo.arguments.contains("-FakeParty")
         let partyService: PartyService = fakeParty ? FakePartyServer(library: app.index.tracks) : signedIn.client
-        _party = StateObject(wrappedValue: PartyModel(
+        let partyModel = PartyModel(
             service: partyService, player: playing, isFake: fakeParty,
             tracks: { [weak app] in app?.index.tracks ?? [] },
             isSignedIn: { [weak signedIn] in fakeParty || signedIn?.username != nil },
@@ -140,7 +143,23 @@ struct GufyApp: App {
             upload: { tracks in
                 if fakeParty { return true }
                 return await LibraryUploader.shared.uploadIfNeeded(tracks: tracks, client: signedIn.client, scope: signedIn.uploadScope, force: true)
-            }))
+            })
+        _party = StateObject(wrappedValue: partyModel)
+        // Batch 9c: friends, listen along and blends: the real Gufy server, or made-up ones in memory with -FakeFriends.
+        let fakeFriends = ProcessInfo.processInfo.arguments.contains("-FakeFriends")
+        let friendsSignedIn: () -> Bool = { [weak signedIn] in fakeFriends || signedIn?.username != nil }
+        _friends = StateObject(wrappedValue: FriendsModel(
+            service: fakeFriends ? FakeFriendsServer() as FriendsService : signedIn.client, player: playing, isFake: fakeFriends,
+            isSignedIn: friendsSignedIn))
+        _listenAlong = StateObject(wrappedValue: ListenAlongModel(
+            service: fakeFriends ? FakeListenAlongServer(library: app.index.tracks) as ListenAlongService : signedIn.client,
+            player: playing, party: partyModel, isFake: fakeFriends,
+            tracks: { [weak app] in app?.index.tracks ?? [] }, isSignedIn: friendsSignedIn,
+            myName: { [weak signedIn] in fakeFriends ? "me" : signedIn?.username }))
+        _blends = StateObject(wrappedValue: BlendsModel(
+            service: fakeFriends ? FakeBlendServer(library: app.index.tracks) as BlendService : signedIn.client,
+            player: playing, isFake: fakeFriends,
+            tracks: { [weak app] in app?.index.tracks ?? [] }, isSignedIn: friendsSignedIn))
         WidgetBridgeSetup.install()
         // Screensaver and the TV visualizer: app-wide, they only watch the player.
         ScreensaverController.shared.start(player: playing, app: app, equalizer: eq, songInfo: info)
@@ -170,10 +189,15 @@ struct GufyApp: App {
                 .environmentObject(downloads)
                 .environmentObject(settingsBackup)
                 .environmentObject(party)
+                .environmentObject(friends)
+                .environmentObject(listenAlong)
+                .environmentObject(blends)
                 .environmentObject(AppServices.router)
                 // A shared gufy:// link was tapped.
                 .onOpenURL { url in
-                    if let code = PartyLink.code(from: url) {
+                    if let code = ListenLink.code(from: url) {
+                        AppServices.router.listenCode = code
+                    } else if let code = PartyLink.code(from: url) {
                         AppServices.router.partyCode = code
                     } else if let link = GufyLink.parse(url) {
                         AppServices.router.link = link
@@ -181,6 +205,8 @@ struct GufyApp: App {
                 }
                 .onChange(of: scenePhase) { _, phase in
                     party.appActiveChanged(phase == .active)
+                    friends.appActiveChanged(phase == .active)
+                    listenAlong.appActiveChanged(phase == .active)
                     if phase == .background {
                         RunMarker.appWentToBackground(playing: player.isPlaying)
                         player.appWentToBackground()

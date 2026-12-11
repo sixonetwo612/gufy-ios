@@ -530,7 +530,21 @@ Wanted, in build batches (S small, M medium, L large):
         arg sets the card time (0 = 8 s). Phone checks still to do: song-shape bar / Song DNA on a real song (SongMap energy
         fix), beat loop and jump feel, a take with headphones (latency offset, mix level), step tempo on a walk, story cards
         on a real album (eras and photos from the tracker).
-      9c and Hum to find still wait for Gufy server work (friends API, melody search).
+      9c DONE (merged into next 2026-12-10; full CI run 48650744095 passed, not checked on a phone):
+        Friends now playing (follow by exact username, Friends shelf polled every 30 s only while on screen, presence sent
+        on song change/play, null on pause, refresh every 100 s), Listen along (Let friends listen -> gufy://listen/CODE;
+        listener plays the song from its own library, copies play/pause, seeks when >0.75 s off, at most once per 6 s;
+        6 reactions float on Now Playing on the beat), Blend with a friend (weekly snapshot of the server's daily mix,
+        Play = library matches in MixOrder.smoothOrder). Server semantics checked: `hosting` = the caller hosts; since=N
+        returns ids > N; sessions live 2 h after the last update.
+        Known limits (fix later if they bother): a listener's own pause is undone within 2 s (it keeps copying the host);
+        host or listener playback speed other than 1x drifts and re-seeks every 6 s; ListenAlongModel play/pause is only
+        tested through the pure `decide`. Phone checks still to do: two phones in sync for real, presence on a real
+        account, a real blend between two accounts.
+        Server idea for later: an optional listen code in presence, so a friend's row can offer one-tap Listen along.
+      CI: the full test run outgrew 110 min (cancelled at the limit on 2026-12-10); now 180 (9c run: tests took 89 min). Later: split UI tests into
+        parallel matrix jobs, and tee the test log so a timed-out run still shows how far it got.
+      Hum to find still waits for Gufy server work (melody search).
       Not picked: Games arcade, Practice mode, Missing-cover finder, Lyric export, Gufy DJ voice.
 Maybe later: decade shelves, karaoke score, Apple Watch app (needs the paid Apple account).
 Not wanted: Gufy's island on by default, live now-playing web page. CarPlay not picked.

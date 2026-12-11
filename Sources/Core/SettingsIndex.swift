@@ -68,6 +68,12 @@ enum SettingsIndex {
         SettingsEntry(id: "play.storySeconds", title: "Story card time", section: "Play and make", words: "seconds card long story"),
         SettingsEntry(id: "play.stepTempo", title: "Step tempo", section: "Play and make", words: "running walking run walk steps cadence bpm pace motion fitness"),
         SettingsEntry(id: "play.stepHalfTime", title: "Count half-speed songs", section: "Play and make", words: "half time double steps bpm"),
+        // Friends (Batch 9c)
+        SettingsEntry(id: "friends.list", title: "Friends", section: "Friends", words: "follow add username people social"),
+        SettingsEntry(id: "friends.share", title: "Share what I'm playing", section: "Friends", words: "now playing presence activity private privacy"),
+        SettingsEntry(id: "friends.shelf", title: "Friends on Home", section: "Friends", words: "now playing shelf home"),
+        SettingsEntry(id: "friends.blends", title: "Blends on Home", section: "Friends", words: "blend mix together weekly taste match"),
+        SettingsEntry(id: "friends.beatReactions", title: "Reactions on the beat", section: "Friends", words: "listen along emoji react beat sync together"),
         // Looks
         SettingsEntry(id: "looks.open", title: "Looks", section: "Looks", words: "theme colour color dark black oled font text flat plain icon app icon tint cover sideways landscape rotate turn"),
         // Shuffle

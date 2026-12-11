@@ -40,6 +40,18 @@ enum Batch9Keys {
     static let stepTempo = "b9.stepTempo"                     // Bool: Home shows the Step tempo card (uses Motion and Fitness). Default false
     static let stepHalfTime = "b9.stepHalfTime"               // Bool: songs at half the step rate count too (84 BPM for 168 steps). Default true
 
+    // Batch 9c: friends (gufy_server social, together and blends).
+    static let friendsShare = "b9.friendsShare"               // Bool: send what I play to friends (presence + PATCH /api/me). Default true
+    static let friendsShelf = "b9.friendsShelf"               // Bool: Home shows "Friends now playing". Default true
+    static let blendsShelf = "b9.blendsShelf"                 // Bool: Home shows "Blends". Default true
+    static let beatReactions = "b9.beatReactions"             // Bool: friends' reactions land on the next beat (else at once). Default true
+    static let weeklyBlends = "b9.weeklyBlends"               // Data: JSON [String: WeeklyBlendSnapshot], the week's mix per blend id
+
+    static let friendsShareDefault = true
+    static let friendsShelfDefault = true
+    static let blendsShelfDefault = true
+    static let beatReactionsDefault = true
+
     static let beatPadsDefault = true
     static let singRecordDefault = true
     static let albumStoryDefault = true

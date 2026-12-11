@@ -270,6 +270,11 @@ struct MainTabView: View {
                                         set: { if !$0 { router.partyCode = nil } })) {
                 PartyJoinSheet(initialCode: router.partyCode ?? "")
             }
+            // A listen-along link was opened (Batch 9c).
+            .sheet(isPresented: Binding(get: { router.listenCode != nil },
+                                        set: { if !$0 { router.listenCode = nil } })) {
+                ListenAlongSheet(initialCode: router.listenCode ?? "")
+            }
             // Now Playing: a full-screen page over everything. It flies up out of the mini player
             // (the small cover grows into the big one as the page fades in) and closes by pulling
             // it down, which reverses the flight. Not a system cover, so the finger can drag it.

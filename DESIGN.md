@@ -332,3 +332,24 @@ Goal: the lock screen looks like Apple Music on iOS 26: tap the cover and it fil
 - Sing and record (`App/SingRecord`, More sheet): only the voice is recorded (engine input tap to AAC, `TakeRecorder`); the song is mixed back in offline on listen or share (`TakeRenderer`, off the main actor, `TakeMath.mix`, the mic delay dropped with `TakeMath.offsetFrames`). `AudioSessionPolicy.recording` switches the session to playAndRecord and is reset on every way out (stop, failure, song change, app background, sheet close). Takes list in takes.json with the voice files in Application Support/Gufy/takes; files of dropped takes are deleted. Work still waiting when the sheet closes (mic prompt, a mix) is dropped. `-FakeMic` writes a 2 s silent take.
 - Album story (`Core/AlbumStory`, `App/Story`): "Play as story" on an album shows a card at each song (era from tracker sources, first sentence of the note, picture) over Now Playing for the chosen seconds (5/8/12).
 - Step tempo (`Core/StepTempo`, `App/Step`, Home shelf): walking cadence (median of the last 5 readings) picks songs whose bpm (or double, or half with "half time") is within 6%; repicks when the pace moves by more than 8%. `-FakeSteps` for UI tests.
+
+## Friends (phase 12 batch 9c)
+Uses gufy_server's social, together and blend APIs (no server changes). Wire types and the three services are in
+`Core/Batch9cModels.swift`; `-FakeFriends` swaps in in-memory fakes for all three (UI tests, screenshots).
+- **Friends now playing** (`App/Friends`): follow by exact username (the server has no user search). Activity is polled
+  every 30 s only while the Friends shelf is on screen and the app is active. Presence (what I play) is sent only while
+  signed in and "Share what I'm playing" is on: on song change and play, null on pause, a refresh every 100 s while
+  playing (the server forgets it after 120 s). One sleeping Task; nothing runs while idle.
+- **Listen along** (`App/ListenAlong`, sums in `Core/ListenAlongMath.swift`): the host shares `gufy://listen/CODE` (a
+  together session; a running party's session is reused). The listener plays the song from its own library (title,
+  artist, album and length match via ImportMatch), copies play/pause, and seeks when more than 0.75 s off, at most once
+  per 6 s, 0.15 s ahead. It polls every 2 s while listening (also in the background, while audio plays). Clock offset
+  from each poll: server_ms minus the request's midpoint. Song missing: "Not in your library", paused until the next song.
+- **Reactions**: six emojis (fire, love, laugh, clap, wow, sad). Others' reactions float up on Now Playing, landing on
+  the next beat when it is at most 1 s away (BeatGrid), with a light haptic; older than 10 s are dropped.
+- **Blends** (`App/Blends`, `Core/WeeklyBlend.swift`): the server's mix changes daily; the phone keeps the first mix of
+  each ISO week per blend (a new one early only when the joined members change). Play matches the mix to the library,
+  skips missing songs and orders it with AutoMix's `MixOrder.smoothOrder`.
+- Rules that must always hold: nothing polls while the app is idle in the background (listening along while audio plays
+  is the only background poll); no network on the main thread; signed-out users see none of it (except `-FakeFriends`);
+  request bodies carry only the fields the server knows (it rejects unknown ones).
