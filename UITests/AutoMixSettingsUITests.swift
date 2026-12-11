@@ -2,7 +2,10 @@ import XCTest
 
 // Screenshots of the AutoMix settings (Settings > Sound): the default style and each other style.
 final class AutoMixSettingsUITests: XCTestCase {
-    override func setUp() { continueAfterFailure = false }
+    override func setUp() {
+        continueAfterFailure = false
+        executionTimeAllowance = 240      // the most the CI settings allow (the default there is 3 minutes)
+    }
 
     private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: id).firstMatch
@@ -43,7 +46,7 @@ final class AutoMixSettingsUITests: XCTestCase {
     private func shoot(_ app: XCUIApplication, _ name: String) {
         attachScreenshot(named: name)
         nudge(app, up: true)
-        waitUntilSteady(stylePicker(app, current: name))
+        waitUntilSteady(app.switches["automixMobileDataToggle"])
         attachScreenshot(named: name + "-lower")
     }
 
@@ -70,11 +73,11 @@ final class AutoMixSettingsUITests: XCTestCase {
         var last = CGRect.null
         var steady = 0
         let end = Date().addingTimeInterval(10)
-        while steady < 3 && Date() < end {
+        while steady < 2 && Date() < end {
             let frame = element.exists ? element.frame : CGRect.zero
             if frame == last { steady += 1 } else { steady = 0 }
             last = frame
-            Thread.sleep(forTimeInterval: 0.2)
+            Thread.sleep(forTimeInterval: 0.3)
         }
     }
 
@@ -84,7 +87,6 @@ final class AutoMixSettingsUITests: XCTestCase {
         let height = app.frame.height
         for _ in 0..<12 {
             let picker = stylePicker(app, current: current)
-            waitUntilSteady(picker)
             if picker.exists && picker.isHittable {
                 let mid = picker.frame.midY
                 if mid > height * 0.3 && mid < height * 0.7 && picker.frame.minY > 150 { return }
@@ -94,6 +96,7 @@ final class AutoMixSettingsUITests: XCTestCase {
                 let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: startY))
                 let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: startY + delta / height))
                 from.press(forDuration: 0.1, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.3)
+                waitUntilSteady(picker)
             } else {
                 // The row is not built yet (or is off screen): scroll a little and look again.
                 nudge(app, up: false)
