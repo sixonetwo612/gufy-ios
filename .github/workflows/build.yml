@@ -1,5 +1,13 @@
 name: Build
 
+# One build, then the tests run in 4 parallel shards (classes balanced by past run
+# time, see Config/ci/shard_tests.py and Config/ci/test_times.json), while the app
+# archive and IPA are made in parallel with the tests. Main publishes the IPA last.
+#   build   : generate project, secret scan, build-for-testing once, upload the products
+#   test x4 : test-without-building on one shard each (not with quick)
+#   package : archive, ad-hoc sign, checks, IPA (not with quick)
+#   publish : release "latest" (main only, after tests and package passed)
+
 on:
   push:
     branches: [main]
@@ -20,66 +28,23 @@ permissions:
 jobs:
   build:
     runs-on: xcode-27  # arm64 image, macOS 27, Xcode 27 + iOS 27 simulators (no Intel image has Xcode 27)
-    timeout-minutes: 180  # the full suite took 95-112 min by Batch 9b-9e (2026-12-08) and passed 110 in 9c; split UI tests into parallel jobs later
+    timeout-minutes: 60
     steps:
       - name: Check out code
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Select Xcode 27
-        run: |
-          # List what the image has, pick the newest non-beta Xcode 27 (e.g. Xcode_27.2.app).
-          ls -d /Applications/Xcode*.app
-          XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -vi beta | sort -V | tail -n 1)
-          if [ -z "$XCODE" ]; then
-            echo "No Xcode 27 on this image"
-            exit 1
-          fi
-          echo "Using $XCODE"
-          sudo xcode-select -s "$XCODE/Contents/Developer"
-          xcodebuild -version
-          xcrun --show-sdk-version --sdk iphoneos
-          xcrun simctl list runtimes
-
-      - name: Install tools
-        run: brew install xcodegen gitleaks
+      - name: Set up Xcode, tools and project
+        uses: ./.github/actions/mac-setup
+        with:
+          install-tools: "true"
+          pick-simulator: "true"
 
       - name: Scan for secrets
         run: gitleaks detect --source . --no-banner --redact
 
-      - name: Generate Xcode project
-        run: xcodegen generate
-
-      - name: Pick an iPhone simulator
-        run: |
-          xcrun simctl list devices available -j > devices.json
-          UDID=$(python3 - <<'PY'
-          import json
-          data = json.load(open("devices.json"))
-          best = None
-          for runtime, devices in data["devices"].items():
-              if "iOS" not in runtime:
-                  continue
-              # runtime looks like ...SimRuntime.iOS-18-6 ; turn it into numbers
-              tail = runtime.split("SimRuntime.")[-1].replace("iOS-", "")
-              version = tuple(int(p) for p in tail.split("-") if p.isdigit())
-              # The UI tests run on the newest iOS simulator (27, else 26).
-              rank = version
-              for d in devices:
-                  # Skip odd models (the foldable "iPhone Duo"); prefer a plain "iPhone 17".
-                  if d["name"].startswith("iPhone") and "Duo" not in d["name"] and d.get("isAvailable", True):
-                      score = (rank, d["name"] == "iPhone 17")
-                      if best is None or score > best[0]:
-                          best = (score, d["udid"])
-          print(best[1])
-          PY
-          )
-          echo "Using simulator $UDID"
-          echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
-
-      - name: Compile only (quick run)
-        if: ${{ inputs.quick }}
+      - name: Build app and tests once
         run: |
           mkdir -p build
           set -o pipefail
@@ -87,61 +52,117 @@ jobs:
             -project GufyPlayer.xcodeproj \
             -scheme GufyPlayer \
             -destination "platform=iOS Simulator,id=$SIM_UDID" \
-            CODE_SIGNING_ALLOWED=NO > build/test.log 2>&1 || {
-              grep -nE "error:" build/test.log | head -n 80
+            -derivedDataPath build/DD \
+            CODE_SIGNING_ALLOWED=NO > build/build.log 2>&1 || {
+              grep -nE "error:" build/build.log | head -n 80
               exit 1
             }
-          grep -c "warning:" build/test.log || true
+          grep -c "warning:" build/build.log || true
 
-      - name: Run tests
+      - name: Pack the test products
         if: ${{ !inputs.quick }}
+        run: |
+          # tar keeps symlinks and permissions that the artifact zip would lose
+          ls build/DD/Build/Products
+          tar -C build/DD/Build -czf build/products.tar.gz Products
+
+      - name: Upload the test products
+        if: ${{ !inputs.quick }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-products
+          path: build/products.tar.gz
+          retention-days: 2
+          compression-level: 0
+
+  test:
+    needs: build
+    if: ${{ !inputs.quick }}
+    runs-on: xcode-27
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Xcode and simulator
+        uses: ./.github/actions/mac-setup
+        with:
+          pick-simulator: "true"
+
+      - name: Download the test products
+        uses: actions/download-artifact@v4
+        with:
+          name: build-products
+          path: build/dl
+
+      - name: Unpack the test products
+        run: |
+          mkdir -p build/DD/Build
+          tar -C build/DD/Build -xzf build/dl/products.tar.gz
+          ls build/DD/Build/Products
+
+      - name: Run tests (shard ${{ matrix.shard }} of 4)
         run: |
           mkdir -p build
           set +e
-          FILTER=""
-          for t in $(echo "${{ inputs.only }}" | tr ',' ' '); do
-            case "$t" in
-              */*) FILTER="$FILTER -only-testing:$t" ;;
-              *) FILTER="$FILTER -only-testing:GufyPlayerTests/$t" ;;
-            esac
-          done
-          xcodebuild test $FILTER \
-            -project GufyPlayer.xcodeproj \
-            -scheme GufyPlayer \
+          ONLY="${{ inputs.only }}"
+          if [ -n "$ONLY" ]; then
+            # A filtered run: shard 0 does all of it, the others have nothing to do.
+            if [ "${{ matrix.shard }}" != "0" ]; then
+              echo "Filtered run: nothing for shard ${{ matrix.shard }}"
+              exit 0
+            fi
+            FILTER=""
+            for t in $(echo "$ONLY" | tr ',' ' '); do
+              case "$t" in
+                */*) FILTER="$FILTER -only-testing:$t" ;;
+                *) FILTER="$FILTER -only-testing:GufyPlayerTests/$t" ;;
+              esac
+            done
+          else
+            FILTER=$(python3 Config/ci/shard_tests.py --root . --shards 4 --index ${{ matrix.shard }} --times Config/ci/test_times.json) || exit 1
+          fi
+          echo "Test arguments:"; echo $FILTER | tr ' ' '\n' | head -n 400
+          XCTESTRUN=$(ls build/DD/Build/Products/*.xctestrun | head -n 1)
+          echo "Using $XCTESTRUN"
+          set -o pipefail
+          xcodebuild test-without-building $FILTER \
+            -xctestrun "$XCTESTRUN" \
             -destination "platform=iOS Simulator,id=$SIM_UDID" \
             -resultBundlePath build/Test.xcresult \
             -test-timeouts-enabled YES \
             -default-test-execution-time-allowance 180 \
             -maximum-test-execution-time-allowance 240 \
             -retry-tests-on-failure -test-iterations 2 \
-            CODE_SIGNING_ALLOWED=NO > build/test.log 2>&1
-          STATUS=$?
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/test.log
+          STATUS=${PIPESTATUS[0]}
           # Xcode's own retry skips tests that hit the time limit (a stalled simulator), so run just those once more.
           RETRY=$(python3 Config/ci/timed_out_tests.py build/test.log)
           if [ $STATUS -ne 0 ] && [ -n "$RETRY" ]; then
             echo "Retrying timed-out tests:"; echo "$RETRY"
             xcrun simctl shutdown "$SIM_UDID" || true
             xcodebuild test-without-building \
-              -project GufyPlayer.xcodeproj \
-              -scheme GufyPlayer \
+              -xctestrun "$XCTESTRUN" \
               -destination "platform=iOS Simulator,id=$SIM_UDID" \
               -resultBundlePath build/Retry.xcresult \
               -test-timeouts-enabled YES \
               -default-test-execution-time-allowance 180 \
               -maximum-test-execution-time-allowance 240 \
               $RETRY \
-              CODE_SIGNING_ALLOWED=NO > build/retry.log 2>&1
-            STATUS=$?
+              CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/retry.log
+            STATUS=${PIPESTATUS[0]}
             cat build/retry.log >> build/test.log
           fi
-          set -e
-          tail -n 60 build/test.log
           echo "---- failure lines ----"
           grep -nE "error:|failed|XCTAssert" build/test.log | head -n 80 || true
           exit $STATUS
 
       - name: Export screenshots
-        if: ${{ always() && !inputs.quick }}
+        if: ${{ always() }}
         run: |
           mkdir -p build/screenshots
           if [ -d build/Test.xcresult ]; then
@@ -150,18 +171,34 @@ jobs:
               --output-path build/screenshots || true
           fi
 
-      - name: Upload screenshots
-        if: ${{ always() && !inputs.quick }}
+      - name: Upload shard results
+        if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
-          name: screenshots
+          name: tests-shard-${{ matrix.shard }}
           path: |
             build/screenshots
             build/test.log
+            build/retry.log
           if-no-files-found: warn
 
+  package:
+    needs: build
+    if: ${{ !inputs.quick }}
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Xcode, tools and project
+        uses: ./.github/actions/mac-setup
+        with:
+          install-tools: "true"
+
       - name: Archive app
-        if: ${{ !inputs.quick }}
         run: |
           set -o pipefail
           mkdir -p build
@@ -179,7 +216,6 @@ jobs:
             GUFY_COMMIT=$SHORT_SHA | tail -n 40
 
       - name: Ad-hoc sign with entitlements
-        if: ${{ !inputs.quick }}
         run: |
           # AltStore reads app groups from the app's own signature, so an unsigned app would
           # lose them. Sign each extension first, then the app, each with its entitlements file.
@@ -200,7 +236,6 @@ jobs:
           fi
 
       - name: Check the widget extension is inside the app
-        if: ${{ !inputs.quick }}
         run: |
           APP=build/GufyPlayer.xcarchive/Products/Applications/GufyPlayer.app
           ls "$APP/PlugIns"
@@ -209,7 +244,6 @@ jobs:
           /usr/libexec/PlistBuddy -c "Print :NSSupportsLiveActivities" "$APP/Info.plist"
 
       - name: Check the app icon made it into the app
-        if: ${{ !inputs.quick }}
         run: |
           APP=build/GufyPlayer.xcarchive/Products/Applications/GufyPlayer.app
           ls "$APP" | head -n 40
@@ -217,7 +251,6 @@ jobs:
           xcrun assetutil --info "$APP/Assets.car" 2>&1 | grep -iE "AppIcon|icon" | head -n 10 || echo "NO icon in Assets.car"
 
       - name: Check the five alternate icons are listed
-        if: ${{ !inputs.quick }}
         run: |
           APP=build/GufyPlayer.xcarchive/Products/Applications/GufyPlayer.app
           /usr/libexec/PlistBuddy -c "Print :CFBundleIcons:CFBundleAlternateIcons" "$APP/Info.plist"
@@ -226,7 +259,6 @@ jobs:
           done
 
       - name: Build IPA
-        if: ${{ !inputs.quick }}
         run: |
           rm -rf build/ipa
           mkdir -p build/ipa/Payload
@@ -238,20 +270,31 @@ jobs:
           # The IPA itself must contain the widget extension.
           unzip -l GufyPlayer.ipa | grep "PlugIns/GufyWidgets.appex/GufyWidgets" || { echo "::error::The IPA has no widget extension"; exit 1; }
 
+
       - name: Upload IPA artifact
-        if: ${{ !inputs.quick }}
         uses: actions/upload-artifact@v4
         with:
           name: GufyPlayer-ipa
           path: GufyPlayer.ipa
 
+  publish:
+    # Only main's builds reach the phone; branch runs keep their IPA as an artifact.
+    needs: [test, package]
+    if: ${{ github.ref == 'refs/heads/main' && !inputs.quick }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Download the IPA
+        uses: actions/download-artifact@v4
+        with:
+          name: GufyPlayer-ipa
+
       - name: Publish to the latest release
-        # Only main's builds reach the phone; branch runs keep their IPA as an artifact.
-        if: ${{ github.ref == 'refs/heads/main' && !inputs.quick }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          SHORT_SHA=$(git rev-parse --short HEAD)
+          SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
           NOTES="Build number ${{ github.run_number }}, commit $SHORT_SHA"
           if ! gh release view latest >/dev/null 2>&1; then
             gh release create latest --prerelease --title "Latest build" \

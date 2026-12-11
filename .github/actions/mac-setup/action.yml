@@ -1,0 +1,63 @@
+name: Mac setup
+description: Select the newest Xcode 27, optionally install tools and generate the project, optionally pick a simulator (sets SIM_UDID)
+inputs:
+  install-tools:
+    description: "true = brew install xcodegen gitleaks and run xcodegen generate"
+    default: "false"
+  pick-simulator:
+    description: "true = choose an iPhone simulator and export SIM_UDID"
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - name: Select Xcode 27
+      shell: bash
+      run: |
+        # List what the image has, pick the newest non-beta Xcode 27 (e.g. Xcode_27.2.app).
+        ls -d /Applications/Xcode*.app
+        XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -vi beta | sort -V | tail -n 1)
+        if [ -z "$XCODE" ]; then
+          echo "No Xcode 27 on this image"
+          exit 1
+        fi
+        echo "Using $XCODE"
+        sudo xcode-select -s "$XCODE/Contents/Developer"
+        xcodebuild -version
+        xcrun --show-sdk-version --sdk iphoneos
+        xcrun simctl list runtimes
+
+    - name: Install tools and generate the Xcode project
+      if: ${{ inputs.install-tools == 'true' }}
+      shell: bash
+      run: |
+        brew install xcodegen gitleaks
+        xcodegen generate
+
+    - name: Pick an iPhone simulator
+      if: ${{ inputs.pick-simulator == 'true' }}
+      shell: bash
+      run: |
+        xcrun simctl list devices available -j > devices.json
+        UDID=$(python3 - <<'PY'
+        import json
+        data = json.load(open("devices.json"))
+        best = None
+        for runtime, devices in data["devices"].items():
+            if "iOS" not in runtime:
+                continue
+            # runtime looks like ...SimRuntime.iOS-18-6 ; turn it into numbers
+            tail = runtime.split("SimRuntime.")[-1].replace("iOS-", "")
+            version = tuple(int(p) for p in tail.split("-") if p.isdigit())
+            # The UI tests run on the newest iOS simulator (27, else 26).
+            rank = version
+            for d in devices:
+                # Skip odd models (the foldable "iPhone Duo"); prefer a plain "iPhone 17".
+                if d["name"].startswith("iPhone") and "Duo" not in d["name"] and d.get("isAvailable", True):
+                    score = (rank, d["name"] == "iPhone 17")
+                    if best is None or score > best[0]:
+                        best = (score, d["udid"])
+        print(best[1])
+        PY
+        )
+        echo "Using simulator $UDID"
+        echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
