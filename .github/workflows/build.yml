@@ -105,6 +105,10 @@ jobs:
           tar -C build/DD/Build -xzf build/dl/products.tar.gz
           ls build/DD/Build/Products
 
+      - name: Boot and warm up the simulator
+        timeout-minutes: 10
+        run: bash Config/ci/warm_sim.sh "$SIM_UDID" build/DD/Build/Products/Debug-iphonesimulator/GufyPlayer.app
+
       - name: Run tests (shard ${{ matrix.shard }} of 4)
         run: |
           mkdir -p build
@@ -145,6 +149,7 @@ jobs:
           if [ $STATUS -ne 0 ] && [ -n "$RETRY" ]; then
             echo "Retrying timed-out tests:"; echo "$RETRY"
             xcrun simctl shutdown "$SIM_UDID" || true
+            bash Config/ci/warm_sim.sh "$SIM_UDID" build/DD/Build/Products/Debug-iphonesimulator/GufyPlayer.app
             xcodebuild test-without-building \
               -xctestrun "$XCTESTRUN" \
               -destination "platform=iOS Simulator,id=$SIM_UDID" \

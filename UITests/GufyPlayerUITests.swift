@@ -400,17 +400,37 @@ final class GufyPlayerUITests: XCTestCase {
 
     }
 
+    // Attaches the element tree so a failure on CI can be understood.
+    private func attachTree(_ app: XCUIApplication, _ name: String) {
+        let a = XCTAttachment(string: app.debugDescription)
+        a.name = name
+        a.lifetime = .keepAlways
+        add(a)
+    }
+
     // The widget preview page (every widget drawn with made-up music).
     func testWidgetPreviews() {
         let app = launchFake()
         let settings = element(app, "settingsButton")
         XCTAssertTrue(settings.waitForExistence(timeout: 20))
         settings.tap()
+        // Settings is a very long list; swiping through it is slow on a busy runner (each
+        // swipe took up to 45 s and the test timed out). Jump there with Settings search.
+        let searchButton = element(app, "settingsSearchButton")
+        XCTAssertTrue(searchButton.waitForExistence(timeout: 15))
+        searchButton.tap()
+        let field = element(app, "settingsSearchField")
+        XCTAssertTrue(field.waitForExistence(timeout: 15))
+        field.typeText("widget preview")
+        let result = element(app, "settingsSearchResult-widgets.preview")
+        if !result.waitForExistence(timeout: 20) { attachTree(app, "search-no-result") }
+        XCTAssertTrue(result.exists)
+        result.tap()
         let link = app.buttons["widgetPreviewLink"]
-        var tries = 0
-        while !link.isHittable && tries < 20 { app.swipeUp(); tries += 1 }
-        XCTAssertTrue(link.waitForExistence(timeout: 5))
+        if !link.waitForExistence(timeout: 20) { attachTree(app, "no-widget-link") }
+        XCTAssertTrue(link.exists)
         link.tap()
+        if !element(app, "widgetPreview").waitForExistence(timeout: 20) { attachTree(app, "no-widget-page") }
         sleep(1)
         attachScreenshot(named: "24-widgets")
         app.swipeUp()

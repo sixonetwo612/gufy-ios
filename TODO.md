@@ -8,6 +8,10 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
   classes never get lost), package (IPA) alongside, publish after all pass. Full run 51 min wall (was ~2 h). Each shard's log, retry log
   and screenshots are in artifact `tests-shard-N` even when a job times out. `only=` runs all on shard 0. Refresh times now and then:
   download the 4 shard logs, cat them, `python3 Config/ci/shard_tests.py --root . --times-from-log all.log > Config/ci/test_times.json`.
+- Sim warm-up (2026-12-11, run 48781411581): each shard's simulator was cold, so the first UI tests failed with "does not have a process ID".
+  `Config/ci/warm_sim.sh` now boots it, waits for bootstatus, installs the app and launches/terminates it once (time-limited, never fails the job);
+  the timed-out-retry path runs it again after its shutdown. `testWidgetPreviews` hung because swiping through the long Settings list got
+  slow (swipes took up to 45 s on a busy runner, 20 of them); it now jumps with Settings search, waits with bounded timeouts and attaches the element tree.
 - Flaky fixes (2026-12-11): BlendHandoverSimTests ignore stretches where the whole runner was held up (a Heartbeat thread) and skip
   timing checks when the main thread was late, but a main-thread hold-up of 1 s+ on an idle machine still fails. QueueEdit drag retries
   up to 3 drags; AutoMix style test waits on state (allowance 240 s; runs 170-235 s, close to the cap). Queue remove test waits for the
