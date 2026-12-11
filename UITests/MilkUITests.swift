@@ -28,6 +28,13 @@ final class MilkUITests: XCTestCase {
         }
     }
 
+    // The star's label changes a moment after the tap on a slow runner, so wait for it.
+    private func waitForStar(_ star: XCUIElement, _ value: String) {
+        let predicate = NSPredicate(format: "value == %@", value)
+        let result = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: star)], timeout: 10)
+        XCTAssertEqual(result, .completed, "star value is \(String(describing: star.value)), wanted \(value)")
+    }
+
     func testMilkViewAndSettings() {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex"]
@@ -70,10 +77,10 @@ final class MilkUITests: XCTestCase {
         XCTAssertTrue(star.waitForExistence(timeout: 10))
         XCTAssertEqual(star.value as? String, "not starred")
         star.tap()
-        XCTAssertEqual(star.value as? String, "starred")
+        waitForStar(star, "starred")
         attachScreenshot(named: "30d-milk-starred")
         star.tap()
-        XCTAssertEqual(star.value as? String, "not starred")
+        waitForStar(star, "not starred")
         app.buttons["milkClose"].tap()
 
         // Back out of Now Playing and look at Settings.
