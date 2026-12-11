@@ -36,8 +36,9 @@ struct EdgeVizSettingsSection: View {
                            in: EdgeVizSettings.intensityRange,
                            step: EdgeVizSettings.intensityStep)
                         .accessibilityIdentifier("edgeVizStrength")
-                        .id("edge.strength")
                 }
+                // On the row, not the slider inside it: the lazy list can only scroll to ids on whole rows.
+                .id("edge.strength")
                 Picker("Motion", selection: $edgeViz.settings.motion) {
                     ForEach(EdgeVizMotion.allCases, id: \.self) { motion in
                         Text(motion.displayName).tag(motion)
