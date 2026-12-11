@@ -3,6 +3,11 @@
 Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN.md`.
 
 ## CI notes
+- Sharded CI merged into main 2026-12-11 (user's choice; about 1 run in 2 still fails one shard on a random slow UI query).
+  When a shard fails: `gh run rerun <run id> --failed -R sixonetwo612/gufy-ios` (re-runs only that shard; publish then follows).
+  Next CI work: move the last Settings-swipe tests to `jumpToSetting` (UITests/SettingsJump.swift): AutoMixUITests,
+  AutoMixSettingsUITests, AutoMixBatch5UITests, EdgeLiquidUITests, StorageUITests; and ListeningFactsUITests (swipe loop at
+  lines 29-33; timed out twice in run 48842898023). Retry step: `simctl shutdown` is async, so warm_sim.sh's boot may race it.
 - Sharded CI (2026-12-11, branches `ci-shards` + `ci-flaky` merged into `next`): build once (build-for-testing), 4 test shards in parallel
   (`Config/ci/shard_tests.py`, balanced by `Config/ci/test_times.json`; the last shard runs everything not given to the others, so new
   classes never get lost), package (IPA) alongside, publish after all pass. Full run 51 min wall (was ~2 h). Each shard's log, retry log
