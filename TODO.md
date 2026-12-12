@@ -8,7 +8,11 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
   Settings-swipe clean-up (2026-12-11, on `next`, NOT yet proven on CI): AutoMixUITests, AutoMixSettingsUITests, AutoMixBatch5UITests,
   EdgeLiquidUITests and StorageUITests now use `jumpToSetting` (UITests/SettingsJump.swift). Still owed before merging `next` into main:
   two full CI runs on `next`, each with no test failing on both tries, and no first-try timeouts in the `tests-shard-N` logs.
-  Clean runs so far: 0 of 2 (state 2026-12-12 00:40 UTC, head 1f346e4 + this note). Three runs, each found something:
+  Clean runs so far: 1 of 2 (state 2026-12-12 01:30 UTC; test code unchanged since 1f346e4). Runs:
+  - 48902945439 (d86bc58): CLEAN, all green, all six clean-up classes passed first try.
+  - 48902965493 (d86bc58, ran at the same time): does not count, slow runners only, no converted test involved.
+    testPlaybackScreens hit 3 min and left the simulator broken (next test: "does not have a process ID"), and
+    QueueEditUITests.testSaveTheQueueAsAPlaylist timed out 3 times on 60-90 s UI query stalls.
   - 48863373218 (82155ce): testEdgeSettings failed both tries. Real app bug: the `edge.strength` scroll id sat on the Slider inside
     the row, and the lazy Settings list can only scroll to ids on whole rows. Fixed in f7b591d (id moved to the row). Rule for new
     settings: put `.id("section.name")` on the row-level view. testStatsPageAndHeart timed out twice (slow runner, not a clean-up test).
