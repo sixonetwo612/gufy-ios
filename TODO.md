@@ -46,10 +46,15 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
     (app launch 31 s, then the `settingsButton` query stalled 55 s: slow runner, nothing to fix in the test). WakeAlarmUITests never
     passed: the app died on Apple's `AXBinaryMonitorQueue` thread (simulator accessibility code, not ours) during a swipe, then the
     test runner itself crashed, so try 2 could not start. Crash reports (.ips) are in the shard's `screenshots/` folder.
-  Not done, candidates if they keep failing: the keyboard wait and the WakeAlarm move (8d56ed2) are on `next`, not yet in main
-  (one run so far, 48945495878); split testSettingsAndTestTone (two jumps in one 3-min test); find the AutoMix
-  testMixPillAndSongChange app crash (crash .ips in shard 1's `screenshots/`); 25 UITests files still call `swipeUp()` (not checked which of them swipe through Settings). In testStoragePage
-  `app.buttons["Clear"].firstMatch` resolves to a row's Clear button (`storageClear-songs`), not clearly the confirm button: check it.
+  - 48956104007 (37bfd02): CLEAN, every job green first go, nothing failed both tries. 37bfd02 split testSettingsAndTestTone into
+    testSettingsSiriShortcuts (34 s) + testTestTone (35 s), and gave the Storage confirm-dialog button the id `storageClearConfirm`
+    (the old `app.buttons["Clear"].firstMatch` could hit a row's Clear button, same label). All Settings/clean-up tests, WakeAlarm and
+    AutoMix testMixPillAndSongChange passed first try. Needed the retry (not clean-up classes): FriendsUITests.testAddFriendInSettings
+    (FriendsUITests.swift:58 assert, 48 s) and testNowPlayingClosesByPullingDown (169 s, near the limit).
+  Merge bar for 8d56ed2 + 37bfd02 into main: two clean runs on `next`. Clean: 1 of 2 (48956104007; 48945495878 had tests fail both tries).
+  Not done, candidates if they keep failing: find the AutoMix testMixPillAndSongChange app crash seen in 48945495878 (crash .ips in
+  that run's shard 1 `screenshots/`); 25 UITests files still call `swipeUp()` (not checked which of them swipe through Settings);
+  FriendsUITests.swift:58 if it fails again.
   ListeningFactsUITests left as is: Stats has no search, and its one swipe (3-5 s) was not the cause. In run 48842898023 both tries
   froze AFTER tapping `yearReviewRow-2026`: every UI query timed out for 100+ s (app main thread busy); the same step took 0.2 s in
   run 48853897078. OPEN: find the Year review freeze. Guess, unproven: `ShareControls` renders the 1080x1920 share card with
