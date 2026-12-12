@@ -13,6 +13,10 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
   - 48902965493 (d86bc58, ran at the same time): does not count, slow runners only, no converted test involved.
     testPlaybackScreens hit 3 min and left the simulator broken (next test: "does not have a process ID"), and
     QueueEditUITests.testSaveTheQueueAsAPlaylist timed out 3 times on 60-90 s UI query stalls.
+  - 48913161119 (d259f57): does not count, three shards lost to slow runners, clean-up classes all passed first try again.
+    testEveryScreen hit 3 min (a tap on `searchField` took 59 s) and its rerun died with "test runner crashed while preparing to run
+    tests"; BlendHandoverSimTests.testPauseSeekAndSkipJustBeforeASplice and GaplessHandoverSimTests.testThreeGaplessChangesInARow
+    ("the join fell back although the machine was not slow") failed both tries.
   - 48863373218 (82155ce): testEdgeSettings failed both tries. Real app bug: the `edge.strength` scroll id sat on the Slider inside
     the row, and the lazy Settings list can only scroll to ids on whole rows. Fixed in f7b591d (id moved to the row). Rule for new
     settings: put `.id("section.name")` on the row-level view. testStatsPageAndHeart timed out twice (slow runner, not a clean-up test).
