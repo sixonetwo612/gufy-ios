@@ -60,9 +60,13 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
   FriendsUITests.swift:58 if it fails again.
   ListeningFactsUITests left as is: Stats has no search, and its one swipe (3-5 s) was not the cause. In run 48842898023 both tries
   froze AFTER tapping `yearReviewRow-2026`: every UI query timed out for 100+ s (app main thread busy); the same step took 0.2 s in
-  run 48853897078. OPEN: find the Year review freeze. Guess, unproven: `ShareControls` renders the 1080x1920 share card with
-  ImageRenderer on the main thread (Sources/App/Cover/ShareCardImage.swift:25-35, 102-105), slow with software drawing on CI.
-  CI does not collect the app's gufy.log, so add that to the shard artifact first.
+  run 48853897078. Year review freeze, FIX ON TRIAL (8ed2e71, 2026-12-12): the paged TabView likely started page 8's
+  `ShareControls` render (1080x1920 ImageRenderer + JPEG + write, all on main) as soon as the review opened. Now the render
+  waits until page 8 is selected (`active:`), and the JPEG encode and write run off main. The app's gufy.log is now in each
+  `tests-shard-N` artifact (`build/gufy.log`), with lines `year review <y>: opened / loaded in N ms` and `share card <name>:
+  render X ms, save Y ms`. Run 48988425729: CLEAN; testStatsMilestonesAndYearReview passed first try (36 s), review loaded in
+  152 ms, no share render on open. Saves on CI take up to 1.8 s (they were on main before). Unproven until a few more runs pass:
+  the freeze only happened in some runs. If it comes back, read gufy.log in that shard first.
   Retry step: `simctl shutdown` is async, so warm_sim.sh's boot may race it.
 - Sharded CI (2026-12-11, branches `ci-shards` + `ci-flaky` merged into `next`): build once (build-for-testing), 4 test shards in parallel
   (`Config/ci/shard_tests.py`, balanced by `Config/ci/test_times.json`; the last shard runs everything not given to the others, so new
