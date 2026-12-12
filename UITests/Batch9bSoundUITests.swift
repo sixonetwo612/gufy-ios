@@ -4,6 +4,7 @@ import XCTest
 final class Batch9bSoundUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = true
+        executionTimeAllowance = 240      // CI run 49035026425: still working at the 3-minute default on a slow runner
     }
 
     private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
@@ -56,7 +57,7 @@ final class Batch9bSoundUITests: XCTestCase {
         let gone = NSPredicate(format: "exists == false")
         expectation(for: gone, evaluatedWith: element(app, "crossfeedStrengthPicker"))
         expectation(for: gone, evaluatedWith: element(app, "crossfeedHeadphonesToggle"))
-        waitForExpectations(timeout: 10)
+        waitForExpectations(timeout: 20)   // slow runners take 1-3 s per UI query
 
         setToggle(app, "soundbedToggle", search: "sleep soundbed", resultId: "sleep.soundbed", on: true)
         XCTAssertTrue(reveal(app, "soundbedKindPicker", search: "soundbed sound", resultId: "sleep.soundbedKind"), "soundbedKindPicker")

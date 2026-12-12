@@ -66,6 +66,12 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
     (not changed by 356b9f0, jumps worked in ~15 s, then 30 s UI query stalls): AutoMixSettingsUITests.testAutoMixStylePages
     (4 min limit, `automixStylePicker` checks) and ImportUITests.testPagesOpenFromSettings (3 min, waiting for
     `settingsSearchResult-import.history`); both passed on the rerun. testWidgetPreviews needed its second try.
+  - 49035026425 (30895dd): NOT clean. Batch9bSoundUITests.testHeadphonesAndSleepSection (converted) failed try 1: slow runner
+    (1-3 s per UI query), the 10 s "picker gone" wait ran out and the test was still working at the 3 min limit; passed try 2
+    (127 s). Fix: 4 min limit + 20 s wait (commit after 30895dd). DownloadsUITests.testDownloadFinishes: NOT a Gufy bug, same
+    pattern as the AutoMix crash above: the app aborted inside Apple's XCTAutomationSupport (an element query threw on the
+    app's main thread, no Gufy frames), then try 2 passed every step but the runner trapped in `waitForPendingCrashlogs`.
+    Shard 0 rerun with `rerun --failed`. Clean count restarts after the fix: 0 of 2.
   FriendsUITests.swift:58 if it fails again.
   ListeningFactsUITests left as is: Stats has no search, and its one swipe (3-5 s) was not the cause. In run 48842898023 both tries
   froze AFTER tapping `yearReviewRow-2026`: every UI query timed out for 100+ s (app main thread busy); the same step took 0.2 s in
