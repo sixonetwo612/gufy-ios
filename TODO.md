@@ -5,10 +5,10 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
 ## CI notes
 - Sharded CI merged into main 2026-12-11 (user's choice; about 1 run in 2 still fails one shard on a random slow UI query).
   When a shard fails: `gh run rerun <run id> --failed -R sixonetwo612/gufy-ios` (re-runs only that shard; publish then follows).
-  Settings-swipe clean-up (2026-12-11, on `next`, NOT yet proven on CI): AutoMixUITests, AutoMixSettingsUITests, AutoMixBatch5UITests,
-  EdgeLiquidUITests and StorageUITests now use `jumpToSetting` (UITests/SettingsJump.swift). Still owed before merging `next` into main:
-  two full CI runs on `next`, each with no test failing on both tries, and no first-try timeouts in the `tests-shard-N` logs.
-  Clean runs so far: 1 of 2 (state 2026-12-12 01:30 UTC; test code unchanged since 1f346e4). Runs:
+  Settings-swipe clean-up (2026-12-11): proven on CI and merged into main 2026-12-12. AutoMixUITests, AutoMixSettingsUITests,
+  AutoMixBatch5UITests, EdgeLiquidUITests, StorageUITests and SettingsBackupUITests use `jumpToSetting` (UITests/SettingsJump.swift).
+  The bar was two full CI runs on `next`, each with no test failing on both tries and no first-try timeouts in the six clean-up
+  classes. Clean runs: 2 of 2 (48902945439 and 48924853496, out of 7 runs; test code unchanged since 1f346e4). Runs:
   - 48902945439 (d86bc58): CLEAN, all green, all six clean-up classes passed first try.
   - 48902965493 (d86bc58, ran at the same time): does not count, slow runners only, no converted test involved.
     testPlaybackScreens hit 3 min and left the simulator broken (next test: "does not have a process ID"), and
@@ -20,8 +20,13 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
   - 48918293074 (9920786): does not count. StemMixerUITests.testMixerNoVoice hit 3 min (app launch 48 s, first query 77 s) and
     its rerun again died with "test runner crashed while preparing to run tests" (`XCTWaiter handleStalledWait`, about 3.5 min
     after "Running tests..."). Clean-up classes all passed first try (4 runs in a row now).
-  CI change after that run (build.yml, test code untouched): the timed-out rerun now has two goes when the runner dies before
-  any test starts. Not yet seen working on CI. Cause of the runner stall after the simulator restart is unknown.
+  - 48924853496 (ca4b6cf): CLEAN, all green, no test failed both tries, no timeouts in the clean-up classes. One clean-up test
+    needed its second try: AutoMixSettingsUITests.testAutoMixStylePages try 1 failed inside `jumpToSetting` after 110 s (the tap on
+    `settingsSearchButton` took 22 s, then typing into `settingsSearchField` failed after 59 s with "Neither element nor any
+    descendant has keyboard focus"); try 2 passed. testEveryScreen hit 3 min and passed on the timed-out rerun (first go).
+  CI change before that run (build.yml, test code untouched): the timed-out rerun now has two goes when the runner dies before
+  any test starts. The second go has not been needed yet, so it is still unproven (48924853496: the rerun worked on its first go).
+  Cause of the runner stall after the simulator restart is unknown.
   Note on 48902945439: CoverTouchUITests.testPullDownOnTheCoverClosesNowPlaying failed try 1, hit 3 min on try 2 and passed
   on the timed-out rerun; counted as clean because the run was green.
   - 48863373218 (82155ce): testEdgeSettings failed both tries. Real app bug: the `edge.strength` scroll id sat on the Slider inside
@@ -34,7 +39,9 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
     (app launch 31 s, then the `settingsButton` query stalled 55 s: slow runner, nothing to fix in the test). WakeAlarmUITests never
     passed: the app died on Apple's `AXBinaryMonitorQueue` thread (simulator accessibility code, not ours) during a swipe, then the
     test runner itself crashed, so try 2 could not start. Crash reports (.ips) are in the shard's `screenshots/` folder.
-  Not done, candidates if they keep failing: WakeAlarmUITests still swipes down Settings (search "wake alarm" -> `alarm.wake` would
+  Not done, candidates if they keep failing: the typing step of `jumpToSetting` can fail on a stalled simulator when the search
+  field has no keyboard focus yet (48924853496; candidate: wait for the keyboard or tap the field again before typing);
+  WakeAlarmUITests still swipes down Settings (search "wake alarm" -> `alarm.wake` would
   work); 25 UITests files still call `swipeUp()` (not checked which of them swipe through Settings). In testStoragePage
   `app.buttons["Clear"].firstMatch` resolves to a row's Clear button (`storageClear-songs`), not clearly the confirm button: check it.
   ListeningFactsUITests left as is: Stats has no search, and its one swipe (3-5 s) was not the cause. In run 48842898023 both tries
