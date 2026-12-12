@@ -51,7 +51,10 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
     (the old `app.buttons["Clear"].firstMatch` could hit a row's Clear button, same label). All Settings/clean-up tests, WakeAlarm and
     AutoMix testMixPillAndSongChange passed first try. Needed the retry (not clean-up classes): FriendsUITests.testAddFriendInSettings
     (FriendsUITests.swift:58 assert, 48 s) and testNowPlayingClosesByPullingDown (169 s, near the limit).
-  Merge bar for 8d56ed2 + 37bfd02 into main: two clean runs on `next`. Clean: 1 of 2 (48956104007; 48945495878 had tests fail both tries).
+  - 48962424330 (5fb0a2c): CLEAN, every job green first go, nothing failed both tries, clean-up classes all first try. Needed the retry:
+    GaplessSettingsUITests.testGaplessRows (59 s), ImportUITests.testPastedUnknownSongIsNotFound (159 s),
+    SettingsSearchUITests.testSearchJumpsToEqualizer (117 s); testNowPlayingHiddenCloseButtons hit 3 min and passed on the timed-out rerun.
+  8d56ed2 + 37bfd02 (keyboard wait, WakeAlarm search, Settings test split, Storage confirm id): 2 of 2 clean runs, merged into main 2026-12-12.
   Not done, candidates if they keep failing: find the AutoMix testMixPillAndSongChange app crash seen in 48945495878 (crash .ips in
   that run's shard 1 `screenshots/`); 25 UITests files still call `swipeUp()` (not checked which of them swipe through Settings);
   FriendsUITests.swift:58 if it fails again.
