@@ -24,6 +24,13 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
     needed its second try: AutoMixSettingsUITests.testAutoMixStylePages try 1 failed inside `jumpToSetting` after 110 s (the tap on
     `settingsSearchButton` took 22 s, then typing into `settingsSearchField` failed after 59 s with "Neither element nor any
     descendant has keyboard focus"); try 2 passed. testEveryScreen hit 3 min and passed on the timed-out rerun (first go).
+  - 48945495878 (8d56ed2, after the clean-up): green after `rerun --failed` of shards 0 and 1. 8d56ed2 made `jumpToSetting` wait for
+    `app.keyboards` before typing (tap the field if it is late) and moved WakeAlarmUITests to search ("wake alarm" -> `alarm.wake`).
+    WakeAlarmUITests passed first try (first pass ever). Every keyboard wait was met in about 1 s, the fallback tap was never needed,
+    and the "no keyboard focus" error did not appear. First-try failures, both slow runners/app, not the change:
+    GufyPlayerUITests.testSettingsAndTestTone hit 3 min on both tries (80 s stalls on the `settingsButton` / `settingsSearchButton`
+    queries; it calls jumpToSetting twice, a candidate to split like Storage); AutoMixUITests.testMixPillAndSongChange: app crashed
+    on both tries ("xyz.gufy.player crashed", after an interruption handler saw an alert-like `progressSlider`), not a Settings test.
   CI change before that run (build.yml, test code untouched): the timed-out rerun now has two goes when the runner dies before
   any test starts. The second go has not been needed yet, so it is still unproven (48924853496: the rerun worked on its first go).
   Cause of the runner stall after the simulator restart is unknown.
@@ -39,10 +46,9 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
     (app launch 31 s, then the `settingsButton` query stalled 55 s: slow runner, nothing to fix in the test). WakeAlarmUITests never
     passed: the app died on Apple's `AXBinaryMonitorQueue` thread (simulator accessibility code, not ours) during a swipe, then the
     test runner itself crashed, so try 2 could not start. Crash reports (.ips) are in the shard's `screenshots/` folder.
-  Not done, candidates if they keep failing: the typing step of `jumpToSetting` can fail on a stalled simulator when the search
-  field has no keyboard focus yet (48924853496; candidate: wait for the keyboard or tap the field again before typing);
-  WakeAlarmUITests still swipes down Settings (search "wake alarm" -> `alarm.wake` would
-  work); 25 UITests files still call `swipeUp()` (not checked which of them swipe through Settings). In testStoragePage
+  Not done, candidates if they keep failing: the keyboard wait and the WakeAlarm move (8d56ed2) are on `next`, not yet in main
+  (one run so far, 48945495878); split testSettingsAndTestTone (two jumps in one 3-min test); find the AutoMix
+  testMixPillAndSongChange app crash (crash .ips in shard 1's `screenshots/`); 25 UITests files still call `swipeUp()` (not checked which of them swipe through Settings). In testStoragePage
   `app.buttons["Clear"].firstMatch` resolves to a row's Clear button (`storageClear-songs`), not clearly the confirm button: check it.
   ListeningFactsUITests left as is: Stats has no search, and its one swipe (3-5 s) was not the cause. In run 48842898023 both tries
   froze AFTER tapping `yearReviewRow-2026`: every UI query timed out for 100+ s (app main thread busy); the same step took 0.2 s in
