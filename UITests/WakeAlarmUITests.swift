@@ -27,10 +27,12 @@ final class WakeAlarmUITests: XCTestCase {
         XCTAssertTrue(settings.waitForExistence(timeout: 60))
         settings.tap()
 
+        // Settings search instead of swiping down the long list (slow on CI; a swipe crashed Apple's accessibility code).
         let link = app.buttons["wakeAlarmLink"]
-        var tries = 0
-        while !link.isHittable && tries < 20 { app.swipeUp(); tries += 1 }
-        XCTAssertTrue(link.waitForExistence(timeout: 10))
+        if !(link.exists && link.isHittable) { jumpToSetting(app, search: "wake alarm", resultId: "alarm.wake") }
+        let end = Date().addingTimeInterval(20)
+        while !(link.exists && link.isHittable) && Date() < end { Thread.sleep(forTimeInterval: 0.3) }
+        XCTAssertTrue(link.exists && link.isHittable)
         link.tap()
 
         XCTAssertTrue(app.navigationBars["Wake-up alarm"].waitForExistence(timeout: 10))
