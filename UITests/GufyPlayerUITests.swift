@@ -369,8 +369,23 @@ final class GufyPlayerUITests: XCTestCase {
                       "tapped '\(thirdText)' but '\(playing)' is playing")
     }
 
+    // The Siri shortcuts section of Settings. A test of its own: with the test tone in the same test
+    // (two Settings jumps) it hit the 3-minute limit on slow CI runners.
+    func testSettingsSiriShortcuts() {
+        let app = launchFake()
+
+        let settings = element(app, "settingsButton")
+        XCTAssertTrue(settings.waitForExistence(timeout: 20))
+        settings.tap()
+
+        // Settings is a long list and swiping through it is slow on CI, so jump with search.
+        jumpToSetting(app, search: "shortcuts", resultId: "siri.shortcuts")
+        sleep(1)
+        attachScreenshot(named: "23-settings-siri")
+    }
+
     // The phase 1 test tone and Share log button live in Settings.
-    func testSettingsAndTestTone() {
+    func testTestTone() {
         let app = launchFake()
 
         let settings = element(app, "settingsButton")
@@ -378,10 +393,6 @@ final class GufyPlayerUITests: XCTestCase {
         settings.tap()
 
         let playButton = app.buttons["playButton"]
-        // Settings is a long list and swiping through it is slow on CI, so jump with search.
-        jumpToSetting(app, search: "shortcuts", resultId: "siri.shortcuts")
-        sleep(1)
-        attachScreenshot(named: "23-settings-siri")
         jumpToSetting(app, search: "test tone", resultId: "tone.play")
         if !playButton.waitForExistence(timeout: 20) { attachTree(app, "no-play-button") }
         XCTAssertTrue(playButton.exists)
@@ -392,7 +403,6 @@ final class GufyPlayerUITests: XCTestCase {
         // The list is longer now (lyrics switch), so the log button may be below the fold.
         if !(app.buttons["Share log"].exists || app.staticTexts["Share log"].exists) { app.swipeUp() }
         XCTAssertTrue(app.buttons["Share log"].waitForExistence(timeout: 5) || app.staticTexts["Share log"].exists)
-
     }
 
     // Attaches the element tree so a failure on CI can be understood.

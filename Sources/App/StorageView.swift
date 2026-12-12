@@ -53,6 +53,7 @@ struct StorageView: View {
                 if let kind = askKind { Task { await model.clear(kind) } }
                 askKind = nil
             }
+            .accessibilityIdentifier("storageClearConfirm")
             Button("Cancel", role: .cancel) { askKind = nil }
         }
         .confirmationDialog("Clear all caches?", isPresented: $askAll, titleVisibility: .visible) {

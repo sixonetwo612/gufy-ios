@@ -47,7 +47,8 @@ final class StorageUITests: XCTestCase {
         let clear = element(app, "storageClear-covers")
         XCTAssertTrue(clear.isHittable)
         clear.tap()
-        let confirm = app.buttons["Clear"].firstMatch
+        // The dialog's own button has an identifier; the label "Clear" also matches the rows' buttons.
+        let confirm = element(app, "storageClearConfirm")
         XCTAssertTrue(confirm.waitForExistence(timeout: 10))
         confirm.tap()
         sleep(2)
