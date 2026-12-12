@@ -61,6 +61,11 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
   in 48956104007, 48962424330 and 48988425729. Nothing to fix; just rerun if it comes back.
   Settings swipes left (2026-12-12 check; the other swipeUp calls are in Home, Stats, sheets etc., not Settings): Downloads:74,
   GaplessSettings:33, GufyAccount:33, Tracker:105, LyricsText:57, GufyPlayer:404 (testTestTone), Batch9bSound:18/36.
+  All 7 converted to `jumpToSetting` in 356b9f0 (ON TRIAL; bar = 2 clean runs on `next`, then merge). Runs:
+  - 48997332717 (6ba564a): NOT clean, green after `rerun --failed`. All 7 converted tests passed first try. Failed both tries
+    (not changed by 356b9f0, jumps worked in ~15 s, then 30 s UI query stalls): AutoMixSettingsUITests.testAutoMixStylePages
+    (4 min limit, `automixStylePicker` checks) and ImportUITests.testPagesOpenFromSettings (3 min, waiting for
+    `settingsSearchResult-import.history`); both passed on the rerun. testWidgetPreviews needed its second try.
   FriendsUITests.swift:58 if it fails again.
   ListeningFactsUITests left as is: Stats has no search, and its one swipe (3-5 s) was not the cause. In run 48842898023 both tries
   froze AFTER tapping `yearReviewRow-2026`: every UI query timed out for 100+ s (app main thread busy); the same step took 0.2 s in
