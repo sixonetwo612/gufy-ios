@@ -52,9 +52,8 @@ final class LyricsTextUITests: XCTestCase {
         let sizePicker = element(app, "lyricsSizePicker")
         let fontPicker = element(app, "lyricsFontPicker")
         let alignPicker = element(app, "lyricsAlignPicker")
-        // Big swipes until the first lyric row exists (the list builds rows only near the screen) ...
-        var swipes = 0
-        while !sizePicker.exists && swipes < 22 { app.swipeUp(); swipes += 1 }
+        // Jump to the first lyric row with Settings search (the list builds rows only near the screen) ...
+        if !sizePicker.exists { jumpToSetting(app, search: "lyric text size", resultId: "lyrics.size") }
         XCTAssertTrue(sizePicker.waitForExistence(timeout: 10))
         // ... then short drags until all three rows are on screen together (up if they are below, down if past).
         func drag(from: CGFloat, to: CGFloat) {

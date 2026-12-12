@@ -101,8 +101,8 @@ final class TrackerUITests: XCTestCase {
         XCTAssertTrue(settings.waitForExistence(timeout: 60))
         settings.tap()
         let link = element(app, "trackersLink")
-        var tries = 0
-        while !(link.exists && link.isHittable) && tries < 15 { app.swipeUp(); tries += 1 }
+        if !(link.exists && link.isHittable) { jumpToSetting(app, search: "trackers", resultId: "trackers.open") }
+        _ = link.waitForExistence(timeout: 10)
         XCTAssertTrue(link.isHittable)
         link.tap()
         XCTAssertTrue(element(app, "trackerSettings").waitForExistence(timeout: 10))

@@ -401,7 +401,7 @@ final class GufyPlayerUITests: XCTestCase {
         sleep(1)
         attachScreenshot(named: "09-tone-playing")
         // The list is longer now (lyrics switch), so the log button may be below the fold.
-        if !(app.buttons["Share log"].exists || app.staticTexts["Share log"].exists) { app.swipeUp() }
+        if !(app.buttons["Share log"].exists || app.staticTexts["Share log"].exists) { jumpToSetting(app, search: "share log", resultId: "about.log") }
         XCTAssertTrue(app.buttons["Share log"].waitForExistence(timeout: 5) || app.staticTexts["Share log"].exists)
     }
 

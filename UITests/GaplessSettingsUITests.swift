@@ -27,10 +27,10 @@ final class GaplessSettingsUITests: XCTestCase {
         XCTAssertTrue(settings.waitForExistence(timeout: 60))
         settings.tap()
 
-        // Scroll until the last of the three rows is on screen.
+        // Jump (Settings search) so the last of the three rows is on screen.
         let picker = element(app, "songsAheadPicker")
-        var tries = 0
-        while !(picker.exists && picker.isHittable) && tries < 12 { app.swipeUp(); tries += 1 }
+        if !(picker.exists && picker.isHittable) { jumpToSetting(app, search: "songs kept ready", resultId: "playback.songsAhead") }
+        _ = picker.waitForExistence(timeout: 10)
         XCTAssertTrue(picker.isHittable)
         sleep(2)   // let the list settle before touching anything
 

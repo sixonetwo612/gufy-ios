@@ -70,8 +70,7 @@ final class DownloadsUITests: XCTestCase {
         XCTAssertTrue(settings.waitForExistence(timeout: 20))
         settings.tap()
         let offline = element(app, "offlineToggle")
-        var swipes = 0
-        while !(offline.exists && offline.isHittable) && swipes < 12 { app.swipeUp(); swipes += 1 }
+        if !(offline.exists && offline.isHittable) { jumpToSetting(app, search: "offline mode", resultId: "downloads.offline") }
         XCTAssertTrue(offline.waitForExistence(timeout: 10))
         sleep(1)
         attachScreenshot(named: "31c-downloads-settings")
