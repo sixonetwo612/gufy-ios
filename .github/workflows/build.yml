@@ -150,17 +150,24 @@ jobs:
             echo "Retrying timed-out tests:"; echo "$RETRY"
             xcrun simctl shutdown "$SIM_UDID" || true
             bash Config/ci/warm_sim.sh "$SIM_UDID" build/DD/Build/Products/Debug-iphonesimulator/GufyPlayer.app
-            xcodebuild test-without-building \
-              -xctestrun "$XCTESTRUN" \
-              -destination "platform=iOS Simulator,id=$SIM_UDID" \
-              -resultBundlePath build/Retry.xcresult \
-              -test-timeouts-enabled YES \
-              -default-test-execution-time-allowance 180 \
-              -maximum-test-execution-time-allowance 240 \
-              $RETRY \
-              CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/retry.log
-            STATUS=${PIPESTATUS[0]}
-            cat build/retry.log >> build/test.log
+            # Two goes: after the restart the test runner sometimes dies before any test starts
+            # ("crashed while preparing to run tests", runs 48913161119 and 48918293074).
+            for GO in 1 2; do
+              rm -rf build/Retry.xcresult
+              xcodebuild test-without-building \
+                -xctestrun "$XCTESTRUN" \
+                -destination "platform=iOS Simulator,id=$SIM_UDID" \
+                -resultBundlePath build/Retry.xcresult \
+                -test-timeouts-enabled YES \
+                -default-test-execution-time-allowance 180 \
+                -maximum-test-execution-time-allowance 240 \
+                $RETRY \
+                CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/retry.log
+              STATUS=${PIPESTATUS[0]}
+              cat build/retry.log >> build/test.log
+              grep -q "crashed while preparing to run tests" build/retry.log || break
+              sleep 30
+            done
           fi
           echo "---- failure lines ----"
           grep -nE "error:|failed|XCTAssert" build/test.log | head -n 80 || true

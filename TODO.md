@@ -17,6 +17,13 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
     testEveryScreen hit 3 min (a tap on `searchField` took 59 s) and its rerun died with "test runner crashed while preparing to run
     tests"; BlendHandoverSimTests.testPauseSeekAndSkipJustBeforeASplice and GaplessHandoverSimTests.testThreeGaplessChangesInARow
     ("the join fell back although the machine was not slow") failed both tries.
+  - 48918293074 (9920786): does not count. StemMixerUITests.testMixerNoVoice hit 3 min (app launch 48 s, first query 77 s) and
+    its rerun again died with "test runner crashed while preparing to run tests" (`XCTWaiter handleStalledWait`, about 3.5 min
+    after "Running tests..."). Clean-up classes all passed first try (4 runs in a row now).
+  CI change after that run (build.yml, test code untouched): the timed-out rerun now has two goes when the runner dies before
+  any test starts. Not yet seen working on CI. Cause of the runner stall after the simulator restart is unknown.
+  Note on 48902945439: CoverTouchUITests.testPullDownOnTheCoverClosesNowPlaying failed try 1, hit 3 min on try 2 and passed
+  on the timed-out rerun; counted as clean because the run was green.
   - 48863373218 (82155ce): testEdgeSettings failed both tries. Real app bug: the `edge.strength` scroll id sat on the Slider inside
     the row, and the lazy Settings list can only scroll to ids on whole rows. Fixed in f7b591d (id moved to the row). Rule for new
     settings: put `.id("section.name")` on the row-level view. testStatsPageAndHeart timed out twice (slow runner, not a clean-up test).
