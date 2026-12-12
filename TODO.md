@@ -55,8 +55,12 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
     GaplessSettingsUITests.testGaplessRows (59 s), ImportUITests.testPastedUnknownSongIsNotFound (159 s),
     SettingsSearchUITests.testSearchJumpsToEqualizer (117 s); testNowPlayingHiddenCloseButtons hit 3 min and passed on the timed-out rerun.
   8d56ed2 + 37bfd02 (keyboard wait, WakeAlarm search, Settings test split, Storage confirm id): 2 of 2 clean runs, merged into main 2026-12-12.
-  Not done, candidates if they keep failing: find the AutoMix testMixPillAndSongChange app crash seen in 48945495878 (crash .ips in
-  that run's shard 1 `screenshots/`); 25 UITests files still call `swipeUp()` (not checked which of them swipe through Settings);
+  AutoMix testMixPillAndSongChange crash in 48945495878: NOT a Gufy bug (checked 2026-12-12). The app died with SIGSEGV on Apple's
+  `AXBinaryMonitorQueue` (accessibility scanner that XCUITest drives) reading a garbled pointer (bytes spell "1private"); no thread
+  had Gufy code. Try 2 failed only because the test runner trapped in `waitForPendingCrashlogs` for try 1's crash. Passed first try
+  in 48956104007, 48962424330 and 48988425729. Nothing to fix; just rerun if it comes back.
+  Settings swipes left (2026-12-12 check; the other swipeUp calls are in Home, Stats, sheets etc., not Settings): Downloads:74,
+  GaplessSettings:33, GufyAccount:33, Tracker:105, LyricsText:57, GufyPlayer:404 (testTestTone), Batch9bSound:18/36.
   FriendsUITests.swift:58 if it fails again.
   ListeningFactsUITests left as is: Stats has no search, and its one swipe (3-5 s) was not the cause. In run 48842898023 both tries
   froze AFTER tapping `yearReviewRow-2026`: every UI query timed out for 100+ s (app main thread busy); the same step took 0.2 s in
