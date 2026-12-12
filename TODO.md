@@ -8,6 +8,20 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
   Settings-swipe clean-up (2026-12-11, on `next`, NOT yet proven on CI): AutoMixUITests, AutoMixSettingsUITests, AutoMixBatch5UITests,
   EdgeLiquidUITests and StorageUITests now use `jumpToSetting` (UITests/SettingsJump.swift). Still owed before merging `next` into main:
   two full CI runs on `next`, each with no test failing on both tries, and no first-try timeouts in the `tests-shard-N` logs.
+  Clean runs so far: 0 of 2 (state 2026-12-12 00:40 UTC, head 1f346e4 + this note). Three runs, each found something:
+  - 48863373218 (82155ce): testEdgeSettings failed both tries. Real app bug: the `edge.strength` scroll id sat on the Slider inside
+    the row, and the lazy Settings list can only scroll to ids on whole rows. Fixed in f7b591d (id moved to the row). Rule for new
+    settings: put `.id("section.name")` on the row-level view. testStatsPageAndHeart timed out twice (slow runner, not a clean-up test).
+  - 48883993194 (f7b591d): Edge passed first try. testStoragePageAndMobileQuality hit 3 min on its first try and
+    SettingsBackupUITests timed out on both tries while swiping. Fixed in 1f346e4: Storage split into testStoragePage +
+    testMobileQualityPicker, backup test jumps with search ("back up settings" -> `server.backup`).
+  - 48894194314 (1f346e4): all converted tests passed first try except testStoragePage, whose first try failed BEFORE Settings opened
+    (app launch 31 s, then the `settingsButton` query stalled 55 s: slow runner, nothing to fix in the test). WakeAlarmUITests never
+    passed: the app died on Apple's `AXBinaryMonitorQueue` thread (simulator accessibility code, not ours) during a swipe, then the
+    test runner itself crashed, so try 2 could not start. Crash reports (.ips) are in the shard's `screenshots/` folder.
+  Not done, candidates if they keep failing: WakeAlarmUITests still swipes down Settings (search "wake alarm" -> `alarm.wake` would
+  work); 25 UITests files still call `swipeUp()` (not checked which of them swipe through Settings). In testStoragePage
+  `app.buttons["Clear"].firstMatch` resolves to a row's Clear button (`storageClear-songs`), not clearly the confirm button: check it.
   ListeningFactsUITests left as is: Stats has no search, and its one swipe (3-5 s) was not the cause. In run 48842898023 both tries
   froze AFTER tapping `yearReviewRow-2026`: every UI query timed out for 100+ s (app main thread busy); the same step took 0.2 s in
   run 48853897078. OPEN: find the Year review freeze. Guess, unproven: `ShareControls` renders the 1080x1920 share card with
