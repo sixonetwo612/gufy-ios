@@ -22,8 +22,10 @@ enum ShareCardImage {
     // never changes the picture. Returns nil if drawing or saving failed.
     // The picture holds only what the card shows: a JPEG made from pixels has no server address,
     // token or path in it, and the file name is built from the safe title and artist only.
+    // Only the drawing runs on the main thread; the JPEG encode and file write run in the background.
     @MainActor
-    static func makeFile<Card: View>(card: Card, format: ShareFormat, name: String) -> URL? {
+    static func makeFile<Card: View>(card: Card, format: ShareFormat, name: String) async -> URL? {
+        let renderStart = Date()
         let size = format.size
         let view = card
             .frame(width: size.width, height: size.height)
@@ -32,18 +34,26 @@ enum ShareCardImage {
         let renderer = ImageRenderer(content: view)
         renderer.scale = 1
         renderer.proposedSize = ProposedViewSize(size)
-        guard let image = renderer.uiImage, let data = image.jpegData(compressionQuality: 0.9) else { return nil }
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("gufy-share", isDirectory: true)
-        // Remove older pictures so the folder never grows.
-        try? FileManager.default.removeItem(at: folder)
-        do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let url = folder.appendingPathComponent(name + ".jpg")
-            try data.write(to: url, options: .atomic)
-            return url
-        } catch {
-            return nil
-        }
+        guard let image = renderer.uiImage else { return nil }
+        let renderMs = Int(Date().timeIntervalSince(renderStart) * 1000)
+        let saveStart = Date()
+        let url = await Task.detached(priority: .userInitiated) { () -> URL? in
+            guard let data = image.jpegData(compressionQuality: 0.9) else { return nil }
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("gufy-share", isDirectory: true)
+            // Remove older pictures so the folder never grows.
+            try? FileManager.default.removeItem(at: folder)
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                let url = folder.appendingPathComponent(name + ".jpg")
+                try data.write(to: url, options: .atomic)
+                return url
+            } catch {
+                return nil
+            }
+        }.value
+        let saveMs = Int(Date().timeIntervalSince(saveStart) * 1000)
+        Log.shared.write("share card \(name): render \(renderMs) ms, save \(saveMs) ms")
+        return url
     }
 }
 
@@ -77,6 +87,8 @@ struct ShareControls<Card: View>: View {
     let shareId: String
     // A link that opens this in Gufy; it travels with the picture as text. Nil = picture only.
     var link: URL? = nil
+    // False while the card is not on screen (e.g. a pager page nobody is looking at): no drawing then.
+    var active: Bool = true
     let card: (ShareFormat) -> Card
     @State private var file: URL?
 
@@ -99,9 +111,16 @@ struct ShareControls<Card: View>: View {
                     .accessibilityHint("Not ready yet")
             }
         }
-        .task(id: "\(renderKey)|\(format.rawValue)") {
+        .task(id: "\(renderKey)|\(format.rawValue)|\(active)") {
             file = nil
-            file = ShareCardImage.makeFile(card: card(format), format: format, name: fileName)
+            guard active else { return }
+            // Let the page draw first, then do the heavy work.
+            await Task.yield()
+            if Task.isCancelled { return }
+            let made = await ShareCardImage.makeFile(card: card(format), format: format, name: fileName)
+            // Skip a stale picture if the key changed while it was being made.
+            if Task.isCancelled { return }
+            file = made
         }
     }
 

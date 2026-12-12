@@ -32,7 +32,7 @@ struct SongDNASection: View {
             .task(id: dna) {
                 shareFile = nil
                 let card = SongDNAShareCard(dna: dna, size: ShareFormat.story.size)
-                shareFile = ShareCardImage.makeFile(card: card, format: .story, name: "Song DNA")
+                shareFile = await ShareCardImage.makeFile(card: card, format: .story, name: "Song DNA")
             }
         }
     }

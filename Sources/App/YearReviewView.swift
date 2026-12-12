@@ -10,6 +10,8 @@ struct YearReviewView: View {
     @State private var review: YearReview?
     @State private var loaded = false
     @State private var format: ShareFormat = .story
+    // The page being looked at (1...8); the share picture is only drawn on page 8.
+    @State private var page = 1
 
     private let monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
     private let fullMonths = ["January", "February", "March", "April", "May", "June", "July", "August",
@@ -35,8 +37,12 @@ struct YearReviewView: View {
         .navigationBarTitleDisplayMode(.inline)
         .preferredColorScheme(.dark)
         .task(id: year) {
+            Log.shared.write("year review \(year): opened")
+            let start = Date()
             review = await listening.yearReview(year)
             loaded = true
+            let ms = Int(Date().timeIntervalSince(start) * 1000)
+            Log.shared.write("year review \(year): loaded in \(ms) ms (has data: \(review != nil))")
         }
     }
 
@@ -53,7 +59,7 @@ struct YearReviewView: View {
     // MARK: pages
 
     private func pages(_ r: YearReview) -> some View {
-        TabView {
+        TabView(selection: $page) {
             page(1, "YOUR \(String(year))") {
                 bigNumber(Milestone.grouped(r.minutes), "minutes listened")
                 HStack(spacing: 12) {
@@ -106,7 +112,7 @@ struct YearReviewView: View {
                 }
                 ShareControls(format: $format, fileName: "gufy-\(String(year))-in-review",
                               shareTitle: "My \(String(year)) in review", renderKey: "year-\(year)-\(r.plays)",
-                              shareId: "yearReviewShare") { shape in
+                              shareId: "yearReviewShare", active: page == 8) { shape in
                     YearShareCard(review: r, format: shape,
                                   topSong: r.topSongs.first.map { songName($0.id) })
                 }
@@ -129,6 +135,7 @@ struct YearReviewView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("yearReviewPage\(number)")
+        .tag(number)
     }
 
     private func bigNumber(_ value: String, _ note: String) -> some View {

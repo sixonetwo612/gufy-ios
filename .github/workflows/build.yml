@@ -173,6 +173,13 @@ jobs:
           grep -nE "error:|failed|XCTAssert" build/test.log | head -n 80 || true
           exit $STATUS
 
+      - name: Copy app log
+        if: ${{ always() }}
+        continue-on-error: true
+        run: |
+          mkdir -p build
+          C=$(xcrun simctl get_app_container "$SIM_UDID" xyz.gufy.player data 2>/dev/null) && cp "$C/Documents/gufy.log" build/gufy.log || echo "no gufy.log found"
+
       - name: Export screenshots
         if: ${{ always() }}
         run: |
@@ -192,6 +199,7 @@ jobs:
             build/screenshots
             build/test.log
             build/retry.log
+            build/gufy.log
           if-no-files-found: warn
 
   package:
