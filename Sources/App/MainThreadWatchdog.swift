@@ -203,3 +203,42 @@ enum SettingsOpenTiming {
         #endif
     }
 }
+
+// Debug-only experiment for the UI test stalls (TODO.md, CI notes). Run 49045554222 caught the main thread
+// stuck for 20-39 s inside XCTest's accessibility snapshot code, at the top in os_log mirroring to stderr
+// (writev). If stderr is a pipe nobody drains fast, each write blocks. In UI test runs (-FakePlex) this
+// points stderr at Documents/stderr.log (CI copies it as app-stderr.log) and logs what stderr was before.
+enum StderrToFile {
+    static func startForUITests() {
+        #if DEBUG
+        guard ProcessInfo.processInfo.arguments.contains("-FakePlex") else { return }
+        var before = stat()
+        let kind: String
+        if fstat(STDERR_FILENO, &before) != 0 {
+            kind = "closed"
+        } else {
+            switch before.st_mode & S_IFMT {
+            case S_IFIFO: kind = "pipe"
+            case S_IFCHR: kind = "character device"
+            case S_IFREG: kind = "file"
+            case S_IFSOCK: kind = "socket"
+            default: kind = "other"
+            }
+        }
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let path = docs.appendingPathComponent("stderr.log").path
+        let size = (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? Int) ?? 0
+        let flags = O_WRONLY | O_CREAT | O_APPEND | (size > 20_000_000 ? O_TRUNC : 0)
+        let fd = open(path, flags, 0o644)
+        guard fd >= 0 else {
+            Log.shared.write("stderr: could not open stderr.log, left as \(kind)")
+            return
+        }
+        dup2(fd, STDERR_FILENO)
+        close(fd)
+        let env = ProcessInfo.processInfo.environment["OS_ACTIVITY_DT_MODE"] ?? "unset"
+        fputs("---- app launch, stderr was a \(kind), OS_ACTIVITY_DT_MODE=\(env)\n", stderr)
+        Log.shared.write("stderr: was a \(kind), now goes to stderr.log (OS_ACTIVITY_DT_MODE=\(env))")
+        #endif
+    }
+}

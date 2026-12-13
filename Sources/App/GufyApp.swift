@@ -31,6 +31,7 @@ struct GufyApp: App {
         let build = Bundle.main.object(forInfoDictionaryKey: "GufyCommit") as? String ?? ""
         RunMarker.appLaunched(build: build)
         DiagnosticsWatcher.shared.start()
+        StderrToFile.startForUITests()       // Debug + -FakePlex only: stderr goes to Documents/stderr.log
         MainThreadWatchdog.shared.start()  // Debug builds only: logs main-thread stalls to gufy.log
         Self.setUpNavigationBarFonts()
         let app = AppModel()
