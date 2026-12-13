@@ -59,11 +59,17 @@ final class ArtStoreTests: XCTestCase {
         StubURLProtocol.requests.filter { $0.url?.path != "/api/auth/refresh" }
     }
 
+    // The keys hold a control character, so the JSON is built with JSONSerialization (it escapes it).
     private func manifestJSON(version: Int = 1, album: String = "Abbey Road", blob: String? = nil) -> String {
-        let key = ArtKey.key(album: album, artist: "The Beatles")
-        let base = ArtKey.base(album: album, artist: "The Beatles")
-        let cover = blob.map { #","covers":[{"sha256":"\#($0)","type":"png","w":100,"h":100}]"# } ?? ""
-        return #"{"version":\#(version),"albums":[{"artist":"The Beatles","album":"\#(album)","keys":["\#(key)"],"base":"\#(base)"\#(cover)}]}"#
+        var entry: [String: Any] = [
+            "artist": "The Beatles", "album": album,
+            "keys": [ArtKey.key(album: album, artist: "The Beatles")],
+            "base": ArtKey.base(album: album, artist: "The Beatles"),
+        ]
+        if let blob { entry["covers"] = [["sha256": blob, "type": "png", "w": 100, "h": 100] as [String: Any]] }
+        let root: [String: Any] = ["version": version, "albums": [entry]]
+        let data = try! JSONSerialization.data(withJSONObject: root)
+        return String(decoding: data, as: UTF8.self)
     }
 
     // MARK: the manifest
