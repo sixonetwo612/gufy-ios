@@ -35,7 +35,7 @@ struct SettingsSearchView: View {
             } else {
                 List {
                     ForEach(found, id: \.entry.id) { item in
-                        Button(action: { onPick(item.target) }) {
+                        Button(action: { pick(item.target) }) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.entry.title)
                                     .font(Velvet.Font.medium(17, relativeTo: .body))
@@ -60,7 +60,19 @@ struct SettingsSearchView: View {
         .velvetPlayerWash()
         .navigationTitle("Search settings")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { focused = true }
+        // Bring the keyboard up only after the push has settled, and put it away before the page pops.
+        // A keyboard starting or ending inside a navigation transition stalled CI for 20-50 s
+        // (re-layout of the whole Settings list every frame; UIKeyboardTaskQueue waits). TODO.md, CI notes.
+        .task {
+            try? await Task.sleep(for: .milliseconds(500))
+            focused = true
+        }
+    }
+
+    private func pick(_ target: String) {
+        guard focused else { onPick(target); return }
+        focused = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { onPick(target) }
     }
 
     private var field: some View {
