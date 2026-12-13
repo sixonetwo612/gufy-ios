@@ -4,7 +4,7 @@ import XCTest
 // Watches the test machine itself from a thread of its own, away from the app's main thread. If this thread also
 // wakes up late, the whole machine was busy (a shared CI runner does that) and the app is not to blame. A main thread
 // late by up to 1 s also only skips the timing checks (the simulator's audio service can hold it up); longer still fails.
-private final class Heartbeat: @unchecked Sendable {
+final class Heartbeat: @unchecked Sendable {
     private let lock = NSLock()
     private var late: [(start: Double, end: Double)] = []   // times this thread woke up much later than asked
     private var running = false
@@ -38,6 +38,13 @@ private final class Heartbeat: @unchecked Sendable {
     func starvedSeconds(from: Double, to: Double) -> Double {
         lock.lock(); defer { lock.unlock() }
         return late.reduce(0) { $0 + max(0, min($1.end, to) - max($1.start, from)) }
+    }
+
+    // Total seconds held up and the longest single late wake that touches this window.
+    func heldUp(from: Double, to: Double) -> (total: Double, worst: Double) {
+        lock.lock(); defer { lock.unlock() }
+        let hits = late.filter { $0.start < to && $0.end > from }
+        return (hits.reduce(0) { $0 + ($1.end - $1.start) }, hits.map { $0.end - $0.start }.max() ?? 0)
     }
 }
 
