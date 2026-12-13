@@ -254,7 +254,8 @@ final class BlendHandoverSimTests: XCTestCase {
         XCTAssertTrue(model.isPlaying)
         XCTAssertGreaterThan(report.joinedAt, 0.3)
         XCTAssertLessThanOrEqual(report.joinedAt, BlendHandover.maxLate)
-        if timingsCanBeTrusted(report) {
+        let trusted = timingsCanBeTrusted(report)
+        if trusted {
             XCTAssertLessThan(abs(report.startErrorMs), 80, "start error \(report.startErrorMs) ms")
         }
         // The blend is 4 s long and its shown time starts at -2 s: it sits at (joinedAt + time since the join) - 2.
@@ -262,7 +263,10 @@ final class BlendHandoverSimTests: XCTestCase {
         try await Task.sleep(nanoseconds: 2_000_000_000)
         let since = ProcessInfo.processInfo.systemUptime - handedAt + report.fadeMs / 1000
         let expected = report.joinedAt + since - 2.0
-        XCTAssertEqual(model.elapsed(), expected, accuracy: 0.25, "the blend is not where a join \(report.joinedAt) s in puts it")
+        // A held-up machine stamps the report late, so `since` comes out short: only check the place when the timings hold.
+        if trusted {
+            XCTAssertEqual(model.elapsed(), expected, accuracy: 0.25, "the blend is not where a join \(report.joinedAt) s in puts it")
+        }
         XCTAssertTrue(model.isPlaying)
         XCTAssertLessThan(stalls.max() ?? 0, 0.25, "the sound stood still")
         let lines = Log.shared.readAll()
