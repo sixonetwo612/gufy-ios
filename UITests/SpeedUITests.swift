@@ -22,6 +22,7 @@ final class SpeedUITests: XCTestCase {
     func testSpeedPill() {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex", "-OpenPage", "album:album-0"]
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
         app.launch()
 
         // Start a song from the album page and open Now Playing.

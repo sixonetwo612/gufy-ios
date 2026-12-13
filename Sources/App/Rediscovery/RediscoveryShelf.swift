@@ -130,8 +130,8 @@ struct RediscoveryShelf: View {
         if Task.isCancelled { return }
         let card = RediscoveryShareCard(track: track, reason: pick.reason, cover: cover, tint: tint,
                                         size: ShareFormat.story.size)
-        shareFile = ShareCardImage.makeFile(card: card, format: .story,
-                                            name: ShareFileName.make(title: track.title, artist: track.shownArtist))
+        shareFile = await ShareCardImage.makeFile(card: card, format: .story,
+                                                  name: ShareFileName.make(title: track.title, artist: track.shownArtist))
     }
 }
 

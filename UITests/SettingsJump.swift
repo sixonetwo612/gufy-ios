@@ -21,13 +21,13 @@ extension XCTestCase {
         let field = any("settingsSearchField")
         if !field.waitForExistence(timeout: 20) { attachTree("no-search-field") }
         XCTAssertTrue(field.exists)
-        // On a stalled simulator the field can exist before it has keyboard focus, and typing then fails
-        // ("Neither element nor any descendant has keyboard focus"). Wait for the keyboard; tap the field if it is late.
-        if !app.keyboards.firstMatch.waitForExistence(timeout: 10) {
-            field.tap()
-            if !app.keyboards.firstMatch.waitForExistence(timeout: 20) { attachTree("no-keyboard") }
-        }
-        field.typeText(search)
+        // The search page shows a placeholder button until it is tapped (a TextField built during the
+        // push looped layout on CI); the tap swaps in the real, focused TextField with the same id.
+        field.tap()
+        let input = app.textFields["settingsSearchField"]
+        if !input.waitForExistence(timeout: 20) { attachTree("no-search-input") }
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 20) { attachTree("no-keyboard") }
+        input.typeText(search)
         let result = any("settingsSearchResult-\(resultId)")
         if !result.waitForExistence(timeout: 20) { attachTree("no-search-result") }
         XCTAssertTrue(result.exists)

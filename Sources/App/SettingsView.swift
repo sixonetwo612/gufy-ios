@@ -145,6 +145,7 @@ struct SettingsView: View {
     }
 
     var body: some View {
+        let _ = MainThreadWatchdog.shared.countEvent("SettingsView.body")
         NavigationStack {
             ScrollViewReader { proxy in
             List {
@@ -774,21 +775,26 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
+            .onAppear { SettingsOpenTiming.mark("appeared") }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button(action: { showSearch = true }) {
-                        Image(systemName: "magnifyingglass")
+                    Button(action: {
+                        if showSearch { showSearch = false } else { SettingsOpenTiming.mark("search tapped"); showSearch = true }
+                    }) {
+                        Image(systemName: showSearch ? "xmark" : "magnifyingglass")
                     }
-                    .accessibilityLabel("Search settings")
-                    .accessibilityIdentifier("settingsSearchButton")
+                    .accessibilityLabel(showSearch ? "Close search" : "Search settings")
+                    .accessibilityIdentifier(showSearch ? "settingsSearchClose" : "settingsSearchButton")
                 }
             }
-            .navigationDestination(isPresented: $showSearch) {
-                SettingsSearchView(resolve: { jumpTarget(for: $0) }) { target in
-                    showSearch = false
-                    // Wait for the search page to close before scrolling.
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-                        scroll(to: target, with: proxy)
+            // Search shows in place, over this page. A pushed search page looped layout of the whole sheet
+            // on CI for up to 92 s: both pages and the bar (large vs inline title) re-laid every cycle
+            // during the push (TODO.md, CI notes).
+            .overlay {
+                if showSearch {
+                    SettingsSearchView(resolve: { jumpTarget(for: $0) }) { target in
+                        showSearch = false
+                        DispatchQueue.main.async { scroll(to: target, with: proxy) }
                     }
                 }
             }

@@ -21,6 +21,7 @@ final class LyricsTextUITests: XCTestCase {
     func testLyricsHugeCentreRounded() {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex", "-lyrics.size", "huge", "-lyrics.align", "centre", "-lyrics.font", "rounded"]
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
         app.launch()
         XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 30))
         let inBar = app.tabBars.buttons["Albums"]
@@ -45,6 +46,7 @@ final class LyricsTextUITests: XCTestCase {
     func testLyricTextSettings() {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex"]
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
         app.launch()
         let settings = element(app, "settingsButton")
         XCTAssertTrue(settings.waitForExistence(timeout: 20))
@@ -52,9 +54,8 @@ final class LyricsTextUITests: XCTestCase {
         let sizePicker = element(app, "lyricsSizePicker")
         let fontPicker = element(app, "lyricsFontPicker")
         let alignPicker = element(app, "lyricsAlignPicker")
-        // Big swipes until the first lyric row exists (the list builds rows only near the screen) ...
-        var swipes = 0
-        while !sizePicker.exists && swipes < 22 { app.swipeUp(); swipes += 1 }
+        // Jump to the first lyric row with Settings search (the list builds rows only near the screen) ...
+        if !sizePicker.exists { jumpToSetting(app, search: "lyric text size", resultId: "lyrics.size") }
         XCTAssertTrue(sizePicker.waitForExistence(timeout: 10))
         // ... then short drags until all three rows are on screen together (up if they are below, down if past).
         func drag(from: CGFloat, to: CGFloat) {

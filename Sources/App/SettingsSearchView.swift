@@ -9,6 +9,9 @@ struct SettingsSearchView: View {
 
     @State private var text = ""
     @FocusState private var focused: Bool
+    // The real TextField appears only once the field is tapped: a TextField built during the push
+    // looped layout of the whole sheet on CI for 5-100 s (TODO.md, CI notes).
+    @State private var editing = false
 
     private var results: [(entry: SettingsEntry, target: String)] {
         return SettingsIndex.search(text).compactMap { entry in
@@ -17,6 +20,7 @@ struct SettingsSearchView: View {
     }
 
     var body: some View {
+        MainThreadWatchdog.shared.countEvent("SettingsSearchView.body")
         let found = results
         return VStack(spacing: 0) {
             field
@@ -35,7 +39,7 @@ struct SettingsSearchView: View {
             } else {
                 List {
                     ForEach(found, id: \.entry.id) { item in
-                        Button(action: { onPick(item.target) }) {
+                        Button(action: { pick(item.target) }) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.entry.title)
                                     .font(Velvet.Font.medium(17, relativeTo: .body))
@@ -58,22 +62,39 @@ struct SettingsSearchView: View {
             }
         }
         .velvetPlayerWash()
-        .navigationTitle("Search settings")
-        .navigationBarTitleDisplayMode(.inline)
-        .onAppear { focused = true }
+        // Shown over the Settings page (no push, no title change: either looped layout on CI).
+        // pick() puts the keyboard away before the search closes.
+    }
+
+    private func pick(_ target: String) {
+        guard focused else { onPick(target); return }
+        focused = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { onPick(target) }
     }
 
     private var field: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
                 .foregroundColor(Velvet.Color.muted)
-            TextField("Search settings", text: $text)
-                .focused($focused)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .submitLabel(.search)
-                .foregroundColor(Velvet.Color.text)
+            if editing {
+                TextField("Search settings", text: $text)
+                    .focused($focused)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                    .foregroundColor(Velvet.Color.text)
+                    .accessibilityIdentifier("settingsSearchField")
+                    .onAppear { focused = true }
+            } else {
+                Button(action: { editing = true }) {
+                    Text("Search settings")
+                        .foregroundColor(Velvet.Color.muted)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
                 .accessibilityIdentifier("settingsSearchField")
+            }
             if !text.isEmpty {
                 Button(action: { text = "" }) {
                     Image(systemName: "xmark.circle.fill")

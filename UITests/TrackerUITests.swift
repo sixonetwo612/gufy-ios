@@ -10,6 +10,7 @@ final class TrackerUITests: XCTestCase {
     private func launch(_ page: String) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex", "-OpenPage", page]
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
         app.launch()
         return app
     }
@@ -96,13 +97,14 @@ final class TrackerUITests: XCTestCase {
     func testAddATrackerByAPastedLink() {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex"]
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
         app.launch()
         let settings = element(app, "settingsButton")
         XCTAssertTrue(settings.waitForExistence(timeout: 60))
         settings.tap()
         let link = element(app, "trackersLink")
-        var tries = 0
-        while !(link.exists && link.isHittable) && tries < 15 { app.swipeUp(); tries += 1 }
+        if !(link.exists && link.isHittable) { jumpToSetting(app, search: "trackers", resultId: "trackers.open") }
+        _ = link.waitForExistence(timeout: 10)
         XCTAssertTrue(link.isHittable)
         link.tap()
         XCTAssertTrue(element(app, "trackerSettings").waitForExistence(timeout: 10))
@@ -173,6 +175,7 @@ final class Batch9aScreenshotUITests: XCTestCase {
     private func launch(_ page: String, extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex", "-OpenPage", page] + extra
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
         app.launch()
         return app
     }

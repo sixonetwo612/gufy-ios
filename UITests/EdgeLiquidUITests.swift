@@ -31,6 +31,7 @@ final class EdgeLiquidUITests: XCTestCase {
     func testEdgeMovesAboveTheMiniPlayer() {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex", "-EdgeVizLook", "milkLine"]
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
         app.launch()
 
         XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 30))
@@ -65,6 +66,7 @@ final class EdgeLiquidUITests: XCTestCase {
     func testEdgeSettings() {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex", "-EdgeVizLook", "silk"]
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
         app.launch()
 
         XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 30))

@@ -13,6 +13,7 @@ final class SettingsSearchUITests: XCTestCase {
     func testSearchJumpsToEqualizer() {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex"]
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
         app.launch()
 
         let settings = element(app, "settingsButton")
@@ -25,7 +26,11 @@ final class SettingsSearchUITests: XCTestCase {
 
         let field = element(app, "settingsSearchField")
         XCTAssertTrue(field.waitForExistence(timeout: 10))
-        field.typeText("equalizer")
+        field.tap()  // a placeholder button; the tap swaps in the real TextField
+        let input = app.textFields["settingsSearchField"]
+        XCTAssertTrue(input.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 20))
+        input.typeText("equalizer")
 
         let result = element(app, "settingsSearchResult-sound.equalizer")
         XCTAssertTrue(result.waitForExistence(timeout: 10))

@@ -30,6 +30,7 @@ final class DownloadsUITests: XCTestCase {
     private func launch() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex"]
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
         app.launch()
         XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 30))
         return app
@@ -70,8 +71,7 @@ final class DownloadsUITests: XCTestCase {
         XCTAssertTrue(settings.waitForExistence(timeout: 20))
         settings.tap()
         let offline = element(app, "offlineToggle")
-        var swipes = 0
-        while !(offline.exists && offline.isHittable) && swipes < 12 { app.swipeUp(); swipes += 1 }
+        if !(offline.exists && offline.isHittable) { jumpToSetting(app, search: "offline mode", resultId: "downloads.offline") }
         XCTAssertTrue(offline.waitForExistence(timeout: 10))
         sleep(1)
         attachScreenshot(named: "31c-downloads-settings")
