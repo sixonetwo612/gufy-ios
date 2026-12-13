@@ -20,6 +20,7 @@ final class ListenAlongUITests: XCTestCase {
     func testJoinReactAndNowPlaying() {
         let app = XCUIApplication()
         app.launchArguments = ["-FakeFriends", "-FakePlex"]
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
         app.launch()
         XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 60))
 

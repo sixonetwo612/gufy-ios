@@ -51,6 +51,7 @@ final class AutoMixUITests: XCTestCase {
     func testMixPillAndSongChange() {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex", "-FakeAutoMix", "-FakeShortSongs"]
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
         app.launch()
         startPlaying(app)
         let title = element(app, "nowPlayingTitle")
@@ -85,6 +86,7 @@ final class AutoMixUITests: XCTestCase {
     func testAutoMixSettings() {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex", "-FakeAutoMix"]
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
         app.launch()
 
         let settings = element(app, "settingsButton")

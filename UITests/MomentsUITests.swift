@@ -9,6 +9,7 @@ final class MomentsUITests: XCTestCase {
     func testMomentsPageOpens() {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex", "-OpenPage", "moments:list"]
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
         app.launch()
         let page = app.descendants(matching: .any).matching(identifier: "momentsPage").firstMatch
         XCTAssertTrue(page.waitForExistence(timeout: 60))

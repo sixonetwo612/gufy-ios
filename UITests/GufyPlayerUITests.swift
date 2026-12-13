@@ -18,6 +18,7 @@ final class GufyPlayerUITests: XCTestCase {
     private func launchFake() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex"]
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
         app.launch()
         return app
     }
@@ -326,6 +327,7 @@ final class GufyPlayerUITests: XCTestCase {
     func testNowPlayingWithBlackBackground() {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex", "-np.background", "black"]
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
         app.launch()
         XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 60))
         tapTab(app, "Albums")
@@ -435,6 +437,7 @@ final class GufyPlayerUITests: XCTestCase {
     func testSignInWaitingScreen() {
         let app = XCUIApplication()
         app.launchArguments = ["-FakeSignIn"]
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
         app.launch()
 
         XCTAssertTrue(element(app, "pinCode").waitForExistence(timeout: 20))

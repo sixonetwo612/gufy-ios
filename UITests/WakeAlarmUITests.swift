@@ -21,6 +21,7 @@ final class WakeAlarmUITests: XCTestCase {
     func testWakeAlarmPages() {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex"]
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
         app.launch()
 
         let settings = element(app, "settingsButton")
