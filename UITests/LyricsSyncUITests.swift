@@ -13,6 +13,7 @@ final class LyricsSyncUITests: XCTestCase {
     func testSyncNudgeAndReset() {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex"]
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
         app.launch()
         XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 30))
         let inBar = app.tabBars.buttons["Albums"]
@@ -50,6 +51,7 @@ final class LyricsSyncUITests: XCTestCase {
     func testHighlightKeepsMovingAfterScrolling() {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex", "-FakeLongLyrics"]
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
         app.launch()
         XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 30))
         let inBar = app.tabBars.buttons["Albums"]

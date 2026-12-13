@@ -21,6 +21,7 @@ final class PlaylistEditUITests: XCTestCase {
     func testCreateRenameDeletePlaylist() {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex", "-OpenPage", "playlist:p1"]
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
         app.launch()
         // The page opens on the Playlists tab with a playlist inside; go back to the list.
         XCTAssertTrue(element(app, "playlistMenu").waitForExistence(timeout: 60))

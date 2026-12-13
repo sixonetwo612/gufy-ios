@@ -132,7 +132,7 @@ struct SettingsButton: View {
     @State private var showing = false
 
     var body: some View {
-        Button(action: { showing = true }) {
+        Button(action: { SettingsOpenTiming.tapped(); showing = true }) {
             Image(systemName: "gearshape")
         }
         .accessibilityLabel("Settings")

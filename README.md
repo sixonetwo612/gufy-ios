@@ -1,9 +1,38 @@
 # Gufy (iPhone app)
 
-A native iPhone music player. Phase 1 is a "pipeline proof": a tiny app that
-plays a looping test tone, keeps playing on the lock screen and has
-lock-screen play/pause controls. It proves the whole route works before real
-features are added.
+A native iPhone music player for your Plex server. It is built without a Mac:
+GitHub builds and tests it, and you install it with AltStore.
+
+## Features
+
+- Sign in with Plex and play your whole library, at home or away
+- Gapless playback, a smart queue, shuffle that avoids repeats and sleep timer
+- AutoMix: smooth blends between songs, made by the Gufy server
+- Equalizer with headphone profiles
+- Synced lyrics, translation and word-by-word highlighting
+- Karaoke mode and a stem mixer (voice, drums, bass and more)
+- Downloads for offline listening
+- Moving album covers, also full screen on the lock screen
+- Full-screen Milk visualizer and a glowing edge line on the mini player
+- Stats, year in review and mixes made from what you listen to
+- Siri, Shortcuts, widgets, Dynamic Island, Control Center and a wake-up alarm
+- Themes, fonts and alternate app icons
+- Party queue and listening with friends
+- Import playlists and listening history from other services
+
+## Roadmap
+
+`██████████████████░░` 91% (162 of 179 items built)
+
+Coming next:
+
+- Hum to find a song
+- Stem mixer offline and during AutoMix blends
+- Upload songs the server does not have yet
+- A song-shape progress bar for every song
+- Apple Watch app and CarPlay (need the paid Apple developer account)
+
+See the full list in [ROADMAP.md](ROADMAP.md).
 
 ## How it is built
 

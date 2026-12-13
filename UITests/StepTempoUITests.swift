@@ -5,6 +5,7 @@ final class StepTempoUITests: XCTestCase {
     func testStepTempoCardRuns() {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex", "-FakeSteps", "-b9.stepTempo", "YES"]
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
         app.launch()
         XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 60))
         let card = app.descendants(matching: .any).matching(identifier: "stepTempoCard").firstMatch

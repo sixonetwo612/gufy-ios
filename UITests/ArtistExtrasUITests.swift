@@ -14,6 +14,7 @@ final class ArtistExtrasUITests: XCTestCase {
     private func launch(_ page: String, extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex", "-OpenPage", page] + extra
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
         app.launch()
         return app
     }

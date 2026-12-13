@@ -179,6 +179,7 @@ jobs:
         run: |
           mkdir -p build
           C=$(xcrun simctl get_app_container "$SIM_UDID" xyz.gufy.player data 2>/dev/null) && cp "$C/Documents/gufy.log" build/gufy.log || echo "no gufy.log found"
+          [ -n "$C" ] && cp "$C/Documents/stderr.log" build/app-stderr.log 2>/dev/null || echo "no app stderr.log found"
 
       - name: Export screenshots
         if: ${{ always() }}
@@ -200,6 +201,7 @@ jobs:
             build/test.log
             build/retry.log
             build/gufy.log
+            build/app-stderr.log
           if-no-files-found: warn
 
   package:

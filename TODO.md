@@ -61,6 +61,51 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
   in 48956104007, 48962424330 and 48988425729. Nothing to fix; just rerun if it comes back.
   Settings swipes left (2026-12-12 check; the other swipeUp calls are in Home, Stats, sheets etc., not Settings): Downloads:74,
   GaplessSettings:33, GufyAccount:33, Tracker:105, LyricsText:57, GufyPlayer:404 (testTestTone), Batch9bSound:18/36.
+  All 7 converted to `jumpToSetting` in 356b9f0 (ON TRIAL; bar = 2 clean runs on `next`, then merge). Runs:
+  - 48997332717 (6ba564a): NOT clean, green after `rerun --failed`. All 7 converted tests passed first try. Failed both tries
+    (not changed by 356b9f0, jumps worked in ~15 s, then 30 s UI query stalls): AutoMixSettingsUITests.testAutoMixStylePages
+    (4 min limit, `automixStylePicker` checks) and ImportUITests.testPagesOpenFromSettings (3 min, waiting for
+    `settingsSearchResult-import.history`); both passed on the rerun. testWidgetPreviews needed its second try.
+  - 49035026425 (30895dd): NOT clean. Batch9bSoundUITests.testHeadphonesAndSleepSection (converted) failed try 1: slow runner
+    (1-3 s per UI query), the 10 s "picker gone" wait ran out and the test was still working at the 3 min limit; passed try 2
+    (127 s). Fix: 4 min limit + 20 s wait (commit after 30895dd). DownloadsUITests.testDownloadFinishes: NOT a Gufy bug, same
+    pattern as the AutoMix crash above: the app aborted inside Apple's XCTAutomationSupport (an element query threw on the
+    app's main thread, no Gufy frames), then try 2 passed every step but the runner trapped in `waitForPendingCrashlogs`.
+    Shard 0 rerun with `rerun --failed`. Clean count restarts after the fix: 0 of 2.
+  - 49039755239 (dd761c2): NOT clean (runner very slow: 9-26 s app launches). Batch9bSound passed first try.
+    GaplessSettingsUITests.testGaplessRows (converted) failed both tries: try 1 the gapless switch tap right after the
+    songs-ahead picker closed did nothing (value stayed "1"); try 2 "Failed to terminate xyz.gufy.player". Fix: tapSwitch
+    now waits for the value and taps again if it missed (commit after dd761c2). LooksUITests.testLooksSettingsAndLiveTheme
+    timed out both tries: after opening Settings the query for `settingsSearchButton` never answered for 130 s, app gufy.log
+    silent (no crash). GufyPlayerUITests.testNowPlayingHiddenCloseButtons: `albumCell` query timed out once, passed try 2.
+  - 49044493729 (dadf497): NOT clean. GaplessSettings (tapSwitch fix), Batch9bSound, Looks, Import, AutoMixSettings all passed
+    first try. StorageUITests.testStoragePage hit 3 min (each `settingsSearchField` existence check took ~31 s), passed on the
+    timed-out rerun. LyricsSyncUITests.testHighlightKeepsMovingAfterScrolling hit 3 min (5 s per snapshot), and its timed-out
+    rerun could not launch the app: warm_sim.sh's `simctl terminate` hung (killed at 30 s) and the test's own terminate of
+    that app hung too ("Failed to launch"). Fix in f4f2f56: warm_sim.sh kills the app by pid when terminate hangs.
+    Shard 0 rerun with `rerun --failed`: green.
+  UI query stall after Settings opens: CAUSE FOUND 2026-12-13. Debug builds now have a main-thread watchdog
+  (Sources/App/MainThreadWatchdog.swift): stalls over 1 s go to gufy.log as "main stall: busy N ms, stack has: ax/swiftui/gufy"
+  with main-thread stack samples (1, 3, 10, 30 s, then every 30 s) and "main stall: ended after N ms"; Settings opening logs
+  "settings: appeared N ms after the tap". Findings (runs 49045554222 and 49050568167, only= the 4 Settings classes):
+  - Settings opens fast (appeared median 764 ms). Not our code.
+  - During the 20-39 s query waits the main thread was busy inside XCTest's in-app query code (XCTAutomationSupport
+    XCElementSnapshot fetching value/identifier for each element), and the top of every long sample was os_log mirroring to
+    stderr (writev). No Gufy frames except App.main at the bottom.
+  - XCTest launches the app with OS_ACTIVITY_DT_MODE=YES, so its own Default-level log lines (several per element per query:
+    "Fetching AX attributes ...", "Got attributes ...") are copied to stderr: 140k lines / 18 MB in one shard. The big Settings
+    list makes every query walk thousands of elements.
+  - FIX ON TRIAL (3ddd741): every UI test launch sets `app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"` (68 launches).
+    Rule for new UI tests: add that line after `app.launchArguments = ...`. Also kept for now (Debug + -FakePlex only):
+    the app sends stderr to Documents/stderr.log (artifact `app-stderr.log`); with the fix it should be nearly empty.
+    Before the fix the experiment run 49050568167 still had stalls up to 17 s with stderr in a file, so the log volume itself
+    costs, not only the pipe. Check after a few runs: compare "main stall: ended after" sizes in gufy.log.
+  - Bar for merging `next` into main: 2 clean full runs on 3ddd741 or later. Runs:
+    - 49052483949 (3ddd741): NOT clean. ImportUITests.testPagesOpenFromSettings hit 3 min on try 1 (looking for settingsSearchField, each snapshot 0.2-2 s) and passed on the timed-out rerun in 55 s. Shard 1 went red only because "Upload shard results" timed out (CreateArtifact request timeout), so its gufy.log is missing. App stderr is down from ~140k lines to 50-90 lines per shard, but main stalls remain: shard 0 max 43.6 s (7 of 5 s+), shard 2 max 8.8 s, shard 3 max 34 s; Settings "appeared" max 54.5 s.
+    - 49056573162 (ecbd57e): NOT clean. First-try failures: BlendHandoverSimTests.testLateWakeUpJoinsTheBlendPartWayIn (shard 2, 34 s), LibrarySortUITests.testYearSortChangesFirstAlbumAndSurvivesRelaunch (shard 2, 125 s) and SidewaysUITests.testNowPlayingTurnsSidewaysAndBack (shard 1, 127 s); all passed on retry. Shard 3 went red: its UI test runner never started ("Failed to initialize for UI testing ... Timed out waiting for AX loaded", exit 65). Stalls (match_stalls.py, UI tests only): AutoMixSettingsUITests.testAutoMixStylePages 96 s, DownloadsUITests.testDownloadScreens 54 s (also the 43.6 s one in 49052483949), ImportUITests.testPagesOpenFromSettings 28 s, testTestTone 21 s, StorageUITests 15-19 s. Neither failing UI test was inside a 5 s+ stall.
+    - 49059976163 (93dc870): NOT clean. Failed on both tries: BlendHandoverSimTests.testLaterAskStillComesAfterATapAndASkip (49 s, 53 s) and GaplessHandoverSimTests.testThreeGaplessChangesInARow (74 s, 72 s); first try only: BlendHandoverSimTests.testPauseSeekAndSkipJustBeforeASplice, FriendsUITests.testAddFriendInSettings, Batch9bSoundUITests.testHeadphonesAndSleepSection (hit the 4 min limit). The two sim tests that failed twice pass locally/alone in the past (see Batch 4 note); with main stalls this long they likely starve the sim clock, but check them if they fail twice again.
+  - VERDICT 2026-12-13 (run 49059976163, new watchdog): (a) a SwiftUI LAYOUT LOOP, not a starved simulator. Every 5 s+ UI-test stall bar two shows ~1,900-5,600 view layout passes per second, ~93% of them SwiftUI hosting views, main CPU 93-100% and the watchdog thread on time (late max 30-200 ms). Examples: DownloadsUITests.testDownloadScreens 92 s / 218,720 layouts; Batch9bSoundUITests.testHeadphonesAndSleepSection 115 s / 252,656; AutoMixSettingsUITests.testAutoMixStylePages 54 s / 183,661; also Equalizer, SettingsBackup, Looks, Import, AutoMix settings, Milk settings, Tracker, widget preview. Nearly all are Settings pages. Two short stalls were idle (ScreensaverUITests 1% CPU, 2 layouts; GufyAccountUITests one at 56%).
+  - NEXT (open): find which view loops. (1) The watchdog's "gufy" tag counted its own layout-counter frame; fixed (skips gufyWatchdog_ frames), so the next run's tag means real Gufy code. Gufy frames seen in samples: GufyModel.elapsed(), play(tracks:), syncPreload, UndoBannerModifier, RootView/MainTabView body. (2) During a stall, log the top 5 view classes by layout count (count per class in countLayout while a stall is open) to name the looping hosting view. (3) Suspects to check in code: something in the Settings stack whose size depends on its own layout (GeometryReader/onGeometryChange/preference writing state that changes the frame), or a view reading a fast-changing model value (elapsed()) in body. Check: re-run with only=Batch9bSoundUITests,DownloadsUITests and compare layouts/s before and after a fix.
   FriendsUITests.swift:58 if it fails again.
   ListeningFactsUITests left as is: Stats has no search, and its one swipe (3-5 s) was not the cause. In run 48842898023 both tries
   froze AFTER tapping `yearReviewRow-2026`: every UI query timed out for 100+ s (app main thread busy); the same step took 0.2 s in
