@@ -24,6 +24,8 @@ final class MotionPlayerUIView: UIView {
     // Called once on the main thread when the first picture can be shown / when playing failed.
     var onShowing: (() -> Void)?
     var onFailed: (() -> Void)?
+    // How the picture sits in the frame (covers fill; art may ask to fit). Set before start().
+    var gravity: AVLayerVideoGravity = .resizeAspectFill
 
     func start(_ url: URL) {
         guard !started else { return }
@@ -53,7 +55,7 @@ final class MotionPlayerUIView: UIView {
         let loop = AVPlayerLooper(player: queue, templateItem: item)
         looper = loop
 
-        videoLayer.videoGravity = .resizeAspectFill
+        videoLayer.videoGravity = gravity
         videoLayer.player = queue
 
         readyObservation = videoLayer.observe(\.isReadyForDisplay, options: [.new]) { [weak self] layer, _ in
