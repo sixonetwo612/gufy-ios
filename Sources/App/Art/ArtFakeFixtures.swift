@@ -45,7 +45,8 @@ enum ArtFakeFixtures {
         let logoStill = keep(try ArtFixtureMaker.still(in: folder, w: 320, h: 80, color: RGB(r: 255, g: 80, b: 160),
                                                        alpha: 0.9, gradient: true))
         let white = RGB(r: 255, g: 255, b: 255), cyan = RGB(r: 0, g: 230, b: 255)
-        let solid = ArtFixtureMaker.Mask.solid(255)
+        // Left part opaque, right part see-through, so the logo is not a plain white box.
+        let solid = ArtFixtureMaker.Mask.leftRight(left: 255, right: 90)
         var logoFrames: [(color: RGB, mask: ArtFixtureMaker.Mask)] = [(color: white, mask: solid), (color: cyan, mask: solid)]
         for _ in 0..<6 { logoFrames.append((color: white, mask: solid)) }
         let logoMotion = keep(try await ArtFixtureMaker.stackedVideo(in: folder, w: 320, h: 80, frames: logoFrames))
