@@ -72,6 +72,23 @@ private struct AltCoversSheet: View {
                         .font(.footnote)
                         .foregroundColor(Velvet.Color.muted)
                 }
+                // Your art: the era picture and alternate covers from the server. Read-only.
+                WithArtEntry(album: album.title, artist: album.artist) { entry in
+                    let items = ArtCoverItem.items(for: entry)
+                    if !items.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("From your art")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundColor(Velvet.Color.muted)
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 12)], spacing: 12) {
+                                ForEach(items) { item in
+                                    ArtCoverThumb(item: item)
+                                }
+                            }
+                        }
+                        .padding(16)
+                    }
+                }
                 if let message = message {
                     Text(message).font(.footnote).foregroundColor(Velvet.Color.muted).padding(.top, 8)
                 }
@@ -134,5 +151,46 @@ private struct AltCoverThumb: View {
                 let file = url
                 picture = await Task.detached(priority: .utility) { AltCoverStore.loadImage(at: file, maxPixel: 300) }.value
             }
+    }
+}
+
+// One picture from the owner's art for the alternate covers sheet: the era image or an alternate cover.
+struct ArtCoverItem: Identifiable, Equatable {
+    let asset: ArtAsset
+    let isEra: Bool
+    var id: String { (isEra ? "era-" : "alt-") + asset.sha256 }
+
+    /// The era image first, then the alternate covers. Empty when there is no art.
+    static func items(for entry: ArtAlbum?) -> [ArtCoverItem] {
+        guard let entry = entry else { return [] }
+        var out: [ArtCoverItem] = []
+        if let era = entry.era?.image { out.append(ArtCoverItem(asset: era, isEra: true)) }
+        for alt in entry.altCovers { out.append(ArtCoverItem(asset: alt, isEra: false)) }
+        return out
+    }
+}
+
+// A square thumbnail of one art picture with a small badge (it cannot be removed or moved).
+private struct ArtCoverThumb: View {
+    let item: ArtCoverItem
+
+    var body: some View {
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                ArtAssetView(asset: item.asset, source: ArtStore.shared, contentMode: .fill) { Velvet.Color.card }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(alignment: .topTrailing) {
+                Text(item.isEra ? "ERA" : "ART")
+                    .font(.system(size: 9, weight: .bold))
+                    .padding(.horizontal, 5).padding(.vertical, 2)
+                    .background(Capsule().fill(Color.black.opacity(0.65)))
+                    .foregroundColor(.white)
+                    .padding(5)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(item.isEra ? "Era picture from your art" : "Alternate cover from your art")
+            .accessibilityIdentifier("artCoverThumb")
     }
 }

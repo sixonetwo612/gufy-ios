@@ -84,7 +84,9 @@ struct CoverView: View {
             .overlay {
                 // The moving cover fades in over the still one once its first picture is ready.
                 if let motion = motion {
-                    MotionCoverLayer(album: motion, isFake: model.isFake, network: { model.network.state }, idSuffix: motionIdSuffix)
+                    ArtCoverLayer(album: motion) {
+                        MotionCoverLayer(album: motion, isFake: model.isFake, network: { model.network.state }, idSuffix: motionIdSuffix)
+                    }
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: corner))

@@ -794,6 +794,14 @@ struct AlbumView: View {
                 }
                 .padding(.horizontal, 20)
 
+                // Your art: the album's banner above the header card, if it has one.
+                WithArtEntry(album: album.title, artist: album.artist) { entry in
+                    if let banner = entry?.banner, ArtBannerView.hasContent(banner) {
+                        ArtBannerView(banner: banner)
+                            .padding(.horizontal, 16)
+                    }
+                }
+
                 VStack(spacing: 8) {
                     AltCoverFrame(albumKey: album.id) {   // Batch 9a: alternate covers take turns
                         CoverView(thumb: album.thumb, title: album.title, pixels: 600, corner: Velvet.Shape.cover,
@@ -802,11 +810,18 @@ struct AlbumView: View {
                         .frame(width: 220)
                         .shadow(color: Velvet.Color.glowShadow(tint), radius: 13, x: 0, y: 12)
                         .padding(.bottom, 12)
-                    Text(album.title)
-                        .font(Velvet.Font.albumTitle)
-                        .foregroundColor(Velvet.Color.text)
-                        .multilineTextAlignment(.center)
-                        .accessibilityIdentifier("albumTitle")
+                    // Your art: the name logo stands in for the title text (the title stays its label).
+                    WithArtEntry(album: album.title, artist: album.artist) { entry in
+                        if let logo = entry?.logo, ArtLogoView.asset(logo, videoAllowed: true) != nil {
+                            ArtLogoView(logo: logo, title: album.title)
+                        } else {
+                            Text(album.title)
+                                .font(Velvet.Font.albumTitle)
+                                .foregroundColor(Velvet.Color.text)
+                                .multilineTextAlignment(.center)
+                                .accessibilityIdentifier("albumTitle")
+                        }
+                    }
                     Text(album.artist)
                         .font(Velvet.Font.semibold(17, relativeTo: .headline))
                         .foregroundColor(accent)
@@ -997,6 +1012,16 @@ struct ArtistView: View {
                     Spacer()
                 }
                 .padding(.horizontal, 20)
+
+                // Your art: the newest album's banner, if it has one.
+                if let newestAlbum = newest {
+                    WithArtEntry(album: newestAlbum.title, artist: newestAlbum.artist) { entry in
+                        if let banner = entry?.banner, ArtBannerView.hasContent(banner) {
+                            ArtBannerView(banner: banner)
+                                .padding(.horizontal, 16)
+                        }
+                    }
+                }
 
                 VStack(spacing: 8) {
                     CoverView(thumb: portrait?.thumb, title: portrait?.title ?? artist.name,

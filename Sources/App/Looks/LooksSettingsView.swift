@@ -5,6 +5,8 @@ import SwiftUI
 // and @AppStorage(NowPlayingSideways.key) (sideways, default true).
 struct LooksSettingsView: View {
     @AppStorage(NowPlayingSideways.key) private var sideways = true
+    @AppStorage(ArtSettings.enabledKey) private var artOn = ArtSettings.enabledDefault
+    @AppStorage(ArtSettings.cellularKey) private var artCellular = ArtSettings.cellularDefault
     @State private var icon = AppIconChoice.standard
     @State private var iconFailed = false
 
@@ -63,6 +65,19 @@ struct LooksSettingsView: View {
                 if iconFailed { Text("This copy of Gufy can't change its icon.") }
             }
             .id("looks.icon")
+
+            Section {
+                Toggle("Your art", isOn: $artOn)
+                    .accessibilityIdentifier("artToggle")
+                Toggle("Use cellular for art", isOn: $artCellular)
+                    .disabled(!artOn)
+                    .accessibilityIdentifier("artCellularToggle")
+            } header: {
+                Text("Your art")
+            } footer: {
+                Text("Moving covers, banners and name logos from your Gufy server. Off shows the usual covers and titles. Videos only download on Wi-Fi unless cellular is on.")
+            }
+            .id("looks.art")
 
             Section {
                 Toggle("Turn Now Playing sideways", isOn: $sideways)

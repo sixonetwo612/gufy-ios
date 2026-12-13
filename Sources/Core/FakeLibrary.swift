@@ -6,7 +6,7 @@ enum FakeLibrary {
     static let server = PlexServer(name: "Demo server", uri: "https://demo.invalid",
                                    machine: "demo", remote: false, token: "")
 
-    private static let albums: [(artist: String, title: String, year: Int, songs: Int)] = [
+    static let albums: [(artist: String, title: String, year: Int, songs: Int)] = [
         ("Aurora Vale", "Night Orchard", 2019, 8),
         ("Aurora Vale", "Glass Coast", 2022, 6),
         ("The Paper Lanterns", "Slow Signals", 2016, 7),
