@@ -145,6 +145,7 @@ struct SettingsView: View {
     }
 
     var body: some View {
+        let _ = MainThreadWatchdog.shared.countEvent("SettingsView.body")
         NavigationStack {
             ScrollViewReader { proxy in
             List {

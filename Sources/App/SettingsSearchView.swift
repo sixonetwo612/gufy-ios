@@ -17,6 +17,7 @@ struct SettingsSearchView: View {
     }
 
     var body: some View {
+        MainThreadWatchdog.shared.countEvent("SettingsSearchView.body")
         let found = results
         return VStack(spacing: 0) {
             field

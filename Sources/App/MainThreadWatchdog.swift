@@ -2,6 +2,7 @@ import Foundation
 import Darwin
 import UIKit
 import Synchronization
+import Combine
 
 // Debug-only diagnostics for the CI "UI query never answers right after Settings opens" stalls
 // (TODO.md, CI notes). A background thread checks every 250 ms that the main thread still answers.
@@ -51,6 +52,10 @@ final class MainThreadWatchdog {
         }
     }
     fileprivate let stallOpen = Atomic<Bool>(false)
+    // Named events while a stall is open: a shared model's objectWillChange, UserDefaults changes, chosen
+    // view bodies. Says WHO keeps invalidating the views the layout table names.
+    private let eventCounts = Mutex<[String: UInt64]>([:])
+    private var watchers: [AnyCancellable] = []  // main thread only
     private let classStats = Mutex<[ObjectIdentifier: ClassStat]>([:])
     private var typeNames: [ObjectIdentifier: String] = [:]  // main thread only
 
@@ -93,6 +98,9 @@ final class MainThreadWatchdog {
         thread.qualityOfService = .userInitiated
         thread.start()
         installLayoutCounter()
+        NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification, object: nil, queue: nil
+        ) { [unowned self] _ in self.countEvent("UserDefaults changed") }
         #if arch(arm64)
         Log.shared.write("watchdog: started (stack samples on)")
         #else
@@ -175,9 +183,25 @@ final class MainThreadWatchdog {
         return parts
     }
 
+    // Debug only: counts an event while a stall is open (cheap no-op otherwise). Any thread.
+    func countEvent(_ name: String) {
+        #if DEBUG
+        guard stallOpen.load(ordering: .relaxed) else { return }
+        eventCounts.withLock { $0[name, default: 0] += 1 }
+        #endif
+    }
+
+    // Debug only, main thread: counts this model's objectWillChange as "<name> changed" during stalls.
+    func watch<O: ObservableObject>(_ object: O, as name: String) {
+        #if DEBUG
+        watchers.append(object.objectWillChange.sink { [unowned self] _ in self.countEvent(name + " changed") })
+        #endif
+    }
+
     // Watchdog thread: opens the per-class table for a new stall.
     private func openClassStats() {
         classStats.withLock { $0.removeAll(keepingCapacity: true) }
+        eventCounts.withLock { $0.removeAll(keepingCapacity: true) }
         stallOpen.store(true, ordering: .relaxed)
     }
 
@@ -191,8 +215,12 @@ final class MainThreadWatchdog {
             stats.values.sorted { $0.count > $1.count }.prefix(5)
                 .map { ($0.name, $0.count, $0.views.count, $0.lastFrame, $0.hint) }
         }
-        guard !top.isEmpty else { return "" }
-        return top.map { name, count, views, frame, hint in
+        let events = eventCounts.withLock { counts in
+            counts.sorted { $0.value > $1.value }.prefix(8).map { "\($0.key) \($0.value)" }
+        }
+        let eventLine = events.isEmpty ? "" : "\n    top changes: " + events.joined(separator: ", ")
+        guard !top.isEmpty else { return eventLine }
+        return eventLine + top.map { name, count, views, frame, hint in
             let n = views >= 1000 ? "1000+" : String(views)
             let size = "\(Int(frame.width))x\(Int(frame.height)) at y \(Int(frame.minY))"
             return "\n    top layouts: \(count) in \(n) view\(views == 1 ? "" : "s"), last \(size): \(name)\(hint)"
