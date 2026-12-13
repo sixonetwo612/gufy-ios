@@ -2,7 +2,7 @@ import Foundation
 
 // The saved list of downloaded albums and playlists, and their song and cover files.
 // Folder layout: <folder>/index.json (groups + songs), <folder>/songs/<fnv1a64Hex("trackKey|tag")>.<ext>,
-// <folder>/covers/<fnv1a64Hex(thumb)>.jpg, <folder>/motion/<hash>.mp4 (kept moving covers, see DownloadMotionPlan). The folder is excluded from iCloud backup.
+// <folder>/covers/<fnv1a64Hex(thumb)>.jpg, <folder>/motion/<hash>.mp4 (kept moving covers, see DownloadMotionPlan), <folder>/masks/<hash>-<rate>.gmb (kept stem mixer masks, see DownloadMaskPlan). The folder is excluded from iCloud backup.
 // Thread safe (one lock); every change rewrites index.json atomically. A song listed in the index whose file is
 // missing on disk is dropped when the store loads. Never logs names, keys or paths.
 final class DownloadStore: @unchecked Sendable {
@@ -13,12 +13,20 @@ final class DownloadStore: @unchecked Sendable {
         var groups: [DownloadGroup]
         var songs: [DownloadedSong]
         var auto: [String]?      // songs kept automatically (Batch 8); missing in older files
+        var masks: [String: MaskNote]?   // stem mixer masks per trackKey; missing in older files
+    }
+
+    // What is known about one downloaded song's masks: the file's name, or when the server had none.
+    struct MaskNote: Codable, Equatable {
+        var name: String?
+        var notReadyAt: Date?
     }
 
     private let lock = NSLock()
     private var groupList: [DownloadGroup] = []
     private var songMap: [String: DownloadedSong] = [:]   // by trackKey
     private var autoSet = Set<String>()                   // songs kept automatically (liked / recently played)
+    private var maskNotes: [String: MaskNote] = [:]       // by trackKey
 
     // Application Support/Gufy/Downloads (created if missing).
     static func defaultFolder() -> URL {
@@ -33,6 +41,7 @@ final class DownloadStore: @unchecked Sendable {
         try? fm.createDirectory(at: songsFolder, withIntermediateDirectories: true)
         try? fm.createDirectory(at: coversFolder, withIntermediateDirectories: true)
         try? fm.createDirectory(at: motionFolder, withIntermediateDirectories: true)
+        try? fm.createDirectory(at: masksFolder, withIntermediateDirectories: true)
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         var mutableFolder = folder
@@ -46,6 +55,7 @@ final class DownloadStore: @unchecked Sendable {
         }
         groupList = loaded.groups
         autoSet = Set(loaded.auto ?? [])
+        maskNotes = loaded.masks ?? [:]
         // Drop songs whose file has gone from disk.
         var changed = false
         for song in loaded.songs {
@@ -61,6 +71,9 @@ final class DownloadStore: @unchecked Sendable {
         for file in onDisk where !listedNames.contains(file.lastPathComponent) {
             try? fm.removeItem(at: file)
         }
+        // Mask notes of songs that are gone, and mask files nobody lists, are not needed.
+        for key in maskNotes.keys where songMap[key] == nil { maskNotes[key] = nil; changed = true }
+        pruneMasks()
         if changed { saveIndex() }
         // Kept moving covers of albums that are no longer downloaded (or half-copied files) are not needed.
         pruneMotion()
@@ -69,6 +82,8 @@ final class DownloadStore: @unchecked Sendable {
     var songsFolder: URL { folder.appendingPathComponent("songs", isDirectory: true) }
     var coversFolder: URL { folder.appendingPathComponent("covers", isDirectory: true) }
     var motionFolder: URL { folder.appendingPathComponent("motion", isDirectory: true) }
+    // Kept stem mixer masks (see DownloadMaskPlan). Never evicted; MaskStore falls back to this folder.
+    var masksFolder: URL { folder.appendingPathComponent("masks", isDirectory: true) }
     private var indexFile: URL { folder.appendingPathComponent("index.json") }
 
     // Oldest first.
@@ -137,7 +152,8 @@ final class DownloadStore: @unchecked Sendable {
             groupList = []
             autoSet = []
             songMap = [:]
-            for dir in [songsFolder, coversFolder, motionFolder] {
+            maskNotes = [:]
+            for dir in [songsFolder, coversFolder, motionFolder, masksFolder] {
                 for file in (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [] {
                     try? fm.removeItem(at: file)
                 }
@@ -207,12 +223,13 @@ final class DownloadStore: @unchecked Sendable {
         return locked { DownloadPlan.progress(of: group, songs: songMap) }
     }
 
-    // Bytes of all song files plus covers plus kept moving covers.
+    // Bytes of all song files plus covers plus kept moving covers plus kept masks.
     var totalBytes: Int64 {
         return locked { () -> Int64 in
             var sizes = songMap.values.map { $0.bytes }
             sizes += fileSizes(in: coversFolder)
             sizes += fileSizes(in: motionFolder)
+            sizes += fileSizes(in: masksFolder)
             return DownloadMotionPlan.totalBytes(sizes)
         }
     }
@@ -275,6 +292,53 @@ final class DownloadStore: @unchecked Sendable {
         }
     }
 
+    // MARK: kept stem mixer masks
+
+    // What is known about a downloaded song's masks.
+    func maskState(trackKey: String, now: Date = Date()) -> MaskKeepState {
+        return locked { () -> MaskKeepState in
+            guard let note = maskNotes[trackKey] else { return .missing }
+            if let name = note.name {
+                let url = masksFolder.appendingPathComponent(name)
+                if FileManager.default.fileExists(atPath: url.path) { return .kept }
+            }
+            if let date = note.notReadyAt, !DownloadMaskPlan.noteExpired(markedAt: date, now: now) {
+                return .notReadyRecent
+            }
+            return .missing
+        }
+    }
+
+    // Saves a mask file (GMB1 bytes) for a downloaded song as <hash>-<rate>.gmb. False when the song is not
+    // downloaded, the hash is not a plain name, or the write fails.
+    @discardableResult
+    func keepMask(trackKey: String, hash: String, rate: Int, data: Data) -> Bool {
+        return locked { () -> Bool in
+            guard songMap[trackKey] != nil, !hash.isEmpty,
+                  hash.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }) else { return false }
+            let name = "\(hash)-\(rate).gmb"
+            try? FileManager.default.createDirectory(at: masksFolder, withIntermediateDirectories: true)
+            do {
+                try data.write(to: masksFolder.appendingPathComponent(name), options: .atomic)
+            } catch {
+                return false
+            }
+            maskNotes[trackKey] = MaskNote(name: name, notReadyAt: nil)
+            pruneMasks()
+            saveIndex()
+            return true
+        }
+    }
+
+    // Remembers that this song's masks were not available (looked for again after a day).
+    func markMaskNotReady(trackKey: String, now: Date = Date()) {
+        locked {
+            guard songMap[trackKey] != nil else { return }
+            maskNotes[trackKey] = MaskNote(name: nil, notReadyAt: now)
+            saveIndex()
+        }
+    }
+
     // A saved cover for a server cover path, or nil.
     func coverFile(thumb: String) -> URL? {
         let url = coverURL(thumb)
@@ -322,6 +386,15 @@ final class DownloadStore: @unchecked Sendable {
         }
     }
 
+    // Deletes mask files no downloaded song lists. Call with the lock held (or from init).
+    private func pruneMasks() {
+        let fm = FileManager.default
+        let wanted = Set(maskNotes.values.compactMap { $0.name })
+        for file in (try? fm.contentsOfDirectory(at: masksFolder, includingPropertiesForKeys: nil)) ?? [] {
+            if !wanted.contains(file.lastPathComponent) { try? fm.removeItem(at: file) }
+        }
+    }
+
     private func locked<T>(_ body: () -> T) -> T {
         lock.lock()
         defer { lock.unlock() }
@@ -335,13 +408,15 @@ final class DownloadStore: @unchecked Sendable {
         for song in stale {
             try? FileManager.default.removeItem(at: songsFolder.appendingPathComponent(song.fileName))
             songMap[song.trackKey] = nil
+            maskNotes[song.trackKey] = nil
         }
+        pruneMasks()
         return stale.count
     }
 
     // Writes index.json atomically. Call with the lock held (or from init).
     private func saveIndex() {
-        let index = Index(groups: groupList, songs: Array(songMap.values), auto: autoSet.sorted())
+        let index = Index(groups: groupList, songs: Array(songMap.values), auto: autoSet.sorted(), masks: maskNotes)
         if let data = try? JSONEncoder().encode(index) {
             try? data.write(to: indexFile, options: .atomic)
         }

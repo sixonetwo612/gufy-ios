@@ -250,4 +250,91 @@ final class DownloadStoreTests: XCTestCase {
         try FileManager.default.removeItem(at: try XCTUnwrap(store.file(forTrack: "1")))
         XCTAssertFalse(store.isOriginal(forTrack: "1"))
     }
+
+    // MARK: kept stem mixer masks
+
+    private func maskFiles(_ store: DownloadStore) -> [String] {
+        return ((try? FileManager.default.contentsOfDirectory(atPath: store.masksFolder.path)) ?? []).sorted()
+    }
+
+    func testKeepingAMaskGrowsTheSizeByItsBytes() throws {
+        let store = makeStore()
+        store.add(group("a", ["1"]))
+        XCTAssertTrue(store.store(trackKey: "1", variantTag: "o", fileExtension: "m4a", from: try source("abc")))
+        let before = store.totalBytes
+        XCTAssertEqual(store.maskState(trackKey: "1"), .missing)
+        XCTAssertTrue(store.keepMask(trackKey: "1", hash: "abc123", rate: 44100, data: Data(count: 100)))
+        XCTAssertEqual(store.totalBytes, before + 100)
+        XCTAssertEqual(store.maskState(trackKey: "1"), .kept)
+        XCTAssertEqual(maskFiles(store), ["abc123-44100.gmb"])
+        // Survives a reload.
+        XCTAssertEqual(makeStore().maskState(trackKey: "1"), .kept)
+    }
+
+    func testMaskForASongThatIsNotDownloadedIsRefused() {
+        let store = makeStore()
+        XCTAssertFalse(store.keepMask(trackKey: "9", hash: "abc", rate: 44100, data: Data(count: 5)))
+        XCTAssertFalse(store.keepMask(trackKey: "9", hash: "../x", rate: 44100, data: Data(count: 5)))
+        XCTAssertEqual(maskFiles(store), [])
+    }
+
+    func testRemovingTheOnlyGroupDeletesTheMask() throws {
+        let store = makeStore()
+        store.add(group("a", ["1"]))
+        XCTAssertTrue(store.store(trackKey: "1", variantTag: "o", fileExtension: "m4a", from: try source("abc")))
+        XCTAssertTrue(store.keepMask(trackKey: "1", hash: "abc123", rate: 48000, data: Data(count: 10)))
+        store.remove(kind: .album, key: "a")
+        XCTAssertEqual(maskFiles(store), [])
+        XCTAssertEqual(store.maskState(trackKey: "1"), .missing)
+    }
+
+    func testMaskStaysWhileAnotherGroupListsTheSong() throws {
+        let store = makeStore()
+        store.add(group("a", ["1"], added: 1))
+        store.add(group("p", ["1"], added: 2, kind: .playlist))
+        XCTAssertTrue(store.store(trackKey: "1", variantTag: "o", fileExtension: "m4a", from: try source("abc")))
+        XCTAssertTrue(store.keepMask(trackKey: "1", hash: "abc123", rate: 48000, data: Data(count: 10)))
+        store.remove(kind: .album, key: "a")
+        XCTAssertEqual(maskFiles(store), ["abc123-48000.gmb"])
+        XCTAssertEqual(store.maskState(trackKey: "1"), .kept)
+        store.remove(kind: .playlist, key: "p")
+        XCTAssertEqual(maskFiles(store), [])
+    }
+
+    func testRemoveAllEmptiesTheMasksFolder() throws {
+        let store = makeStore()
+        store.add(group("a", ["1"]))
+        XCTAssertTrue(store.store(trackKey: "1", variantTag: "o", fileExtension: "m4a", from: try source("abc")))
+        XCTAssertTrue(store.keepMask(trackKey: "1", hash: "abc123", rate: 44100, data: Data(count: 10)))
+        store.removeAll()
+        XCTAssertEqual(maskFiles(store), [])
+        XCTAssertEqual(store.totalBytes, 0)
+    }
+
+    func testNotReadyNoteLastsADay() throws {
+        let store = makeStore()
+        store.add(group("a", ["1"]))
+        XCTAssertTrue(store.store(trackKey: "1", variantTag: "o", fileExtension: "m4a", from: try source("abc")))
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        store.markMaskNotReady(trackKey: "1", now: start)
+        XCTAssertEqual(store.maskState(trackKey: "1", now: start.addingTimeInterval(23 * 3600)), .notReadyRecent)
+        XCTAssertEqual(store.maskState(trackKey: "1", now: start.addingTimeInterval(24 * 3600)), .missing)
+    }
+
+    func testOldIndexWithoutMasksFieldStillLoads() throws {
+        let folder = root.appendingPathComponent("Downloads", isDirectory: true)
+        let first = DownloadStore(folder: folder)
+        first.add(group("a", ["1"]))
+        XCTAssertTrue(first.store(trackKey: "1", variantTag: "o", fileExtension: "m4a", from: try source("abc")))
+        // Rewrite index.json the way an older app wrote it: no "masks" (and no "auto") field.
+        let file = folder.appendingPathComponent("index.json")
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        json["masks"] = nil
+        json["auto"] = nil
+        try JSONSerialization.data(withJSONObject: json).write(to: file)
+        let again = DownloadStore(folder: folder)
+        XCTAssertEqual(again.groups.map { $0.key }, ["a"])
+        XCTAssertNotNil(again.file(forTrack: "1"))
+        XCTAssertEqual(again.maskState(trackKey: "1"), .missing)
+    }
 }

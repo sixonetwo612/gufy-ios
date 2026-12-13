@@ -168,9 +168,17 @@ struct StemSettingsStore {
 // over 300 MB (same rule as the voices). The folder can be rebuilt any time.
 struct MaskStore {
     let folder: URL
+    // Masks kept with downloaded songs (Downloads/masks). Read as a second place to look; never written, evicted
+    // or cleared from here. nil in tests that do not need it.
+    let downloadedFolder: URL?
 
-    init(folder: URL = MaskStore.defaultFolder()) {
+    init(folder: URL = MaskStore.defaultFolder(), downloadedFolder: URL? = nil) {
         self.folder = folder
+        self.downloadedFolder = downloadedFolder
+    }
+
+    static func defaultDownloadedFolder() -> URL {
+        return DownloadStore.defaultFolder().appendingPathComponent("masks", isDirectory: true)
     }
 
     static func defaultFolder() -> URL {
@@ -183,13 +191,23 @@ struct MaskStore {
         return folder.appendingPathComponent("\(hash)-\(rate).gmb")
     }
 
+    // The kept copy with a downloaded song, if there is one.
+    private func downloadedURL(hash: String, rate: Int) -> URL? {
+        guard let folder = downloadedFolder, VoiceStore.isSafe(hash), StemRates.supported.contains(rate) else { return nil }
+        let file = folder.appendingPathComponent("\(hash)-\(rate).gmb")
+        return FileManager.default.fileExists(atPath: file.path) ? file : nil
+    }
+
     func has(hash: String, rate: Int) -> Bool {
+        if downloadedURL(hash: hash, rate: rate) != nil { return true }
         guard let file = url(hash: hash, rate: rate) else { return false }
         return FileManager.default.fileExists(atPath: file.path)
     }
 
     // The cached bytes (and marks the file as just used), or nil.
     func load(hash: String, rate: Int) -> Data? {
+        if let kept = downloadedURL(hash: hash, rate: rate),
+           let data = try? Data(contentsOf: kept, options: .mappedIfSafe) { return data }
         guard let file = url(hash: hash, rate: rate),
               let data = try? Data(contentsOf: file, options: .mappedIfSafe) else { return nil }
         try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: file.path)

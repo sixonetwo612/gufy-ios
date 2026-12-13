@@ -422,7 +422,7 @@ Step 1 (engine, queue, cache, quality, mini player, Now Playing, queue view, fak
 - All made on the server; the phone fetches and plays the results.
 - DONE part A (2026-12-02): karaoke from the server's voice file (own zstd decoder, VoiceFile, line-up, voice stage in the audio tap before the EQ) and the Song info sheet (BPM, key, energy, sections, singing). Branch p7. Phone checks: sign in to Gufy; turn on "Karaoke voices for every song" on the server dashboard (starts Off); play an Original-file song on Wi-Fi, open Karaoke. Not checked on a phone: AutoMix blends with karaoke on, the next song's voice arriving late.
 - Part B (stem mixer, 4 sliders from the server's GMB1 masks): BUILT, released 2026-12-07. See DESIGN.md "Stem mixer (7B)".
-  - NOT DONE: masks offline with downloaded albums (masks are only cached after a stream on Wi-Fi or opted-in mobile data).
+  - DONE (not checked on a phone): downloaded songs keep their stem mixer masks in Downloads/masks (Settings → Downloads → "Keep stem mixer data", default on). Phone check: download an album on Wi-Fi while signed in to Gufy, turn on Airplane mode, play a song, move a stem slider: it works; gufy.log shows `dl masks kept`.
   - NOT DONE: mixing during an AutoMix blend; masks for songs whose rate the server has no masks for.
 
 ## Phase 8: visualizers

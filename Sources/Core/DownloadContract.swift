@@ -71,6 +71,8 @@ enum DownloadSettings {
     static let mobileDataKey = "downloads.mobileData"
     // "Offline mode": play only downloaded (or already cached) songs and never fetch songs from the server.
     static let offlineKey = "downloads.offline"
+    // "Keep stem mixer data": also keep each downloaded song's stem mixer masks (on by default).
+    static let keepMasksKey = "downloads.keepMasks"
 }
 
 enum DownloadKind: String, Codable {

@@ -97,6 +97,10 @@ struct GufyApp: App {
         let stems = StemMixerModel(client: signedIn.client, hashes: hashes, app: app, isFake: demo)
         stems.isSignedIn = { [weak signedIn] in signedIn?.username != nil }
         stems.player = playing
+        // Downloaded songs also keep their stem mixer masks (needs the same server, sign-in and song hashes).
+        saving.gufyClient = signedIn.client
+        saving.gufyHashes = hashes
+        saving.isGufySignedIn = { [weak signedIn] in signedIn?.username != nil }
         _stemMixer = StateObject(wrappedValue: stems)
         AppServices.stem = stems
         // Crossfeed for headphones (Batch 9b): follows its settings and the audio output, at events only.
