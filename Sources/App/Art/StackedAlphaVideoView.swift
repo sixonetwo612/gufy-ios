@@ -153,8 +153,12 @@ final class StackedAlphaUIView: MTKView {
         let placed = picture
             .transformed(by: CGAffineTransform(scaleX: s, y: s))
             .transformed(by: CGAffineTransform(translationX: tx, y: ty))
+        // Over clear across the whole target, so letterbox bands are cleared every frame.
+        let clear = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: 0))
+            .cropped(to: CGRect(origin: .zero, size: target))
         // Flip vertically inside the target.
-        return placed.transformed(by: CGAffineTransform(scaleX: 1, y: -1).translatedBy(x: 0, y: -target.height))
+        return placed.composited(over: clear)
+            .transformed(by: CGAffineTransform(scaleX: 1, y: -1).translatedBy(x: 0, y: -target.height))
     }
 
     func stop() {
