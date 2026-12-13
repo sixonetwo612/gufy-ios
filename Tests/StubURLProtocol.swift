@@ -8,9 +8,12 @@ final class StubURLProtocol: URLProtocol {
     private static let lock = NSLock()
     private static var handler: Handler?
     private static var seen: [URLRequest] = []
+    private static var extraHeaders: [String: String] = [:]
 
-    static func reset(_ newHandler: @escaping Handler) {
+    // `headers` are added to every answer (for example an ETag).
+    static func reset(headers: [String: String] = [:], _ newHandler: @escaping Handler) {
         lock.lock()
+        extraHeaders = headers
         handler = newHandler
         seen = []
         lock.unlock()
@@ -35,6 +38,7 @@ final class StubURLProtocol: URLProtocol {
     override func startLoading() {
         StubURLProtocol.lock.lock()
         let current = StubURLProtocol.handler
+        let extra = StubURLProtocol.extraHeaders
         StubURLProtocol.seen.append(request)
         StubURLProtocol.lock.unlock()
 
@@ -44,7 +48,7 @@ final class StubURLProtocol: URLProtocol {
             return
         }
         let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1",
-                                       headerFields: ["Content-Type": "application/json"])!
+                                       headerFields: ["Content-Type": "application/json"].merging(extra) { _, new in new })!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(body.utf8))
         client?.urlProtocolDidFinishLoading(self)

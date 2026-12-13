@@ -513,6 +513,37 @@ actor GufyServerClient {
         }
     }
 
+    // MARK: the owner's art
+
+    // GET /api/art/manifest. Sends the saved ETag; answers 200 (data + new ETag), 304 or 404.
+    // Any other status throws.
+    func artManifest(etag: String?) async throws -> (status: Int, data: Data, etag: String?) {
+        var headers: [String: String] = [:]
+        if let etag = etag, !etag.isEmpty { headers["If-None-Match"] = etag }
+        let (status, data, newTag) = try await authorizedWithTag("/api/art/manifest", headers: headers)
+        guard status == 200 || status == 304 || status == 404 else {
+            throw GufyError.from(status: status, body: data, signingIn: false)
+        }
+        return (status, data, newTag)
+    }
+
+    // GET /api/art/blobs/{sha256}: saved to `file` (a temporary name the caller chose; the caller
+    // checks the hash and moves it into place). Anything but 200 throws.
+    func downloadArtBlob(sha256: String, to file: URL) async throws {
+        guard sha256.count == 64, sha256.allSatisfy({ $0.isHexDigit }) else { throw GufyError.server(404) }
+        let path = "/api/art/blobs/\(sha256.lowercased())"
+        let used = try await validAccessToken()
+        var status = try await sendDownload(path, bearer: used, to: file, accept: "*/*")
+        if status == 401 {
+            let fresh = try await newerToken(than: used)
+            status = try await sendDownload(path, bearer: fresh, to: file, accept: "*/*")
+        }
+        guard status == 200 else {
+            try? FileManager.default.removeItem(at: file)
+            throw GufyError.from(status: status, body: Data(), signingIn: false)
+        }
+    }
+
     // Like `authorized` for a GET, but also hands back the ETag header.
     private func authorizedWithTag(_ path: String, headers: [String: String]) async throws -> (Int, Data, String?) {
         let used = try await validAccessToken()
@@ -539,8 +570,8 @@ actor GufyServerClient {
     }
 
     // Downloads straight to disk (a video can be large; it is never held in memory).
-    private func sendDownload(_ path: String, bearer: String, to file: URL) async throws -> Int {
-        var request = try await makeGet(path, bearer: bearer, headers: [:], accept: "video/mp4")
+    private func sendDownload(_ path: String, bearer: String, to file: URL, accept: String = "video/mp4") async throws -> Int {
+        var request = try await makeGet(path, bearer: bearer, headers: [:], accept: accept)
         request.timeoutInterval = 120
         do {
             let (temp, response) = try await http.download(for: request)

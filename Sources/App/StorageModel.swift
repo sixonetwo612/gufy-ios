@@ -61,6 +61,7 @@ final class StorageModel: ObservableObject {
             await Task.detached(priority: .utility) { TallCoverMaker.shared.clearAll() }.value
         case .motion:
             await OwnMotionCoverStore.shared.clearAll()
+            await ArtStore.shared.clearAll()
             let folder = MotionCache.defaultFolder()
             await Task.detached(priority: .utility) { StorageReport.empty(folder: folder) }.value
         case .lyrics:

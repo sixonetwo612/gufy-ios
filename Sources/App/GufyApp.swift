@@ -102,6 +102,8 @@ struct GufyApp: App {
         // The user's own moving covers: the store gets the server client (not in the demo).
         if !demo {
             OwnMotionCoverStore.shared.configure(client: signedIn.client, isSignedIn: { [weak signedIn] in signedIn?.username != nil })
+            ArtStore.shared.configure(client: signedIn.client, isSignedIn: { [weak signedIn] in signedIn?.username != nil },
+                                      network: { [weak app] in app?.network.state ?? NetworkState() })
         }
         // Song traits (Batch 5): the sound of every library song, asked of the Gufy server on Wi-Fi.
         if !demo {
@@ -116,6 +118,7 @@ struct GufyApp: App {
             stems?.accountSignedIn()
             info?.accountSignedIn()
             OwnMotionCoverStore.shared.refreshIfDue()
+            ArtStore.shared.refreshIfDue()
             TraitsStore.shared.accountSignedIn(tracks: app?.index.tracks ?? [])
         }
         // Settings backup to the Gufy server (when signed in); tried when the app goes to the background.
@@ -221,6 +224,7 @@ struct GufyApp: App {
                         WidgetSync.shared.appBecameActive()
                         mixes.refreshIfDue()
                         OwnMotionCoverStore.shared.refreshIfDue()
+                        ArtStore.shared.refreshIfDue()
                         wake.syncWithSystem()
                         downloads.appBecameActive()
                         account.flush()

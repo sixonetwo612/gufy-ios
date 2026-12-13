@@ -50,7 +50,7 @@ enum StorageReport {
     // These match the owners: SongCache, CoverStore + LockScreenArtwork, TallCoverMaker, CoverColorStore,
     // OwnMotionCoverStore, MotionCache, LyricsStore, MaskStore, VoiceStore, BlendFiles.
     static let namedCacheItems: Set<String> = [
-        "songs", "covers", "TallCovers", "cover-colours.json", "OwnMotion", "motion",
+        "songs", "covers", "TallCovers", "cover-colours.json", "OwnMotion", "motion", "art",
         "lyrics", "masks", "voices", "blends",
     ]
 
@@ -88,7 +88,8 @@ enum StorageReport {
                     caches.appendingPathComponent("cover-colours.json")]
         case .motion:
             return [caches.appendingPathComponent("OwnMotion", isDirectory: true),
-                    caches.appendingPathComponent("motion", isDirectory: true)]
+                    caches.appendingPathComponent("motion", isDirectory: true),
+                    caches.appendingPathComponent("art", isDirectory: true)]
         case .lyrics: return [caches.appendingPathComponent("lyrics", isDirectory: true)]
         case .sound:
             return [caches.appendingPathComponent("masks", isDirectory: true),
