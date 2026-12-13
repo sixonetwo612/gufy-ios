@@ -775,9 +775,6 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
-            // Inline title: with the large title, every push from this page looped layout on CI
-            // (nav bar height and list insets feeding each other; TODO.md, CI notes).
-            .navigationBarTitleDisplayMode(.inline)
             .onAppear { SettingsOpenTiming.mark("appeared") }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

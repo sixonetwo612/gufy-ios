@@ -42,13 +42,33 @@ final class MainThreadWatchdog {
         var views = Set<ObjectIdentifier>()  // distinct instances, capped at 1000
         var lastFrame = CGRect.zero
         var hint = ""                        // owning view controller and nearest accessibility id
+        var shapes = [LayoutShape: UInt64]()  // size, safe area, scroll inset/offset seen; at most 6 kept
 
         // Returns true when the hint should be refreshed (first pass, then every 512th).
-        mutating func record(view: ObjectIdentifier, frame: CGRect) -> Bool {
+        mutating func record(view: ObjectIdentifier, frame: CGRect, shape: LayoutShape) -> Bool {
             count += 1
             if views.count < 1000 { views.insert(view) }
             lastFrame = frame
+            if shapes[shape] != nil || shapes.count < 6 { shapes[shape, default: 0] += 1 }
             return count % 512 == 1
+        }
+    }
+    // What a layout pass saw: a value that flips between passes is what keeps the loop going.
+    private struct LayoutShape: Hashable {
+        var w = 0, h = 0, y = 0, safeTop = 0, safeBottom = 0, insetTop = 0, insetBottom = 0, offsetY = 0
+        init(_ view: UIView) {
+            let f = view.frame, sa = view.safeAreaInsets
+            w = Int(f.width); h = Int(f.height); y = Int(f.minY)
+            safeTop = Int(sa.top); safeBottom = Int(sa.bottom)
+            if let scroll = view as? UIScrollView {
+                insetTop = Int(scroll.adjustedContentInset.top); insetBottom = Int(scroll.adjustedContentInset.bottom)
+                offsetY = Int(scroll.contentOffset.y)
+            }
+        }
+        var text: String {
+            var t = "\(w)x\(h) y\(y) sa\(safeTop)/\(safeBottom)"
+            if insetTop != 0 || insetBottom != 0 || offsetY != 0 { t += " in\(insetTop)/\(insetBottom) off\(offsetY)" }
+            return t
         }
     }
     fileprivate let stallOpen = Atomic<Bool>(false)
@@ -150,8 +170,9 @@ final class MainThreadWatchdog {
         }
         let viewID = ObjectIdentifier(view)
         let frame = view.frame
+        let shape = LayoutShape(view)
         let refreshHint = classStats.withLock {
-            $0[key, default: ClassStat(name: name)].record(view: viewID, frame: frame)
+            $0[key, default: ClassStat(name: name)].record(view: viewID, frame: frame, shape: shape)
         }
         guard refreshHint else { return }
         let hint = Self.hint(for: view)
@@ -209,11 +230,16 @@ final class MainThreadWatchdog {
         stallOpen.store(false, ordering: .relaxed)
     }
 
-    // "\n    top layouts: 1234 in 2 views, last 390x44 at y 120: _UIHostingView<...> in ..., id ..." (top 5).
+    // "\n    top layouts: 1234 in 2 views, last 390x44 at y 120: _UIHostingView<...> in ..., id ..." (top 8),
+    // each followed by "\n      shapes: 390x44 y120 sa0/0 x1200; ..." (the sizes and insets those passes saw).
     private func topClasses() -> String {
         let top = classStats.withLock { stats in
-            stats.values.sorted { $0.count > $1.count }.prefix(5)
-                .map { ($0.name, $0.count, $0.views.count, $0.lastFrame, $0.hint) }
+            stats.values.sorted { $0.count > $1.count }.prefix(8)
+                .map { stat in
+                    let shapes = stat.shapes.sorted { $0.value > $1.value }.map { "\($0.key.text) x\($0.value)" }
+                    return (stat.name, stat.count, stat.views.count, stat.lastFrame,
+                            stat.hint + "\n      shapes: " + shapes.joined(separator: "; "))
+                }
         }
         let events = eventCounts.withLock { counts in
             counts.sorted { $0.value > $1.value }.prefix(8).map { "\($0.key) \($0.value)" }

@@ -73,7 +73,7 @@ def parse_stalls(lines, min_ms=5000):
     stalls = []
     last = None  # the previous "ended after" stall, for its "top layouts" lines
     for line in lines:
-        if line.startswith(("    top layouts: ", "    top changes: ")) and last is not None:
+        if line.startswith(("    top layouts: ", "    top changes: ", "      shapes: ")) and last is not None:
             last["top"].append(line.strip())
             continue
         m = STALL.match(line.rstrip("\n"))
