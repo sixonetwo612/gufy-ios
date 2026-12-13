@@ -62,9 +62,8 @@ struct SettingsSearchView: View {
             }
         }
         .velvetPlayerWash()
-        .navigationTitle("Search settings")
-        .navigationBarTitleDisplayMode(.inline)
-        // No auto-focus during the push; pick() puts the keyboard away before the page pops.
+        // Shown over the Settings page (no push, no title change: either looped layout on CI).
+        // pick() puts the keyboard away before the search closes.
     }
 
     private func pick(_ target: String) {
