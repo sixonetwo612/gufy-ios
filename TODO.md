@@ -72,6 +72,17 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
     pattern as the AutoMix crash above: the app aborted inside Apple's XCTAutomationSupport (an element query threw on the
     app's main thread, no Gufy frames), then try 2 passed every step but the runner trapped in `waitForPendingCrashlogs`.
     Shard 0 rerun with `rerun --failed`. Clean count restarts after the fix: 0 of 2.
+  - 49039755239 (dd761c2): NOT clean (runner very slow: 9-26 s app launches). Batch9bSound passed first try.
+    GaplessSettingsUITests.testGaplessRows (converted) failed both tries: try 1 the gapless switch tap right after the
+    songs-ahead picker closed did nothing (value stayed "1"); try 2 "Failed to terminate xyz.gufy.player". Fix: tapSwitch
+    now waits for the value and taps again if it missed (commit after dd761c2). LooksUITests.testLooksSettingsAndLiveTheme
+    timed out both tries: after opening Settings the query for `settingsSearchButton` never answered for 130 s, app gufy.log
+    silent (no crash). GufyPlayerUITests.testNowPlayingHiddenCloseButtons: `albumCell` query timed out once, passed try 2.
+  OPEN, next step: the "UI query never answers right after Settings opens" stall now hit LooksUITests (49039755239),
+  ImportUITests and AutoMixSettingsUITests (48997332717). Find out whether the app's main thread is busy then (a big Settings
+  Form building, sizes being measured, a search index) or Apple's accessibility snapshot of a very large Form is just slow.
+  Ideas: log Settings open-to-first-frame time and main-thread stalls (>1 s) into gufy.log; look at the shard's screen
+  recording (`Screen Recording ... .mp4` in tests-shard-N/screenshots; Zima has no ffmpeg, installing one was blocked).
   FriendsUITests.swift:58 if it fails again.
   ListeningFactsUITests left as is: Stats has no search, and its one swipe (3-5 s) was not the cause. In run 48842898023 both tries
   froze AFTER tapping `yearReviewRow-2026`: every UI query timed out for 100+ s (app main thread busy); the same step took 0.2 s in
