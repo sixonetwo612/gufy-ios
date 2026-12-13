@@ -78,11 +78,31 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
     now waits for the value and taps again if it missed (commit after dd761c2). LooksUITests.testLooksSettingsAndLiveTheme
     timed out both tries: after opening Settings the query for `settingsSearchButton` never answered for 130 s, app gufy.log
     silent (no crash). GufyPlayerUITests.testNowPlayingHiddenCloseButtons: `albumCell` query timed out once, passed try 2.
-  OPEN, next step: the "UI query never answers right after Settings opens" stall now hit LooksUITests (49039755239),
-  ImportUITests and AutoMixSettingsUITests (48997332717). Find out whether the app's main thread is busy then (a big Settings
-  Form building, sizes being measured, a search index) or Apple's accessibility snapshot of a very large Form is just slow.
-  Ideas: log Settings open-to-first-frame time and main-thread stalls (>1 s) into gufy.log; look at the shard's screen
-  recording (`Screen Recording ... .mp4` in tests-shard-N/screenshots; Zima has no ffmpeg, installing one was blocked).
+  - 49044493729 (dadf497): NOT clean. GaplessSettings (tapSwitch fix), Batch9bSound, Looks, Import, AutoMixSettings all passed
+    first try. StorageUITests.testStoragePage hit 3 min (each `settingsSearchField` existence check took ~31 s), passed on the
+    timed-out rerun. LyricsSyncUITests.testHighlightKeepsMovingAfterScrolling hit 3 min (5 s per snapshot), and its timed-out
+    rerun could not launch the app: warm_sim.sh's `simctl terminate` hung (killed at 30 s) and the test's own terminate of
+    that app hung too ("Failed to launch"). Fix in f4f2f56: warm_sim.sh kills the app by pid when terminate hangs.
+    Shard 0 rerun with `rerun --failed`: green.
+  UI query stall after Settings opens: CAUSE FOUND 2026-12-13. Debug builds now have a main-thread watchdog
+  (Sources/App/MainThreadWatchdog.swift): stalls over 1 s go to gufy.log as "main stall: busy N ms, stack has: ax/swiftui/gufy"
+  with main-thread stack samples (1, 3, 10, 30 s, then every 30 s) and "main stall: ended after N ms"; Settings opening logs
+  "settings: appeared N ms after the tap". Findings (runs 49045554222 and 49050568167, only= the 4 Settings classes):
+  - Settings opens fast (appeared median 764 ms). Not our code.
+  - During the 20-39 s query waits the main thread was busy inside XCTest's in-app query code (XCTAutomationSupport
+    XCElementSnapshot fetching value/identifier for each element), and the top of every long sample was os_log mirroring to
+    stderr (writev). No Gufy frames except App.main at the bottom.
+  - XCTest launches the app with OS_ACTIVITY_DT_MODE=YES, so its own Default-level log lines (several per element per query:
+    "Fetching AX attributes ...", "Got attributes ...") are copied to stderr: 140k lines / 18 MB in one shard. The big Settings
+    list makes every query walk thousands of elements.
+  - FIX ON TRIAL (3ddd741): every UI test launch sets `app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"` (68 launches).
+    Rule for new UI tests: add that line after `app.launchArguments = ...`. Also kept for now (Debug + -FakePlex only):
+    the app sends stderr to Documents/stderr.log (artifact `app-stderr.log`); with the fix it should be nearly empty.
+    Before the fix the experiment run 49050568167 still had stalls up to 17 s with stderr in a file, so the log volume itself
+    costs, not only the pipe. Check after a few runs: compare "main stall: ended after" sizes in gufy.log.
+  - Bar for merging `next` into main: 2 clean full runs on 3ddd741 or later. Runs:
+    - 49052483949 (3ddd741): NOT clean. ImportUITests.testPagesOpenFromSettings hit 3 min on try 1 (looking for settingsSearchField, each snapshot 0.2-2 s) and passed on the timed-out rerun in 55 s. Shard 1 went red only because "Upload shard results" timed out (CreateArtifact request timeout), so its gufy.log is missing. App stderr is down from ~140k lines to 50-90 lines per shard, but main stalls remain: shard 0 max 43.6 s (7 of 5 s+), shard 2 max 8.8 s, shard 3 max 34 s; Settings "appeared" max 54.5 s.
+  - NEXT (open): the remaining long stalls are NOT XCTest/os_log any more. Their stacks are UIKit/SwiftUI layout and render inside a CA transaction commit (`_UIHostingView.layoutSubviews` -> ViewGraph render; one sample in `UITextField._intrinsicSizeWithinSize` -> `UIFieldEditor caretRectForPosition` -> objc protocol lookups). No Gufy frames except main() (the watchdog's "gufy" tag is wrong: it matches the main() frame; make it skip that). Two guesses to tell apart: (a) a SwiftUI layout loop around the Settings search field / a text field, (b) the simulator starved of CPU so one layout pass takes 30 s. Next: log a per-second count of `_UIHostingView` layout passes (or CADisplayLink frames) during a stall — many passes = loop (a), one slow pass = starvation (b); and note which test was running at each stall (match times with the xcodebuild log).
   FriendsUITests.swift:58 if it fails again.
   ListeningFactsUITests left as is: Stats has no search, and its one swipe (3-5 s) was not the cause. In run 48842898023 both tries
   froze AFTER tapping `yearReviewRow-2026`: every UI query timed out for 100+ s (app main thread busy); the same step took 0.2 s in
