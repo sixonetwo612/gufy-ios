@@ -255,11 +255,13 @@ final class MainThreadWatchdog {
         Log.shared.write(lines.isEmpty ? head : head + "\n" + text)
     }
 
-    // The app's entry frames, at the bottom of every main-thread stack: C main, the @main type's
-    // static main ($s10GufyPlayer0A3AppV5$mainyyFZ) and the Debug dylib stub's entry point.
+    // Frames that are not Gufy work: the app's entry frames at the bottom of every main-thread stack
+    // (C main, the @main type's static main, the Debug dylib stub's entry point) and the watchdog's own
+    // layout counter, which sits under every view layout.
     private static func isEntryFrame(_ frame: String) -> Bool {
         return frame.contains(" main + ") || frame.contains("$main")
             || frame.contains("main_executable_dylib_entry_point")
+            || frame.contains("gufyWatchdog_")  // the layout counter itself
     }
 
     // The main thread's return addresses, newest first. Empty when not on arm64 or on error.
