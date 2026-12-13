@@ -32,6 +32,28 @@ final class MainThreadWatchdog {
     fileprivate let hostingLayoutCount = Atomic<UInt64>(0)
     private var hostingTypes: [ObjectIdentifier: Bool] = [:]  // main thread only
 
+    // Layout passes per view class while a stall is open, to name the looping view (TODO.md, CI notes).
+    // The watchdog thread clears the table and opens it when a stall starts and closes it when the stall
+    // ends; the main thread adds to it in countLayout. Stall lines list the top 5 classes.
+    private struct ClassStat {
+        let name: String
+        var count: UInt64 = 0
+        var views = Set<ObjectIdentifier>()  // distinct instances, capped at 1000
+        var lastFrame = CGRect.zero
+        var hint = ""                        // owning view controller and nearest accessibility id
+
+        // Returns true when the hint should be refreshed (first pass, then every 512th).
+        mutating func record(view: ObjectIdentifier, frame: CGRect) -> Bool {
+            count += 1
+            if views.count < 1000 { views.insert(view) }
+            lastFrame = frame
+            return count % 512 == 1
+        }
+    }
+    fileprivate let stallOpen = Atomic<Bool>(false)
+    private let classStats = Mutex<[ObjectIdentifier: ClassStat]>([:])
+    private var typeNames: [ObjectIdentifier: String] = [:]  // main thread only
+
     // A snapshot of the counters, the main thread's CPU time and the time it was taken.
     private struct Counters {
         var layouts: UInt64 = 0
@@ -109,6 +131,72 @@ final class MainThreadWatchdog {
             hostingTypes[key] = isHosting
         }
         if isHosting { _ = hostingLayoutCount.wrappingAdd(1, ordering: .relaxed) }
+
+        guard stallOpen.load(ordering: .relaxed) else { return }
+        let name: String
+        if let known = typeNames[key] {
+            name = known
+        } else {
+            name = String(String(describing: type).prefix(300))  // readable generic name, e.g. _UIHostingView<...>
+            typeNames[key] = name
+        }
+        let viewID = ObjectIdentifier(view)
+        let frame = view.frame
+        let refreshHint = classStats.withLock {
+            $0[key, default: ClassStat(name: name)].record(view: viewID, frame: frame)
+        }
+        guard refreshHint else { return }
+        let hint = Self.hint(for: view)
+        classStats.withLock { $0[key]?.hint = hint }
+    }
+
+    // " in <view controller type>, id <identifier>" for the nearest owning view controller and the
+    // nearest accessibilityIdentifier up the superview chain (either part left out when not found).
+    private static func hint(for view: UIView) -> String {
+        var parts = ""
+        var responder: UIResponder? = view
+        while let r = responder {
+            if r is UIViewController {
+                parts += " in " + String(String(describing: Swift.type(of: r)).prefix(200))
+                break
+            }
+            responder = r.next
+        }
+        var current: UIView? = view
+        var depth = 0
+        while let v = current, depth < 40 {
+            if let id = v.accessibilityIdentifier, !id.isEmpty {
+                parts += ", id " + id
+                break
+            }
+            current = v.superview
+            depth += 1
+        }
+        return parts
+    }
+
+    // Watchdog thread: opens the per-class table for a new stall.
+    private func openClassStats() {
+        classStats.withLock { $0.removeAll(keepingCapacity: true) }
+        stallOpen.store(true, ordering: .relaxed)
+    }
+
+    private func closeClassStats() {
+        stallOpen.store(false, ordering: .relaxed)
+    }
+
+    // "\n    top layouts: 1234 in 2 views, last 390x44 at y 120: _UIHostingView<...> in ..., id ..." (top 5).
+    private func topClasses() -> String {
+        let top = classStats.withLock { stats in
+            stats.values.sorted { $0.count > $1.count }.prefix(5)
+                .map { ($0.name, $0.count, $0.views.count, $0.lastFrame, $0.hint) }
+        }
+        guard !top.isEmpty else { return "" }
+        return top.map { name, count, views, frame, hint in
+            let n = views >= 1000 ? "1000+" : String(views)
+            let size = "\(Int(frame.width))x\(Int(frame.height)) at y \(Int(frame.minY))"
+            return "\n    top layouts: \(count) in \(n) view\(views == 1 ? "" : "s"), last \(size): \(name)\(hint)"
+        }.joined()
     }
 
     // The main thread's user + system CPU time in µs, 0 if it cannot be read.
@@ -178,6 +266,7 @@ final class MainThreadWatchdog {
             if tickGapMs > 2000 {
                 stallStart = nil
                 stall = nil
+                closeClassStats()
                 pingCounters = counters(at: now)
             }
 
@@ -192,6 +281,8 @@ final class MainThreadWatchdog {
                         line += "\n    per second layouts: \(Self.list(s.perSecondLayouts))"
                         line += "\n    per second main CPU %: \(Self.list(s.perSecondCPU))"
                     }
+                    line += topClasses()
+                    closeClassStats()
                     Log.shared.write(line)
                     stallStart = nil
                     stall = nil
@@ -213,6 +304,7 @@ final class MainThreadWatchdog {
                 stallStart = sentAt
                 nextSampleMs = 1000
                 stall = StallStats(start: pingCounters, lastSample: pingCounters, lastBucket: pingCounters)
+                openClassStats()
             }
             guard var s = stall else { continue }
             if tickGapMs > 250 { s.maxLateMs = max(s.maxLateMs, tickGapMs - 250) }
@@ -226,7 +318,7 @@ final class MainThreadWatchdog {
                 let c = counters(at: now)
                 let stats = "last \(Self.activity(from: s.lastSample, to: c)), watchdog late max \(s.maxLateMs) ms"
                 s.lastSample = c
-                sample(busyMs: busyMs, stats: stats)
+                sample(busyMs: busyMs, stats: stats, top: topClasses())
                 switch nextSampleMs {
                 case ..<3000: nextSampleMs = 3000
                 case ..<10000: nextSampleMs = 10000
@@ -238,9 +330,9 @@ final class MainThreadWatchdog {
         }
     }
 
-    private func sample(busyMs: UInt64, stats: String) {
+    private func sample(busyMs: UInt64, stats: String, top: String) {
         guard samplesLeft > 0 else {
-            Log.shared.write("main stall: busy \(busyMs) ms, \(stats) (no samples left)")
+            Log.shared.write("main stall: busy \(busyMs) ms, \(stats) (no samples left)\(top)")
             return
         }
         samplesLeft -= 1
@@ -252,7 +344,7 @@ final class MainThreadWatchdog {
         if text.contains("SwiftUI") { tags.append("swiftui") }
         if names.contains(where: { $0.contains("GufyPlayer") && !Self.isEntryFrame($0) }) { tags.append("gufy") }
         let head = "main stall: busy \(busyMs) ms, \(stats), stack has: \(tags.isEmpty ? "-" : tags.joined(separator: ", "))"
-        Log.shared.write(lines.isEmpty ? head : head + "\n" + text)
+        Log.shared.write((lines.isEmpty ? head : head + "\n" + text) + top)
     }
 
     // Frames that are not Gufy work: the app's entry frames at the bottom of every main-thread stack

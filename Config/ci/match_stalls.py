@@ -71,16 +71,24 @@ def parse_job_log(lines, shard=None):
 def parse_stalls(lines, min_ms=5000):
     """Return a list of dicts: start, end, ms, rest, sorted by start."""
     stalls = []
+    last = None  # the previous "ended after" stall, for its "top layouts" lines
     for line in lines:
+        if line.startswith("    top layouts: ") and last is not None:
+            last["top"].append(line.strip())
+            continue
         m = STALL.match(line.rstrip("\n"))
         if not m:
+            if not line.startswith("    "):
+                last = None
             continue
+        last = None
         ms = int(m.group(2))
         if ms < min_ms:
             continue
         end = _time(m.group(1), None)
-        stalls.append({"start": end - timedelta(milliseconds=ms), "end": end,
-                       "ms": ms, "rest": m.group(3)})
+        last = {"start": end - timedelta(milliseconds=ms), "end": end,
+                "ms": ms, "rest": m.group(3), "top": []}
+        stalls.append(last)
     stalls.sort(key=lambda s: s["start"])
     return stalls
 
@@ -104,8 +112,9 @@ def format_match(m):
         who = ", ".join("%s (iteration %d)" % (t["name"], t["iteration"]) for t in m["tests"])
     else:
         who = "(no test running)"
-    return "%s-%s %d ms  %s  | %s" % (_hms(m["start"]), _hms(m["end"]), m["ms"], who,
+    line = "%s-%s %d ms  %s  | %s" % (_hms(m["start"]), _hms(m["end"]), m["ms"], who,
                                       m["rest"].lstrip())
+    return "\n".join([line] + ["    " + t for t in m.get("top", [])])
 
 
 def summary(matched):
