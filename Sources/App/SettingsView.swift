@@ -774,9 +774,10 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
+            .onAppear { SettingsOpenTiming.mark("appeared") }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button(action: { showSearch = true }) {
+                    Button(action: { SettingsOpenTiming.mark("search tapped"); showSearch = true }) {
                         Image(systemName: "magnifyingglass")
                     }
                     .accessibilityLabel("Search settings")
