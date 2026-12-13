@@ -8,6 +8,8 @@ import AVFoundation
 @MainActor
 enum AudioSessionPolicy {
     static var recording = false
+    // Goes up every time apply() changes the category, so the player knows to set its own again.
+    static private(set) var generation = 0
 
     static func setCategory(_ session: AVAudioSession = .sharedInstance()) throws {
         if recording {
@@ -19,6 +21,7 @@ enum AudioSessionPolicy {
 
     // Switch to the current category now and keep the session active (music keeps playing).
     static func apply() {
+        generation += 1
         do {
             let session = AVAudioSession.sharedInstance()
             try setCategory(session)

@@ -2,11 +2,14 @@ import Foundation
 
 // Small, testable rules that keep the song change (and AutoMix blend arrival) free of glitches.
 
-// Runs heavy work (unpacking a download, building a WAV, writing a file) on a background thread
-// at low priority, so it never takes the main thread or competes with the audio.
+// Runs heavy work (unpacking a download, building a WAV, writing a file) on a background thread,
+// so it never takes the main thread. Normal work runs at low priority (.utility). Deadline work
+// (a join that is needed before the song ends) passes .userInitiated so it is not left waiting.
+// Audio render threads are real-time, so this does not compete with them.
 enum OffMain {
-    static func run<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
-        return try await Task.detached(priority: .utility) { try work() }.value
+    static func run<T: Sendable>(priority: TaskPriority = .utility,
+                                 _ work: @escaping @Sendable () throws -> T) async throws -> T {
+        return try await Task.detached(priority: priority) { try work() }.value
     }
 }
 
