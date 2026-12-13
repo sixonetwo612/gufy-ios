@@ -83,6 +83,23 @@ final class BlendHandoverTests: XCTestCase {
         XCTAssertFalse(BlendHandover.onPlan(stopAt: 100, position: 99.5))
     }
 
+    func testLateFadeOK() {
+        // 300 ms late, spare 310 ms in: in step, fade.
+        XCTAssertTrue(BlendHandover.lateFadeOK(stopAt: 100, position: 100.3, spareSeconds: 0.31, sparePlaying: true))
+        // Exactly at the limit.
+        XCTAssertTrue(BlendHandover.lateFadeOK(stopAt: 100, position: 100.5, spareSeconds: 0.5, sparePlaying: true))
+        // Too late.
+        XCTAssertFalse(BlendHandover.lateFadeOK(stopAt: 100, position: 100.6, spareSeconds: 0.6, sparePlaying: true))
+        // On time (onPlan covers it), or early.
+        XCTAssertFalse(BlendHandover.lateFadeOK(stopAt: 100, position: 100.05, spareSeconds: 0.05, sparePlaying: true))
+        XCTAssertFalse(BlendHandover.lateFadeOK(stopAt: 100, position: 99.7, spareSeconds: 0, sparePlaying: true))
+        // Spare not in step (did not start, or started late), or not playing.
+        XCTAssertFalse(BlendHandover.lateFadeOK(stopAt: 100, position: 100.3, spareSeconds: 0.0, sparePlaying: true))
+        XCTAssertFalse(BlendHandover.lateFadeOK(stopAt: 100, position: 100.3, spareSeconds: 0.15, sparePlaying: true))
+        XCTAssertFalse(BlendHandover.lateFadeOK(stopAt: 100, position: 100.3, spareSeconds: 0.3, sparePlaying: false))
+        XCTAssertFalse(BlendHandover.lateFadeOK(stopAt: 100, position: .nan, spareSeconds: 0.3, sparePlaying: true))
+    }
+
     func testKeepsTime() {
         XCTAssertTrue(BlendHandover.keepsTime(moved: 0.1, passed: 0.11))
         XCTAssertFalse(BlendHandover.keepsTime(moved: 0.0, passed: 0.1))

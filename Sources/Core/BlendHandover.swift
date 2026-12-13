@@ -121,6 +121,20 @@ enum BlendHandover {
         return abs(position - (stopAt - fadeLead)) <= drift
     }
 
+    // A late wake-up at the splice (the sleep before it can wake hundreds of ms late) need not call the hand-over off:
+    // the spare was started on the host clock without us, and the old song and the blend play the same music for the
+    // first moments after the splice (gapless: the 1.0 s tail; AutoMix: the old song still at full level). So the fade
+    // may still go ahead up to `lateFadeMax` late, when the spare really is playing in step with the old song.
+    static let lateFadeMax = 0.5
+
+    // `late` = how far the old song is past the splice in its own time; `spareSeconds` = how far the spare has played
+    // past its own start. True when both are about the same (within `drift`) and the lateness is within the limit.
+    static func lateFadeOK(stopAt: Double, position: Double, spareSeconds: Double, sparePlaying: Bool) -> Bool {
+        let late = position - (stopAt - fadeLead)
+        guard sparePlaying, late.isFinite, spareSeconds.isFinite, late > drift, late <= lateFadeMax else { return false }
+        return abs(spareSeconds - late) <= drift
+    }
+
     // True when a song moved about as far as the clock did (a stalled or just-resumed song does not).
     static func keepsTime(moved: Double, passed: Double) -> Bool {
         guard moved.isFinite, passed > 0 else { return false }
