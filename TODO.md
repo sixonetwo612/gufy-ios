@@ -84,7 +84,7 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
     rerun could not launch the app: warm_sim.sh's `simctl terminate` hung (killed at 30 s) and the test's own terminate of
     that app hung too ("Failed to launch"). Fix in f4f2f56: warm_sim.sh kills the app by pid when terminate hangs.
     Shard 0 rerun with `rerun --failed`: green.
-  UI query stall after Settings opens: FIXED 2026-12-13 (see DONE below). Debug builds now have a main-thread watchdog
+  UI query stall after Settings opens: FIXED and merged 2026-12-13 (see DONE below). Debug builds now have a main-thread watchdog
   (Sources/App/MainThreadWatchdog.swift): stalls over 1 s go to gufy.log as "main stall: busy N ms, stack has: ax/swiftui/gufy"
   with main-thread stack samples (1, 3, 10, 30 s, then every 30 s) and "main stall: ended after N ms"; Settings opening logs
   "settings: appeared N ms after the tap". Findings (runs 49045554222 and 49050568167, only= the 4 Settings classes):
@@ -111,7 +111,7 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
   - FIX 2 (e3f1974): no push. SettingsView shows SettingsSearchView as an .overlay on the Settings page when showSearch; the toolbar button turns into a close button (xmark, id settingsSearchClose); the search view no longer sets a title. Check 49113635163 (only= AutoMix, Batch9b, Downloads, SettingsSearch, Friends, Import, EdgeLiquid; 14 tests): all pass first try, NO loops (every stall < 4.3 s, ≤ 376 layouts, ≤ 240/s).
   - Run 49105741793 also failed in shard 1 on "does not have a process ID" for ~7 min (sim flake, warm-up had run); not a loop.
   - Full runs on e3f1974: 49115610512 CLEAN, no loops in any shard. 49115621342 no loops either, but shard 1 failed: ImportUITests.testPagesOpenFromSettings went over its 3 min allowance (steps took 120 s; "Terminate xyz.gufy.player" hung 48 s; that runner's sim warm-up was also killed for time), so a slow runner, not a loop. GaplessHandoverSimTests.testPauseJustBeforeTheJoinThenPlay failed once in shard 3 (passed on retry).
-  - NEXT: one more clean full CI run (2nd for the merge bar), then merge next → main.
+  - DONE: full run 49123990221 clean, no loops (a few one-off failures passed on retry). Merged next → main 2026-12-13 (2c2afb4).
   FriendsUITests.swift:58 if it fails again.
   ListeningFactsUITests left as is: Stats has no search, and its one swipe (3-5 s) was not the cause. In run 48842898023 both tries
   froze AFTER tapping `yearReviewRow-2026`: every UI query timed out for 100+ s (app main thread busy); the same step took 0.2 s in
