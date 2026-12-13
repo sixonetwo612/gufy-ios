@@ -26,6 +26,8 @@ final class SettingsSearchUITests: XCTestCase {
 
         let field = element(app, "settingsSearchField")
         XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 20))
         field.typeText("equalizer")
 
         let result = element(app, "settingsSearchResult-sound.equalizer")

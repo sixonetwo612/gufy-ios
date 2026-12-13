@@ -61,13 +61,9 @@ struct SettingsSearchView: View {
         .velvetPlayerWash()
         .navigationTitle("Search settings")
         .navigationBarTitleDisplayMode(.inline)
-        // Bring the keyboard up only after the push has settled, and put it away before the page pops.
-        // A keyboard starting or ending inside a navigation transition stalled CI for 20-50 s
-        // (re-layout of the whole Settings list every frame; UIKeyboardTaskQueue waits). TODO.md, CI notes.
-        .task {
-            try? await Task.sleep(for: .milliseconds(500))
-            focused = true
-        }
+        // No auto-focus: the user taps the field. A keyboard starting or ending inside a navigation
+        // transition looped layout of the whole Settings sheet on CI for 10-70 s (TODO.md, CI notes).
+        // pick() still puts the keyboard away before the page pops.
     }
 
     private func pick(_ target: String) {

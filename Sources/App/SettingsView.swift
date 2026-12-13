@@ -80,8 +80,6 @@ struct SettingsView: View {
     @AppStorage(Batch8Keys.controlHaptics) private var controlHaptics = Batch8Keys.controlHapticsDefault
     @Environment(\.dismiss) private var dismiss
     @State private var showSearch = false
-    // Row to scroll to after a search pick; the list's ScrollViewReader watches it.
-    @State private var scrollTarget: String?
 
     // Version text, e.g. "v0.1.0 (build 12) abc1234".
     private var versionLine: String {
@@ -150,7 +148,6 @@ struct SettingsView: View {
         let _ = MainThreadWatchdog.shared.countEvent("SettingsView.body")
         NavigationStack {
             ScrollViewReader { proxy in
-            let _ = MainThreadWatchdog.shared.countEvent("SettingsView.scrollReader")
             List {
                 Section {
                     if let server = model.server {
@@ -779,15 +776,6 @@ struct SettingsView: View {
             }
             .navigationTitle("Settings")
             .onAppear { SettingsOpenTiming.mark("appeared") }
-            .onChange(of: scrollTarget) { _, id in
-                guard let id else { return }
-                scrollTarget = nil
-                scroll(to: id, with: proxy)
-            }
-            }
-            // Toolbar and search destination sit outside the ScrollViewReader: inside it, the destination
-            // captured `proxy` and was rebuilt with the reader, which looped layout at 2,000-3,800/s
-            // during the push on CI (TODO.md, CI notes).
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(action: { SettingsOpenTiming.mark("search tapped"); showSearch = true }) {
@@ -802,9 +790,10 @@ struct SettingsView: View {
                     showSearch = false
                     // Wait for the search page to close before scrolling.
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-                        scrollTarget = target
+                        scroll(to: target, with: proxy)
                     }
                 }
+            }
             }
         }
     }
