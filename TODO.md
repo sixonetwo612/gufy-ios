@@ -137,8 +137,19 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
   timing checks when the main thread was late, but a main-thread hold-up of 1 s+ on an idle machine still fails. QueueEdit drag retries
   up to 3 drags; AutoMix style test waits on state (allowance 240 s; runs 170-235 s, close to the cap). Queue remove test waits for the
   next song to reach the top (the row count never drops when only on-screen rows exist). Failures attach the element tree.
-  Open question: the 0.2-0.6 s main-thread blocks at hand-overs (log shows AVAudioSession "Hang Risk") may be the app calling
-  AVAudioSession on the main thread; if so, move it off and drop the main-late skip in the sim tests.
+  Gapless sim flakes, FIX ON TRIAL (2026-12-13, d182936 + 26981cd). After the layout-loop fix, GaplessHandoverSimTests still
+  failed first try in 2 of 4 full runs (49123990221 testAutoMixThenGaplessWithBothOn, 49115621342 testPauseJustBeforeTheJoinThenPlay).
+  Causes from the logs: (1) the join's background work sat 9-18 s in the low-priority (.utility) queue although making it took
+  <0.2 s, so it arrived with <4 s left and was dropped "late (stale)"; (2) activateSession() did setCategory+setActive on main at
+  every song start/play ("Hang Risk", a 1.2 s main hang in the hand-over window); (3) the whole simulator process freezing
+  (a zero-tolerance 2.5 s sleep woke 825 ms late with main idle): nothing to fix in the app.
+  Fixes: d182936 `OffMain.run(priority:)`; the gapless join, align and flat-file steps run .userInitiated, old-file clean-up after
+  the join; activateSession skips when already active (reset when an interruption begins or AudioSessionPolicy.apply() bumps
+  `generation`); new log lines `gapless start leftMs=` and `gapless made waitMs= totalMs=` (focused run 49130689140: made in
+  15-37 ms, waitMs=0). 26981cd: GaplessHandoverSimTests gets Blend's Heartbeat; its waits stretch by held-up time and the
+  three functional asserts XCTSkip when the runner was held up >= 300 ms (log line `HELDUP ms= worst=`), still fail on an
+  idle runner. Phone check: AutoMix/gapless changes and pause/play after a call or Siri still have sound (session re-activates).
+  Bar: 2 clean full runs on 26981cd or later. Runs:
 - UI tests are retried once on failure (`-retry-tests-on-failure -test-iterations 2` in build.yml, 2026-12-01): the CI simulator stalls now and then (late keyboard, slow first query). A test that fails twice in a row is a real fault. If one test keeps needing the retry, fix that test.
 - A test that hits the 3-minute limit is skipped by Xcode's own retry, so `Config/ci/timed_out_tests.py` reruns just those once (2026-12-02). It does nothing if any other test failed.
 
@@ -149,6 +160,7 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
 - Job limit is 75 minutes: a full run plus one rerun went over 45.
 
 ## For Zima
+- Audio session change 2026-12-13 (`next` d182936, not yet released): the app now sets up the audio session once instead of at every song. Phone check: take a call or use Siri while music plays, then press play: the sound comes back. Record a take (Sing and record), stop, play a song: normal sound, not the recording mode.
 - Batch 8 built 2026-12-09 (`next`, not yet released). Phone checks: island sleep countdown, up next and lyric line in the big island (height not clipped);
   lyrics on the lock screen follow the song; big home widget and lock-screen mood button look right and start a mix; swipe the cover sideways to skip
   (must not fight double-tap, hold menu, pull-down); up next strip, beat pulse, mix point tick; Home shelves (Unreleased, mood tiles, albums not finished,
