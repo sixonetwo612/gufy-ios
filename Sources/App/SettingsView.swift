@@ -149,15 +149,6 @@ struct SettingsView: View {
         NavigationStack {
             ScrollViewReader { proxy in
             List {
-                // Search sits in the list, not the nav bar: with a toolbar button, pushing the search page
-                // re-synced the bar every frame and looped layout on CI for 5-70 s (TODO.md, CI notes).
-                Section {
-                    Button(action: { SettingsOpenTiming.mark("search tapped"); showSearch = true }) {
-                        Label("Search settings", systemImage: "magnifyingglass")
-                            .foregroundColor(Velvet.Color.muted)
-                    }
-                    .accessibilityIdentifier("settingsSearchButton")
-                }
                 Section {
                     if let server = model.server {
                         LabeledContent("Server", value: server.name)
@@ -785,6 +776,15 @@ struct SettingsView: View {
             }
             .navigationTitle("Settings")
             .onAppear { SettingsOpenTiming.mark("appeared") }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(action: { SettingsOpenTiming.mark("search tapped"); showSearch = true }) {
+                        Image(systemName: "magnifyingglass")
+                    }
+                    .accessibilityLabel("Search settings")
+                    .accessibilityIdentifier("settingsSearchButton")
+                }
+            }
             .navigationDestination(isPresented: $showSearch) {
                 SettingsSearchView(resolve: { jumpTarget(for: $0) }) { target in
                     showSearch = false

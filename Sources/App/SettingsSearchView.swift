@@ -9,6 +9,9 @@ struct SettingsSearchView: View {
 
     @State private var text = ""
     @FocusState private var focused: Bool
+    // The real TextField appears only once the field is tapped: a TextField built during the push
+    // looped layout of the whole sheet on CI for 5-100 s (TODO.md, CI notes).
+    @State private var editing = false
 
     private var results: [(entry: SettingsEntry, target: String)] {
         return SettingsIndex.search(text).compactMap { entry in
@@ -61,9 +64,7 @@ struct SettingsSearchView: View {
         .velvetPlayerWash()
         .navigationTitle("Search settings")
         .navigationBarTitleDisplayMode(.inline)
-        // No auto-focus: the user taps the field. A keyboard starting or ending inside a navigation
-        // transition looped layout of the whole Settings sheet on CI for 10-70 s (TODO.md, CI notes).
-        // pick() still puts the keyboard away before the page pops.
+        // No auto-focus during the push; pick() puts the keyboard away before the page pops.
     }
 
     private func pick(_ target: String) {
@@ -76,13 +77,25 @@ struct SettingsSearchView: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
                 .foregroundColor(Velvet.Color.muted)
-            TextField("Search settings", text: $text)
-                .focused($focused)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .submitLabel(.search)
-                .foregroundColor(Velvet.Color.text)
+            if editing {
+                TextField("Search settings", text: $text)
+                    .focused($focused)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                    .foregroundColor(Velvet.Color.text)
+                    .accessibilityIdentifier("settingsSearchField")
+                    .onAppear { focused = true }
+            } else {
+                Button(action: { editing = true }) {
+                    Text("Search settings")
+                        .foregroundColor(Velvet.Color.muted)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
                 .accessibilityIdentifier("settingsSearchField")
+            }
             if !text.isEmpty {
                 Button(action: { text = "" }) {
                     Image(systemName: "xmark.circle.fill")
