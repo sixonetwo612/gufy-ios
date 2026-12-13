@@ -17,6 +17,7 @@ final class MainThreadWatchdog {
     private var pendingSince: UInt64?   // when the unanswered ping was sent (ns), guarded by lock
     private var answeredAt: UInt64 = 0  // when main last answered a ping (ns), guarded by lock
     private var mainPort: mach_port_t = 0
+    private var mainPthread: pthread_t?   // pthread_main_thread_np is not available on iOS
     private var started = false
     private var samplesLeft = 40        // stack samples per launch, keeps gufy.log small
 
@@ -27,6 +28,7 @@ final class MainThreadWatchdog {
         guard !started else { return }
         started = true
         mainPort = mach_thread_self()
+        mainPthread = pthread_self()
         let thread = Thread { [unowned self] in self.run() }
         thread.name = "gufy.watchdog"
         thread.qualityOfService = .userInitiated
@@ -122,7 +124,7 @@ final class MainThreadWatchdog {
     private func mainStack() -> [UInt] {
         #if arch(arm64)
         let port = mainPort
-        let mainThread = pthread_main_thread_np()
+        guard let mainThread = mainPthread else { return [] }
         let stackTop = UInt(bitPattern: pthread_get_stackaddr_np(mainThread))
         let stackBottom = stackTop - UInt(pthread_get_stacksize_np(mainThread))
         let mask: UInt = 0x0000_7FFF_FFFF_FFFF  // drops pointer-auth bits
