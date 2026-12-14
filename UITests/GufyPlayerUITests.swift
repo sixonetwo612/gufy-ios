@@ -124,6 +124,8 @@ final class GufyPlayerUITests: XCTestCase {
         app.buttons["miniPlayerOpen"].firstMatch.tap()
         XCTAssertTrue(element(app, "nowPlayingTitle").waitForExistence(timeout: 30))
         XCTAssertTrue(element(app, "progressSlider").waitForExistence(timeout: 30))
+        // It must be a real slider, not an Alert (an Alert triggers slow UI interruption handling on every tap).
+        XCTAssertTrue(app.sliders["progressSlider"].exists)
         sleep(1)
         attachScreenshot(named: "14-now-playing")
         // The More sheet holds shuffle, repeat, like, song info and the rest.
