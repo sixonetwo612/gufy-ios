@@ -184,6 +184,18 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
     the app ("does not have a process ID", AlbumCardUITests + AltCoverUITests on both tries); shard 0 hung to the 60-min job
     limit with no log (usually 27 min). `rerun --failed`: both green, no first-try fails. Clean count: 2 of 2 -> merged into main.
     Watch: if shard 0 hangs to 60 min again, it is a real hang (no log is kept when the job is killed).
+- Queue drag / AutoMix style flakes (DONE 2026-12-14, 9391372). Both tests already attached element trees on failure.
+  QueueEditUITests.testDragASongToAnotherPlaceInNextUp: the FIRST drag missed in 9 of 9 full runs (49123990221..49214149773,
+  tree after the miss = order unchanged); the test only passed thanks to its own 3-drag loop, and in 49214149773 drag 2 missed
+  too and the test hit 3 min. App log had no drop at all, so the drag never started: in a freshly launched app the first lift
+  starts late and the 1 s press began moving before the row was picked up. Fix: press 3 s before moving. The app now logs each
+  drop (`queue drop moved= target= position=` in gufy.log). AutoMixSettingsUITests.testAutoMixStylePages: passed first try in
+  all 8 full runs since the Settings layout-loop fix (e3f1974); its old failures were that loop. Proof, only=both classes:
+  49231083618 + 49231092892 (2f0dfa7, 3 s on drag 1 only) and 49234162717 + 49234172278 (9391372): all green first try,
+  drag worked on attempt 1 every time, AutoMix style 84-104 s of 240 s, no style-menu retries. Note for `only=`: UI test
+  classes need the GufyPlayerUITests/ prefix, or they are looked up in GufyPlayerTests and nothing runs.
+  Side note: XCTest sees Now Playing's `progressSlider` as an Alert and runs the interruption handler on every tap there
+  (~1.5 s each); worth fixing if Now Playing taps keep stalling.
 - UI tests are retried once on failure (`-retry-tests-on-failure -test-iterations 2` in build.yml, 2026-12-01): the CI simulator stalls now and then (late keyboard, slow first query). A test that fails twice in a row is a real fault. If one test keeps needing the retry, fix that test.
 - A test that hits the 3-minute limit is skipped by Xcode's own retry, so `Config/ci/timed_out_tests.py` reruns just those once (2026-12-02). It does nothing if any other test failed.
 
@@ -201,7 +213,7 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
   on this day refreshes after plays); listening clock bars centred; even volume by ear (loud and quiet songs, AutoMix blend glides over 1 s, no clicks);
   Downloads "Kept automatically" (liked + recent N, a failed download retries); button haptics on/off; VoiceOver by ear (sleep timer reads
   "12 minutes left" without the raw digits, cover rotor has Next/Previous song, mood button hint, "Up next:" not too repetitive).
-  Flaky UI tests: AutoMixSettingsUITests (Natural option) and QueueEditUITests drag fail first try and pass on Xcode's retry; need a hierarchy dump to fix.
+  Flaky UI tests: DONE 2026-12-14 (see CI notes, "Queue drag / AutoMix style flakes").
 - Leftovers cleared 2026-12-08 (branches `lo-queue` + `lo-party` merged into `next`, full CI 48121462088 green; released with the lyric fix in the main build after it). Phone checks:
   More like this > Play closes the More sheet. Party: skip a guest's song at once, and swipe another out of Up next: both leave the guests' list within 3 s.
   Back up settings > change the equalizer or theme > Restore: it changes back at once, no reopen. Search a word with no library lyric hits: no gap under the sections.
