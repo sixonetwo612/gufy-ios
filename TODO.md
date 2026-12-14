@@ -167,6 +167,9 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
   gufy.log `woke late` lines show how often it happens on the phone. Still flaky (pre-existing, not this):
   BlendHandoverSimTests.testPauseSeekAndSkipJustBeforeASplice failed try 1 in 49177208646 (`automix handover late
   leftMs=-2099` after resume; no `woke late`). Bar: 2 clean full runs on 7bfdf56 or later. Runs:
+  - 49179501208 (d848150): green, gapless/blend sims passed first try, `woke late` 192/284 ms, HELDUP 0, timings skipped 0.
+    First-try UI fails (retried green, unrelated): GufyAccountUITests.testGufyAccountPage (132 s), ArtistExtrasUITests.testArtistPageShowsFansLineAndShelf.
+    Clean count: 1 of 2. Also covers d331f62 (stem masks kept with downloads, Phase 7).
 - UI tests are retried once on failure (`-retry-tests-on-failure -test-iterations 2` in build.yml, 2026-12-01): the CI simulator stalls now and then (late keyboard, slow first query). A test that fails twice in a row is a real fault. If one test keeps needing the retry, fix that test.
 - A test that hits the 3-minute limit is skipped by Xcode's own retry, so `Config/ci/timed_out_tests.py` reruns just those once (2026-12-02). It does nothing if any other test failed.
 
