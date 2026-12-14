@@ -2273,8 +2273,16 @@ final class PlayerModel: ObservableObject {
             try? await Task.sleep(for: .seconds(BlendHandover.fadeWait(plannedHost: planned, now: hostNow())), tolerance: .zero)
             guard alive() else { return }
             // 4. Still where the plan expects it, and the blend still fine?
-            let onPlan = player.currentItem === out && isPlaying && state.item.status == .readyToPlay
-                && BlendHandover.onPlan(stopAt: target, position: out.currentTime().seconds)
+            let still = player.currentItem === out && isPlaying && state.item.status == .readyToPlay
+            let woke = out.currentTime().seconds
+            var onPlan = still && BlendHandover.onPlan(stopAt: target, position: woke)
+            if still, !onPlan, BlendHandover.lateFadeOK(stopAt: target, position: woke,
+                                                         spareSeconds: state.spare.currentTime().seconds - join,
+                                                         sparePlaying: state.spare.rate != 0) {
+                // Woke late, but the spare started on time and is in step: fade now (same music on both).
+                Log.shared.write("\(queued.gapless ? "gapless" : "automix") handover woke late byMs=\(Int((woke - target) * 1000))")
+                onPlan = true
+            }
             if !onPlan {
                 // Call the start off and plan again from where the old song really is.
                 state.spare.pause()

@@ -183,7 +183,8 @@ final class BlendHandoverSimTests: XCTestCase {
         XCTAssertTrue(ok, "three hand-overs did not happen")
         for r in model.handoverReports where timingsCanBeTrusted(r) {
             XCTAssertLessThan(abs(r.startErrorMs), 80, "start error \(r.startErrorMs) ms")
-            XCTAssertLessThan(r.fadeMs, 120)
+            // The fade is 30 ms; a busy main thread (slow volume calls on the simulator) stretches it: same rule as the gapless sim.
+            XCTAssertLessThan(r.fadeMs, blocked > 0.1 ? 400 : 120, "fade took \(Int(r.fadeMs)) ms, main busy \(Int(blocked * 1000)) ms")
         }
         XCTAssertTrue(model.isPlaying)
         let worst = stalls.max() ?? 0

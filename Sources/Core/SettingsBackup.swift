@@ -103,6 +103,7 @@ enum SettingsBackup {
         "downloads.mobileQuality",
         "downloads.mobileData",
         "downloads.offline",
+        "downloads.keepMasks",
         "playbackQuality",
         "playback.crossfade",
         "playback.gapless",
