@@ -90,8 +90,10 @@ final class QueueEditUITests: XCTestCase {
             waitForRowToSettle(rows.element(boundBy: 0))
             let start = rows.element(boundBy: 0).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             let end = rows.element(boundBy: 2).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
-            start.press(forDuration: 1.0, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 1.0)
-            if waitForNewOrder(app, differentFrom: before, seconds: 6) { break }
+            // Experiment: hold longer on the first try (the first lift in a fresh app may start late).
+            print("DRAG attempt \(attempt) start \(Date())")
+            start.press(forDuration: attempt == 1 ? 3.0 : 1.0, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 1.0)
+            if waitForNewOrder(app, differentFrom: before, seconds: 6) { print("DRAG attempt \(attempt) worked"); break }
             print("DRAG attempt \(attempt) did not change the order")
             attachTree(app, named: "queue-after-drag-attempt-\(attempt)")
         }
