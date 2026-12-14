@@ -194,8 +194,10 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
   49231083618 + 49231092892 (2f0dfa7, 3 s on drag 1 only) and 49234162717 + 49234172278 (9391372): all green first try,
   drag worked on attempt 1 every time, AutoMix style 84-104 s of 240 s, no style-menu retries. Note for `only=`: UI test
   classes need the GufyPlayerUITests/ prefix, or they are looked up in GufyPlayerTests and nothing runs.
-  Side note: XCTest sees Now Playing's `progressSlider` as an Alert and runs the interruption handler on every tap there
-  (~1.5 s each); worth fixing if Now Playing taps keep stalling.
+  Side note FIXED 2026-12-14 (fd37bae): XCTest saw Now Playing's `progressSlider` as an Alert (plain element + adjustable
+  action) and ran the interruption handler on taps there (~1 s each). Now an `.accessibilityRepresentation { Slider }` with the
+  same label/value/id/±10 s action; GufyPlayerUITests asserts `app.sliders["progressSlider"]`. Focused run 49359959936 green,
+  0 `Invoking UI interruption monitors` lines (was 3).
 - UI tests are retried once on failure (`-retry-tests-on-failure -test-iterations 2` in build.yml, 2026-12-01): the CI simulator stalls now and then (late keyboard, slow first query). A test that fails twice in a row is a real fault. If one test keeps needing the retry, fix that test.
 - A test that hits the 3-minute limit is skipped by Xcode's own retry, so `Config/ci/timed_out_tests.py` reruns just those once (2026-12-02). It does nothing if any other test failed.
 
@@ -206,6 +208,7 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
 - Job limit is 75 minutes: a full run plus one rerun went over 45.
 
 ## For Zima
+- Position bar as a slider 2026-12-14 (`next` fd37bae, not yet released). Phone check with VoiceOver: Now Playing's position bar reads "Song position, 0:42 of 4:00, slider"; swipe up/down moves 10 s; dragging the bar by finger works as before.
 - Audio session change 2026-12-13 (`next` d182936, not yet released): the app now sets up the audio session once instead of at every song. Phone check: take a call or use Siri while music plays, then press play: the sound comes back. Record a take (Sing and record), stop, play a song: normal sound, not the recording mode.
 - Batch 8 built 2026-12-09 (`next`, not yet released). Phone checks: island sleep countdown, up next and lyric line in the big island (height not clipped);
   lyrics on the lock screen follow the song; big home widget and lock-screen mood button look right and start a mix; swipe the cover sideways to skip
