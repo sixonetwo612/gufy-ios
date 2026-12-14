@@ -158,7 +158,7 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
   shown-position check still ran) -> that check now only runs when timingsCanBeTrusted. Other first-try fails (retried green,
   unrelated): SidewaysUITests, FriendsUITests addFriend, Batch9aScreenshot altCovers (177 s), StorageUITests. Watch: if the late-join
   or both-on test skips in most runs, the skip hides a real fault; grep test.log for `HELDUP` and `timings skipped`.
-  Late wake at the splice (2026-12-13, 3d66671 + 7bfdf56, ON TRIAL): full run 49167736179 (d331f62) failed
+  Late wake at the splice (2026-12-13, 3d66671 + 7bfdf56, PROVEN, merged into main 2026-12-14): full run 49167736179 (d331f62) failed
   testThreeGaplessChangesInARow on both tries: the sleep before the splice woke 300-600 ms late (`handover late leftMs=-461`),
   so the join was dropped although the spare had started on time. Fix: `BlendHandover.lateFadeOK` lets the fade go ahead up to
   0.5 s late when the spare is playing in step with the old song (both play the same music then); log `handover woke late byMs=`.
@@ -179,6 +179,11 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
     Watch: main frozen 1-3.6 s at a hand-over keeps showing up on CI (also 49134128060, 49149017881). If it ever shows on
     the phone (gufy.log), suspect the 5 ms volume steps on the main thread (AVPlayer.volume can block on the audio service);
     an AVAudioMix volume ramp would take them off the main thread.
+  - 49214149773 (5f526ef): CLEAN for the sims: all 10 gapless/blend sims passed first try, `woke late` 0, HELDUP 0, one blend
+    hand-over's timings skipped (held up, fade 183 ms). Attempt 1 red on runner trouble only: shard 3 simulator could not launch
+    the app ("does not have a process ID", AlbumCardUITests + AltCoverUITests on both tries); shard 0 hung to the 60-min job
+    limit with no log (usually 27 min). `rerun --failed`: both green, no first-try fails. Clean count: 2 of 2 -> merged into main.
+    Watch: if shard 0 hangs to 60 min again, it is a real hang (no log is kept when the job is killed).
 - UI tests are retried once on failure (`-retry-tests-on-failure -test-iterations 2` in build.yml, 2026-12-01): the CI simulator stalls now and then (late keyboard, slow first query). A test that fails twice in a row is a real fault. If one test keeps needing the retry, fix that test.
 - A test that hits the 3-minute limit is skipped by Xcode's own retry, so `Config/ci/timed_out_tests.py` reruns just those once (2026-12-02). It does nothing if any other test failed.
 
