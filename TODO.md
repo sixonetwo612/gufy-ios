@@ -122,6 +122,8 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
   render X ms, save Y ms`. Run 48988425729: CLEAN; testStatsMilestonesAndYearReview passed first try (36 s), review loaded in
   152 ms, no share render on open. Saves on CI take up to 1.8 s (they were on main before). Unproven until a few more runs pass:
   the freeze only happened in some runs. If it comes back, read gufy.log in that shard first.
+  Run 49479730295 (ae6848f, focused ListeningFactsUITests, 2026-12-15): green first try, all 4 shards; review loaded in 206 ms,
+  no share render on open. That is 2 clean runs; keep watching in full runs.
   Retry step: `simctl shutdown` is async, so warm_sim.sh's boot may race it.
 - Sharded CI (2026-12-11, branches `ci-shards` + `ci-flaky` merged into `next`): build once (build-for-testing), 4 test shards in parallel
   (`Config/ci/shard_tests.py`, balanced by `Config/ci/test_times.json`; the last shard runs everything not given to the others, so new
