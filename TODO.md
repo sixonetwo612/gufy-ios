@@ -167,6 +167,7 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
   gufy.log `woke late` lines show how often it happens on the phone. Still flaky (pre-existing, not this):
   BlendHandoverSimTests.testPauseSeekAndSkipJustBeforeASplice failed try 1 in 49177208646 (`automix handover late
   leftMs=-2099` after resume; no `woke late`). Bar: 2 clean full runs on 7bfdf56 or later. Runs:
+  FIXED 2026-12-15 (a8a8aca): the test paused with the soft fade, which keeps the song playing 0.25 s+ after pause(); on a starved runner it passed the splice while the hand-over was cancelled, so resume correctly dropped it as late. Test now uses pause(soft: false). Focused runs 49474014092, 49474017063, 49474020129 green, first try each. App code unchanged.
   - 49179501208 (d848150): green, gapless/blend sims passed first try, `woke late` 192/284 ms, HELDUP 0, timings skipped 0.
     First-try UI fails (retried green, unrelated): GufyAccountUITests.testGufyAccountPage (132 s), ArtistExtrasUITests.testArtistPageShowsFansLineAndShelf.
     Clean count: 1 of 2. Also covers d331f62 (stem masks kept with downloads, Phase 7).
