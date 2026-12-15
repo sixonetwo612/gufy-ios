@@ -201,6 +201,8 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
   action) and ran the interruption handler on taps there (~1 s each). Now an `.accessibilityRepresentation { Slider }` with the
   same label/value/id/±10 s action; GufyPlayerUITests asserts `app.sliders["progressSlider"]`. Focused run 49359959936 green,
   0 `Invoking UI interruption monitors` lines (was 3).
+  Full-run proof of a8a8aca (PauseSeek) + year-review fix (2026-12-15, c412e79): 49482311068 needed one shard-3 rerun
+  (cause not found, logs gone; passed attempt 2); 49493757284 was green first try, no retries, all 4 shards.
 - UI tests are retried once on failure (`-retry-tests-on-failure -test-iterations 2` in build.yml, 2026-12-01): the CI simulator stalls now and then (late keyboard, slow first query). A test that fails twice in a row is a real fault. If one test keeps needing the retry, fix that test.
 - A test that hits the 3-minute limit is skipped by Xcode's own retry, so `Config/ci/timed_out_tests.py` reruns just those once (2026-12-02). It does nothing if any other test failed.
 
