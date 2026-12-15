@@ -201,7 +201,7 @@ final class BlendHandoverSimTests: XCTestCase {
         model.seek(to: stopAt - 2.5)
         let near1 = await wait(10) { self.model.elapsed() >= self.stopAt - 1.3 }
         XCTAssertTrue(near1)
-        model.pause()
+        model.pause(soft: false)
         try await Task.sleep(nanoseconds: 1_500_000_000)
         XCTAssertEqual(model.handoverReports.count, 0)
         XCTAssertEqual(model.currentTrack?.key, first)
