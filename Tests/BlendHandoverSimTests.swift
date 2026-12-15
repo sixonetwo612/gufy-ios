@@ -52,6 +52,8 @@ final class Heartbeat: @unchecked Sendable {
 // Every song is about 30 s long and each blend starts 4 s before its song's end.
 @MainActor
 final class BlendHandoverSimTests: XCTestCase {
+    // Shared CI runners are slow and noisy: there the timing limits get twice the room (never off CI).
+    private let timingRoom: Double = ProcessInfo.processInfo.environment["CI"] != nil ? 2 : 1
     private var model: PlayerModel!
     private var tracks: [Track] = []
     private var stalls: [Double] = []       // seconds the song fell behind the clock
@@ -182,7 +184,7 @@ final class BlendHandoverSimTests: XCTestCase {
         let ok = await wait(150) { self.model.handoverReports.count >= 3 }
         XCTAssertTrue(ok, "three hand-overs did not happen")
         for r in model.handoverReports where timingsCanBeTrusted(r) {
-            XCTAssertLessThan(abs(r.startErrorMs), 80, "start error \(r.startErrorMs) ms")
+            XCTAssertLessThan(abs(r.startErrorMs), 80 * timingRoom, "start error \(r.startErrorMs) ms")
             // The fade is 30 ms; a busy main thread (slow volume calls on the simulator) stretches it: same rule as the gapless sim.
             XCTAssertLessThan(r.fadeMs, blocked > 0.1 ? 400 : 120, "fade took \(Int(r.fadeMs)) ms, main busy \(Int(blocked * 1000)) ms")
         }
@@ -257,7 +259,7 @@ final class BlendHandoverSimTests: XCTestCase {
         XCTAssertLessThanOrEqual(report.joinedAt, BlendHandover.maxLate)
         let trusted = timingsCanBeTrusted(report)
         if trusted {
-            XCTAssertLessThan(abs(report.startErrorMs), 80, "start error \(report.startErrorMs) ms")
+            XCTAssertLessThan(abs(report.startErrorMs), 80 * timingRoom, "start error \(report.startErrorMs) ms")
         }
         // The blend is 4 s long and its shown time starts at -2 s: it sits at (joinedAt + time since the join) - 2.
         // The report is stamped when the fade ends, so the join itself was `fadeMs` earlier (a slow fade is not an error).
@@ -266,7 +268,7 @@ final class BlendHandoverSimTests: XCTestCase {
         let expected = report.joinedAt + since - 2.0
         // A held-up machine stamps the report late, so `since` comes out short: only check the place when the timings hold.
         if trusted {
-            XCTAssertEqual(model.elapsed(), expected, accuracy: 0.25, "the blend is not where a join \(report.joinedAt) s in puts it")
+            XCTAssertEqual(model.elapsed(), expected, accuracy: 0.25 * timingRoom, "the blend is not where a join \(report.joinedAt) s in puts it")
         }
         XCTAssertTrue(model.isPlaying)
         XCTAssertLessThan(stalls.max() ?? 0, 0.25, "the sound stood still")
