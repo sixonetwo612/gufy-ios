@@ -3,6 +3,7 @@
 Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN.md`.
 
 ## CI notes
+- 2026-12-16: full run 49691253128 GREEN on next (79562f8), attempt 1, no 'Iteration 2' retries. Fixes: d6e974e (BlendHandover pause/seek poll + skip on stall, FriendsModel add-message race, SettingsJump keyboard focus), 79562f8 (SimWarmUp.swift + build.yml warm-up step, Gapless sim skip on dropped blend). Earlier runs 49665754669 (runners cancelled), 49674013770 and 49682380363 failed on flakes. One clean run only; a second would confirm.
 - Sharded CI merged into main 2026-12-11 (user's choice; about 1 run in 2 still fails one shard on a random slow UI query).
   When a shard fails: `gh run rerun <run id> --failed -R sixonetwo612/gufy-ios` (re-runs only that shard; publish then follows).
   Settings-swipe clean-up (2026-12-11): proven on CI and merged into main 2026-12-12. AutoMixUITests, AutoMixSettingsUITests,
