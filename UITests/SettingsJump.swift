@@ -26,7 +26,14 @@ extension XCTestCase {
         field.tap()
         let input = app.textFields["settingsSearchField"]
         if !input.waitForExistence(timeout: 20) { attachTree("no-search-input") }
-        if !app.keyboards.firstMatch.waitForExistence(timeout: 20) { attachTree("no-keyboard") }
+        // The field is meant to take focus by itself, but on a slow runner it sometimes does not: tap it again
+        // (up to 3 times) until the keyboard is up, so typeText has a focused field.
+        var attempts = 0
+        while !app.keyboards.firstMatch.waitForExistence(timeout: 5) && attempts < 3 {
+            input.tap()
+            attempts += 1
+        }
+        if !app.keyboards.firstMatch.exists { attachTree("no-keyboard") }
         input.typeText(search)
         let result = any("settingsSearchResult-\(resultId)")
         if !result.waitForExistence(timeout: 20) { attachTree("no-search-result") }
