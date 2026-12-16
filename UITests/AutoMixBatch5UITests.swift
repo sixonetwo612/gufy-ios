@@ -20,7 +20,7 @@ final class AutoMixBatch5UITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex", "-FakeAutoMix"]
         app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
-        app.launch()
+        app.launchRetrying()
         return app
     }
 

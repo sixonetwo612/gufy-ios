@@ -19,7 +19,7 @@ final class GufyPlayerUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex"]
         app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
-        app.launch()
+        app.launchRetrying()
         return app
     }
 
@@ -330,7 +330,7 @@ final class GufyPlayerUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex", "-np.background", "black"]
         app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
-        app.launch()
+        app.launchRetrying()
         XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 60))
         tapTab(app, "Albums")
         let albumCell = element(app, "albumCell")
@@ -440,7 +440,7 @@ final class GufyPlayerUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-FakeSignIn"]
         app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
-        app.launch()
+        app.launchRetrying()
 
         XCTAssertTrue(element(app, "pinCode").waitForExistence(timeout: 20))
         XCTAssertTrue(element(app, "openPlexPage").exists)

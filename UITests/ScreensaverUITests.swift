@@ -16,7 +16,7 @@ final class ScreensaverUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex", "-ScreensaverAfterSeconds", "3", "-PretendCharging"]
         app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
-        app.launch()
+        app.launchRetrying()
 
         XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 30))
         let inBar = app.tabBars.buttons["Albums"]

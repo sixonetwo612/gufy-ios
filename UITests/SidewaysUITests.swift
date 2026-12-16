@@ -27,7 +27,7 @@ final class SidewaysUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex"] + extra
         app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
-        app.launch()
+        app.launchRetrying()
         XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 60))
         let inBar = app.tabBars.buttons["Albums"]
         if inBar.waitForExistence(timeout: 5) { inBar.tap() } else { app.buttons["Albums"].firstMatch.tap() }
@@ -75,7 +75,7 @@ final class SidewaysUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex"]
         app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
-        app.launch()
+        app.launchRetrying()
         XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 60))
         XCUIDevice.shared.orientation = .landscapeLeft
         Thread.sleep(forTimeInterval: 1.5)
