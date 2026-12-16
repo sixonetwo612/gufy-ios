@@ -22,7 +22,7 @@ final class PlaylistEditUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex", "-OpenPage", "playlist:p1"]
         app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
-        app.launch()
+        app.launchRetrying()
         // The page opens on the Playlists tab with a playlist inside; go back to the list.
         XCTAssertTrue(element(app, "playlistMenu").waitForExistence(timeout: 60))
         app.navigationBars.buttons.element(boundBy: 0).tap()

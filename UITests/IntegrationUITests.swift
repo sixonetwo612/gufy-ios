@@ -20,7 +20,7 @@ final class IntegrationUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex"]
         app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
-        app.launch()
+        app.launchRetrying()
         XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 60))
         let inBar = app.tabBars.buttons["Albums"]
         if inBar.waitForExistence(timeout: 5) { inBar.tap() } else { app.buttons["Albums"].firstMatch.tap() }
@@ -48,7 +48,7 @@ final class IntegrationUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex"]
         app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
-        app.launch()
+        app.launchRetrying()
         let settings = element(app, "settingsButton")
         XCTAssertTrue(settings.waitForExistence(timeout: 60))
         settings.tap()

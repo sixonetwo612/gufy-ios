@@ -10,7 +10,7 @@ final class LibrarySortUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex"]
         app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
-        app.launch()
+        app.launchRetrying()
         app.tabBars.buttons["Albums"].tap()
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "albumSortMenu").firstMatch
             .waitForExistence(timeout: 60))

@@ -52,7 +52,7 @@ final class AutoMixUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex", "-FakeAutoMix", "-FakeShortSongs"]
         app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
-        app.launch()
+        app.launchRetrying()
         startPlaying(app)
         let title = element(app, "nowPlayingTitle")
         let before = title.label
@@ -87,7 +87,7 @@ final class AutoMixUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex", "-FakeAutoMix"]
         app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
-        app.launch()
+        app.launchRetrying()
 
         let settings = element(app, "settingsButton")
         XCTAssertTrue(settings.waitForExistence(timeout: 20))

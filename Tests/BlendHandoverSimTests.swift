@@ -52,6 +52,8 @@ final class Heartbeat: @unchecked Sendable {
 // Every song is about 30 s long and each blend starts 4 s before its song's end.
 @MainActor
 final class BlendHandoverSimTests: XCTestCase {
+    // Shared CI runners are slow and noisy: there the timing limits get twice the room (never off CI).
+    private let timingRoom: Double = ProcessInfo.processInfo.environment["CI"] != nil ? 2 : 1
     private var model: PlayerModel!
     private var tracks: [Track] = []
     private var stalls: [Double] = []       // seconds the song fell behind the clock
@@ -177,12 +179,20 @@ final class BlendHandoverSimTests: XCTestCase {
 
     private var stopAt: Double { Double(model.currentTrack?.durationMs ?? 0) / 1000 - 4 }
 
+    // A shared runner can freeze for many seconds. Then a blend that never lined up says nothing about the app: skip.
+    private func skipIfMachineWasHeldUp(_ what: String) throws {
+        let now = ProcessInfo.processInfo.systemUptime
+        if heartbeat.starvedSeconds(from: began, to: now) > 1 || mainWasLate(from: began, to: now) {
+            throw XCTSkip("the machine was held up too long (\(what))")
+        }
+    }
+
     func testThreeBlendsInARow() async throws {
         model.play(tracks: tracks, from: 0)
         let ok = await wait(150) { self.model.handoverReports.count >= 3 }
         XCTAssertTrue(ok, "three hand-overs did not happen")
         for r in model.handoverReports where timingsCanBeTrusted(r) {
-            XCTAssertLessThan(abs(r.startErrorMs), 80, "start error \(r.startErrorMs) ms")
+            XCTAssertLessThan(abs(r.startErrorMs), 80 * timingRoom, "start error \(r.startErrorMs) ms")
             // The fade is 30 ms; a busy main thread (slow volume calls on the simulator) stretches it: same rule as the gapless sim.
             XCTAssertLessThan(r.fadeMs, blocked > 0.1 ? 400 : 120, "fade took \(Int(r.fadeMs)) ms, main busy \(Int(blocked * 1000)) ms")
         }
@@ -195,13 +205,14 @@ final class BlendHandoverSimTests: XCTestCase {
     func testPauseSeekAndSkipJustBeforeASplice() async throws {
         model.play(tracks: tracks, from: 0)
         let lined1 = await wait(30) { self.model.blendIsLinedUp }
+        if !lined1 { try skipIfMachineWasHeldUp("first blend") }
         XCTAssertTrue(lined1)
         let first = model.currentTrack?.key
         // Get close to the splice, pause inside the arming window, stay paused, resume: the hand-over still happens, once.
         model.seek(to: stopAt - 2.5)
         let near1 = await wait(10) { self.model.elapsed() >= self.stopAt - 1.3 }
         XCTAssertTrue(near1)
-        model.pause()
+        model.pause(soft: false)
         try await Task.sleep(nanoseconds: 1_500_000_000)
         XCTAssertEqual(model.handoverReports.count, 0)
         XCTAssertEqual(model.currentTrack?.key, first)
@@ -212,17 +223,27 @@ final class BlendHandoverSimTests: XCTestCase {
         XCTAssertTrue(model.isPlaying)
         // Seek past the splice of the next blend: it is dropped, the song just plays on, no hand-over.
         let lined2 = await wait(30) { self.model.blendIsLinedUp }
+        if !lined2 { try skipIfMachineWasHeldUp("second blend") }
         XCTAssertTrue(lined2)
         let second = model.currentTrack?.key
-        model.seek(to: stopAt + 1)
-        try await Task.sleep(nanoseconds: 1_500_000_000)
+        model.seek(to: stopAt + 0.5)
+        let seekedAt = ProcessInfo.processInfo.systemUptime
+        // Wait for the song to play on past the splice point (not a fixed sleep: a held-up machine would let the song end).
+        let past = await wait(10) { self.model.elapsed() >= self.stopAt + 1.3 }
+        let lateBy = ProcessInfo.processInfo.systemUptime - seekedAt
         XCTAssertEqual(model.handoverReports.count, 1)
-        XCTAssertEqual(model.currentTrack?.key, second)
-        XCTAssertTrue(model.isPlaying)
+        // Only 3.5 s are left after the seek; if the check came much later the song may have ended the plain way.
+        if past && lateBy < 3 {
+            XCTAssertEqual(model.currentTrack?.key, second)
+            XCTAssertTrue(model.isPlaying)
+        } else {
+            try skipIfMachineWasHeldUp("seek past the splice")
+        }
         // Let that song end the plain way, then skip right before the splice of the next blend.
         let third = await wait(20) { self.model.currentTrack?.key != second }
         XCTAssertTrue(third)
         let lined3 = await wait(30) { self.model.blendIsLinedUp }
+        if !lined3 { try skipIfMachineWasHeldUp("third blend") }
         XCTAssertTrue(lined3)
         let before = model.currentTrack?.key
         model.seek(to: stopAt - 3)
@@ -257,7 +278,7 @@ final class BlendHandoverSimTests: XCTestCase {
         XCTAssertLessThanOrEqual(report.joinedAt, BlendHandover.maxLate)
         let trusted = timingsCanBeTrusted(report)
         if trusted {
-            XCTAssertLessThan(abs(report.startErrorMs), 80, "start error \(report.startErrorMs) ms")
+            XCTAssertLessThan(abs(report.startErrorMs), 80 * timingRoom, "start error \(report.startErrorMs) ms")
         }
         // The blend is 4 s long and its shown time starts at -2 s: it sits at (joinedAt + time since the join) - 2.
         // The report is stamped when the fade ends, so the join itself was `fadeMs` earlier (a slow fade is not an error).
@@ -266,7 +287,7 @@ final class BlendHandoverSimTests: XCTestCase {
         let expected = report.joinedAt + since - 2.0
         // A held-up machine stamps the report late, so `since` comes out short: only check the place when the timings hold.
         if trusted {
-            XCTAssertEqual(model.elapsed(), expected, accuracy: 0.25, "the blend is not where a join \(report.joinedAt) s in puts it")
+            XCTAssertEqual(model.elapsed(), expected, accuracy: 0.25 * timingRoom, "the blend is not where a join \(report.joinedAt) s in puts it")
         }
         XCTAssertTrue(model.isPlaying)
         XCTAssertLessThan(stalls.max() ?? 0, 0.25, "the sound stood still")

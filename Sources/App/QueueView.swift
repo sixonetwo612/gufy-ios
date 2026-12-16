@@ -175,6 +175,7 @@ private struct QueueReorderContainer: ViewModifier {
                    let at = upcoming.firstIndex(where: { $0.id == id }) {
                     target = at
                 }
+                Log.shared.write("queue drop moved=\(Array(moved)) target=\(target) of=\(upcoming.count) position=\(difference.destination.position)")
                 if !moved.isEmpty {
                     player.moveUpcoming(fromOffsets: moved, toOffset: target)
                 }

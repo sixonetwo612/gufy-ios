@@ -838,13 +838,23 @@ private struct SongShapeBar: View {
                 .foregroundColor(Velvet.Color.muted)
                 .accessibilityHidden(true)
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Song position")
-            .accessibilityValue("\(Format.duration(ms: Int(now * 1000))) of \(Format.duration(ms: Int(total * 1000)))\(mixSpoken)")
-            .accessibilityIdentifier("progressSlider")
-            .accessibilityAdjustableAction { direction in
-                let step = direction == .increment ? 10.0 : -10.0
-                player.seek(to: min(max(player.elapsed() + step, 0), total))
+            // VoiceOver and XCTest see a real slider (a plain element with an adjustable action showed up as an Alert).
+            .accessibilityRepresentation {
+                Slider(
+                    value: Binding(
+                        get: { now },
+                        set: { player.seek(to: min(max($0, 0), total)) }
+                    ),
+                    in: 0...total,
+                    step: 10
+                )
+                .accessibilityLabel("Song position")
+                .accessibilityValue("\(Format.duration(ms: Int(now * 1000))) of \(Format.duration(ms: Int(total * 1000)))\(mixSpoken)")
+                .accessibilityIdentifier("progressSlider")
+                .accessibilityAdjustableAction { direction in
+                    let step = direction == .increment ? 10.0 : -10.0
+                    player.seek(to: min(max(player.elapsed() + step, 0), total))
+                }
             }
         }
     }

@@ -23,7 +23,7 @@ final class AlbumStoryUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex", "-b9.storySeconds", "60"]   // the card must outlast opening Now Playing
         app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
-        app.launch()
+        app.launchRetrying()
         XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 60))
         tapTab(app, "Albums")
         let albumCell = element(app, "albumCell")

@@ -13,6 +13,8 @@ final class FriendsModel: ObservableObject {
     @Published private(set) var friends: [FriendRow] = []
     @Published private(set) var message: String?
     @Published private(set) var busy = false
+    // True while `message` is the answer to the last Add (a refresh that was already running must not wipe it).
+    private var messageIsFromAdd = false
 
     let isFake: Bool
     private let service: FriendsService
@@ -64,7 +66,7 @@ final class FriendsModel: ObservableObject {
             var playingBy: [String: FriendPlaying] = [:]
             for item in now { if let song = item.playing { playingBy[item.user.lowercased()] = song } }
             friends = Self.merge(names: names, playing: playingBy)
-            message = nil
+            if !messageIsFromAdd { message = nil }
         } catch {
             noteFailure(error)
         }
@@ -92,6 +94,7 @@ final class FriendsModel: ObservableObject {
     func add(username: String) async -> Bool {
         let name = username.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, canUse else { return false }
+        messageIsFromAdd = false
         busy = true
         defer { busy = false }
         do {
@@ -99,8 +102,10 @@ final class FriendsModel: ObservableObject {
         } catch {
             if let known = error as? GufyError, known == .server(404) {
                 message = "No one is called \(name)"
+                messageIsFromAdd = true
             } else if let known = error as? GufyError, known == .server(422) {
                 message = "That's you"
+                messageIsFromAdd = true
             } else {
                 noteFailure(error)
             }

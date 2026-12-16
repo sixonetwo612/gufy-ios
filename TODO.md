@@ -3,6 +3,11 @@
 Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN.md`.
 
 ## CI notes
+- 2026-12-16: run 49873354829 on 97d5082 GREEN, 6 shards, zero 'Iteration 2' retries and zero 3-min timeouts. Reached on attempt 2: shards 2 and 4 were cancelled on attempt 1 by GitHub ('job was not acquired by Runner of type hosted', xcode-27 pool short of capacity; ~5 of the last 8 runs lost jobs this way, not a code problem). Flake fixes behind it: d6e974e, 79562f8, 38d54d4 (LaunchRetry), 328f3c2 (6 shards + simulator reset between unit and UI tests), 97d5082 (SettingsJump waits). Re-dispatch (or `gh run rerun <id> --failed`) when jobs show 0 steps. Ready to merge next into main.
+- 2026-12-16: CI restructured (UNTESTED on CI): 6 shards; each shard runs unit tests, then reset_sim.sh (shutdown, kill CoreSimulatorService, erase, boot, warm) + SimWarmUp, then UI tests, as separate xcodebuild runs (logs test-unit.log/test-ui.log, xcresults Test-unit/Test-ui). Check the next full run's per-shard times.
+- 2026-12-16: run 49800886122 on 38d54d4 (LaunchRetry) FAILED shard 1: AutoMixBatch5UITests testSettingsStyleListShowsQuickAndLong hit the 3-min allowance (221 s, simulator hang, shard 1 ran 13:17-13:43); AutoMixUITests testAutoMixSettings needed a retry ('Failed to terminate'). MixPill launch hang did NOT recur. Shards 0,2,3 clean. Pattern: shard 1 simulator is slow/hangs at random tests; whack-a-mole per test. Ideas: split shard 1 into smaller shards, reset/reboot the simulator between unit and UI tests, raise per-test allowance.
+- 2026-12-16: 2nd full run 49728644114 green (attempt 1) but NOT clean: AutoMixBatch5UITests testMixIntoThisNowShowsMixPill needed 'Iteration 2' ("Application 'xyz.gufy.player' does not have a process ID", first launch of shard 1; SimWarmUp did not fully cure it). Fix candidate: make the launch itself retry/wait, or move this test off the first slot.
+- 2026-12-16: full run 49691253128 GREEN on next (79562f8), attempt 1, no 'Iteration 2' retries. Fixes: d6e974e (BlendHandover pause/seek poll + skip on stall, FriendsModel add-message race, SettingsJump keyboard focus), 79562f8 (SimWarmUp.swift + build.yml warm-up step, Gapless sim skip on dropped blend). Earlier runs 49665754669 (runners cancelled), 49674013770 and 49682380363 failed on flakes. One clean run only; a second would confirm.
 - Sharded CI merged into main 2026-12-11 (user's choice; about 1 run in 2 still fails one shard on a random slow UI query).
   When a shard fails: `gh run rerun <run id> --failed -R sixonetwo612/gufy-ios` (re-runs only that shard; publish then follows).
   Settings-swipe clean-up (2026-12-11): proven on CI and merged into main 2026-12-12. AutoMixUITests, AutoMixSettingsUITests,
@@ -122,6 +127,8 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
   render X ms, save Y ms`. Run 48988425729: CLEAN; testStatsMilestonesAndYearReview passed first try (36 s), review loaded in
   152 ms, no share render on open. Saves on CI take up to 1.8 s (they were on main before). Unproven until a few more runs pass:
   the freeze only happened in some runs. If it comes back, read gufy.log in that shard first.
+  Run 49479730295 (ae6848f, focused ListeningFactsUITests, 2026-12-15): green first try, all 4 shards; review loaded in 206 ms,
+  no share render on open. That is 2 clean runs; keep watching in full runs.
   Retry step: `simctl shutdown` is async, so warm_sim.sh's boot may race it.
 - Sharded CI (2026-12-11, branches `ci-shards` + `ci-flaky` merged into `next`): build once (build-for-testing), 4 test shards in parallel
   (`Config/ci/shard_tests.py`, balanced by `Config/ci/test_times.json`; the last shard runs everything not given to the others, so new
@@ -167,6 +174,7 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
   gufy.log `woke late` lines show how often it happens on the phone. Still flaky (pre-existing, not this):
   BlendHandoverSimTests.testPauseSeekAndSkipJustBeforeASplice failed try 1 in 49177208646 (`automix handover late
   leftMs=-2099` after resume; no `woke late`). Bar: 2 clean full runs on 7bfdf56 or later. Runs:
+  FIXED 2026-12-15 (a8a8aca): the test paused with the soft fade, which keeps the song playing 0.25 s+ after pause(); on a starved runner it passed the splice while the hand-over was cancelled, so resume correctly dropped it as late. Test now uses pause(soft: false). Focused runs 49474014092, 49474017063, 49474020129 green, first try each. App code unchanged.
   - 49179501208 (d848150): green, gapless/blend sims passed first try, `woke late` 192/284 ms, HELDUP 0, timings skipped 0.
     First-try UI fails (retried green, unrelated): GufyAccountUITests.testGufyAccountPage (132 s), ArtistExtrasUITests.testArtistPageShowsFansLineAndShelf.
     Clean count: 1 of 2. Also covers d331f62 (stem masks kept with downloads, Phase 7).
@@ -184,16 +192,33 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
     the app ("does not have a process ID", AlbumCardUITests + AltCoverUITests on both tries); shard 0 hung to the 60-min job
     limit with no log (usually 27 min). `rerun --failed`: both green, no first-try fails. Clean count: 2 of 2 -> merged into main.
     Watch: if shard 0 hangs to 60 min again, it is a real hang (no log is kept when the job is killed).
+- Queue drag / AutoMix style flakes (DONE 2026-12-14, 9391372). Both tests already attached element trees on failure.
+  QueueEditUITests.testDragASongToAnotherPlaceInNextUp: the FIRST drag missed in 9 of 9 full runs (49123990221..49214149773,
+  tree after the miss = order unchanged); the test only passed thanks to its own 3-drag loop, and in 49214149773 drag 2 missed
+  too and the test hit 3 min. App log had no drop at all, so the drag never started: in a freshly launched app the first lift
+  starts late and the 1 s press began moving before the row was picked up. Fix: press 3 s before moving. The app now logs each
+  drop (`queue drop moved= target= position=` in gufy.log). AutoMixSettingsUITests.testAutoMixStylePages: passed first try in
+  all 8 full runs since the Settings layout-loop fix (e3f1974); its old failures were that loop. Proof, only=both classes:
+  49231083618 + 49231092892 (2f0dfa7, 3 s on drag 1 only) and 49234162717 + 49234172278 (9391372): all green first try,
+  drag worked on attempt 1 every time, AutoMix style 84-104 s of 240 s, no style-menu retries. Note for `only=`: UI test
+  classes need the GufyPlayerUITests/ prefix, or they are looked up in GufyPlayerTests and nothing runs.
+  Side note FIXED 2026-12-14 (fd37bae): XCTest saw Now Playing's `progressSlider` as an Alert (plain element + adjustable
+  action) and ran the interruption handler on taps there (~1 s each). Now an `.accessibilityRepresentation { Slider }` with the
+  same label/value/id/±10 s action; GufyPlayerUITests asserts `app.sliders["progressSlider"]`. Focused run 49359959936 green,
+  0 `Invoking UI interruption monitors` lines (was 3).
+  Full-run proof of a8a8aca (PauseSeek) + year-review fix (2026-12-15, c412e79): 49482311068 needed one shard-3 rerun
+  (cause not found, logs gone; passed attempt 2); 49493757284 was green first try, no retries, all 4 shards.
 - UI tests are retried once on failure (`-retry-tests-on-failure -test-iterations 2` in build.yml, 2026-12-01): the CI simulator stalls now and then (late keyboard, slow first query). A test that fails twice in a row is a real fault. If one test keeps needing the retry, fix that test.
 - A test that hits the 3-minute limit is skipped by Xcode's own retry, so `Config/ci/timed_out_tests.py` reruns just those once (2026-12-02). It does nothing if any other test failed.
 
 - testAutoMixSettings failed in publish run 47284292937 (2026-12-04): it scrolled to the last AutoMix option, which pushed the AutoMix switch off the top and the list dropped it. The first fix attempt (scroll to the switch) then lost the last option, because the switch and the last option do not fit on screen together. Now the test checks the last option first, scrolls back, then taps the switch.
 - The stack-sample watcher was removed from the test step (2026-12-02): it was mid-sample or stuck in all five timed-out runs. The next run (47042020747) passed, but one test still stalled for 2 minutes and needed the retry, so the watcher was at most part of the cause; the CI simulator itself stalls too.
 - Looks batch (2026-12-05): `testThemeSurvivesRelaunch` needed its retry once (run 47520107207), and `BlendHandoverSimTests.testThreeBlendsInARow` failed once in a slow full run (47515011781, UI tests took 38 min) and passed when run again. Watch both.
-- Batch 4 (2026-12-06): the Blend sim tests fail now and then on slow CI runners, a different one each run (testPauseSeekAndSkipJustBeforeASplice, testLateWakeUpJoinsTheBlendPartWayIn, testDroppingABlendNearTheEnd, testThreeBlendsInARow), and also on `next` before Batch 4. Each passes on its retry or when run alone. Worth a look: maybe the stall limit (120 ms) is too tight for CI. Green full run: 47618282861 (1011 unit + 61 UI tests).
+- Batch 4 (2026-12-06): the Blend sim tests fail now and then on slow CI runners, a different one each run (testPauseSeekAndSkipJustBeforeASplice, testLateWakeUpJoinsTheBlendPartWayIn, testDroppingABlendNearTheEnd, testThreeBlendsInARow), and also on `next` before Batch 4. Each passes on its retry or when run alone. Worth a look: maybe the stall limit (120 ms) is too tight for CI. Green full run: 47618282861 (1011 unit + 61 UI tests). Fix 18d2c9f (2026-12-15): on CI the 80 ms start-error limit and the late-join position tolerance get 2x room (the 120 ms limit is the fade limit, the stall limit is 0.25 s; neither was seen failing). Runs on 18d2c9f: 49565571904 green after a runner re-run (AltCoverUITests testSheetShowsTwoPictures needed its retry); 49583418934 cancelled by the runner, no steps; 49590278159 NOT clean, no sim test failed but shard 1 had UI failures: AutoMixBatch5UITests testMixIntoThisNowShowsMixPill (app has no process ID, both tries) and testNextMixStylePicker (background assertion, both tries), QueueEditUITests testDragASongToAnotherPlaceInNextUp (both tries, order assert at L122). Still open: a full run with no retries.
 - Job limit is 75 minutes: a full run plus one rerun went over 45.
 
 ## For Zima
+- Position bar as a slider 2026-12-14 (`next` fd37bae, not yet released). Phone check with VoiceOver: Now Playing's position bar reads "Song position, 0:42 of 4:00, slider"; swipe up/down moves 10 s; dragging the bar by finger works as before.
 - Audio session change 2026-12-13 (`next` d182936, not yet released): the app now sets up the audio session once instead of at every song. Phone check: take a call or use Siri while music plays, then press play: the sound comes back. Record a take (Sing and record), stop, play a song: normal sound, not the recording mode.
 - Batch 8 built 2026-12-09 (`next`, not yet released). Phone checks: island sleep countdown, up next and lyric line in the big island (height not clipped);
   lyrics on the lock screen follow the song; big home widget and lock-screen mood button look right and start a mix; swipe the cover sideways to skip
@@ -201,7 +226,7 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
   on this day refreshes after plays); listening clock bars centred; even volume by ear (loud and quiet songs, AutoMix blend glides over 1 s, no clicks);
   Downloads "Kept automatically" (liked + recent N, a failed download retries); button haptics on/off; VoiceOver by ear (sleep timer reads
   "12 minutes left" without the raw digits, cover rotor has Next/Previous song, mood button hint, "Up next:" not too repetitive).
-  Flaky UI tests: AutoMixSettingsUITests (Natural option) and QueueEditUITests drag fail first try and pass on Xcode's retry; need a hierarchy dump to fix.
+  Flaky UI tests: DONE 2026-12-14 (see CI notes, "Queue drag / AutoMix style flakes").
 - Leftovers cleared 2026-12-08 (branches `lo-queue` + `lo-party` merged into `next`, full CI 48121462088 green; released with the lyric fix in the main build after it). Phone checks:
   More like this > Play closes the More sheet. Party: skip a guest's song at once, and swipe another out of Up next: both leave the guests' list within 3 s.
   Back up settings > change the equalizer or theme > Restore: it changes back at once, no reopen. Search a word with no library lyric hits: no gap under the sections.

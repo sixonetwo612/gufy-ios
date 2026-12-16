@@ -16,7 +16,7 @@ final class QueueEditUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-FakePlex"]
         app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
-        app.launch()
+        app.launchRetrying()
         XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 60))
         let inBar = app.tabBars.buttons["Albums"]
         if inBar.waitForExistence(timeout: 5) { inBar.tap() } else { app.buttons["Albums"].firstMatch.tap() }
@@ -90,8 +90,11 @@ final class QueueEditUITests: XCTestCase {
             waitForRowToSettle(rows.element(boundBy: 0))
             let start = rows.element(boundBy: 0).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             let end = rows.element(boundBy: 2).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
-            start.press(forDuration: 1.0, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 1.0)
-            if waitForNewOrder(app, differentFrom: before, seconds: 6) { break }
+            // Hold 3 s before moving: in a freshly launched app the first lift starts late, and a 1 s press moved
+            // before the row was picked up (first drag missed in 9 of 9 CI runs; 3 s worked first time, 2026-12-14).
+            print("DRAG attempt \(attempt) start \(Date())")
+            start.press(forDuration: 3.0, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 1.0)
+            if waitForNewOrder(app, differentFrom: before, seconds: 6) { print("DRAG attempt \(attempt) worked"); break }
             print("DRAG attempt \(attempt) did not change the order")
             attachTree(app, named: "queue-after-drag-attempt-\(attempt)")
         }
