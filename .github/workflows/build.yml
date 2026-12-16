@@ -109,6 +109,23 @@ jobs:
         timeout-minutes: 10
         run: bash Config/ci/warm_sim.sh "$SIM_UDID" build/DD/Build/Products/Debug-iphonesimulator/GufyPlayer.app
 
+      - name: Warm up the UI-test runner (result ignored)
+        timeout-minutes: 12
+        continue-on-error: true
+        run: |
+          # The first UI-test launch on a fresh simulator often fails; use it up on a throwaway test.
+          XCTESTRUN=$(ls build/DD/Build/Products/*.xctestrun | head -n 1)
+          xcodebuild test-without-building \
+            -only-testing:GufyPlayerUITests/SimWarmUp \
+            -xctestrun "$XCTESTRUN" \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" \
+            -resultBundlePath build/WarmUp.xcresult \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 240 \
+            -maximum-test-execution-time-allowance 300 \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tail -n 30 || true
+          exit 0
+
       - name: Run tests (shard ${{ matrix.shard }} of 4)
         run: |
           mkdir -p build
