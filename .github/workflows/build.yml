@@ -1,10 +1,10 @@
 name: Build
 
-# One build, then the tests run in 4 parallel shards (classes balanced by past run
+# One build, then the tests run in 6 parallel shards (classes balanced by past run
 # time, see Config/ci/shard_tests.py and Config/ci/test_times.json), while the app
 # archive and IPA are made in parallel with the tests. Main publishes the IPA last.
 #   build   : generate project, secret scan, build-for-testing once, upload the products
-#   test x4 : test-without-building on one shard each (not with quick)
+#   test x6 : unit tests then UI tests (separate runs, simulator reset between) on one shard each (not with quick)
 #   package : archive, ad-hoc sign, checks, IPA (not with quick)
 #   publish : release "latest" (main only, after tests and package passed)
 
@@ -83,7 +83,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: [0, 1, 2, 3, 4, 5]
     steps:
       - name: Check out code
         uses: actions/checkout@v4
@@ -126,10 +126,13 @@ jobs:
             CODE_SIGNING_ALLOWED=NO 2>&1 | tail -n 30 || true
           exit 0
 
-      - name: Run tests (shard ${{ matrix.shard }} of 4)
+      - name: Run tests (shard ${{ matrix.shard }} of 6)
         run: |
           mkdir -p build
           set +e
+          APP=build/DD/Build/Products/Debug-iphonesimulator/GufyPlayer.app
+          XCTESTRUN=$(ls build/DD/Build/Products/*.xctestrun | head -n 1)
+          echo "Using $XCTESTRUN"
           ONLY="${{ inputs.only }}"
           if [ -n "$ONLY" ]; then
             # A filtered run: shard 0 does all of it, the others have nothing to do.
@@ -137,58 +140,93 @@ jobs:
               echo "Filtered run: nothing for shard ${{ matrix.shard }}"
               exit 0
             fi
-            FILTER=""
+            ALL=""
             for t in $(echo "$ONLY" | tr ',' ' '); do
               case "$t" in
-                */*) FILTER="$FILTER -only-testing:$t" ;;
-                *) FILTER="$FILTER -only-testing:GufyPlayerTests/$t" ;;
+                */*) ALL="$ALL -only-testing:$t" ;;
+                *) ALL="$ALL -only-testing:GufyPlayerTests/$t" ;;
               esac
             done
+            UNIT_FILTER=$(echo $ALL | tr ' ' '\n' | grep -F ":GufyPlayerTests/" | tr '\n' ' ')
+            UI_FILTER=$(echo $ALL | tr ' ' '\n' | grep -F ":GufyPlayerUITests/" | tr '\n' ' ')
           else
-            FILTER=$(python3 Config/ci/shard_tests.py --root . --shards 4 --index ${{ matrix.shard }} --times Config/ci/test_times.json) || exit 1
+            UNIT_FILTER=$(python3 Config/ci/shard_tests.py --root . --shards 6 --index ${{ matrix.shard }} --target unit --times Config/ci/test_times.json | tr '\n' ' ') || exit 1
+            UI_FILTER=$(python3 Config/ci/shard_tests.py --root . --shards 6 --index ${{ matrix.shard }} --target ui --times Config/ci/test_times.json | tr '\n' ' ') || exit 1
           fi
-          echo "Test arguments:"; echo $FILTER | tr ' ' '\n' | head -n 400
-          XCTESTRUN=$(ls build/DD/Build/Products/*.xctestrun | head -n 1)
-          echo "Using $XCTESTRUN"
-          set -o pipefail
-          xcodebuild test-without-building $FILTER \
-            -xctestrun "$XCTESTRUN" \
-            -destination "platform=iOS Simulator,id=$SIM_UDID" \
-            -resultBundlePath build/Test.xcresult \
-            -test-timeouts-enabled YES \
-            -default-test-execution-time-allowance 180 \
-            -maximum-test-execution-time-allowance 240 \
-            -retry-tests-on-failure -test-iterations 2 \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/test.log
-          STATUS=${PIPESTATUS[0]}
-          # Xcode's own retry skips tests that hit the time limit (a stalled simulator), so run just those once more.
-          RETRY=$(python3 Config/ci/timed_out_tests.py build/test.log)
-          if [ $STATUS -ne 0 ] && [ -n "$RETRY" ]; then
-            echo "Retrying timed-out tests:"; echo "$RETRY"
-            xcrun simctl shutdown "$SIM_UDID" || true
-            bash Config/ci/warm_sim.sh "$SIM_UDID" build/DD/Build/Products/Debug-iphonesimulator/GufyPlayer.app
-            # Two goes: after the restart the test runner sometimes dies before any test starts
-            # ("crashed while preparing to run tests", runs 48913161119 and 48918293074).
-            for GO in 1 2; do
-              rm -rf build/Retry.xcresult
-              xcodebuild test-without-building \
-                -xctestrun "$XCTESTRUN" \
-                -destination "platform=iOS Simulator,id=$SIM_UDID" \
-                -resultBundlePath build/Retry.xcresult \
-                -test-timeouts-enabled YES \
-                -default-test-execution-time-allowance 180 \
-                -maximum-test-execution-time-allowance 240 \
-                $RETRY \
-                CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/retry.log
-              STATUS=${PIPESTATUS[0]}
-              cat build/retry.log >> build/test.log
-              grep -q "crashed while preparing to run tests" build/retry.log || break
-              sleep 30
-            done
+
+          # One xcodebuild run: $1 = label (unit or ui), $2 = test arguments.
+          # Writes build/Test-<label>.xcresult and adds to build/test.log. Sets STATUS.
+          run_phase() {
+            local LABEL="$1" FILTER="$2"
+            echo "==== $LABEL tests: $FILTER" | tr ' ' '\n' | head -n 400
+            set -o pipefail
+            rm -rf build/Test-$LABEL.xcresult
+            xcodebuild test-without-building $FILTER \
+              -xctestrun "$XCTESTRUN" \
+              -destination "platform=iOS Simulator,id=$SIM_UDID" \
+              -resultBundlePath build/Test-$LABEL.xcresult \
+              -test-timeouts-enabled YES \
+              -default-test-execution-time-allowance 180 \
+              -maximum-test-execution-time-allowance 240 \
+              -retry-tests-on-failure -test-iterations 2 \
+              CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/test-$LABEL.log
+            STATUS=${PIPESTATUS[0]}
+            cat build/test-$LABEL.log >> build/test.log
+            # Xcode's own retry skips tests that hit the time limit (a stalled simulator), so run just those once more.
+            local RETRY
+            RETRY=$(python3 Config/ci/timed_out_tests.py build/test-$LABEL.log)
+            if [ $STATUS -ne 0 ] && [ -n "$RETRY" ]; then
+              echo "Retrying timed-out tests:"; echo "$RETRY"
+              bash Config/ci/reset_sim.sh "$SIM_UDID" "$APP"
+              # Two goes: after the restart the test runner sometimes dies before any test starts
+              # ("crashed while preparing to run tests", runs 48913161119 and 48918293074).
+              for GO in 1 2; do
+                rm -rf build/Retry-$LABEL.xcresult
+                xcodebuild test-without-building \
+                  -xctestrun "$XCTESTRUN" \
+                  -destination "platform=iOS Simulator,id=$SIM_UDID" \
+                  -resultBundlePath build/Retry-$LABEL.xcresult \
+                  -test-timeouts-enabled YES \
+                  -default-test-execution-time-allowance 180 \
+                  -maximum-test-execution-time-allowance 240 \
+                  $RETRY \
+                  CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/retry-$LABEL.log
+                STATUS=${PIPESTATUS[0]}
+                cat build/retry-$LABEL.log >> build/test.log
+                cat build/retry-$LABEL.log >> build/retry.log
+                grep -q "crashed while preparing to run tests" build/retry-$LABEL.log || break
+                sleep 30
+              done
+            fi
+          }
+
+          FINAL=0
+          if [ -n "$UNIT_FILTER" ]; then
+            run_phase unit "$UNIT_FILTER"
+            [ $STATUS -ne 0 ] && FINAL=$STATUS
+          else
+            echo "No unit tests on this shard"
+          fi
+          if [ -n "$UI_FILTER" ]; then
+            # Fresh simulator for the UI tests (and a throwaway first launch to use up the cold-start failure).
+            bash Config/ci/reset_sim.sh "$SIM_UDID" "$APP"
+            xcodebuild test-without-building \
+              -only-testing:GufyPlayerUITests/SimWarmUp \
+              -xctestrun "$XCTESTRUN" \
+              -destination "platform=iOS Simulator,id=$SIM_UDID" \
+              -resultBundlePath build/WarmUp2.xcresult \
+              -test-timeouts-enabled YES \
+              -default-test-execution-time-allowance 240 \
+              -maximum-test-execution-time-allowance 300 \
+              CODE_SIGNING_ALLOWED=NO 2>&1 | tail -n 15
+            run_phase ui "$UI_FILTER"
+            [ $STATUS -ne 0 ] && FINAL=$STATUS
+          else
+            echo "No UI tests on this shard"
           fi
           echo "---- failure lines ----"
           grep -nE "error:|failed|XCTAssert" build/test.log | head -n 80 || true
-          exit $STATUS
+          exit $FINAL
 
       - name: Copy app log
         if: ${{ always() }}
@@ -202,11 +240,15 @@ jobs:
         if: ${{ always() }}
         run: |
           mkdir -p build/screenshots
-          if [ -d build/Test.xcresult ]; then
-            xcrun xcresulttool export attachments \
-              --path build/Test.xcresult \
-              --output-path build/screenshots || true
-          fi
+          for B in build/Test-unit.xcresult build/Test-ui.xcresult; do
+            if [ -d "$B" ]; then
+              N=$(basename "$B" .xcresult)
+              mkdir -p "build/screenshots/$N"
+              xcrun xcresulttool export attachments \
+                --path "$B" \
+                --output-path "build/screenshots/$N" || true
+            fi
+          done
 
       - name: Upload shard results
         if: ${{ always() }}
@@ -216,6 +258,8 @@ jobs:
           path: |
             build/screenshots
             build/test.log
+            build/test-unit.log
+            build/test-ui.log
             build/retry.log
             build/gufy.log
             build/app-stderr.log

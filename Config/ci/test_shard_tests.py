@@ -50,6 +50,17 @@ class ShardTests(unittest.TestCase):
         self.assertEqual(shard_tests.shard_args(groups, 0), ["-only-testing:T/A", "-only-testing:T/D"])
         self.assertEqual(shard_tests.shard_args(groups, 1), ["-skip-testing:T/A", "-skip-testing:T/D"])
 
+    def test_shard_args_by_target(self):
+        groups = [["GufyPlayerTests/A", "GufyPlayerUITests/B"], ["GufyPlayerTests/C"], ["GufyPlayerUITests/D"]]
+        self.assertEqual(shard_tests.shard_args(groups, 0, "unit"), ["-only-testing:GufyPlayerTests/A"])
+        self.assertEqual(shard_tests.shard_args(groups, 0, "ui"), ["-only-testing:GufyPlayerUITests/B"])
+        self.assertEqual(shard_tests.shard_args(groups, 1, "ui"), [])
+        self.assertEqual(shard_tests.shard_args(groups, 2, "unit"),
+                         ["-only-testing:GufyPlayerTests", "-skip-testing:GufyPlayerTests/A",
+                          "-skip-testing:GufyPlayerTests/C"])
+        self.assertEqual(shard_tests.shard_args(groups, 2, "ui"),
+                         ["-only-testing:GufyPlayerUITests", "-skip-testing:GufyPlayerUITests/B"])
+
     def test_empty_shard(self):
         with self.assertRaises(ValueError):
             shard_tests.shard_args([[], ["T/A"]], 0)

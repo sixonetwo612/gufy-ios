@@ -58,14 +58,25 @@ def assign(keys, times, shards, default=30.0):
     return [sorted(g) for g in groups]
 
 
-def shard_args(groups, index):
-    """xcodebuild arguments for one shard. The last shard skips everything the others run."""
+TARGETS = {"unit": "GufyPlayerTests", "ui": "GufyPlayerUITests"}
+
+
+def shard_args(groups, index, target=None):
+    """xcodebuild arguments for one shard. The last shard skips everything the others run.
+
+    target "unit" or "ui" keeps only that test bundle (empty list when the shard has none),
+    so unit tests and UI tests can run in separate xcodebuild runs."""
+    bundle = TARGETS[target] if target else None
     if index < len(groups) - 1:
         if not groups[index]:
             raise ValueError("empty shard")
-        return ["-only-testing:" + k for k in groups[index]]
+        keys = [k for k in groups[index] if bundle is None or k.startswith(bundle + "/")]
+        return ["-only-testing:" + k for k in keys]
     others = [k for n, g in enumerate(groups) if n != index for k in g]
-    return ["-skip-testing:" + k for k in sorted(others)]
+    if bundle is None:
+        return ["-skip-testing:" + k for k in sorted(others)]
+    skips = ["-skip-testing:" + k for k in sorted(others) if k.startswith(bundle + "/")]
+    return ["-only-testing:" + bundle] + skips
 
 
 def main():
@@ -75,6 +86,7 @@ def main():
     p.add_argument("--index", type=int)
     p.add_argument("--times")
     p.add_argument("--times-from-log")
+    p.add_argument("--target", choices=sorted(TARGETS))
     p.add_argument("--list", action="store_true")
     a = p.parse_args()
 
@@ -96,7 +108,7 @@ def main():
             times = json.load(f)
     try:
         groups = assign(sorted(classes), times, a.shards)
-        print("\n".join(shard_args(groups, a.index)))
+        print("\n".join(shard_args(groups, a.index, a.target)))
     except ValueError as e:
         print(str(e), file=sys.stderr)
         return 2
