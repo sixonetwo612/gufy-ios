@@ -36,7 +36,20 @@ extension XCTestCase {
         if !app.keyboards.firstMatch.exists { attachTree("no-keyboard") }
         input.typeText(search)
         let result = any("settingsSearchResult-\(resultId)")
-        if !result.waitForExistence(timeout: 20) { attachTree("no-search-result") }
+        // In run 49821101174 the row was missing for 26 s after typing, then was there for the tap, so
+        // the results were just slow (or the typing landed late). Wait, then retype once and wait again.
+        if !result.waitForExistence(timeout: 25) {
+            attachTree("no-search-result-first-try")
+            let current = (input.value as? String) ?? ""
+            if current != search {
+                input.tap()
+                if !current.isEmpty {
+                    input.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
+                }
+                input.typeText(search)
+            }
+            if !result.waitForExistence(timeout: 45) { attachTree("no-search-result") }
+        }
         XCTAssertTrue(result.exists)
         result.tap()
     }
