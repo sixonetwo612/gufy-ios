@@ -3,6 +3,7 @@
 Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN.md`.
 
 ## CI notes
+- 2026-12-16: run 49800886122 on 38d54d4 (LaunchRetry) FAILED shard 1: AutoMixBatch5UITests testSettingsStyleListShowsQuickAndLong hit the 3-min allowance (221 s, simulator hang, shard 1 ran 13:17-13:43); AutoMixUITests testAutoMixSettings needed a retry ('Failed to terminate'). MixPill launch hang did NOT recur. Shards 0,2,3 clean. Pattern: shard 1 simulator is slow/hangs at random tests; whack-a-mole per test. Ideas: split shard 1 into smaller shards, reset/reboot the simulator between unit and UI tests, raise per-test allowance.
 - 2026-12-16: 2nd full run 49728644114 green (attempt 1) but NOT clean: AutoMixBatch5UITests testMixIntoThisNowShowsMixPill needed 'Iteration 2' ("Application 'xyz.gufy.player' does not have a process ID", first launch of shard 1; SimWarmUp did not fully cure it). Fix candidate: make the launch itself retry/wait, or move this test off the first slot.
 - 2026-12-16: full run 49691253128 GREEN on next (79562f8), attempt 1, no 'Iteration 2' retries. Fixes: d6e974e (BlendHandover pause/seek poll + skip on stall, FriendsModel add-message race, SettingsJump keyboard focus), 79562f8 (SimWarmUp.swift + build.yml warm-up step, Gapless sim skip on dropped blend). Earlier runs 49665754669 (runners cancelled), 49674013770 and 49682380363 failed on flakes. One clean run only; a second would confirm.
 - Sharded CI merged into main 2026-12-11 (user's choice; about 1 run in 2 still fails one shard on a random slow UI query).
