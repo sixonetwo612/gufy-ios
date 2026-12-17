@@ -26,6 +26,17 @@ runs:
         xcrun --show-sdk-version --sdk iphoneos
         xcrun simctl list runtimes
 
+    - name: Make sure the Metal Toolchain is installed
+      shell: bash
+      run: |
+        # Some runner images lost it (run 49974703274: "cannot execute tool 'metal'").
+        if xcrun --find metal >/dev/null 2>&1 && xcrun metal --version >/dev/null 2>&1; then
+          echo "Metal Toolchain present"
+        else
+          echo "Metal Toolchain missing, downloading"
+          xcodebuild -downloadComponent MetalToolchain || echo "::warning::Metal Toolchain download failed (only the build needs it)"
+        fi
+
     - name: Install tools and generate the Xcode project
       if: ${{ inputs.install-tools == 'true' }}
       shell: bash
