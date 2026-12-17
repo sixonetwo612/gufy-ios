@@ -34,7 +34,7 @@ runs:
           echo "Metal Toolchain present"
         else
           echo "Metal Toolchain missing, downloading"
-          xcodebuild -downloadComponent MetalToolchain
+          xcodebuild -downloadComponent MetalToolchain || echo "::warning::Metal Toolchain download failed (only the build needs it)"
         fi
 
     - name: Install tools and generate the Xcode project
