@@ -1,0 +1,120 @@
+import SwiftUI
+
+// Chain: Home. Each era hangs as its pendant under a hairline, with its logo below.
+// Three to a row, every other chain a little lower. The playing era is fully lit, the rest a touch dimmer.
+struct ChainHomeView: View {
+    let model: HomeScreenModel
+
+    private let columns = 3
+
+    private var rows: [[HomeEra]] {
+        stride(from: 0, to: model.eras.count, by: columns).map { Array(model.eras[$0..<min($0 + columns, model.eras.count)]) }
+    }
+
+    var body: some View {
+        let accent = ChainStyle.accent(model.playing ?? model.eras.first?.era ?? .sample)
+        ZStack {
+            background
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    header
+                    LazyVStack(spacing: 20) {
+                        ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                            VStack(spacing: 0) {
+                                ChainHairline(opacity: 0.28)
+                                HStack(alignment: .top, spacing: 8) {
+                                    ForEach(Array(row.enumerated()), id: \.element.id) { col, item in
+                                        ChainHomeItem(item: item, accent: accent) { model.openAlbum(item.id) }
+                                            .padding(.top, col % 2 == 1 ? 20 : 0)
+                                    }
+                                    // keep a short last row aligned to the same columns
+                                    ForEach(0..<(columns - row.count), id: \.self) { _ in Color.clear.frame(maxWidth: .infinity) }
+                                }
+                                .padding(.horizontal, 16)
+                            }
+                        }
+                    }
+                    .padding(.top, 20)
+                    .padding(.bottom, 32)
+                }
+            }
+        }
+    }
+
+    private var background: some View {
+        ZStack {
+            ChainStyle.ground
+            if let era = model.playing ?? model.eras.first?.era {
+                SkinBlurredCover(era: era, darken: 0.3)
+            }
+            Color(red: 7 / 255, green: 14 / 255, blue: 24 / 255).opacity(0.7)
+        }
+        .ignoresSafeArea()
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(model.artistName)
+                .font(ChainStyle.font(28, .semibold, relativeTo: .title))
+                .tracking(-0.4)
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text(SkinText.albumFacts(songs: model.totalSongs, totalSeconds: 0))
+                .font(ChainStyle.font(13))
+                .foregroundStyle(.white.opacity(0.72))
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 16)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// One hanging era: a short thread, the pendant, the logo, and a line of facts.
+private struct ChainHomeItem: View {
+    let item: HomeEra
+    let accent: Color
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 0) {
+                Rectangle().fill(.white.opacity(0.28)).frame(width: 1, height: 8)
+                ChainPendantArt(era: item.era, height: 176)
+                    .frame(maxWidth: .infinity, minHeight: 176, maxHeight: 176, alignment: .top)
+                    .brightness(item.isPlaying ? 0 : -0.15)
+                SkinArtView(era: item.era, slot: .logo, skin: .chain, titleSize: 15)
+                    .frame(maxWidth: 90, maxHeight: 26)
+                    .padding(.top, 8)
+                Text(facts)
+                    .font(ChainStyle.font(11).monospacedDigit())
+                    .foregroundStyle(item.isPlaying ? accent : .white.opacity(0.7))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(minHeight: 16)
+                    .padding(.top, 6)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("skinEra.\(item.id)")
+    }
+
+    private var facts: String {
+        if item.isPlaying { return "Playing now" }
+        return item.songCount == 1 ? "1 song" : "\(item.songCount) songs"
+    }
+
+    private var label: String {
+        var parts = [item.era.title.isEmpty ? item.era.albumTitle : item.era.title]
+        parts.append(item.songCount == 1 ? "1 song" : "\(item.songCount) songs")
+        if let y = item.year { parts.append(String(y)) }
+        if item.isPlaying { parts.append("playing") }
+        return parts.joined(separator: ", ")
+    }
+}
