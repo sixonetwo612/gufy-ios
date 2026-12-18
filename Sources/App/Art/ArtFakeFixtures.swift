@@ -4,7 +4,8 @@ import Foundation
 // It matches the fake library's albums by the real album key rule (ArtKey), never by hard-coded keys.
 //   Fake album 1 (Aurora Vale, Glass Coast): everything. Colours: moving cover orange/magenta (square),
 //     banner scene blue/teal (16:9), figure yellow (right half see-through), name logo pink (4:1) and a
-//     white moving logo, era picture purple, two alternate covers green and red.
+//     white moving logo, era picture purple, two alternate covers green and red, pendant (silver ring, teal
+//     diamond charm, transparent, 2:3).
 //   Fake album 0 (Aurora Vale, Night Orchard): only a still name logo (green, 4:1), no banner.
 enum ArtFakeFixtures {
     static let fullAlbumIndex = 1
@@ -53,6 +54,7 @@ enum ArtFakeFixtures {
         let era = keep(try ArtFixtureMaker.still(in: folder, w: 200, h: 200, color: RGB(r: 140, g: 60, b: 220)))
         let altGreen = keep(try ArtFixtureMaker.still(in: folder, w: 200, h: 200, color: RGB(r: 40, g: 200, b: 60)))
         let altRed = keep(try ArtFixtureMaker.still(in: folder, w: 200, h: 200, color: RGB(r: 230, g: 40, b: 40)))
+        let pendant = keep(try ArtFixtureMaker.pendant(in: folder, w: 128))
         let greenLogo = keep(try ArtFixtureMaker.still(in: folder, w: 320, h: 80, color: RGB(r: 40, g: 220, b: 90)))
 
         func entry(_ index: Int, _ build: (String, String) -> ArtAlbum) -> ArtAlbum {
@@ -70,6 +72,7 @@ enum ArtFakeFixtures {
             a.banner = ArtBanner(scene: scene, art: figure, artRight: 0.1, dark: 0.7)
             a.logo = ArtLogo(still: logoStill, motion: logoMotion)
             a.era = ArtEra(title: "Fake era", image: era)
+            a.pendant = pendant   // silver ring with a teal charm (transparent), for the Chain and Wheel looks
             return a
         }
         let logoOnly = entry(logoOnlyAlbumIndex) { title, artist in

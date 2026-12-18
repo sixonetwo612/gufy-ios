@@ -54,6 +54,27 @@ enum ArtFixtureMaker {
         return Made(url: url, asset: asset, posterURL: nil, posterAsset: nil)
     }
 
+    // A pendant: a transparent PNG (w x 1.5w) with a silver ring at the top, a short stem and a teal diamond
+    // charm hanging from it. Clearly jewellery, not a cover; everything else is see-through.
+    static func pendant(in folder: URL, w: Int) throws -> Made {
+        let h = w * 3 / 2
+        let cx = Double(w) / 2
+        let ringY = Double(w) * 0.32, outer = Double(w) * 0.22, inner = Double(w) * 0.15
+        let stemTop = ringY + outer - 2, stemBottom = Double(h) * 0.66
+        let charmY = Double(h) * 0.78, charmHalf = Double(w) * 0.26
+        let png = try pngData(w: w, h: h) { x, y in
+            let px = Double(x) + 0.5, py = Double(y) + 0.5
+            let dist = ((px - cx) * (px - cx) + (py - ringY) * (py - ringY)).squareRoot()
+            if dist <= outer && dist >= inner { return (200, 205, 215, 255) }               // the ring: silver
+            if abs(px - cx) <= 2 && py >= stemTop && py <= stemBottom { return (200, 205, 215, 255) }   // the stem
+            if abs(px - cx) + abs(py - charmY) <= charmHalf { return (30, 190, 200, 255) }  // the charm: a diamond
+            return (0, 0, 0, 0)
+        }
+        let (url, sha) = try store(png, type: .png, in: folder)
+        let asset = ArtAsset(sha256: sha, type: .png, w: w, h: h, bytes: png.count)
+        return Made(url: url, asset: asset, posterURL: nil, posterAsset: nil)
+    }
+
     // MARK: plain video
 
     // An H.264 MP4 (yuv420p, even size, no audio, 40 ms per frame), one solid colour per frame,

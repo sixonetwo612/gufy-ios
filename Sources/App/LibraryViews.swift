@@ -198,6 +198,8 @@ struct HomeView: View {
     @State private var picks: [Track] = []
     @State private var showStats = false
     @State private var reviewYear: YearPick?
+    @State private var showSettings = false   // opened by a look's own settings button
+    @EnvironmentObject private var tone: TonePlayer
     @Binding var path: [PageRoute]
 
     // The year the review sheet was opened for.
@@ -229,6 +231,37 @@ struct HomeView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
+            // Looks as themes: today's scroll content unless the look for the playing era is built.
+            SkinHomeRoute(openAlbum: { path.append(.album($0)) },
+                          openSearch: { AppServices.router.openSearch = true },
+                          openSettings: { showSettings = true }) { classicHome }
+            .sheet(isPresented: $showSettings) {
+                SettingsView()
+                    .environmentObject(model)
+                    .environmentObject(tone)
+            }
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: PageRoute.self) { PageDestination(route: $0) }
+            .refreshable {
+                await model.refreshNow()
+            }
+            .task(id: model.index.tracks.count) {
+                picks = HomeView.pickSongs(from: model.index.tracks)
+                mixes.refreshIfDue()
+            }
+            // The milestone banner and the year card need the facts (cached, worked out off the main thread).
+            .task(id: listening.historyVersion) { await listening.refreshStats() }
+            .sheet(item: $reviewYear) { pick in
+                NavigationStack { YearReviewView(year: pick.year) }
+                    .environmentObject(model)
+                    .environmentObject(listening)
+            }
+        }
+        .undoBanner()
+    }
+
+    // Today's Home scroll content, unchanged.
+    private var classicHome: some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
                     header
@@ -355,24 +388,6 @@ struct HomeView: View {
                 .padding(.vertical)
             }
             .velvetPlayerWash()
-            .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: PageRoute.self) { PageDestination(route: $0) }
-            .refreshable {
-                await model.refreshNow()
-            }
-            .task(id: model.index.tracks.count) {
-                picks = HomeView.pickSongs(from: model.index.tracks)
-                mixes.refreshIfDue()
-            }
-            // The milestone banner and the year card need the facts (cached, worked out off the main thread).
-            .task(id: listening.historyVersion) { await listening.refreshStats() }
-            .sheet(item: $reviewYear) { pick in
-                NavigationStack { YearReviewView(year: pick.year) }
-                    .environmentObject(model)
-                    .environmentObject(listening)
-            }
-        }
-        .undoBanner()
     }
 
     // The caps date, the serif greeting and the library numbers as small pills.
@@ -768,6 +783,7 @@ struct AlbumsView: View {
 struct AlbumView: View {
     @EnvironmentObject private var player: PlayerModel
     @EnvironmentObject private var downloads: DownloadsModel
+    @Environment(\.dismiss) private var dismiss
     let album: Album
 
     private var details: String {
@@ -778,7 +794,13 @@ struct AlbumView: View {
         return parts.joined(separator: " · ")
     }
 
+    // Looks as themes: today's page when the look for this album's era is classic, else the look's page.
     var body: some View {
+        SkinAlbumRoute(album: album, back: { dismiss() }) { classicBody }
+    }
+
+    // Today's page, unchanged.
+    private var classicBody: some View {
         CoverTintReader(thumb: album.thumb, title: album.title) { tint in
             page(tint: tint)
         }

@@ -220,6 +220,7 @@ struct MainTabView: View {
     @EnvironmentObject private var router: AppRouter
     @ObservedObject private var quick = QuickActions.shared
     @State private var showNowPlaying = false
+    @State private var showSwap = false   // Looks as themes: the quick-swap screen
     @State private var selection: MainTab = .home
     // The pages opened from outside (Spotlight), one list per tab that can show them.
     @State private var homePath: [PageRoute] = []
@@ -281,7 +282,7 @@ struct MainTabView: View {
             .overlay {
                 ZStack {
                     if showNowPlaying {
-                        NowPlayingView(close: { showNowPlaying = false })
+                        NowPlayingRoute(close: { showNowPlaying = false }, openSwap: { showSwap = true })
                             .transition(.modifier(active: NowPlayingFlight(progress: 0),
                                                   identity: NowPlayingFlight(progress: 1)))
                             .zIndex(1)
@@ -290,6 +291,14 @@ struct MainTabView: View {
                 // Out here, so the flight's rounded clip covers the whole screen, not just the safe area.
                 .ignoresSafeArea()
                 .animation(.spring(response: 0.45, dampingFraction: 0.88), value: showNowPlaying)
+            }
+            // Hold the Now Playing background: the quick-swap screen for looks.
+            .fullScreenCover(isPresented: $showSwap) {
+                LookSwapView(close: { showSwap = false })
+                    .environmentObject(model)
+                    .environmentObject(player)
+                    .environmentObject(listening)
+                    .environmentObject(mixes)
             }
     }
 
@@ -493,6 +502,62 @@ enum LaunchPage {
     }
 }
 
+
+// Now Playing's classic adapter: today's NowPlayingView when the look for the playing era is classic,
+// else the built look's screen. The era is the art's era title when known, else the album title.
+struct NowPlayingRoute: View {
+    let close: () -> Void
+    let openSwap: () -> Void
+
+    @EnvironmentObject private var player: PlayerModel
+    @ObservedObject private var artStore = ArtStore.shared
+    @AppStorage(ArtSettings.enabledKey) private var artOn = ArtSettings.enabledDefault
+    // The queue and More sheets a look can ask for (the same ones the classic page opens).
+    @State private var showQueue = false
+    @State private var showMore = false
+    @State private var afterMore: NowPlayingView.MoreChoice?
+    @State private var showSongInfo = false
+    @State private var showKaraoke = false
+    @State private var showStemMixer = false
+    @State private var showBeatPads = false
+    @State private var showSingRecord = false
+    @State private var showMilk = false
+    @State private var showLyrics = false
+
+    private var drawnSkin: LookSkin {
+        let track = player.currentTrack
+        let art = artOn ? track.flatMap { artStore.album(album: $0.album, artist: $0.artist) } : nil
+        return LookStore.shared.skin(forEra: track.map { SkinModelFactory.eraTitle(album: $0.album, art: art) })
+    }
+
+    // The window's safe-area insets (the overlay is laid out edge to edge, so they are measured here).
+    private var windowInsets: EdgeInsets {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let i = scene?.keyWindow?.safeAreaInsets ?? .zero
+        return EdgeInsets(top: i.top, leading: i.left, bottom: i.bottom, trailing: i.right)
+    }
+
+    var body: some View {
+        let skin = drawnSkin
+        if skin == .classic {
+            NowPlayingView(close: close, openSwap: openSwap)
+        } else {
+            WithNowPlayingModel(close: close, openSwap: openSwap,
+                                openQueue: { showQueue = true }, openMore: { showMore = true }) {
+                SkinNowPlayingHost(skin: skin, model: $0)
+            }
+            .safeAreaPadding(windowInsets)   // this overlay ignores the safe area; a look wants it respected
+            .background(Color.black)
+            .pullDownToClose(close: close)
+            .accessibilityAddTraits(.isModal)
+            .modifier(NowPlayingSheets(
+                showQueue: $showQueue, showSongInfo: $showSongInfo, showKaraoke: $showKaraoke,
+                showStemMixer: $showStemMixer, showMilk: $showMilk, showLyrics: $showLyrics,
+                showMore: $showMore, afterMore: $afterMore,
+                showBeatPads: $showBeatPads, showSingRecord: $showSingRecord))
+        }
+    }
+}
 
 // The flight of Now Playing: at progress 0 the page is tiny, down at the mini player's cover
 // (bottom left), and transparent; at 1 it fills the screen.

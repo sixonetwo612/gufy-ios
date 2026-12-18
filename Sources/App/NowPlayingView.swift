@@ -22,6 +22,8 @@ struct NowPlayingView: View {
 
     // Closes the page (the owner of the page removes it).
     let close: () -> Void
+    // Looks as themes: holding the background for half a second opens the quick-swap screen (nil = no hold).
+    var openSwap: (() -> Void)? = nil
 
     @State private var showQueue = false
     @State private var showLyrics = false
@@ -240,14 +242,17 @@ struct NowPlayingView: View {
 
     @ViewBuilder
     private func background(track: Track?) -> some View {
-        if NowPlayingBackground.resolve(backgroundSetting) == .black {
-            Color.black
-        } else if Velvet.isFlat {
-            // Flat look: plain colour, no blurred cover, no drift.
-            Velvet.Color.groundTop
-        } else {
-            BlurredCoverBackground(track: track)
+        Group {
+            if NowPlayingBackground.resolve(backgroundSetting) == .black {
+                Color.black
+            } else if Velvet.isFlat {
+                // Flat look: plain colour, no blurred cover, no drift.
+                Velvet.Color.groundTop
+            } else {
+                BlurredCoverBackground(track: track)
+            }
         }
+        .modifier(SwapHoldOnBackground(open: openSwap))
     }
 
     // MARK: art
@@ -392,8 +397,25 @@ struct NowPlayingView: View {
     }
 }
 
+// Holding the background layer (and only that layer) for 0.5 s opens the quick-swap screen.
+// Does nothing when no `open` is given, so the classic page is unchanged without it.
+private struct SwapHoldOnBackground: ViewModifier {
+    let open: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if let open = open {
+            content
+                .contentShape(Rectangle())
+                .onLongPressGesture(minimumDuration: 0.5) { open() }
+                .accessibilityIdentifier("nowPlayingBackground")
+        } else {
+            content
+        }
+    }
+}
+
 // The page's sheets and covers, kept out of the main body so it stays readable.
-private struct NowPlayingSheets: ViewModifier {
+struct NowPlayingSheets: ViewModifier {
     @EnvironmentObject private var player: PlayerModel
     @EnvironmentObject private var listening: ListeningModel
     @EnvironmentObject private var mixes: MixesModel
