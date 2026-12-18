@@ -1,0 +1,118 @@
+import SwiftUI
+
+// Case: Now Playing. The open case (cover with its turned-logo spine), title, song-shape bar, transport, next peek.
+// Not built: the two dim neighbour spines above the case (the model carries no neighbouring eras).
+struct CaseNowPlayingView: View {
+    let model: NowPlayingScreenModel
+    @Environment(\.skinThumbnail) private var thumbnail
+
+    var body: some View {
+        let accent = CaseStyle.accent(model.era.tint)
+        GeometryReader { geo in
+            // the cover shrinks on short phones so everything fits
+            let side = min(300, max(170, geo.size.height - 420), geo.size.width - CaseOpenCase.spine - 48)
+            VStack(spacing: 0) {
+                topBar
+                Spacer(minLength: 8)
+                CaseOpenCase(era: model.era, side: side)
+                Spacer(minLength: 8)
+                meta
+                    .padding(.horizontal, 32)
+                    .padding(.bottom, 10)
+                controls(accent: accent)
+                    .padding(.horizontal, 16)
+                GlassPanel(corner: 30) {
+                    SkinNextPeek(next: model.next, font: CaseStyle.font(15, .semibold), action: model.actions.openQueue)
+                        .padding(.horizontal, 18)
+                }
+                .opacity(model.next == nil ? 0 : 1)
+                .padding(.horizontal, 16)
+                .padding(.top, 10)
+                .padding(.bottom, 8)
+            }
+            .foregroundStyle(CaseStyle.ink)
+        }
+        .background(CaseBackdrop(era: model.era))
+        .skinSwapHold(model.actions.openSwap)
+        .allowsHitTesting(!thumbnail)
+    }
+
+    private var topBar: some View {
+        HStack {
+            GlassCircleButton(systemImage: "chevron.down", size: 44, label: "Close", id: "skinClose",
+                              action: model.actions.close)
+            Spacer()
+            GlassCircleButton(systemImage: "ellipsis", size: 44, label: "More", id: "skinMore",
+                              action: model.actions.openMore)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+    }
+
+    /// Title, credit line and the flat name logo (only when the era has one).
+    private var meta: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Text(model.song?.title ?? "Nothing playing")
+                        .font(CaseStyle.font(22, .bold)).lineLimit(1)
+                    if let v = model.song?.version {
+                        Text(v).font(CaseStyle.font(11, .semibold))
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .overlay(Capsule().strokeBorder(.white.opacity(0.5), lineWidth: 1))
+                    }
+                }
+                Text(model.song?.credit ?? "")
+                    .font(CaseStyle.font(13)).foregroundStyle(CaseStyle.ink.opacity(0.78)).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            if model.era.source(.logo) == .logo {
+                SkinArtView(era: model.era, slot: .logo, skin: CaseStyle.look)
+                    .frame(maxWidth: 90, maxHeight: 58)
+                    .accessibilityHidden(true)
+            }
+        }
+        .frame(minHeight: 58, alignment: .top)
+    }
+
+    /// One glass panel: shape bar, times, heart and transport.
+    private func controls(accent: Color) -> some View {
+        GlassPanel(corner: 30) {
+            VStack(spacing: 6) {
+                SkinProgressReader(elapsed: model.elapsed) { t in
+                    VStack(spacing: 6) {
+                        SkinShapeBar(levels: model.levels, progress: model.duration > 0 ? t / model.duration : 0,
+                                     style: .mirror, accent: accent, barCount: 72,
+                                     onSeek: { model.actions.seek($0 * model.duration) })
+                            .frame(height: 48)
+                        HStack {
+                            Text(SkinText.clock(t))
+                            Spacer()
+                            Text(SkinText.remaining(elapsed: t, duration: model.duration))
+                        }
+                        .overlay { Text(detail).lineLimit(1).minimumScaleFactor(0.8) }
+                        .font(CaseStyle.font(11, .medium).monospacedDigit())
+                        .foregroundStyle(CaseStyle.ink.opacity(0.8))
+                    }
+                }
+                HStack {
+                    SkinLikeButton(model: model, tint: accent)
+                    Spacer()
+                    SkinTransport(model: model, tint: .white, playSize: 72)
+                    Spacer()
+                    Color.clear.frame(width: 44, height: 44)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+        }
+    }
+
+    /// "140 BPM, FLAC 16-bit 44.1 kHz" in the middle of the times row.
+    private var detail: String {
+        var parts: [String] = []
+        if let bpm = model.song?.bpm { parts.append("\(Int(bpm.rounded())) BPM") }
+        if let q = model.song?.quality { parts.append(q) }
+        return parts.joined(separator: ", ")
+    }
+}
