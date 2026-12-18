@@ -18,7 +18,18 @@ struct LooksSettingsView: View {
         let flat = Binding(get: { store.flat }, set: { store.setFlat($0) })
         let tint = Binding(get: { store.coverTint }, set: { store.setCoverTint($0) })
 
+        let followEra = Binding(get: { store.skinFollowsEra }, set: { store.setSkinFollowsEra($0) })
+
         List {
+            Section("Look") {
+                Toggle("Look follows the era", isOn: followEra)
+                    .accessibilityIdentifier("skinFollowEraToggle")
+                WithNowPlayingModel { model in
+                    LookSkinGrid(model: model, chosen: store.skin) { store.setSkin($0) }
+                }
+            }
+            .id("looks.skin")
+
             Section("Theme") {
                 LazyVGrid(columns: columns, spacing: 14) {
                     ForEach(LookTheme.allCases) { theme in

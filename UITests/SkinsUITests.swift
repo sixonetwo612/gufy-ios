@@ -1,0 +1,127 @@
+import XCTest
+
+// Looks as themes: a screenshot of Now Playing, the album page and Home for every built look,
+// the quick-swap screen (hold the Now Playing background) and the Looks page in Settings.
+// Uses the made-up library (-FakePlex) and made-up art (-FakeArt); album-1 has the full art.
+final class SkinsUITests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = true
+    }
+
+    private func launch(_ extra: [String]) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FakePlex", "-FakeArt"] + extra
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries 20-40 s (TODO.md CI notes)
+        app.launch()
+        return app
+    }
+
+    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
+        return app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    private func attachScreenshot(named name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    // A short settle so art is on screen before a screenshot.
+    private func settle() { Thread.sleep(forTimeInterval: 3) }
+
+    private func tapTab(_ app: XCUIApplication, _ name: String) {
+        let inBar = app.tabBars.buttons[name]
+        if inBar.waitForExistence(timeout: 5) { inBar.tap() } else { app.buttons[name].firstMatch.tap() }
+    }
+
+    // Opens the full-art album and plays it; leaves the album page on screen.
+    private func openAlbumAndPlay(_ app: XCUIApplication, skin: String) {
+        let play = element(app, "albumPlay")
+        XCTAssertTrue(play.waitForExistence(timeout: 60))
+        XCTAssertTrue(element(app, "skin.album.\(skin)").waitForExistence(timeout: 15))
+        play.tap()
+        settle()
+    }
+
+    // Opens Now Playing (it may open by itself after Play) and waits for the look's screen.
+    private func openNowPlaying(_ app: XCUIApplication, skin: String) {
+        let now = element(app, "skin.nowplaying.\(skin)")
+        if !now.waitForExistence(timeout: 5) {
+            XCTAssertTrue(element(app, "miniPlayer").waitForExistence(timeout: 30))
+            app.buttons["miniPlayerOpen"].firstMatch.tap()
+        }
+        XCTAssertTrue(now.waitForExistence(timeout: 15))
+    }
+
+    private func checkLook(_ skin: String) {
+        let app = launch(["-look.skin", skin, "-OpenPage", "album:album-1"])
+        openAlbumAndPlay(app, skin: skin)
+        attachScreenshot(named: "skin-\(skin)-album")
+
+        openNowPlaying(app, skin: skin)
+        settle()
+        attachScreenshot(named: "skin-\(skin)-nowplaying")
+
+        // Close Now Playing, then Home.
+        let close = element(app, "nowPlayingClose")
+        if close.waitForExistence(timeout: 5) { close.tap() }
+        tapTab(app, "Home")
+        XCTAssertTrue(element(app, "skin.home.\(skin)").waitForExistence(timeout: 15))
+        settle()
+        attachScreenshot(named: "skin-\(skin)-home")
+    }
+
+    func testSandwich() { checkLook("sandwich") }
+    func testChain() { checkLook("chain") }
+    func testCase() { checkLook("case") }
+    func testWheel() { checkLook("wheel") }
+
+    // Hold the Now Playing background: the swap screen opens; picking Chain applies at once.
+    func testSwapScreen() {
+        let app = launch(["-look.skin", "wheel", "-OpenPage", "album:album-1"])
+        openAlbumAndPlay(app, skin: "wheel")
+        openNowPlaying(app, skin: "wheel")
+
+        let background = element(app, "nowPlayingBackground")
+        XCTAssertTrue(background.waitForExistence(timeout: 15))
+        background.press(forDuration: 1.0)
+        XCTAssertTrue(element(app, "lookSwap").waitForExistence(timeout: 15))
+        settle()
+        attachScreenshot(named: "skin-swap")
+
+        let chain = element(app, "swap.chain")
+        XCTAssertTrue(chain.waitForExistence(timeout: 15))
+        chain.tap()
+        sleep(1)
+        let done = element(app, "swapDone")
+        XCTAssertTrue(done.waitForExistence(timeout: 15))
+        done.tap()
+        XCTAssertTrue(element(app, "skin.nowplaying.chain").waitForExistence(timeout: 15))
+    }
+
+    // Settings > Looks: the grid shows every look; a pick survives a relaunch.
+    func testLooksPage() {
+        var app = launch([])
+        let settings = element(app, "settingsButton")
+        XCTAssertTrue(settings.waitForExistence(timeout: 60))
+        settings.tap()
+        jumpToSetting(app, search: "looks", resultId: "looks.open")
+        let link = element(app, "looksLink")
+        XCTAssertTrue(link.waitForExistence(timeout: 20))
+        link.tap()
+        XCTAssertTrue(element(app, "skin.classic").waitForExistence(timeout: 15))
+        settle()
+        attachScreenshot(named: "skin-looks-page")
+
+        let pick = element(app, "skin.case")
+        XCTAssertTrue(pick.waitForExistence(timeout: 15))
+        pick.tap()
+        sleep(1)
+        app.terminate()
+
+        // Relaunch without -look.skin: the saved look is still Case.
+        app = launch(["-OpenPage", "album:album-1"])
+        XCTAssertTrue(element(app, "skin.album.case").waitForExistence(timeout: 60))
+    }
+}
