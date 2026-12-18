@@ -34,7 +34,19 @@ final class LooksUITests: XCTestCase {
         let link = element(app, "looksLink")
         XCTAssertTrue(link.waitForExistence(timeout: 20))
         link.tap()
-        XCTAssertTrue(element(app, "theme.velvet").waitForExistence(timeout: 10))
+        scrollTo(app, "theme.velvet")
+    }
+
+    // The Look grid at the top pushes the theme rows down: swipe up until the row can be tapped.
+    private func scrollTo(_ app: XCUIApplication, _ id: String) {
+        let row = element(app, id)
+        _ = row.waitForExistence(timeout: 10)
+        var swipes = 0
+        while !(row.exists && row.isHittable) && swipes < 6 {
+            app.swipeUp()
+            swipes += 1
+        }
+        XCTAssertTrue(row.exists, "\(id) not found")
     }
 
     func testLooksSettingsAndLiveTheme() {
@@ -43,6 +55,7 @@ final class LooksUITests: XCTestCase {
         sleep(1)
         attachScreenshot(named: "Looks settings")
 
+        scrollTo(app, "theme.midnight")
         element(app, "theme.midnight").tap()
         sleep(1)
         XCTAssertTrue(element(app, "theme.midnight").isSelected)
@@ -66,14 +79,17 @@ final class LooksUITests: XCTestCase {
     func testThemeSurvivesRelaunch() {
         var app = launch()
         openLooks(app)
+        scrollTo(app, "theme.forest")
         element(app, "theme.forest").tap()
         sleep(1)
         app.terminate()
 
         app = launch()
         openLooks(app)
+        scrollTo(app, "theme.forest")
         XCTAssertTrue(element(app, "theme.forest").isSelected)
         // Put the default back so later tests start from Velvet.
+        scrollTo(app, "theme.velvet")
         element(app, "theme.velvet").tap()
     }
 

@@ -56,7 +56,7 @@ struct WheelNowPlayingView: View {
         let progress = model.duration > 0 ? min(1, max(0, t / model.duration)) : 0
         return ZStack {
             WheelSpinCover(era: model.era, playing: model.isPlaying)
-                .frame(width: 230 * r, height: 230 * r)
+                .frame(width: d * 0.62 * 0.92, height: d * 0.62 * 0.92)  // fits inside the bars' inner radius
             SkinShapeBar(levels: model.levels, progress: progress, style: .ring, accent: p.accent, barCount: 84,
                          onSeek: { model.actions.seek($0 * model.duration) })
                 .frame(width: d, height: d)

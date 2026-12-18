@@ -54,6 +54,23 @@ final class SkinsUITests: XCTestCase {
         XCTAssertTrue(now.waitForExistence(timeout: 15))
     }
 
+    // Each look has its own close button id; try them all, else swipe the screen down.
+    private func closeNowPlaying(_ app: XCUIApplication, skin: String) {
+        let now = element(app, "skin.nowplaying.\(skin)")
+        for id in ["nowPlayingClose", "skinClose", "skinCloseButton"] {
+            let close = element(app, id)
+            if close.waitForExistence(timeout: 3) && close.isHittable {
+                close.tap()
+                break
+            }
+        }
+        if now.exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.2))
+                .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.95)))
+        }
+        sleep(1)
+    }
+
     private func checkLook(_ skin: String) {
         let app = launch(["-look.skin", skin, "-OpenPage", "album:album-1"])
         openAlbumAndPlay(app, skin: skin)
@@ -64,8 +81,7 @@ final class SkinsUITests: XCTestCase {
         attachScreenshot(named: "skin-\(skin)-nowplaying")
 
         // Close Now Playing, then Home.
-        let close = element(app, "nowPlayingClose")
-        if close.waitForExistence(timeout: 5) { close.tap() }
+        closeNowPlaying(app, skin: skin)
         tapTab(app, "Home")
         XCTAssertTrue(element(app, "skin.home.\(skin)").waitForExistence(timeout: 15))
         settle()
@@ -83,9 +99,9 @@ final class SkinsUITests: XCTestCase {
         openAlbumAndPlay(app, skin: "wheel")
         openNowPlaying(app, skin: "wheel")
 
-        let background = element(app, "nowPlayingBackground")
-        XCTAssertTrue(background.waitForExistence(timeout: 15))
-        background.press(forDuration: 1.0)
+        // Hold a bare spot at the left edge (the middle of the screen is full of controls).
+        XCTAssertTrue(element(app, "nowPlayingBackground").waitForExistence(timeout: 15))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.45)).press(forDuration: 1.0)
         XCTAssertTrue(element(app, "lookSwap").waitForExistence(timeout: 15))
         settle()
         attachScreenshot(named: "skin-swap")
