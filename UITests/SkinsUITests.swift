@@ -4,8 +4,22 @@ import XCTest
 // the quick-swap screen (hold the Now Playing background) and the Looks page in Settings.
 // Uses the made-up library (-FakePlex) and made-up art (-FakeArt); album-1 has the full art.
 final class SkinsUITests: XCTestCase {
+    // Set by the tests that save a look, so later test files (they share the simulator) start on Classic.
+    private var savedALook = false
+
     override func setUp() {
         continueAfterFailure = true
+        savedALook = false
+    }
+
+    override func tearDown() {
+        if savedALook {
+            let app = XCUIApplication()
+            app.launchArguments = ["-FakePlex", "-ResetLook"]
+            app.launch()
+            sleep(2)
+            app.terminate()
+        }
     }
 
     private func launch(_ extra: [String]) -> XCUIApplication {
@@ -95,6 +109,7 @@ final class SkinsUITests: XCTestCase {
 
     // Hold the Now Playing background: the swap screen opens; picking Chain applies at once.
     func testSwapScreen() {
+        savedALook = true
         let app = launch(["-look.skin", "wheel", "-OpenPage", "album:album-1"])
         openAlbumAndPlay(app, skin: "wheel")
         openNowPlaying(app, skin: "wheel")
@@ -118,6 +133,7 @@ final class SkinsUITests: XCTestCase {
 
     // Settings > Looks: the grid shows every look; a pick survives a relaunch.
     func testLooksPage() {
+        savedALook = true
         var app = launch([])
         let settings = element(app, "settingsButton")
         XCTAssertTrue(settings.waitForExistence(timeout: 60))
