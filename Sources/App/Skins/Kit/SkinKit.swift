@@ -11,19 +11,6 @@ import SwiftUI
 // - SkinTransport keeps the identifiers previousButton, playPauseButton, nextButton.
 // - skinSwapHold gives the identifier nowPlayingBackground and opens the swap screen after a 0.5 s hold.
 
-// MARK: fonts
-
-extension Font {
-    /// The look's own font (LookSkin.fontFamily) at `size`, scaled with Dynamic Type relative to `style`.
-    /// Falls back to the system font when the look has none or the font file is missing.
-    static func skin(_ skin: LookSkin, size: CGFloat, weight: Font.Weight = .regular,
-                     relativeTo style: Font.TextStyle = .body) -> Font {
-        // TODO(kit): bundled fonts (Schibsted Grotesk, Geist, Archivo, Bricolage Grotesque) + weights.
-        guard let family = skin.fontFamily else { return .system(size: size, weight: weight) }
-        return .custom(family, size: size, relativeTo: style).weight(weight)
-    }
-}
-
 // MARK: art
 
 /// Draws one art slot of an era, with the fallbacks. `contentMode` .fit keeps the whole picture
@@ -38,6 +25,12 @@ struct SkinArtView: View {
     var titleSize: CGFloat = 34
 
     @Environment(\.skinThumbnail) private var thumbnail
+
+    /// Where art files come from: in a thumbnail never a video (posters and stills only).
+    private var artSource: ArtFileSource {
+        if thumbnail { return SkinStillsOnlySource.shared }
+        return ArtStore.shared
+    }
 
     var body: some View {
         let source = era.source(slot)
@@ -56,13 +49,13 @@ struct SkinArtView: View {
                     .lineLimit(2)
             case .logo:
                 if let logo = era.art?.logo {
-                    ArtLogoView(logo: logo, title: era.albumTitle)
+                    ArtLogoView(logo: logo, title: era.albumTitle, source: artSource)
                 } else {
                     Text(era.albumTitle).foregroundStyle(.white)
                 }
             default:
                 if let asset = era.asset(for: source) {
-                    ArtAssetView(asset: asset, source: ArtStore.shared, contentMode: contentMode) {
+                    ArtAssetView(asset: asset, source: artSource, contentMode: contentMode) {
                         SkinStillCover(era: era, contentMode: contentMode)
                     }
                 } else {
@@ -72,6 +65,19 @@ struct SkinArtView: View {
         }
         .modifier(SkinRoundCrop(round: round))
     }
+}
+
+/// The art store with video switched off: handed to the art views inside a thumbnail, so they show
+/// the poster or still and never start a video. Everything else is passed straight through.
+@MainActor
+final class SkinStillsOnlySource: ArtFileSource {
+    static let shared = SkinStillsOnlySource()
+    private let store: ArtFileSource = ArtStore.shared
+
+    func album(album: String, artist: String) -> ArtAlbum? { store.album(album: album, artist: artist) }
+    func cachedFile(sha256: String, type: ArtAsset.Kind) -> URL? { store.cachedFile(sha256: sha256, type: type) }
+    func file(sha256: String, type: ArtAsset.Kind) async -> URL? { await store.file(sha256: sha256, type: type) }
+    var videoAllowed: Bool { false }
 }
 
 private struct SkinRoundCrop: ViewModifier {
@@ -110,6 +116,54 @@ struct SkinBlurredCover: View {
 
 // MARK: glass
 
+// Clear glass, as in the mockups (docs/design/round3/shared/base.css, .glass): a very light fill that
+// is a little brighter at the top-left, a thin bright rim (strongest on top, faint underneath), a soft
+// inner highlight just inside the top edge, and a soft shadow. Always sits over real art.
+private struct SkinGlassSurface<S: InsettableShape>: ViewModifier {
+    let shape: S
+    var tint: Color? = nil
+    var strength: Double = 1
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                ZStack {
+                    shape.fill(.ultraThinMaterial).opacity(0.55)
+                    shape.fill(LinearGradient(
+                        colors: [.white.opacity(0.17 * strength), .white.opacity(0.05 * strength), .white.opacity(0.10 * strength)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing))
+                    if let tint { shape.fill(tint.opacity(0.85)) }
+                }
+            }
+            .overlay {
+                // Soft inner highlight just inside the top edge.
+                shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.35), .clear],
+                                                  startPoint: .top, endPoint: .center), lineWidth: 3)
+                    .blur(radius: 1.5)
+                    .clipShape(shape)
+                    .allowsHitTesting(false)
+            }
+            .overlay {
+                // The thin bright rim.
+                shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0.16), .white.opacity(0.30)],
+                                                  startPoint: .top, endPoint: .bottom), lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+            .shadow(color: .black.opacity(0.22), radius: 14, y: 6)
+    }
+}
+
+/// Shrinks to 96% in 120 ms while pressed (no animation with Reduce Motion).
+private struct SkinGlassPressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
 /// A clear-glass circle button (the play button on most looks). At least 44 pt.
 struct GlassCircleButton: View {
     let systemImage: String
@@ -119,16 +173,19 @@ struct GlassCircleButton: View {
     var id: String? = nil
     let action: () -> Void
 
+    @Environment(\.isEnabled) private var isEnabled
+
     var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(.system(size: size * 0.36, weight: .semibold))
                 .foregroundStyle(tint)
                 .frame(width: max(44, size), height: max(44, size))
-                .background(.ultraThinMaterial, in: Circle())
-                .overlay(Circle().strokeBorder(.white.opacity(0.35), lineWidth: 1))
+                .modifier(SkinGlassSurface(shape: Circle()))
+                .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SkinGlassPressStyle())
+        .opacity(isEnabled ? 1 : 0.4)
         .accessibilityLabel(label)
         .modifier(SkinOptionalID(id: id))
     }
@@ -144,6 +201,8 @@ struct GlassCapsuleButton: View {
     var id: String? = nil
     let action: () -> Void
 
+    @Environment(\.isEnabled) private var isEnabled
+
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
@@ -154,12 +213,11 @@ struct GlassCapsuleButton: View {
             .foregroundStyle(.white)
             .padding(.horizontal, 20)
             .frame(minHeight: 48)
-            .background {
-                if filled { Capsule().fill(tint.opacity(0.85)) } else { Capsule().fill(.ultraThinMaterial) }
-            }
-            .overlay(Capsule().strokeBorder(.white.opacity(filled ? 0.45 : 0.25), lineWidth: 1))
+            .modifier(SkinGlassSurface(shape: Capsule(), tint: filled ? tint : nil, strength: filled ? 0.6 : 1))
+            .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SkinGlassPressStyle())
+        .opacity(isEnabled ? 1 : 0.4)
         .modifier(SkinOptionalID(id: id))
     }
 }
@@ -171,8 +229,7 @@ struct GlassPanel<Content: View>: View {
 
     var body: some View {
         content()
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: corner, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(.white.opacity(0.18), lineWidth: 1))
+            .modifier(SkinGlassSurface(shape: RoundedRectangle(cornerRadius: corner, style: .continuous)))
     }
 }
 
@@ -180,48 +237,6 @@ struct SkinOptionalID: ViewModifier {
     let id: String?
     func body(content: Content) -> some View {
         if let id { content.accessibilityIdentifier(id) } else { content }
-    }
-}
-
-// MARK: song shape
-
-enum SkinShapeStyle {
-    case bars     // vertical bars along a line (Sandwich, Case)
-    case mirror   // bars mirrored up and down from a centre line (Chain)
-    case ring     // bars standing out from a circle (Wheel, drawn around the cover)
-}
-
-/// The song-shape bar: played part in `accent`, the rest dim. Drag (or, for .ring, drag around the
-/// circle) to seek; `onSeek` gets the fraction 0...1. With `levels` nil it draws an even low line.
-struct SkinShapeBar: View {
-    let levels: [Double]?
-    /// Fraction played, 0...1.
-    let progress: Double
-    var style: SkinShapeStyle = .bars
-    var accent: Color = .white
-    var barCount: Int = 64
-    var onSeek: (Double) -> Void = { _ in }
-
-    var body: some View {
-        // TODO(kit): mirror and ring styles, scrubbing feedback, haptic on release.
-        let bars = SongShape.bars(energy: levels ?? Array(repeating: 0.2, count: barCount), count: barCount)
-        GeometryReader { geo in
-            HStack(alignment: .center, spacing: 2) {
-                ForEach(bars.indices, id: \.self) { i in
-                    Capsule()
-                        .fill(Double(i) / Double(max(1, bars.count)) < progress ? accent : accent.opacity(0.3))
-                        .frame(height: max(2, geo.size.height * bars[i]))
-                }
-            }
-            .frame(width: geo.size.width, height: geo.size.height)
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onEnded { v in
-                onSeek(min(1, max(0, v.location.x / max(1, geo.size.width))))
-            })
-        }
-        .accessibilityElement()
-        .accessibilityLabel("Song position")
-        .accessibilityValue("\(Int(progress * 100)) percent")
     }
 }
 
