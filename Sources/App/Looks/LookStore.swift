@@ -44,7 +44,7 @@ final class LookStore {
         coverTint = defaults.bool(forKey: LookKeys.coverTint)
         skin = LookSkin.resolve(defaults.string(forKey: LookKeys.skin))
         skinFollowsEra = defaults.bool(forKey: LookKeys.skinFollowsEra)
-        skinByEra = (defaults.dictionary(forKey: LookKeys.skinByEra) as? [String: String]) ?? [:]
+        skinByEra = SkinChoice.decodeByEra(defaults.string(forKey: LookKeys.skinByEra))
         sizeObserver = NotificationCenter.default.addObserver(
             forName: UIContentSizeCategory.didChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -68,7 +68,7 @@ final class LookStore {
         if skin != newSkin { skin = newSkin }
         let newFollow = defaults.bool(forKey: LookKeys.skinFollowsEra)
         if skinFollowsEra != newFollow { skinFollowsEra = newFollow }
-        let newByEra = (defaults.dictionary(forKey: LookKeys.skinByEra) as? [String: String]) ?? [:]
+        let newByEra = SkinChoice.decodeByEra(defaults.string(forKey: LookKeys.skinByEra))
         if skinByEra != newByEra { skinByEra = newByEra }
         refreshAppTint()
     }
@@ -92,7 +92,7 @@ final class LookStore {
     func setSkin(_ value: LookSkin?, forEra era: String) {
         var next = skinByEra
         next[SkinChoice.eraKey(era)] = value?.rawValue
-        defaults.set(next, forKey: LookKeys.skinByEra)
+        defaults.set(SkinChoice.encodeByEra(next), forKey: LookKeys.skinByEra)
         if skinByEra != next { skinByEra = next }
     }
 

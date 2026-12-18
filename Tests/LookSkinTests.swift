@@ -156,6 +156,21 @@ final class LookSkinTests: XCTestCase {
         XCTAssertEqual(SkinText.albumFacts(songs: 3, totalSeconds: 20), "3 songs, 1 min")
     }
 
+    func testEraMapIsSavedAsJSON() {
+        XCTAssertEqual(SkinChoice.decodeByEra(#"{"2093":"chain"}"#), ["2093": "chain"])
+        XCTAssertEqual(SkinChoice.decodeByEra(nil), [:])
+        XCTAssertEqual(SkinChoice.decodeByEra("oops"), [:])
+        XCTAssertEqual(SkinChoice.decodeByEra(#"{"a":1,"b":"wheel"}"#), ["b": "wheel"])
+        XCTAssertEqual(SkinChoice.encodeByEra(["b": "wheel", "a": "chain"]), #"{"a":"chain","b":"wheel"}"#)
+        XCTAssertEqual(SkinChoice.encodeByEra([:]), "{}")
+    }
+
+    func testBackupCarriesTheLook() {
+        XCTAssertTrue(SettingsBackup.isCarried("look.skin"))
+        XCTAssertTrue(SettingsBackup.isCarried("look.skinFollowsEra"))
+        XCTAssertTrue(SettingsBackup.isCarried("look.skinByEra"))
+    }
+
     // MARK: LookStore
 
     private func freshDefaults() -> UserDefaults {
@@ -180,7 +195,7 @@ final class LookSkinTests: XCTestCase {
         XCTAssertEqual(defaults.string(forKey: "look.skin"), "case")
         store.setSkinFollowsEra(true)
         store.setSkin(.chain, forEra: "AftërLyfe")
-        XCTAssertEqual(defaults.dictionary(forKey: "look.skinByEra") as? [String: String], ["afterlyfe": "chain"])
+        XCTAssertEqual(defaults.string(forKey: "look.skinByEra"), #"{"afterlyfe":"chain"}"#)
         let again = LookStore(defaults: defaults)
         XCTAssertEqual(again.skin, .jewelCase)
         XCTAssertTrue(again.skinFollowsEra)

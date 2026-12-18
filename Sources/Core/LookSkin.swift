@@ -228,6 +228,22 @@ enum SkinChoice {
     /// Examples: chosen .wheel, follow off -> .wheel; chosen .wheel, follow on, byEra ["2093": "chain"],
     /// era "2093" -> .chain; same but era "AftërLyfe" (not paired) -> .wheel; follow on, era nil -> chosen;
     /// paired to an unknown name ("disco") -> chosen; paired to an unbuilt look (.halo) -> .classic.
+    /// The era map as saved under LookKeys.skinByEra (a JSON object string, so settings backup carries it).
+    /// Bad or missing JSON, or non-string values, give an empty map / are dropped.
+    /// Examples: #"{"2093":"chain"}"# -> ["2093": "chain"]; nil -> [:]; "oops" -> [:]; #"{"a":1,"b":"wheel"}"# -> ["b": "wheel"].
+    static func decodeByEra(_ raw: String?) -> [String: String] {
+        guard let data = raw?.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [:] }
+        return object.compactMapValues { $0 as? String }
+    }
+
+    /// The map as a JSON object string with sorted keys. Example: ["b": "wheel", "a": "chain"] -> #"{"a":"chain","b":"wheel"}"#.
+    static func encodeByEra(_ map: [String: String]) -> String {
+        guard let data = try? JSONSerialization.data(withJSONObject: map, options: [.sortedKeys]),
+              let s = String(data: data, encoding: .utf8) else { return "{}" }
+        return s
+    }
+
     static func skin(chosen: LookSkin, followEra: Bool, byEra: [String: String], era: String?) -> LookSkin {
         if followEra, let era = era, let raw = byEra[eraKey(era)], let paired = LookSkin(rawValue: raw) {
             return paired.drawn
