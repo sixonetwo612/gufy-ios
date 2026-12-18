@@ -1,0 +1,144 @@
+import SwiftUI
+
+// Sandwich, Home: one wide strip per era, each a small sandwich (scene or blurred cover, logo on the
+// left, figure on the right poking above the strip). A glass mini-player floats at the bottom.
+struct SandwichHome: View {
+    let model: HomeScreenModel
+
+    var body: some View {
+        let basis = model.playing ?? model.eras.first?.era ?? SkinEraArt.sample
+        let palette = SandwichPalette(basis)
+        GeometryReader { geo in
+            let stripWidth = geo.size.width - 32
+            ZStack {
+                palette.dark.ignoresSafeArea()
+                ScrollView {
+                    VStack(spacing: 0) {
+                        header
+                        LazyVStack(spacing: 36) {
+                            ForEach(model.eras) { item in
+                                SandwichStrip(item: item, width: stripWidth) { model.openAlbum(item.id) }
+                            }
+                        }
+                        .padding(.top, 40)
+                        .padding(.bottom, model.playingSong == nil ? 24 : 110)
+                    }
+                }
+                if let song = model.playingSong {
+                    miniPlayer(song, palette: palette)
+                        .padding(.horizontal, 16).padding(.bottom, 8)
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                }
+            }
+        }
+    }
+
+    private var header: some View {
+        HStack {
+            Text(model.artistName)
+                .font(.sandwich(30, .bold)).tracking(-0.6)
+                .foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.6)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            SandwichIconButton(systemImage: "gearshape", label: "Settings", id: "skinSettings", action: model.openSettings)
+            SandwichIconButton(systemImage: "magnifyingglass", label: "Search", id: "skinSearch", action: model.openSearch)
+        }
+        .padding(.horizontal, 16).padding(.top, 4)
+    }
+
+    private func miniPlayer(_ song: SkinSong, palette: SandwichPalette) -> some View {
+        let card = RoundedRectangle(cornerRadius: 30, style: .continuous)
+        return HStack(spacing: 12) {
+            SkinArtView(era: model.playing ?? SkinEraArt.sample, slot: .cover, contentMode: .fill)
+                .frame(width: 44, height: 44)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            VStack(alignment: .leading, spacing: 0) {
+                Text(song.version.map { "\(song.title) [\($0)]" } ?? song.title)
+                    .font(.sandwich(15, .semibold)).foregroundStyle(.white).lineLimit(1)
+                Text(model.playing?.title ?? song.album)
+                    .font(.sandwich(13)).foregroundStyle(.white.opacity(0.68)).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Button(action: model.playPause) {
+                Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: 22)).foregroundStyle(palette.accent).frame(width: 44, height: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(model.isPlaying ? "Pause" : "Play")
+            .accessibilityIdentifier("skinHomePlayPause")
+        }
+        .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 8)
+        .background {
+            ZStack {
+                card.fill(.ultraThinMaterial)
+                card.fill(palette.dark.opacity(0.45))
+                card.strokeBorder(.white.opacity(0.2), lineWidth: 1)
+            }
+        }
+    }
+}
+
+/// One era strip: 140 pt tall, radius 26.
+private struct SandwichStrip: View {
+    let item: HomeEra
+    let width: CGFloat
+    let action: () -> Void
+
+    private var facts: String {
+        var s = "\(item.songCount) \(item.songCount == 1 ? "song" : "songs")"
+        if let y = item.year { s += ", \(y)" }
+        return s
+    }
+
+    var body: some View {
+        let palette = SandwichPalette(item.era)
+        let hasFigure = item.era.source(.figure) == .figure
+        let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+        return Button(action: action) {
+            ZStack(alignment: .topLeading) {
+                // the scene (or blurred cover) with a dark left side for the logo and text
+                ZStack {
+                    SkinArtView(era: item.era, slot: .scene, contentMode: .fill)
+                        .frame(width: width, height: 140).clipped()
+                    LinearGradient(colors: [palette.dark.opacity(0.72), palette.dark.opacity(0.1)],
+                                   startPoint: .leading, endPoint: UnitPoint(x: 0.7, y: 0.5))
+                }
+                .frame(width: width, height: 140)
+                .clipShape(shape)
+                // the name logo on the left
+                SkinArtView(era: item.era, slot: .logo, skin: .sandwich, titleSize: 26)
+                    .frame(width: width * 0.46, height: 72, alignment: .leading)
+                    .padding(.leading, 18).padding(.top, 30)
+                Text(facts).font(.sandwich(12, .medium)).foregroundStyle(.white.opacity(0.82))
+                    .padding(.leading, 20).padding(.top, 110)
+                if item.isPlaying {
+                    Circle().fill(palette.accent).frame(width: 8, height: 8).padding(.leading, 20).padding(.top, 16)
+                }
+                // the figure on the right: head 28 pt above the strip, cut at the strip's bottom edge
+                Group {
+                    if hasFigure {
+                        SandwichFigure(era: item.era)
+                            .frame(width: 220, height: 340)
+                            .frame(width: 130, height: 168, alignment: .top)
+                            .mask(Rectangle().padding(EdgeInsets(top: -40, leading: -120, bottom: 0, trailing: -120)))
+                            .shadow(color: .black.opacity(0.6), radius: 8, y: -4)
+                            .padding(.top, -28)
+                    } else {
+                        SandwichFigure(era: item.era, cardSize: 84).padding(.top, 28)
+                    }
+                }
+                .frame(width: width, alignment: .trailing)
+                .padding(.trailing, hasFigure ? 30 : 24)
+                .frame(width: width, alignment: .trailing)
+                .allowsHitTesting(false)
+            }
+            .frame(width: width, height: 140, alignment: .topLeading)
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(item.era.albumTitle), \(facts)\(item.isPlaying ? ", playing" : "")")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("skinEra.\(item.id)")
+    }
+}
