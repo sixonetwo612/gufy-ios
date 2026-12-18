@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import AVFoundation
 
 // Runs downloads for the app (Phase 10). One background URLSession ("gufy.downloads"), so downloads go on while the
 // app is closed. Each task's taskDescription carries the song to put away (DownloadTaskInfo). Fetches one song at a
@@ -8,7 +9,8 @@ import SwiftUI
 // FakeTone files, ignoring the network. Also saves each group's cover (about 600 px, through the same Plex photo
 // transcoder CoverView uses).
 // After an album's songs are done, its moving covers (square and tall) are kept too (see DownloadMotionPlan), one fetch
-// at a time, under the same network rule as the songs.
+// at a time, under the same network rule as the songs. The stem mixer's masks are kept the same way (see
+// DownloadMaskPlan) when signed in to the Gufy server and "Keep stem mixer data" is on.
 // Battery: no timers and no polling. It only moves on when a song ends, the network changes, a setting changes or
 // the app comes to the front. Logs only counts, bytes and error codes.
 extension Notification.Name {
@@ -30,6 +32,10 @@ final class DownloadsModel: ObservableObject {
     @Published private(set) var noNetwork = false
 
     let store: DownloadStore
+    // The Gufy server, set by the app (nil in tests and the demo): masks are only kept when these are there.
+    var gufyClient: GufyServerClient?
+    var gufyHashes: HashBook?
+    var isGufySignedIn: () -> Bool = { false }
 
     private let app: AppModel
     private let cache = SongCache(folder: SongCache.defaultFolder())
@@ -42,6 +48,9 @@ final class DownloadsModel: ObservableObject {
     private var coverTried = Set<String>()     // covers asked for in this app run
     private var motionTried = Set<String>()    // kept moving covers attempted in this app run (by file name)
     private var motionTask: Task<Void, Never>? // the one moving cover being fetched now
+    private var maskTried = Set<String>()      // songs whose masks were attempted in this app run
+    private var maskTask: Task<Void, Never>?   // the one song's masks being fetched now
+    private var masksNotAllowed = false        // the Gufy server said 403 in this app run: stop asking
     private var fakeTask: Task<Void, Never>?
     private var autoKeepTask: Task<Void, Never>?   // the waiting (debounced) auto-keep refresh
 
@@ -137,6 +146,7 @@ final class DownloadsModel: ObservableObject {
     func settingsChanged() {
         failed.removeAll()
         motionTried.removeAll()
+        maskTried.removeAll()
         recomputePause()
         kick()
         scheduleAutoKeep(after: 1)
@@ -237,6 +247,7 @@ final class DownloadsModel: ObservableObject {
     private func networkChanged() {
         failed.removeAll()
         motionTried.removeAll()
+        maskTried.removeAll()
         recomputePause()
         kick()
     }
@@ -270,7 +281,7 @@ final class DownloadsModel: ObservableObject {
             startFake()
             return
         }
-        guard reattached, runningKey == nil, copyingKey == nil, let server = app.server else { return }
+        guard reattached, runningKey == nil, copyingKey == nil, maskTask == nil, let server = app.server else { return }
         fetchMissingCovers(server: server)
         // Off Wi-Fi (mobile data or a hotspot) the "Download quality on mobile data" setting may pick a smaller file.
         let network = app.network.state
@@ -293,6 +304,8 @@ final class DownloadsModel: ObservableObject {
         }
         // Nothing left to start: now is the time to keep moving covers.
         keepNextMotion()
+        // Then the stem mixer masks (never while a moving cover is being fetched: one job at a time).
+        if motionTask == nil { keepNextMasks() }
     }
 
     private func startTask(key: String, source: PlaybackSource, variantTag: String) {
@@ -454,6 +467,111 @@ final class DownloadsModel: ObservableObject {
         } else {
             Log.shared.write("downloads motion failed kind=\(job.kind.rawValue)")
         }
+    }
+
+    // MARK: stem mixer masks
+
+    // Keeps the masks of the next downloaded song that has none. One at a time; when it ends, kick() asks again.
+    private func keepNextMasks() {
+        guard maskTask == nil, !app.isFake, let client = gufyClient, let hashes = gufyHashes,
+              let server = app.server else { return }
+        let gate = MaskKeepGate(
+            settingOn: UserDefaults.standard.object(forKey: DownloadSettings.keepMasksKey) as? Bool ?? true,
+            signedIn: isGufySignedIn(), paused: pause != nil || offline,
+            lowData: app.network.state.isConstrained, notAllowed: masksNotAllowed)
+        let store = self.store
+        // Oldest group first, then the automatically kept songs; only songs that are downloaded.
+        var seen = Set<String>()
+        var candidates: [String] = []
+        let have = store.songs
+        for key in store.groups.flatMap({ $0.trackKeys }) + store.autoKeys.sorted()
+        where have[key] != nil && seen.insert(key).inserted {
+            candidates.append(key)
+        }
+        guard let key = DownloadMaskPlan.nextJob(candidates: candidates, gate: gate,
+                                                 state: { store.maskState(trackKey: $0) }, tried: maskTried) else { return }
+        maskTried.insert(key)
+        maskTask = Task { [weak self] in
+            await self?.keepMasks(trackKey: key, client: client, hashes: hashes, server: server)
+            guard let self = self else { return }
+            self.maskTask = nil
+            self.kick()
+        }
+    }
+
+    // Works out the song's rate and hash, fetches its masks and keeps them. Logs only the key, hash, rate and size.
+    private func keepMasks(trackKey key: String, client: GufyServerClient, hashes: HashBook, server: PlexServer) async {
+        guard let file = store.file(forTrack: key) else { return }
+        // The rate the stem mixer will ask for is the file's own.
+        let sampleRate: Double? = await Task.detached(priority: .utility) {
+            (try? AVAudioFile(forReading: file))?.fileFormat.sampleRate
+        }.value
+        guard let rawRate = sampleRate else { return }   // unreadable file: try again next run
+        let rate = Int(rawRate.rounded())
+        guard StemRates.supported.contains(rate) else {
+            skipMasks(key, reason: "rate")
+            return
+        }
+        // The same song name the player uses, so the remembered hash is found again later without the server.
+        let track = app.index.tracks.first(where: { $0.key == key })
+        var identity = key
+        var lookup: ServerHashLookup?
+        if let track = track {
+            if let original = PlaybackSource.make(server: server, track: track, variant: .original,
+                                                  clientID: app.plexClientID) {
+                identity = original.cacheKey
+            }
+            if let find = app.fileFinder(for: track) {
+                lookup = ServerHashLookup(path: find, ask: { path in
+                    do {
+                        let found = try await client.featureHashes(files: [path])
+                        if let match = found.first(where: { $0.file == path }) ?? found.first, !match.hash.isEmpty {
+                            return .found(match.hash)
+                        }
+                        return .unknown
+                    } catch GufyError.notAllowed {
+                        return .unknown
+                    } catch {
+                        return .failed
+                    }
+                })
+            }
+        }
+        let hash = await hashes.hash(identity: identity, file: file, isOriginal: store.isOriginal(forTrack: key),
+                                     server: lookup)
+        guard let found = hash else {
+            skipMasks(key, reason: "noHash")
+            return
+        }
+        let data: Data
+        do {
+            data = try await client.masks(hash: found, rate: rate)
+        } catch MasksFetchError.notReady {
+            skipMasks(key, reason: "notReady")
+            return
+        } catch MasksFetchError.notAllowed {
+            masksNotAllowed = true
+            Log.shared.write("dl masks skipped track=\(key) reason=notAllowed")
+            return
+        } catch {
+            return   // network or server trouble: tried again after the next change
+        }
+        // Only a file that parses is kept.
+        let parsed = await Task.detached(priority: .utility) { (try? MaskFile(data: data)) != nil }.value
+        guard parsed else { return }
+        let store = self.store
+        let saved = await Task.detached(priority: .utility) {
+            store.keepMask(trackKey: key, hash: found, rate: rate, data: data)
+        }.value
+        guard saved else { return }
+        revision += 1
+        Log.shared.write("dl masks kept track=\(key) hash=\(found) rate=\(rate) bytes=\(data.count)")
+    }
+
+    // Remembers "no masks for this song for now" and logs why.
+    private func skipMasks(_ key: String, reason: String) {
+        store.markMaskNotReady(trackKey: key)
+        Log.shared.write("dl masks skipped track=\(key) reason=\(reason)")
     }
 
     // MARK: fake mode (UI tests)

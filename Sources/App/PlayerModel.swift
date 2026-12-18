@@ -109,6 +109,9 @@ final class PlayerModel: ObservableObject {
     private var prefetchTask: Task<Void, Never>?
     private var failuresInARow = 0
     private var resumeAfterInterruption = false
+    // True once our audio session is active; see activateSession().
+    private var sessionActive = false
+    private var sessionGeneration = -1
     private var artworkKey: String?
     private var artwork: MPMediaItemArtwork?
     private var animatedArtwork: [String: Any] = [:]   // iOS 26 moving covers, by now-playing key
@@ -1827,18 +1830,25 @@ final class PlayerModel: ObservableObject {
         guard let outURL = outFile, let inURL = inFile else { return }
         let skipSilence = UserDefaults.standard.object(forKey: GaplessRules.skipSilenceKey) as? Bool ?? true
         let trim = GaplessRules.trims(skipSilence: skipSilence, albumNeighbours: neighbours)
+        Log.shared.write("gapless start leftMs=\(Int((outSeconds - elapsed() - fade) * 1000))")
         blendRun += 1
         let run = blendRun
         blendIsGapless = true
         let outID = current.id
         let nextID = upcoming.id
+        let queued = Date()
         blendTask = Task { [weak self] in
             do {
-                // Making the join reads both songs: off the main thread.
-                let result = try await OffMain.run {
-                    BlendFiles.removeOld(olderThan: 120)
-                    return try GaplessJoinMaker.make(out: outURL, incoming: inURL, trim: trim, fade: fade)
+                // Making the join reads both songs: off the main thread, and at a higher priority
+                // because the song is about to end.
+                let (result, waitMs) = try await OffMain.run(priority: .userInitiated) {
+                    let started = Date()
+                    let made = try GaplessJoinMaker.make(out: outURL, incoming: inURL, trim: trim, fade: fade)
+                    return (made, Int(started.timeIntervalSince(queued) * 1000))
                 }
+                Log.shared.write("gapless made waitMs=\(waitMs) totalMs=\(Int(Date().timeIntervalSince(queued) * 1000))")
+                // Clean up old blend files afterwards, in the background (never delays the join).
+                Task.detached(priority: .utility) { BlendFiles.removeOld(olderThan: 120) }
                 guard let self = self, !Task.isCancelled, run == self.blendRun else { return }
                 await self.applyBlend(result.blend, outgoingFile: outURL, incomingFile: inURL, outID: outID, nextID: nextID,
                                       run: run, gapless: true, cut: result.report)
@@ -1934,7 +1944,7 @@ final class PlayerModel: ObservableObject {
         var alignedSplice = planned
         if let edges = made.edges {
             let measured = Date()
-            let outcome = try? await OffMain.run {
+            let outcome = try? await OffMain.run(priority: .userInitiated) {
                 JoinMeasure.align(splice: made.splice, edges: edges, outgoing: outgoingFile, incoming: incomingFile)
             }
             if let outcome = outcome {
@@ -1958,7 +1968,7 @@ final class PlayerModel: ObservableObject {
             let folder = BlendFiles.folder
             let blendFile = made.file
             let oldAge: TimeInterval = gapless ? 120 : 30 * 60
-            let result = try await OffMain.run {
+            let result = try await OffMain.run(priority: .userInitiated) {
                 BlendFiles.removeOld(olderThan: oldAge)
                 return try FlatBlendFile.make(blend: blendFile, incoming: incomingFile, splice: splice, folder: folder)
             }
@@ -2263,8 +2273,16 @@ final class PlayerModel: ObservableObject {
             try? await Task.sleep(for: .seconds(BlendHandover.fadeWait(plannedHost: planned, now: hostNow())), tolerance: .zero)
             guard alive() else { return }
             // 4. Still where the plan expects it, and the blend still fine?
-            let onPlan = player.currentItem === out && isPlaying && state.item.status == .readyToPlay
-                && BlendHandover.onPlan(stopAt: target, position: out.currentTime().seconds)
+            let still = player.currentItem === out && isPlaying && state.item.status == .readyToPlay
+            let woke = out.currentTime().seconds
+            var onPlan = still && BlendHandover.onPlan(stopAt: target, position: woke)
+            if still, !onPlan, BlendHandover.lateFadeOK(stopAt: target, position: woke,
+                                                         spareSeconds: state.spare.currentTime().seconds - join,
+                                                         sparePlaying: state.spare.rate != 0) {
+                // Woke late, but the spare started on time and is in step: fade now (same music on both).
+                Log.shared.write("\(queued.gapless ? "gapless" : "automix") handover woke late byMs=\(Int((woke - target) * 1000))")
+                onPlan = true
+            }
             if !onPlan {
                 // Call the start off and plan again from where the old song really is.
                 state.spare.pause()
@@ -2348,11 +2366,18 @@ final class PlayerModel: ObservableObject {
 
     // MARK: audio session, calls, headphones
 
+    // Skipped when the session is already active with our category: setCategory + setActive run
+    // on the main thread and can hang it (iOS logs "Hang Risk"), and this is called on every song
+    // start. It runs again after an interruption begins or when AudioSessionPolicy.apply()
+    // (recording) changed the category.
     private func activateSession() {
+        if sessionActive && sessionGeneration == AudioSessionPolicy.generation { return }
         do {
             let session = AVAudioSession.sharedInstance()
             try AudioSessionPolicy.setCategory(session)
             try session.setActive(true)
+            sessionActive = true
+            sessionGeneration = AudioSessionPolicy.generation
         } catch {
             Log.shared.write("audio session error \((error as NSError).code)")
         }
@@ -2368,6 +2393,7 @@ final class PlayerModel: ObservableObject {
         case .began:
             let reasonRaw = note.userInfo?[AVAudioSessionInterruptionReasonKey] as? UInt
             let suspended = note.userInfo?[AVAudioSessionInterruptionWasSuspendedKey] as? Bool
+            sessionActive = false
             Log.shared.write("interruption began, reason=\(PlayerModel.name(ofInterruptionReason: reasonRaw)) "
                              + "wasSuspended=\(suspended.map { String($0) } ?? "n/a") playing=\(isPlaying)")
             // An AirPod pulled out is reported as an interruption that never ends. It is not a call:

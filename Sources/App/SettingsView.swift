@@ -16,6 +16,7 @@ struct SettingsView: View {
     @AppStorage(DownloadSettings.mobileDataKey) private var downloadMobileData = false
     @AppStorage(MobileDownloadQuality.storageKey) private var downloadMobileQuality = MobileDownloadQuality.same.rawValue
     @AppStorage(DownloadSettings.offlineKey) private var offlineMode = false
+    @AppStorage(DownloadSettings.keepMasksKey) private var keepMasks = true
     @AppStorage(PlaybackQuality.storageKey) private var quality = PlaybackQuality.automatic.rawValue
     // Batch 9a
     @AppStorage(Batch9Keys.altCoverSeconds) private var altCoverSeconds = Batch9Keys.altCoverSecondsDefault
@@ -145,6 +146,7 @@ struct SettingsView: View {
     }
 
     var body: some View {
+        let _ = MainThreadWatchdog.shared.countEvent("SettingsView.body")
         NavigationStack {
             ScrollViewReader { proxy in
             List {
@@ -261,6 +263,10 @@ struct SettingsView: View {
                         .accessibilityIdentifier("offlineToggle")
                         .id("downloads.offline")
                         .onChange(of: offlineMode) { _, _ in downloads.settingsChanged() }
+                    Toggle("Keep stem mixer data", isOn: $keepMasks)
+                        .accessibilityIdentifier("keepMasksToggle")
+                        .id("downloads.keepMasks")
+                        .onChange(of: keepMasks) { _, _ in downloads.settingsChanged() }
                     Toggle("Download liked songs", isOn: $autoFavourites)
                         .accessibilityIdentifier("autoFavouritesToggle")
                         .accessibilityHint("Keeps your liked songs on this phone for offline play.")
@@ -292,7 +298,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Downloads")
                 } footer: {
-                    Text("Offline mode plays only music on this phone. Downloads never use Low Data Mode. Liked songs and recent songs are downloaded by themselves when those are on, and removed again when no longer liked or recent.")
+                    Text("Offline mode plays only music on this phone. Downloads never use Low Data Mode. Liked songs and recent songs are downloaded by themselves when those are on, and removed again when no longer liked or recent. Keep stem mixer data lets the stem mixer work offline and adds a few MB per song (needs your Gufy server sign-in).")
                 }
 
                 Section {
@@ -777,19 +783,23 @@ struct SettingsView: View {
             .onAppear { SettingsOpenTiming.mark("appeared") }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button(action: { SettingsOpenTiming.mark("search tapped"); showSearch = true }) {
-                        Image(systemName: "magnifyingglass")
+                    Button(action: {
+                        if showSearch { showSearch = false } else { SettingsOpenTiming.mark("search tapped"); showSearch = true }
+                    }) {
+                        Image(systemName: showSearch ? "xmark" : "magnifyingglass")
                     }
-                    .accessibilityLabel("Search settings")
-                    .accessibilityIdentifier("settingsSearchButton")
+                    .accessibilityLabel(showSearch ? "Close search" : "Search settings")
+                    .accessibilityIdentifier(showSearch ? "settingsSearchClose" : "settingsSearchButton")
                 }
             }
-            .navigationDestination(isPresented: $showSearch) {
-                SettingsSearchView(resolve: { jumpTarget(for: $0) }) { target in
-                    showSearch = false
-                    // Wait for the search page to close before scrolling.
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-                        scroll(to: target, with: proxy)
+            // Search shows in place, over this page. A pushed search page looped layout of the whole sheet
+            // on CI for up to 92 s: both pages and the bar (large vs inline title) re-laid every cycle
+            // during the push (TODO.md, CI notes).
+            .overlay {
+                if showSearch {
+                    SettingsSearchView(resolve: { jumpTarget(for: $0) }) { target in
+                        showSearch = false
+                        DispatchQueue.main.async { scroll(to: target, with: proxy) }
                     }
                 }
             }

@@ -32,6 +32,7 @@ enum SettingsIndex {
         SettingsEntry(id: "downloads.mobileData", title: "Use mobile data", section: "Downloads", words: "cellular 4g 5g wifi"),
         SettingsEntry(id: "downloads.mobileQuality", title: "Download quality on mobile data", section: "Downloads", words: "cellular 4g 5g bitrate smaller size"),
         SettingsEntry(id: "downloads.offline", title: "Offline mode", section: "Downloads", words: "airplane no internet only downloaded"),
+        SettingsEntry(id: "downloads.keepMasks", title: "Keep stem mixer data", section: "Downloads", words: "stems mixer masks voice drums bass offline"),
         SettingsEntry(id: "downloads.autoFavourites", title: "Download liked songs", section: "Downloads", words: "favourites favorites hearts auto offline"),
         SettingsEntry(id: "downloads.keepRecent", title: "Keep recent songs offline", section: "Downloads", words: "recently played auto offline history"),
         SettingsEntry(id: "downloads.music", title: "Downloaded music", section: "Downloads", words: "storage space delete saved offline"),

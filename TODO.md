@@ -84,7 +84,7 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
     rerun could not launch the app: warm_sim.sh's `simctl terminate` hung (killed at 30 s) and the test's own terminate of
     that app hung too ("Failed to launch"). Fix in f4f2f56: warm_sim.sh kills the app by pid when terminate hangs.
     Shard 0 rerun with `rerun --failed`: green.
-  UI query stall after Settings opens: CAUSE FOUND 2026-12-13. Debug builds now have a main-thread watchdog
+  UI query stall after Settings opens: FIXED and merged 2026-12-13 (see DONE below). Debug builds now have a main-thread watchdog
   (Sources/App/MainThreadWatchdog.swift): stalls over 1 s go to gufy.log as "main stall: busy N ms, stack has: ax/swiftui/gufy"
   with main-thread stack samples (1, 3, 10, 30 s, then every 30 s) and "main stall: ended after N ms"; Settings opening logs
   "settings: appeared N ms after the tap". Findings (runs 49045554222 and 49050568167, only= the 4 Settings classes):
@@ -105,7 +105,13 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
     - 49056573162 (ecbd57e): NOT clean. First-try failures: BlendHandoverSimTests.testLateWakeUpJoinsTheBlendPartWayIn (shard 2, 34 s), LibrarySortUITests.testYearSortChangesFirstAlbumAndSurvivesRelaunch (shard 2, 125 s) and SidewaysUITests.testNowPlayingTurnsSidewaysAndBack (shard 1, 127 s); all passed on retry. Shard 3 went red: its UI test runner never started ("Failed to initialize for UI testing ... Timed out waiting for AX loaded", exit 65). Stalls (match_stalls.py, UI tests only): AutoMixSettingsUITests.testAutoMixStylePages 96 s, DownloadsUITests.testDownloadScreens 54 s (also the 43.6 s one in 49052483949), ImportUITests.testPagesOpenFromSettings 28 s, testTestTone 21 s, StorageUITests 15-19 s. Neither failing UI test was inside a 5 s+ stall.
     - 49059976163 (93dc870): NOT clean. Failed on both tries: BlendHandoverSimTests.testLaterAskStillComesAfterATapAndASkip (49 s, 53 s) and GaplessHandoverSimTests.testThreeGaplessChangesInARow (74 s, 72 s); first try only: BlendHandoverSimTests.testPauseSeekAndSkipJustBeforeASplice, FriendsUITests.testAddFriendInSettings, Batch9bSoundUITests.testHeadphonesAndSleepSection (hit the 4 min limit). The two sim tests that failed twice pass locally/alone in the past (see Batch 4 note); with main stalls this long they likely starve the sim clock, but check them if they fail twice again.
   - VERDICT 2026-12-13 (run 49059976163, new watchdog): (a) a SwiftUI LAYOUT LOOP, not a starved simulator. Every 5 s+ UI-test stall bar two shows ~1,900-5,600 view layout passes per second, ~93% of them SwiftUI hosting views, main CPU 93-100% and the watchdog thread on time (late max 30-200 ms). Examples: DownloadsUITests.testDownloadScreens 92 s / 218,720 layouts; Batch9bSoundUITests.testHeadphonesAndSleepSection 115 s / 252,656; AutoMixSettingsUITests.testAutoMixStylePages 54 s / 183,661; also Equalizer, SettingsBackup, Looks, Import, AutoMix settings, Milk settings, Tracker, widget preview. Nearly all are Settings pages. Two short stalls were idle (ScreensaverUITests 1% CPU, 2 layouts; GufyAccountUITests one at 56%).
-  - NEXT (open): find which view loops. (1) The watchdog's "gufy" tag counted its own layout-counter frame; fixed (skips gufyWatchdog_ frames), so the next run's tag means real Gufy code. Gufy frames seen in samples: GufyModel.elapsed(), play(tracks:), syncPreload, UndoBannerModifier, RootView/MainTabView body. (2) During a stall, log the top 5 view classes by layout count (count per class in countLayout while a stall is open) to name the looping hosting view. (3) Suspects to check in code: something in the Settings stack whose size depends on its own layout (GeometryReader/onGeometryChange/preference writing state that changes the frame), or a view reading a fast-changing model value (elapsed()) in body. Check: re-run with only=Batch9bSoundUITests,DownloadsUITests and compare layouts/s before and after a fix.
+  - DONE 2026-12-13, CAUSE: a SwiftUI TextField built during the push into the Settings sheet's NavigationStack (SettingsSearchView). While it exists from the push, every hosting view in the sheet (root, sheet, nav pages, list cells) re-lays out each cycle at constant sizes (watchdog "shapes" log, fe8e7da) for 5-100 s at 2,000-7,400 layouts/s. Ruled out by CI runs: ScrollViewReader proxy capture, large title, toolbar bar item, auto-focus alone, a list-row search button instead of the toolbar one. Runs (only=Batch9b,Downloads[,SettingsSearch]): 49084699320 baseline 20 s at 2,276/s + 52 s keyboard stall; 49093125854 no auto-focus 5.6 s at 7,445/s; 49094632843 inline title 4-9 s at 2,100-2,950/s; 49096473002 shapes log 20.5 s at 3,189/s; 49098188060 list-row button 11/55/100 s at 2,300-2,940/s; 49101924684 deferred TextField: NO loops (only launch stalls, ~323 layouts at 60-115/s).
+  - FIX: SettingsSearchView shows a placeholder button (same id settingsSearchField) and builds the real TextField only when tapped (`editing`), focusing it onAppear. UI tests (SettingsJump, SettingsSearchUITests) tap the placeholder, then type into app.textFields["settingsSearchField"] (9eef07c; typing into the button failed once in 49101924684). Watchdog keeps the per-class top-8 + shapes log for future stalls; match_stalls.py reads it.
+  - CHECK 49104105276 (9eef07c, deferred TextField): passes, but a 6 s loop remained, and full runs 49105731363/49105741793 still looped up to 92 s (AutoMixUITests.testAutoMixSettings), all while PUSHING the search page: both pages (bar safe-area top 122 large title vs 70 inline) and the bar re-laid every cycle, SettingsSearchView.body re-ran ~56/s with no state change. So the real cause is the push transition inside the sheet's NavigationStack; the TextField only made it worse.
+  - FIX 2 (e3f1974): no push. SettingsView shows SettingsSearchView as an .overlay on the Settings page when showSearch; the toolbar button turns into a close button (xmark, id settingsSearchClose); the search view no longer sets a title. Check 49113635163 (only= AutoMix, Batch9b, Downloads, SettingsSearch, Friends, Import, EdgeLiquid; 14 tests): all pass first try, NO loops (every stall < 4.3 s, ≤ 376 layouts, ≤ 240/s).
+  - Run 49105741793 also failed in shard 1 on "does not have a process ID" for ~7 min (sim flake, warm-up had run); not a loop.
+  - Full runs on e3f1974: 49115610512 CLEAN, no loops in any shard. 49115621342 no loops either, but shard 1 failed: ImportUITests.testPagesOpenFromSettings went over its 3 min allowance (steps took 120 s; "Terminate xyz.gufy.player" hung 48 s; that runner's sim warm-up was also killed for time), so a slow runner, not a loop. GaplessHandoverSimTests.testPauseJustBeforeTheJoinThenPlay failed once in shard 3 (passed on retry).
+  - DONE: full run 49123990221 clean, no loops (a few one-off failures passed on retry). Merged next → main 2026-12-13 (2c2afb4).
   FriendsUITests.swift:58 if it fails again.
   ListeningFactsUITests left as is: Stats has no search, and its one swipe (3-5 s) was not the cause. In run 48842898023 both tries
   froze AFTER tapping `yearReviewRow-2026`: every UI query timed out for 100+ s (app main thread busy); the same step took 0.2 s in
@@ -131,8 +137,53 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
   timing checks when the main thread was late, but a main-thread hold-up of 1 s+ on an idle machine still fails. QueueEdit drag retries
   up to 3 drags; AutoMix style test waits on state (allowance 240 s; runs 170-235 s, close to the cap). Queue remove test waits for the
   next song to reach the top (the row count never drops when only on-screen rows exist). Failures attach the element tree.
-  Open question: the 0.2-0.6 s main-thread blocks at hand-overs (log shows AVAudioSession "Hang Risk") may be the app calling
-  AVAudioSession on the main thread; if so, move it off and drop the main-late skip in the sim tests.
+  Gapless sim flakes, DONE (2026-12-13, d182936 + 26981cd + c19e2cb + the late-join guard). After the layout-loop fix, GaplessHandoverSimTests still
+  failed first try in 2 of 4 full runs (49123990221 testAutoMixThenGaplessWithBothOn, 49115621342 testPauseJustBeforeTheJoinThenPlay).
+  Causes from the logs: (1) the join's background work sat 9-18 s in the low-priority (.utility) queue although making it took
+  <0.2 s, so it arrived with <4 s left and was dropped "late (stale)"; (2) activateSession() did setCategory+setActive on main at
+  every song start/play ("Hang Risk", a 1.2 s main hang in the hand-over window); (3) the whole simulator process freezing
+  (a zero-tolerance 2.5 s sleep woke 825 ms late with main idle): nothing to fix in the app.
+  Fixes: d182936 `OffMain.run(priority:)`; the gapless join, align and flat-file steps run .userInitiated, old-file clean-up after
+  the join; activateSession skips when already active (reset when an interruption begins or AudioSessionPolicy.apply() bumps
+  `generation`); new log lines `gapless start leftMs=` and `gapless made waitMs= totalMs=` (focused run 49130689140: made in
+  15-37 ms, waitMs=0). 26981cd: GaplessHandoverSimTests gets Blend's Heartbeat; its waits stretch by held-up time and the
+  three functional asserts XCTSkip when the runner was held up >= 300 ms (log line `HELDUP ms= worst=`), still fail on an
+  idle runner. Phone check: AutoMix/gapless changes and pause/play after a call or Siri still have sound (session re-activates).
+  Bar: 2 clean full runs on 26981cd or later. Runs: 49134120636 (26981cd) shard 1 red on a simulator-death cascade, not this;
+  49134128060 (26981cd) testAutoMixThenGaplessWithBothOn failed both tries with main frozen 1.2-3 s (try 1: 1.26 s 'stood still';
+  try 2: spare player missed its 4 s ready wait, blend dropped 'not ready (stale)') -> c19e2cb: the stood-still bound adds main
+  busy time, the AutoMix-first assert uses the held-up skip, and main blocked >= 1 s also counts as held up (`HELDUP mainBusyMs=`).
+  49149017881 + 49149010096 (c19e2cb) both green; every gapless join made with waitMs 0-1, no Gapless failure at all. One first-try
+  fail: Blend testLateWakeUpJoinsTheBlendPartWayIn (oversleptMs=580, mainBusyMs=2461, timings already flagged untrusted, but the
+  shown-position check still ran) -> that check now only runs when timingsCanBeTrusted. Other first-try fails (retried green,
+  unrelated): SidewaysUITests, FriendsUITests addFriend, Batch9aScreenshot altCovers (177 s), StorageUITests. Watch: if the late-join
+  or both-on test skips in most runs, the skip hides a real fault; grep test.log for `HELDUP` and `timings skipped`.
+  Late wake at the splice (2026-12-13, 3d66671 + 7bfdf56, PROVEN, merged into main 2026-12-14): full run 49167736179 (d331f62) failed
+  testThreeGaplessChangesInARow on both tries: the sleep before the splice woke 300-600 ms late (`handover late leftMs=-461`),
+  so the join was dropped although the spare had started on time. Fix: `BlendHandover.lateFadeOK` lets the fade go ahead up to
+  0.5 s late when the spare is playing in step with the old song (both play the same music then); log `handover woke late byMs=`.
+  The gapless fade-length check now uses the held-up skip (a 426 ms fade on a held-up runner). Focused runs 49174789435 (all 3
+  joins kept on both tries, woke late 149/477 ms) and 49177208646 green. Phone check: gapless and AutoMix changes sound clean;
+  gufy.log `woke late` lines show how often it happens on the phone. Still flaky (pre-existing, not this):
+  BlendHandoverSimTests.testPauseSeekAndSkipJustBeforeASplice failed try 1 in 49177208646 (`automix handover late
+  leftMs=-2099` after resume; no `woke late`). Bar: 2 clean full runs on 7bfdf56 or later. Runs:
+  - 49179501208 (d848150): green, gapless/blend sims passed first try, `woke late` 192/284 ms, HELDUP 0, timings skipped 0.
+    First-try UI fails (retried green, unrelated): GufyAccountUITests.testGufyAccountPage (132 s), ArtistExtrasUITests.testArtistPageShowsFansLineAndShelf.
+    Clean count: 1 of 2. Also covers d331f62 (stem masks kept with downloads, Phase 7).
+  - 49183715504 (6f17a5b): green on retry, NOT clean. `woke late` 0 (late-wake path not hit). Blend testThreeBlendsInARow
+    failed try 1: fade 204 ms > 120 (mainBusyMs 351, oversleptMs 447/219/389, timings counted as trusted; 3rd blend dropped
+    `late leftMs=-1069`). Gapless testThreeGaplessChangesInARow SKIPPED: fade 3636 ms, main blocked 3617 ms while the
+    heartbeat saw only 199 ms and the song position stood still 3.6 s too (the simulator's audio service stalled with main
+    waiting on it; came right after 2x `eq tap unprepare`). Both pre-existing CI slowness. Fix (2026-12-14): the blend fade
+    check allows 400 ms when main was busy > 0.1 s, the same rule as the gapless sim. Clean count stays 1 of 2.
+    Watch: main frozen 1-3.6 s at a hand-over keeps showing up on CI (also 49134128060, 49149017881). If it ever shows on
+    the phone (gufy.log), suspect the 5 ms volume steps on the main thread (AVPlayer.volume can block on the audio service);
+    an AVAudioMix volume ramp would take them off the main thread.
+  - 49214149773 (5f526ef): CLEAN for the sims: all 10 gapless/blend sims passed first try, `woke late` 0, HELDUP 0, one blend
+    hand-over's timings skipped (held up, fade 183 ms). Attempt 1 red on runner trouble only: shard 3 simulator could not launch
+    the app ("does not have a process ID", AlbumCardUITests + AltCoverUITests on both tries); shard 0 hung to the 60-min job
+    limit with no log (usually 27 min). `rerun --failed`: both green, no first-try fails. Clean count: 2 of 2 -> merged into main.
+    Watch: if shard 0 hangs to 60 min again, it is a real hang (no log is kept when the job is killed).
 - UI tests are retried once on failure (`-retry-tests-on-failure -test-iterations 2` in build.yml, 2026-12-01): the CI simulator stalls now and then (late keyboard, slow first query). A test that fails twice in a row is a real fault. If one test keeps needing the retry, fix that test.
 - A test that hits the 3-minute limit is skipped by Xcode's own retry, so `Config/ci/timed_out_tests.py` reruns just those once (2026-12-02). It does nothing if any other test failed.
 
@@ -154,6 +205,7 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
   - **Phone checks (2026-12-13)**, once the server has a real manifest (ART.md): (1) Now Playing shows the album's own moving cover, square, not stretched, and falls back to the usual cover for albums without one. (2) An album page shows the banner with the figure in its place, and the name logo instead of the title; the logo is whole (not cut off) and VoiceOver reads the title. (3) The transparent figure and logo have clean edges: no grey fringe, not upside down. (4) The artist page shows the newest album's banner. (5) The alternate covers sheet lists the era picture and alt covers from your art (marked ERA / ART, no delete). (6) Settings > Looks: "Your art" off gives exactly the old look at once on open screens; "Use cellular for art" is greyed while art is off. (7) With cellular art off, videos do not download on mobile data (stills and posters still do). (8) Music never stutters while banners or covers load or move; art off or no network leaves covers and titles as before.
 - **Task B (after Task A is merged): layouts to swap between.** A layout is separate from the colour theme (`look.layout`, default `classic` = today's look). Layouts, each restyling Now Playing, Home/library and the album page over the same view models: `classic`, `spotify`, `apple` (Apple Music: red accents, big titles), `plexamp` (cover colours wash the screen under dark veils), `tidal`, `youtube`, and two new ones: `bannerStage` (the album banner video fills the screen, name logo on top, controls float below; falls back to a blurred cover when an album has no banner) and `eraWall` (library as a grid of moving covers grouped by era; tapping one grows it into Now Playing). Plus "Make your own look": start from any layout, change colours, fonts, corner radius and cover size, save it with a name (like the desktop's Settings > Appearance editor, secret_player `src/own_theme.rs`). The desktop looks to copy from are secret_player `src/spotify.rs`, `cupertino.rs`, `plexamp.rs`, `tidal.rs`, `youtube.rs`. Check: CI green, one screenshot test per layout (Now Playing + Home), a test that the chosen layout survives a relaunch and a settings backup/restore.
 - **Later: desktop parity (user picked 2026-12-12), one batch per session after Tasks A and B:** smart playlists with a rules editor; playlist folders; sentence to playlist; radio from any song + Daily Mix/Discover shelves + autoplay when the queue ends; release radar; suggest less / never suggest; romanised lyrics; credits and samples; the artist's music videos; live scrobbling to ListenBrainz and Last.fm. Desktop files to copy from: secret_player `src/playlist_view.rs`, `sentence.rs`, `playlists.rs`, `radar.rs`, `suggest.rs`, `romanize.rs`, `credits.rs`, `samples.rs`, `artist_view.rs`, `online.rs`. Check first whether each needs a gufy_server change.
+- Audio session change 2026-12-13 (`next` d182936, not yet released): the app now sets up the audio session once instead of at every song. Phone check: take a call or use Siri while music plays, then press play: the sound comes back. Record a take (Sing and record), stop, play a song: normal sound, not the recording mode.
 - Batch 8 built 2026-12-09 (`next`, not yet released). Phone checks: island sleep countdown, up next and lyric line in the big island (height not clipped);
   lyrics on the lock screen follow the song; big home widget and lock-screen mood button look right and start a mix; swipe the cover sideways to skip
   (must not fight double-tap, hold menu, pull-down); up next strip, beat pulse, mix point tick; Home shelves (Unreleased, mood tiles, albums not finished,
@@ -407,7 +459,7 @@ Step 1 (engine, queue, cache, quality, mini player, Now Playing, queue view, fak
 - All made on the server; the phone fetches and plays the results.
 - DONE part A (2026-12-02): karaoke from the server's voice file (own zstd decoder, VoiceFile, line-up, voice stage in the audio tap before the EQ) and the Song info sheet (BPM, key, energy, sections, singing). Branch p7. Phone checks: sign in to Gufy; turn on "Karaoke voices for every song" on the server dashboard (starts Off); play an Original-file song on Wi-Fi, open Karaoke. Not checked on a phone: AutoMix blends with karaoke on, the next song's voice arriving late.
 - Part B (stem mixer, 4 sliders from the server's GMB1 masks): BUILT, released 2026-12-07. See DESIGN.md "Stem mixer (7B)".
-  - NOT DONE: masks offline with downloaded albums (masks are only cached after a stream on Wi-Fi or opted-in mobile data).
+  - DONE (not checked on a phone): downloaded songs keep their stem mixer masks in Downloads/masks (Settings → Downloads → "Keep stem mixer data", default on). Phone check: download an album on Wi-Fi while signed in to Gufy, turn on Airplane mode, play a song, move a stem slider: it works; gufy.log shows `dl masks kept`.
   - NOT DONE: mixing during an AutoMix blend; masks for songs whose rate the server has no masks for.
 
 ## Phase 8: visualizers
@@ -515,7 +567,7 @@ Wanted, in build batches (S small, M medium, L large):
       Wave 3 (after merges, touches many files): shared Haptics helper honouring the haptics option, call sites switched;
         listening clock view from StatsMath's hour grid; VoiceOver pass (labels on every new control). Then full CI on b8, merge to next.
       Not checkable here: lyric island/lock look, widget sizes, haptics feel, VoiceOver by ear: phone checks under "For Zima".
-- [ ] Batch 9, picked 2026-12-08 on the Batch 9 page (https://claude.ai/artifact/GBRArrCbYZzNLLLHu6evXB, db doc picks/batch9; no note).
+- [x] Batch 9, picked 2026-12-08 on the Batch 9 page (https://claude.ai/artifact/GBRArrCbYZzNLLLHu6evXB, db doc picks/batch9; no note).
       Build after Batch 8, in this order (sizes from the page; "desktop:" = the PC player's file to copy behaviour from):
       9a, from the desktop player (artists and eras): Era browser (L, grid of unreleased eras with song counts, what's new,
       Playable filter; desktop: tracker_rich_era.rs, era_images.rs), Leak tracker and news (L, each artist's tracker sheets

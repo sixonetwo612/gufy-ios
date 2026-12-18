@@ -71,7 +71,7 @@ final class StemMixerModel: ObservableObject {
 
     init(client: GufyServerClient, hashes: HashBook, app: AppModel,
          isFake: Bool = ProcessInfo.processInfo.arguments.contains("-FakePlex"),
-         store: MaskStore = MaskStore(),
+         store: MaskStore = MaskStore(downloadedFolder: MaskStore.defaultDownloadedFolder()),
          defaults: UserDefaults = .standard) {
         self.client = client
         self.hashes = hashes

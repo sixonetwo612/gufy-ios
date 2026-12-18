@@ -9,7 +9,7 @@ struct GufyApp: App {
     @StateObject private var player: PlayerModel
     @StateObject private var listening: ListeningModel
     @StateObject private var mixes: MixesModel
-    @StateObject private var tone = TonePlayer()
+    @StateObject private var tone: TonePlayer
     @StateObject private var wake: WakeAlarmModel
     @StateObject private var account: GufyAccountModel
     @StateObject private var equalizer: EqualizerModel
@@ -36,6 +36,8 @@ struct GufyApp: App {
         Self.setUpNavigationBarFonts()
         let app = AppModel()
         _model = StateObject(wrappedValue: app)
+        let tonePlayer = TonePlayer()
+        _tone = StateObject(wrappedValue: tonePlayer)
         let heard = ListeningModel(app: app)
         _listening = StateObject(wrappedValue: heard)
         let playing = PlayerModel(app: app, listening: heard)
@@ -95,6 +97,10 @@ struct GufyApp: App {
         let stems = StemMixerModel(client: signedIn.client, hashes: hashes, app: app, isFake: demo)
         stems.isSignedIn = { [weak signedIn] in signedIn?.username != nil }
         stems.player = playing
+        // Downloaded songs also keep their stem mixer masks (needs the same server, sign-in and song hashes).
+        saving.gufyClient = signedIn.client
+        saving.gufyHashes = hashes
+        saving.isGufySignedIn = { [weak signedIn] in signedIn?.username != nil }
         _stemMixer = StateObject(wrappedValue: stems)
         AppServices.stem = stems
         // Crossfeed for headphones (Batch 9b): follows its settings and the audio output, at events only.
@@ -171,6 +177,26 @@ struct GufyApp: App {
         // Screensaver and the TV visualizer: app-wide, they only watch the player.
         ScreensaverController.shared.start(player: playing, app: app, equalizer: eq, songInfo: info)
         TVController.shared.start(player: playing, app: app, equalizer: eq, songInfo: info)
+        // Debug only: stall lines count which shared model kept changing (TODO.md, CI notes).
+        let watchdog = MainThreadWatchdog.shared
+        watchdog.watch(app, as: "AppModel")
+        watchdog.watch(tonePlayer, as: "TonePlayer")
+        watchdog.watch(playing, as: "PlayerModel")
+        watchdog.watch(heard, as: "ListeningModel")
+        watchdog.watch(saving, as: "DownloadsModel")
+        watchdog.watch(made, as: "MixesModel")
+        watchdog.watch(alarms, as: "WakeAlarmModel")
+        watchdog.watch(signedIn, as: "GufyAccountModel")
+        watchdog.watch(eq, as: "EqualizerModel")
+        watchdog.watch(edge, as: "EdgeVizModel")
+        watchdog.watch(mixer, as: "AutoMixModel")
+        watchdog.watch(info, as: "SongInfoModel")
+        watchdog.watch(singer, as: "KaraokeModel")
+        watchdog.watch(stems, as: "StemMixerModel")
+        watchdog.watch(backup, as: "SettingsBackupModel")
+        watchdog.watch(partyModel, as: "PartyModel")
+        watchdog.watch(EdgeBarFrame.shared, as: "EdgeBarFrame")
+        watchdog.watch(LowPowerWatcher.shared, as: "LowPowerWatcher")
         Log.shared.write(SharedContainer.launchLogLine())
     }
 
