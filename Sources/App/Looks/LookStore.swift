@@ -9,7 +9,8 @@ import Observation
 // Settings and from the root view).
 //
 // Rules that must always hold:
-// - Defaults are the original look: Velvet theme, Velvet fonts, not flat, no cover tint.
+// - Defaults are the original look: Velvet theme, Velvet fonts, not flat, no cover tint, classic skin,
+//   "Look follows the era" off, no era pairings.
 // - `appTint` is only ever CoverTintRule.appTint(enabled: coverTint, playing: <playing cover colour>);
 //   it changes when the playing album changes, never on a timer.
 // - Each property is only written when its value really changes, so views are not redrawn for nothing.
@@ -21,6 +22,11 @@ final class LookStore {
     private(set) var font: LookFont
     private(set) var flat: Bool
     private(set) var coverTint: Bool
+    // Looks as themes (Sources/Core/LookSkin.swift). `skin` is the chosen look as saved; draw with
+    // `skin(forEra:)`, which applies "Look follows the era" and the unbuilt-look fallback.
+    private(set) var skin: LookSkin
+    private(set) var skinFollowsEra: Bool
+    private(set) var skinByEra: [String: String]
     // The playing cover's colour when "Tint the app" is on and the colour is useful, else nil.
     private(set) var appTint: RGBColor? = nil
     // Bumped when the system text size changes, so fonts made from system fonts are worked out again.
@@ -36,6 +42,9 @@ final class LookStore {
         font = LookFont.resolve(defaults.string(forKey: LookKeys.font))
         flat = defaults.bool(forKey: LookKeys.flat)
         coverTint = defaults.bool(forKey: LookKeys.coverTint)
+        skin = LookSkin.resolve(defaults.string(forKey: LookKeys.skin))
+        skinFollowsEra = defaults.bool(forKey: LookKeys.skinFollowsEra)
+        skinByEra = (defaults.dictionary(forKey: LookKeys.skinByEra) as? [String: String]) ?? [:]
         sizeObserver = NotificationCenter.default.addObserver(
             forName: UIContentSizeCategory.didChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -55,7 +64,36 @@ final class LookStore {
         if flat != newFlat { flat = newFlat }
         let newTint = defaults.bool(forKey: LookKeys.coverTint)
         if coverTint != newTint { coverTint = newTint }
+        let newSkin = LookSkin.resolve(defaults.string(forKey: LookKeys.skin))
+        if skin != newSkin { skin = newSkin }
+        let newFollow = defaults.bool(forKey: LookKeys.skinFollowsEra)
+        if skinFollowsEra != newFollow { skinFollowsEra = newFollow }
+        let newByEra = (defaults.dictionary(forKey: LookKeys.skinByEra) as? [String: String]) ?? [:]
+        if skinByEra != newByEra { skinByEra = newByEra }
         refreshAppTint()
+    }
+
+    // The skin that draws the screens for an era (nil = unknown era). Always a built skin.
+    func skin(forEra era: String?) -> LookSkin {
+        SkinChoice.skin(chosen: skin, followEra: skinFollowsEra, byEra: skinByEra, era: era)
+    }
+
+    func setSkin(_ value: LookSkin) {
+        defaults.set(value.rawValue, forKey: LookKeys.skin)
+        if skin != value { skin = value }
+    }
+
+    func setSkinFollowsEra(_ value: Bool) {
+        defaults.set(value, forKey: LookKeys.skinFollowsEra)
+        if skinFollowsEra != value { skinFollowsEra = value }
+    }
+
+    // Pairs an era with a look (nil removes the pairing). Keyed by SkinChoice.eraKey(era).
+    func setSkin(_ value: LookSkin?, forEra era: String) {
+        var next = skinByEra
+        next[SkinChoice.eraKey(era)] = value?.rawValue
+        defaults.set(next, forKey: LookKeys.skinByEra)
+        if skinByEra != next { skinByEra = next }
     }
 
     func setTheme(_ value: LookTheme) {

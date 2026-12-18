@@ -46,17 +46,21 @@ public struct ArtAlbum: Codable, Equatable, Sendable {
     public var banner: ArtBanner?
     public var logo: ArtLogo?
     public var era: ArtEra?
+    /// The era's piece of jewellery (pendant on its chain), transparent. Optional extension of the v1
+    /// manifest (added 2026-12-18 for the Chain and Wheel looks); older manifests simply lack it.
+    public var pendant: ArtAsset?
 
     enum CodingKeys: String, CodingKey {
-        case artist, album, keys, base, covers, banner, logo, era
+        case artist, album, keys, base, covers, banner, logo, era, pendant
         case altCovers = "alt_covers"
     }
 
     public init(artist: String, album: String, keys: [String], base: String,
                 covers: [ArtAsset] = [], altCovers: [ArtAsset] = [],
-                banner: ArtBanner? = nil, logo: ArtLogo? = nil, era: ArtEra? = nil) {
+                banner: ArtBanner? = nil, logo: ArtLogo? = nil, era: ArtEra? = nil, pendant: ArtAsset? = nil) {
         self.artist = artist; self.album = album; self.keys = keys; self.base = base
         self.covers = covers; self.altCovers = altCovers; self.banner = banner; self.logo = logo; self.era = era
+        self.pendant = pendant
     }
 
     public init(from decoder: Decoder) throws {
@@ -70,10 +74,11 @@ public struct ArtAlbum: Codable, Equatable, Sendable {
         banner = try? c.decodeIfPresent(ArtBanner.self, forKey: .banner)
         logo = try? c.decodeIfPresent(ArtLogo.self, forKey: .logo)
         era = try? c.decodeIfPresent(ArtEra.self, forKey: .era)
+        pendant = try? c.decodeIfPresent(ArtAsset.self, forKey: .pendant)
     }
 
     var allAssets: [ArtAsset] {
-        covers + altCovers + [banner?.scene, banner?.art, logo?.still, logo?.motion, era?.image].compactMap { $0 }
+        covers + altCovers + [banner?.scene, banner?.art, logo?.still, logo?.motion, era?.image, pendant].compactMap { $0 }
     }
 }
 

@@ -15,6 +15,9 @@ enum LookKeys {
     static let lyricsFont = "lyrics.font"      // LyricsTextFont raw value, default "serif"
     static let lyricsAlign = "lyrics.align"    // LyricsTextAlign raw value, default "leading"
     static let sideways = "np.sideways"        // Bool, default true: Now Playing turns with the phone
+    static let skin = "look.skin"              // LookSkin raw value, default "classic" (today's screens)
+    static let skinFollowsEra = "look.skinFollowsEra" // Bool, default false: "Look follows the era"
+    static let skinByEra = "look.skinByEra"    // [String: String] (SkinChoice.eraKey -> LookSkin raw value), default empty
 }
 
 // The colours of one theme, as 0xRRGGBB. Every theme is dark (the app is dark only).
