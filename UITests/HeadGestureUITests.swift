@@ -88,11 +88,8 @@ final class HeadGestureUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Liked with a nod"].waitForExistence(timeout: 15))
 
         // Back to off for the other tests.
-        let settings = element(app, "settingsButton")
-        if settings.waitForExistence(timeout: 10) {
-            settings.tap()
-            let back = openSwitch(app)
-            flip(back, to: "0")
-        }
+        // Back to off for the other tests (openSwitch opens Settings itself).
+        let back = openSwitch(app)
+        flip(back, to: "0")
     }
 }
