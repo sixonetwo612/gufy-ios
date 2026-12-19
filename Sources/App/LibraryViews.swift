@@ -648,6 +648,7 @@ struct AlbumsView: View {
     @State private var shown: [Album]?
     @State private var genres: [String] = []
     @State private var decades: [Int] = []
+    @State private var showShelf = false
 
     private var sort: AlbumSort { AlbumSort(rawValue: sortRaw) ?? .title }
     private var filter: AlbumFilter {
@@ -773,7 +774,15 @@ struct AlbumsView: View {
                 }
             )
             .navigationTitle("Albums")
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { sortMenu } }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    // Opens the AR album shelf (full screen).
+                    Button { showShelf = true } label: { Label("Shelf", systemImage: "cube") }
+                        .accessibilityIdentifier("arShelfButton")
+                }
+                ToolbarItem(placement: .topBarTrailing) { sortMenu }
+            }
+            .fullScreenCover(isPresented: $showShelf) { ARShelfView() }
             .task(id: workKey) { await refresh() }
             .navigationDestination(for: PageRoute.self) { PageDestination(route: $0) }
         }
