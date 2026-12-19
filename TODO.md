@@ -342,6 +342,7 @@ Phone checks for the looks (branch next; Settings > Looks and Settings > Lyrics)
 - App icons: each of the five alternate icons can be picked and shows on the home screen with AltStore free signing (never tested on a device; the icons were never seen drawn).
 - Sideways Now Playing: turn the phone with Now Playing open (cover left, controls right), close it while sideways (the app goes back upright), and the setting off keeps it upright.
 - Sideways lyrics: the lyrics button shows them in place of the cover; pulling down on them closes only the lyrics (not Now Playing); no full-screen lyrics flash while turning the phone.
+- Nod to like, shake to skip (AirPods): Settings > Now Playing switch on, play a song, nod once: "Liked with a nod" and the heart fills; shake (left-right-left): next song. Walk around and bob to a song for a minute: nothing should fire. Try it with the screen locked too.
 
 Phone checks for the last quick wins (branch next; needs Settings > Widgets > "Gufy player on lock screen and Dynamic Island" for the first two):
 - Big Dynamic Island and lock screen player: the heart likes and unlikes the playing song, and never shows the last song's heart.
