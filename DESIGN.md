@@ -410,5 +410,12 @@ Uses gufy_server's social, together and blend APIs (no server changes). Wire typ
 - Rules (one line): nod = 2-4 alternating pitch moves of 10+ degrees starting down; shake = 3-6 yaw swings of 12+; quiet 0.6 s before, bobbing to the beat never fires, diagonal = nothing, 1.5 s cooldown.
 - Not checked on real AirPods: pitch sign (chin up = positive is assumed, one constant in HeadTracker.swift), thresholds, false fires while walking, behaviour with the screen locked.
 
+## Lean in to solo (2026-12-19)
+- Mixer sheet, Stage section: switch "Lean in to solo" (`stems.stage.lean`, off by default, shown only while Stage is on). Turn toward a part: it goes up 3 dB, the rest down 9 dB, gliding over 0.25 s. Full within 20 degrees of the part, starts at 50. Caption text only, nothing moving (Saver).
+- Facing forward is the resting position: the voice gets +1.5 dB and nobody is pulled down, so the whole band plays until you turn.
+- Files: Sources/Core/StemLean.swift (math), StemProcessor.placeStems in Sources/Core/StemMix.swift (one gain step per window on the audio thread), EqualizerTap.swift (passes the switch on, limiter).
+- Rules: lean off = exactly the old Stage sound; the part you look at is never softer than normal, parts out of view never louder; a muted part pulls nobody down; the peak limiter must run while `StemProcessor.leaning` is true (with a flat EQ it is otherwise skipped, and a lifted part would clip).
+- Checks: Tests/StemLeanTests.swift, Tests/StemMixerModelTests.swift, UITests/StemMixerUITests testLeanInSwitch. How it feels: only on the owner's AirPods.
+
 ## Design taste (owner reactions, newest last)
 - 2026-12-19 gufy iOS, show-off feature ideas pitched as text (1 lock-screen wallpaper with the cut-out over the clock, 2 stems placed around your head with AirPods head tracking, 3 AR album shelf, 4 word-by-word lyric clip for Stories, 5 ticket stubs, 6 camera "soundtrack this" mix). Owner: "Skip wallpaper maker. Love 2 what other airpod pro 3 exclusive things could we add? ... 3 love it add it. 4 is okay park it for maybe later. 5 sucks. 6 is okay." Reading: hardware-native wow (AirPods, AR) beats share/collectible gimmicks; collectible badges (ticket stubs) read as cheap.
