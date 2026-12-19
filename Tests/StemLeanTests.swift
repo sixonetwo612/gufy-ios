@@ -176,19 +176,20 @@ final class StemLeanTests: XCTestCase {
     // A full-scale song with a lifted part goes over 1 here, and the tap's peak limiter brings it back under.
     func testLimiterKeepsALiftedStemUnderFullScale() {
         let n = 96_000
-        var out = run(noise(n, amplitude: 1), mask: (0, 255, 0)) { _ in self.atBass(lean: true) }
+        let out = run(noise(n, amplitude: 1), mask: (0, 255, 0)) { _ in self.atBass(lean: true) }
         XCTAssertGreaterThan(out.l.map(abs).max()!, 1, "the lift alone would clip")
+        var l = out.l, r = out.r
         var gain: Float = 1
-        out.l.withUnsafeMutableBufferPointer { l in
-            out.r.withUnsafeMutableBufferPointer { r in
-                var channels = [l.baseAddress!, r.baseAddress!]
+        l.withUnsafeMutableBufferPointer { lp in
+            r.withUnsafeMutableBufferPointer { rp in
+                var channels = [lp.baseAddress!, rp.baseAddress!]
                 channels.withUnsafeMutableBufferPointer { c in
                     EQMath.limit(channels: UnsafePointer(c.baseAddress!), channelCount: 2, count: n,
                                  gain: &gain, release: EQMath.limiterRelease(sampleRate: 48_000))
                 }
             }
         }
-        XCTAssertLessThanOrEqual(out.l.map(abs).max()!, 1)
-        XCTAssertLessThanOrEqual(out.r.map(abs).max()!, 1)
+        XCTAssertLessThanOrEqual(l.map(abs).max()!, 1)
+        XCTAssertLessThanOrEqual(r.map(abs).max()!, 1)
     }
 }
