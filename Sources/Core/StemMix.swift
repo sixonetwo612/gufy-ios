@@ -331,8 +331,10 @@ struct StemProcessor {
     // Runs `frames` frames of `left`/`right` through the mixer, in place. `songFrame` is the song frame of
     // buffer frame 0; if it is not where the last call ended, this resets first. Windows end on song
     // frames that are multiples of `hop`, so the window ending at frame `s * hop` uses mask slice `s`.
+    // `stage` (StemStageMath.swift): when on, each stem is placed around the head; when off, this is
+    // today's path bit for bit. TODO(builder): stage path not built yet, `stage` is ignored.
     func process(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, frames: Int,
-                 songFrame: Int, levels: StemLevels, window mask: StemMaskWindow) {
+                 songFrame: Int, levels: StemLevels, window mask: StemMaskWindow, stage: StageInput = .off) {
         guard frames > 0, size > 0, hop > 0 else { return }
         if state[5] == 1 && state[4] != songFrame { reset() }
         for i in 0..<frames {
