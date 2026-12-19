@@ -96,6 +96,7 @@ struct LookSwapView: View {
                                 .opacity(phase.isIdentity ? 1 : 0.4)
                                 .scaleEffect(phase.isIdentity ? 1 : 0.88)
                         }
+                        .contentShape(Rectangle())
                         .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { position = skin } }
                         .id(skin)
                 }
@@ -147,6 +148,7 @@ struct LookSwapView: View {
                                         .strokeBorder(model.era.tintColor(or: .white), lineWidth: shown == skin ? 2 : 0)
                                 )
                                 .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())   // the thumbnail itself ignores touches; the tile must not
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(skin.title)
