@@ -248,6 +248,11 @@ struct StemProcessor {
     // [3] frames-since-reset from which the overlap-add is complete (Int.max = not yet),
     // [4] song frame expected next, [5] 1 once [4] has been set.
     private let state: UnsafeMutablePointer<Int>
+    // Stage tables: per stem (voice, drums, bass, other) four arrays of `bins` floats (left re/im, right re/im),
+    // at offset (stem * 4 + part) * bins.
+    private let stageTable: UnsafeMutablePointer<Float>
+    // Stage cache: [0...3] the angle each stem's table was made for, [4] the sample rate, [5] 1 once filled.
+    private let stageCache: UnsafeMutablePointer<Double>
 
     init(size: Int, hop: Int) {
         self.size = size
@@ -268,6 +273,10 @@ struct StemProcessor {
         outRe = make(); outIm = make()
         state = UnsafeMutablePointer<Int>.allocate(capacity: 6)
         state.initialize(repeating: 0, count: 6)
+        stageTable = UnsafeMutablePointer<Float>.allocate(capacity: 16 * (size / 2 + 1))
+        stageTable.initialize(repeating: 0, count: 16 * (size / 2 + 1))
+        stageCache = UnsafeMutablePointer<Double>.allocate(capacity: 6)
+        stageCache.initialize(repeating: 0, count: 6)
         state[3] = Int.max
         for n in 0..<size {
             window[n] = Float(0.5 - 0.5 * cos(2.0 * Double.pi * Double(n) / Double(size)))
@@ -281,6 +290,8 @@ struct StemProcessor {
             p.deallocate()
         }
         state.deallocate()
+        stageTable.deallocate()
+        stageCache.deallocate()
     }
 
     // Forget the history (after a seek or a new song). The next `latency` frames come out as the plain
@@ -292,9 +303,73 @@ struct StemProcessor {
         state[3] = Int.max
     }
 
+    private func stageAngle(_ a: (Float, Float, Float, Float), _ s: Int) -> Float {
+        s == 0 ? a.0 : (s == 1 ? a.1 : (s == 2 ? a.2 : a.3))
+    }
+
+    // Refills one stem's table for `angle` and remembers the angle.
+    private func fillTable(_ s: Int, angle: Float, stage: StageInput) {
+        let base = stageTable + s * 4 * bins
+        StageMath.fillResponse(angle: angle, sampleRate: stage.sampleRate, size: size,
+                               leftRe: base, leftIm: base + bins,
+                               rightRe: base + 2 * bins, rightIm: base + 3 * bins)
+        stageCache[s] = Double(angle)
+    }
+
+    // Stage path for one window: refill any stem table whose angle moved, then for every bin build the mid
+    // signal, weight it per stem by its mask and level, and give each ear its own response. Audio thread:
+    // no allocation.
+    private func placeStems(row: UnsafePointer<UInt8>, levels: StemLevels, stage: StageInput) {
+        let angles = (stage.voice, stage.drums, stage.bass, stage.other)
+        if stageCache[5] != 1 || stageCache[4] != stage.sampleRate {
+            // First use or a new sample rate: make all four tables now.
+            for s in 0..<4 { fillTable(s, angle: stageAngle(angles, s), stage: stage) }
+            stageCache[5] = 1
+        } else {
+            // Later: refill only the stem that has moved the most (and more than 0.25 degrees), one per
+            // window, so a fast head turn never costs four table fills in a single audio callback.
+            var worst = -1
+            var worstMove: Float = 0.25
+            for s in 0..<4 {
+                // Angular distance on the circle, so 179 -> -179 counts as a small move.
+                let moved = abs(StageMath.wrap(stageAngle(angles, s) - Float(stageCache[s])))
+                if moved > worstMove { worstMove = moved; worst = s }
+            }
+            if worst >= 0 { fillTable(worst, angle: stageAngle(angles, worst), stage: stage) }
+        }
+        stageCache[4] = stage.sampleRate
+        let t0 = stageTable, t1 = stageTable + 4 * bins, t2 = stageTable + 8 * bins, t3 = stageTable + 12 * bins
+        let lv0 = levels.voice / 255, lv1 = levels.drums / 255, lv2 = levels.bass / 255, lv3 = levels.other / 255
+        for k in 0...(size / 2) {
+            let m = (size - k) % size
+            let u = StageMath.unpack(a: specRe[k], b: specIm[k], c: specRe[m], d: specIm[m])
+            let midRe = (u.lRe + u.rRe) / 2
+            let midIm = (u.lIm + u.rIm) / 2
+            let d = Int(row[k * 3]), b = Int(row[k * 3 + 1]), v = Int(row[k * 3 + 2])
+            // Stem order matches the tables: voice, drums, bass, other.
+            let w0 = lv0 * Float(v), w1 = lv1 * Float(d), w2 = lv2 * Float(b), w3 = lv3 * Float(max(0, 255 - d - b - v))
+            // Each ear's response is the weighted sum of the four stems' responses; then one multiply by mid.
+            let hlRe = w0 * t0[k] + w1 * t1[k] + w2 * t2[k] + w3 * t3[k]
+            let hlIm = w0 * t0[bins + k] + w1 * t1[bins + k] + w2 * t2[bins + k] + w3 * t3[bins + k]
+            let hrRe = w0 * t0[2 * bins + k] + w1 * t1[2 * bins + k] + w2 * t2[2 * bins + k] + w3 * t3[2 * bins + k]
+            let hrIm = w0 * t0[3 * bins + k] + w1 * t1[3 * bins + k] + w2 * t2[3 * bins + k] + w3 * t3[3 * bins + k]
+            let lRe = hlRe * midRe - hlIm * midIm
+            let lIm = hlRe * midIm + hlIm * midRe
+            let rRe = hrRe * midRe - hrIm * midIm
+            let rIm = hrRe * midIm + hrIm * midRe
+            let y = StageMath.pack(lRe: lRe, lIm: lIm, rRe: rRe, rIm: rIm)
+            specRe[k] = y.re
+            specIm[k] = y.im
+            if m != k {
+                specRe[m] = y.mirrorRe
+                specIm[m] = y.mirrorIm
+            }
+        }
+    }
+
     // One window: the last `size` input frames, scaled bin by bin, added into the output sums.
     // `end` is the song frame the window ends on.
-    private func runWindow(end: Int, levels: StemLevels, window mask: StemMaskWindow) {
+    private func runWindow(end: Int, levels: StemLevels, window mask: StemMaskWindow, stage: StageInput) {
         guard let forward, let inverse else { return }
         let ringPos = state[0]
         for n in 0..<size {
@@ -304,7 +379,10 @@ struct StemProcessor {
             inIm[n] = ringR[at] * window[n]
         }
         vDSP_DFT_Execute(forward, inRe, inIm, specRe, specIm)
-        if let row = mask.row(slice: MaskFile.slice(endingAt: end, hop: hop), bins: bins) {
+        let row = mask.row(slice: MaskFile.slice(endingAt: end, hop: hop), bins: bins)
+        if stage.on, let row {
+            placeStems(row: row, levels: levels, stage: stage)
+        } else if let row {
             for k in 0...(size / 2) {
                 let gain = levels.gain(drums: row[k * 3], bass: row[k * 3 + 1], voice: row[k * 3 + 2])
                 specRe[k] *= gain
@@ -332,7 +410,7 @@ struct StemProcessor {
     // buffer frame 0; if it is not where the last call ended, this resets first. Windows end on song
     // frames that are multiples of `hop`, so the window ending at frame `s * hop` uses mask slice `s`.
     // `stage` (StemStageMath.swift): when on, each stem is placed around the head; when off, this is
-    // today's path bit for bit. TODO(builder): stage path not built yet, `stage` is ignored.
+    // today's path bit for bit.
     func process(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, frames: Int,
                  songFrame: Int, levels: StemLevels, window mask: StemMaskWindow, stage: StageInput = .off) {
         guard frames > 0, size > 0, hop > 0 else { return }
@@ -341,7 +419,7 @@ struct StemProcessor {
             let frame = songFrame + i
             // A window ends here: all `size` frames before this one are new enough to use.
             if frame % hop == 0 && state[2] >= size {
-                runWindow(end: frame, levels: levels, window: mask)
+                runWindow(end: frame, levels: levels, window: mask, stage: stage)
                 if state[3] == Int.max { state[3] = state[2] + size - hop }
             }
             let pos = state[0]
