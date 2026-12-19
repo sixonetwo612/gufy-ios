@@ -147,6 +147,9 @@ enum SettingsBackup {
         "screensaver.afterMinutes",
         "tv.visualizer",
         "stems.mobileData",
+        "stems.stage.on",
+        "stems.stage.wide",
+        "stems.stage.lean",
         // Kept as encoded blobs (SettingValue.data).
         "eq.settings.v1",
         "edgeviz.settings.v1",

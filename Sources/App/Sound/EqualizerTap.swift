@@ -97,6 +97,7 @@ struct EQTapContext {
     var stemEngaged: Bool = false            // the processor has run on this stretch (until a seek or the next song)
     var stemExpected: Int = 0                // where the next buffer should start (song frames)
     var stemHasExpected: Bool = false
+    var stemLeaning: Bool = false            // the last answer of the stem stage: a part is lifted, so the limiter must run
     // The edge visualizer's meter (EdgeViz.swift): measures the final audio, only while the edge is on screen.
     var meter: BandMeter
     var meterLevels: UnsafeMutablePointer<Float>   // the 8 levels of the last finished window
@@ -347,8 +348,8 @@ private func voiceStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList:
 // audio passes untouched at no cost. The shared lock is held for the whole stage, so the mask memory cannot
 // be freed under us; when the main thread holds it we skip this buffer (the processor then restarts itself).
 private func stemStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList: UnsafeMutablePointer<AudioBufferList>,
-                       frameCount: Int, range: CMTimeRange) {
-    guard let processor = ctx.pointee.stem, frameCount > 0, range.start.isValid else { return }
+                       frameCount: Int, range: CMTimeRange) -> Bool {
+    guard let processor = ctx.pointee.stem, frameCount > 0, range.start.isValid else { ctx.pointee.stemLeaning = false; return false }
     let rate = ctx.pointee.sampleRate
     let reported = Int((range.start.seconds * rate).rounded())
     let resolved = VoiceStage.resolveStart(reported: reported, expected: ctx.pointee.stemHasExpected ? ctx.pointee.stemExpected : nil)
@@ -357,27 +358,32 @@ private func stemStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList: 
     // A seek or a first buffer: not engaged until the levels ask for it again.
     if !resolved.continuous { ctx.pointee.stemEngaged = false }
     let p = ctx.pointee.stemShared
-    if !os_unfair_lock_trylock(p.lock) { return }
+    // Busy: keep the last answer, so the limiter does not jump for one buffer.
+    if !os_unfair_lock_trylock(p.lock) { return ctx.pointee.stemLeaning }
     defer { os_unfair_lock_unlock(p.lock) }
     let shared = p.state
     guard shared.pointee.token == ctx.pointee.token, shared.pointee.ready,
-          shared.pointee.rate == Int(rate) else { return }
+          shared.pointee.rate == Int(rate) else { ctx.pointee.stemLeaning = false; return false }
     let levels = shared.pointee.levels
     let stageOn = shared.pointee.stageOn
-    if levels.isFlat && !stageOn && !ctx.pointee.stemEngaged { return }
+    if levels.isFlat && !stageOn && !ctx.pointee.stemEngaged { ctx.pointee.stemLeaning = false; return false }
     let list = UnsafeMutableAudioBufferListPointer(bufferList)
-    if list.count != 2 { return }
-    guard let leftData = list[0].mData, let rightData = list[1].mData else { return }
+    if list.count != 2 { ctx.pointee.stemLeaning = false; return false }
+    guard let leftData = list[0].mData, let rightData = list[1].mData else { ctx.pointee.stemLeaning = false; return false }
     let count = min(frameCount, Int(list[0].mDataByteSize) / MemoryLayout<Float>.size,
                     Int(list[1].mDataByteSize) / MemoryLayout<Float>.size)
-    if count < 1 { return }
+    if count < 1 { ctx.pointee.stemLeaning = false; return false }
     ctx.pointee.stemEngaged = true
     // Stage: each part's angle for this moment. Off (also while two songs blend: the token then does not match,
     // so we returned above) gives today's sound.
-    let stage = stageOn ? shared.pointee.stageLayout.input(headYaw: shared.pointee.headYaw, sampleRate: rate) : StageInput.off
+    let stage = stageOn ? shared.pointee.stageLayout.input(headYaw: shared.pointee.headYaw, sampleRate: rate,
+                                                                  lean: shared.pointee.stageLean) : StageInput.off
     processor.process(left: leftData.assumingMemoryBound(to: Float.self),
                       right: rightData.assumingMemoryBound(to: Float.self),
                       frames: count, songFrame: resolved.start, levels: levels, window: shared.pointee.window, stage: stage)
+    let leaning = stageOn && processor.leaning
+    ctx.pointee.stemLeaning = leaning
+    return leaning
 }
 
 // The edge visualizer's part of the audio thread: measures the 8 bands of the final audio, but only while
@@ -496,13 +502,13 @@ private let eqTapProcess: MTAudioProcessingTapProcessCallback = { tap, frames, _
     let ctx = MTAudioProcessingTapGetStorage(tap).assumingMemoryBound(to: EQTapContext.self)
     if !ctx.pointee.active { return }
     voiceStage(ctx, bufferList, frameCount: Int(framesOut.pointee), range: range)
-    stemStage(ctx, bufferList, frameCount: Int(framesOut.pointee), range: range)
+    let leaning = stemStage(ctx, bufferList, frameCount: Int(framesOut.pointee), range: range)
     crossfeedStage(ctx, bufferList, frameCount: Int(framesOut.pointee))
     eqRefresh(ctx, wait: false)
     let slots = EQMath.maxSections
     let frameCount = Int(framesOut.pointee)
     let flat = EQMath.isFlat(current: ctx.pointee.current, slots: slots, rampLeft: ctx.pointee.rampLeft)
-    if flat && ctx.pointee.even.isUnity {
+    if flat && ctx.pointee.even.isUnity && !leaning {
         // Flat settings and no even-volume change: the audio passes untouched (and the filter memory is cleared).
         ctx.pointee.state.update(repeating: 0, count: eqMaxChannels * slots * 2)
         ctx.pointee.limiterGain.pointee = 1

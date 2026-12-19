@@ -76,6 +76,14 @@ struct StemMixerSheet: View {
                         .frame(minHeight: 40)
                         .accessibilityIdentifier("stemRecenter")
                 }
+                Toggle("Lean in to solo", isOn: $stem.leanOn)
+                    .font(Velvet.Font.semibold(15, relativeTo: .subheadline))
+                    .foregroundColor(Velvet.Color.text)
+                    .tint(Velvet.Color.primary)
+                    .accessibilityIdentifier("stemLean")
+                Text("With AirPods, turn toward a part and it gets louder while the rest steps back. Facing forward plays the whole band. Wide needs the smallest turn.")
+                    .font(Velvet.Font.medium(12, relativeTo: .footnote))
+                    .foregroundColor(Velvet.Color.faint)
             }
             Text("Places voice in front, drums behind, bass and other around you. With AirPods the band stays in place when you turn your head; Recenter sets where front is.")
                 .font(Velvet.Font.medium(12, relativeTo: .footnote))
