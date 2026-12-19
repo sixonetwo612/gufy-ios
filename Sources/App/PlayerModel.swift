@@ -319,6 +319,7 @@ final class PlayerModel: ObservableObject {
             waitingSince = nil
         default:
             waitingSince = nil
+            Log.shared.write("player status paused isPlaying=\(isPlaying) rate=\(player.rate)")
         }
     }
 
@@ -1000,7 +1001,7 @@ final class PlayerModel: ObservableObject {
 
     // The AVQueuePlayer moved to another song, or ran out of songs.
     private func currentItemChanged() {
-        if waitingForRetry { return }
+        if waitingForRetry { Log.shared.write("item change ignored: waiting for retry"); return }
         let old = trackedItem
         let handoffStart = Date()
         itemStartedAt = handoffStart
@@ -1015,7 +1016,10 @@ final class PlayerModel: ObservableObject {
             return
         }
         guard old !== item else { return }
-        guard let token = tokens[ObjectIdentifier(item)], token == nextToken else { return }
+        guard let token = tokens[ObjectIdentifier(item)], token == nextToken else {
+            Log.shared.write("item change ignored: unknown item token=\(tokens[ObjectIdentifier(item)] ?? -1) next=\(nextToken ?? -1)")
+            return
+        }
         let wasBlend = queuedBlend?.token == token
         let wasGapless = queuedBlend?.gapless == true
         let finishedGaplessFiles = activeIsGapless ? (activeBlend?.files ?? []) : []
@@ -1100,7 +1104,7 @@ final class PlayerModel: ObservableObject {
     // Nothing left in the player. Either the last song finished, or the next song was not
     // on disk in time (then it is played while it downloads).
     private func queueRanOut() {
-        guard isPlaying, hasSong else { return }
+        guard isPlaying, hasSong else { Log.shared.write("queue ran out ignored isPlaying=\(isPlaying)"); return }
         // Say why nothing was lined up (reasons and ms only, no names).
         let wanted = upcomingForPlayer()
         let cause = AutoMixGap.ranOutCause(
@@ -2257,11 +2261,15 @@ final class PlayerModel: ObservableObject {
         var overslept = 0.0
         while true {
             guard alive(), let queued = queuedBlend, let out = player.currentItem,
-                  out === queued.outgoing, isPlaying else { return }
+                  out === queued.outgoing, isPlaying else {
+                Log.shared.write("handover wait ended: alive=\(alive()) playing=\(isPlaying)")
+                return
+            }
             let position = out.currentTime().seconds
             if !position.isFinite { try? await Task.sleep(for: .milliseconds(50), tolerance: .zero); continue }
             let nap = BlendHandover.nap(stopAt: queued.stopAt, position: position)
             if nap <= 0 { break }
+            Log.shared.write("handover nap s=\(Int(nap)) left=\(Int(queued.stopAt - position)) rate=\(player.rate)")
             let began = hostNow()
             // The nap is song time: on the wall clock it is longer when slowed, shorter when sped up.
             let wallNap = PlaybackSpeed.wallSeconds(nap, speed: PlaybackSpeed.chosen())
