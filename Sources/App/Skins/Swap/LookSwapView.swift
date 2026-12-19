@@ -43,7 +43,7 @@ struct LookSwapView: View {
                     .tint(model.era.tintColor(or: .accentColor))
                     .padding(.horizontal, 20).padding(.vertical, 8)
                     .frame(minHeight: 48)
-                    .background(.ultraThinMaterial, in: Capsule())
+                    .stillMaterial(in: Capsule())
                     .overlay(Capsule().strokeBorder(.white.opacity(0.25), lineWidth: 1))
                     .padding(.horizontal, 16)
                     .accessibilityIdentifier("swapFollowEra")
@@ -78,7 +78,7 @@ struct LookSwapView: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 20)
                     .frame(minHeight: 44)
-                    .background(.ultraThinMaterial, in: Capsule())
+                    .stillMaterial(in: Capsule())
                     .overlay(Capsule().strokeBorder(.white.opacity(0.3), lineWidth: 1))
             }
             .accessibilityIdentifier("swapDone")
@@ -159,7 +159,7 @@ struct LookSwapView: View {
                 .padding(.horizontal, 14).padding(.vertical, 8)
             }
             .frame(height: 46 * 844 / 390 + 22)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .stillMaterial(in: RoundedRectangle(cornerRadius: 26, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(.white.opacity(0.22), lineWidth: 1))
             .padding(.horizontal, 12)
             .onChange(of: shown) { _, new in

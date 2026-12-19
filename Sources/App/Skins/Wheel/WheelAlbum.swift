@@ -90,7 +90,7 @@ struct WheelAlbumView: View {
                 .font(wheelFont(16, .semibold))
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity, minHeight: 48)
-                .background(Capsule().fill(.ultraThinMaterial))
+                .stillMaterial(in: Capsule())
                 .background(Capsule().fill(LinearGradient(colors: [p.accent.opacity(0.42), p.accent.opacity(0.14), p.accent.opacity(0.26)],
                                                            startPoint: .topLeading, endPoint: .bottomTrailing)))
                 .overlay(Capsule().strokeBorder(p.accent.opacity(0.65), lineWidth: 1.5))

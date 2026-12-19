@@ -121,6 +121,7 @@ final class LyricsModel: ObservableObject {
 // The full-screen lyrics page: the current line is big and bright, the rest are quiet.
 struct LyricsView: View {
     @EnvironmentObject private var player: PlayerModel
+    @Environment(\.stillLook) private var still
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -328,7 +329,7 @@ struct LyricsView: View {
         .foregroundColor(Velvet.Color.text)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity)
-        .background(.ultraThinMaterial)
+        .background(still ? AnyShapeStyle(Velvet.Color.bar) : AnyShapeStyle(.ultraThinMaterial))
     }
 
     // Keeps the offset for this song (screen and UserDefaults).

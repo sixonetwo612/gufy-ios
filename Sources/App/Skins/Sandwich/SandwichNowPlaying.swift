@@ -8,9 +8,10 @@ struct SandwichNowPlaying: View {
 
     @Environment(\.skinThumbnail) private var thumbnail
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.stillLook) private var still
     @State private var settled = false
 
-    private var animated: Bool { !thumbnail && !reduceMotion }
+    private var animated: Bool { !thumbnail && !reduceMotion && !still }
 
     var body: some View {
         let palette = SandwichPalette(model.era)
@@ -116,7 +117,7 @@ struct SandwichNowPlaying: View {
                 Text(factsLine).font(.sandwich(12, .medium)).foregroundStyle(.white.opacity(0.72))
                     .lineLimit(1).padding(.top, 2)
             }
-            SkinProgressReader(elapsed: model.elapsed) { t in
+            SkinProgressReader(elapsed: model.elapsed, playing: model.isPlaying) { t in
                 VStack(spacing: 2) {
                     SkinShapeBar(levels: model.levels, progress: model.duration > 0 ? min(1, t / model.duration) : 0,
                                  accent: palette.accent, onSeek: { model.actions.seek($0 * model.duration) })
@@ -137,9 +138,14 @@ struct SandwichNowPlaying: View {
         .padding(.horizontal, 14).padding(.vertical, 12)
         .background {
             ZStack {
-                panel.fill(.ultraThinMaterial)
-                panel.fill(LinearGradient(colors: [.white.opacity(0.14), palette.dark.opacity(0.34), .white.opacity(0.06)],
-                                          startPoint: .topLeading, endPoint: .bottomTrailing))
+                if still {
+                    // Still (Saver or Low Power Mode): a solid panel, no material.
+                    panel.fill(Velvet.Color.bar)
+                } else {
+                    panel.fill(.ultraThinMaterial).fxMarker(.blur)
+                    panel.fill(LinearGradient(colors: [.white.opacity(0.14), palette.dark.opacity(0.34), .white.opacity(0.06)],
+                                              startPoint: .topLeading, endPoint: .bottomTrailing))
+                }
                 panel.strokeBorder(.white.opacity(0.22), lineWidth: 1)
             }
         }

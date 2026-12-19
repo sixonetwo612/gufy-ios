@@ -43,12 +43,14 @@ struct MilkView: View {
     @EnvironmentObject private var songInfo: SongInfoModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.stillLook) private var still
     @StateObject private var model = MilkModel()
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             MilkLayerView(model: model)
+                .fxMarker(.motion, active: scenePhase == .active && !still)
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture {

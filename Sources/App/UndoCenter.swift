@@ -39,6 +39,7 @@ final class UndoCenter: ObservableObject {
 
 private struct UndoBannerModifier: ViewModifier {
     @ObservedObject private var center = UndoCenter.shared
+    @Environment(\.stillLook) private var still
 
     func body(content: Content) -> some View {
         content
@@ -56,7 +57,7 @@ private struct UndoBannerModifier: ViewModifier {
                     }
                     .padding(.horizontal, 18)
                     .frame(minHeight: 44)
-                    .background(Capsule().fill(Velvet.isFlat ? AnyShapeStyle(Velvet.Color.bar) : AnyShapeStyle(.regularMaterial)))
+                    .background(Capsule().fill(Velvet.isFlat || still ? AnyShapeStyle(Velvet.Color.bar) : AnyShapeStyle(.regularMaterial)))
                     .overlay(Capsule().stroke(Velvet.Color.rule, lineWidth: 1))
                     .padding(.bottom, 12)
                     .transition(.move(edge: .bottom).combined(with: .opacity))

@@ -10,10 +10,13 @@ struct CoverBeatPulse: ViewModifier {
 
     @EnvironmentObject private var player: PlayerModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.stillLook) private var still
 
     private var active: Bool {
-        guard enabled, player.isPlaying, !reduceMotion, !lowPower, let bpm = bpm else { return false }
+        guard enabled, StillRule.mayAnimate(still: still, reduceMotion: reduceMotion, playing: player.isPlaying,
+                                            sceneActive: scenePhase == .active),
+              let bpm = bpm else { return false }
         return bpm > 0 && bpm.isFinite
     }
 
@@ -23,10 +26,7 @@ struct CoverBeatPulse: ViewModifier {
             content.scaleEffect(scale(), anchor: anchor)
                 .accessibilityHidden(true)   // the pulse is only decoration
         }
-        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)
-            .receive(on: RunLoop.main)) { _ in
-            lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-        }
+        .fxMarker(.motion, active: active)
     }
 
     private func scale() -> CGFloat {

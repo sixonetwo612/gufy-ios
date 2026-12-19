@@ -45,7 +45,7 @@ struct ChainNowPlayingView: View {
                 .font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 44, height: 44)
-                .background(.ultraThinMaterial, in: Circle())
+                .stillMaterial(in: Circle())
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -83,7 +83,7 @@ struct ChainNowPlayingView: View {
                 SkinLikeButton(model: model, tint: accent)
             }
 
-            SkinProgressReader(elapsed: model.elapsed) { t in
+            SkinProgressReader(elapsed: model.elapsed, playing: model.isPlaying) { t in
                 VStack(spacing: 6) {
                     SkinShapeBar(levels: model.levels, progress: model.duration > 0 ? t / model.duration : 0,
                                  style: .mirror, accent: accent, onSeek: { model.actions.seek($0 * model.duration) })

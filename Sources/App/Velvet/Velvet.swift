@@ -257,8 +257,15 @@ private struct PlayerWash: ViewModifier {
 // A round glass button background. Real Liquid Glass on iOS 26, a soft material before that.
 // Flat mode: a plain raised circle instead.
 struct VelvetGlassCircle: ViewModifier {
+    @Environment(\.stillLook) private var still
+
     func body(content: Content) -> some View {
-        if Velvet.isFlat {
+        if still {
+            // Saver or Low Power Mode: a solid circle, no glass.
+            content
+                .background(Velvet.Color.bar, in: Circle())
+                .overlay(Circle().stroke(Velvet.Color.rule, lineWidth: 1))
+        } else if Velvet.isFlat {
             content
                 .background(Velvet.Color.cardRaised, in: Circle())
                 .overlay(Circle().stroke(Velvet.Color.rule, lineWidth: 1))
@@ -269,11 +276,12 @@ struct VelvetGlassCircle: ViewModifier {
 
     @ViewBuilder private func glass(_ content: Content) -> some View {
         if #available(iOS 26, *) {
-            content.glassEffect(.regular.interactive(), in: .circle)
+            content.glassEffect(.regular.interactive(), in: .circle).fxMarker(.blur)
         } else {
             content
                 .background(.ultraThinMaterial, in: Circle())
                 .overlay(Circle().stroke(Velvet.Color.rule, lineWidth: 1))
+                .fxMarker(.blur)
         }
     }
 }

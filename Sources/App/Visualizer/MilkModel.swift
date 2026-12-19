@@ -38,6 +38,7 @@ final class MilkModel: ObservableObject {
     private var onScreen = false
     private var foreground = true
     private var releaseTask: Task<Void, Never>?
+    private var saverToken: UUID?        // the Saver watcher of the current appearance (nil = none)
     private var nameTask: Task<Void, Never>?
 
     // Settings, read when the view appears.
@@ -86,17 +87,26 @@ final class MilkModel: ObservableObject {
         equalizer.setMilkWanted(true)
         observers.append(NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil,
                                                                 queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.applyFrameRate() }
+            MainActor.assumeIsolated { self?.applyFrameRate(); self?.updateRunning() }
         })
         observers.append(NotificationCenter.default.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification,
                                                                 object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.applyFrameRate() }
         })
+        // The Saver look being switched stops or restarts the drawing.
+        let token = UUID()
+        saverToken = token
+        SaverWatch.watch { [weak self] in
+            guard let self, self.saverToken == token else { return false }
+            self.updateRunning()
+            return true
+        }
         updateRunning()
     }
 
     func disappear() {
         onScreen = false
+        saverToken = nil
         for token in observers { NotificationCenter.default.removeObserver(token) }
         observers = []
         MilkAudio.setVisible(id, false)
@@ -121,7 +131,8 @@ final class MilkModel: ObservableObject {
     }
 
     private func updateRunning() {
-        let shouldRun = onScreen && foreground
+        // Not while still: the Saver look or Low Power Mode (the screen stays black).
+        let shouldRun = onScreen && foreground && !SaverWatch.lowPowerOrSaver
         if shouldRun == running { return }
         running = shouldRun
         if shouldRun {

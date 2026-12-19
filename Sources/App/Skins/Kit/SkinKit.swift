@@ -101,7 +101,17 @@ struct SkinStillCover: View {
 struct SkinBlurredCover: View {
     let era: SkinEraArt
     var darken: Double = 0.45
+    @Environment(\.stillLook) private var still
     var body: some View {
+        if StillRule.mayBlur(still: still) {
+            blurred
+        } else {
+            // Still (Saver or Low Power Mode): the plain ground colour, no blur.
+            Velvet.Color.groundTop
+        }
+    }
+
+    private var blurred: some View {
         GeometryReader { geo in
             CoverView(thumb: era.thumb, title: era.albumTitle, pixels: 300, corner: 0)
                 .aspectRatio(1, contentMode: .fill)
@@ -111,6 +121,7 @@ struct SkinBlurredCover: View {
                 .overlay(Color.black.opacity(darken))
                 .clipped()
         }
+        .fxMarker(.blur)
     }
 }
 
@@ -123,12 +134,24 @@ private struct SkinGlassSurface<S: InsettableShape>: ViewModifier {
     let shape: S
     var tint: Color? = nil
     var strength: Double = 1
+    @Environment(\.stillLook) private var still
 
     func body(content: Content) -> some View {
+        if still {
+            // Saver or Low Power Mode: a solid fill and a thin rim, no material, no inner blur, no shadow.
+            content
+                .background { shape.fill(tint ?? Velvet.Color.bar) }
+                .overlay { shape.strokeBorder(Velvet.Color.rule, lineWidth: 1).allowsHitTesting(false) }
+        } else {
+            glass(content)
+        }
+    }
+
+    private func glass(_ content: Content) -> some View {
         content
             .background {
                 ZStack {
-                    shape.fill(.ultraThinMaterial).opacity(0.55)
+                    shape.fill(.ultraThinMaterial).opacity(0.55).fxMarker(.blur)
                     shape.fill(LinearGradient(
                         colors: [.white.opacity(0.17 * strength), .white.opacity(0.05 * strength), .white.opacity(0.10 * strength)],
                         startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -150,6 +173,27 @@ private struct SkinGlassSurface<S: InsettableShape>: ViewModifier {
                     .allowsHitTesting(false)
             }
             .shadow(color: .black.opacity(0.22), radius: 14, y: 6)
+    }
+}
+
+/// A material (frosted) background that becomes a solid fill when the screen is still (Saver or Low Power Mode).
+private struct StillMaterialBackground<S: Shape>: ViewModifier {
+    let shape: S
+    @Environment(\.stillLook) private var still
+
+    func body(content: Content) -> some View {
+        if still {
+            content.background(Velvet.Color.bar, in: shape)
+        } else {
+            content.background(.ultraThinMaterial, in: shape).fxMarker(.blur)
+        }
+    }
+}
+
+extension View {
+    /// `.background(.ultraThinMaterial, in: shape)`, but a solid fill when still.
+    func stillMaterial<S: Shape>(in shape: S) -> some View {
+        modifier(StillMaterialBackground(shape: shape))
     }
 }
 
@@ -240,17 +284,27 @@ struct SkinOptionalID: ViewModifier {
     }
 }
 
-/// Re-reads the elapsed time twice a second (it is not published) and hands it to `content`.
+/// Re-reads the elapsed time twice a second (once a second when still; it is not published) and hands it
+/// to `content`. It stands still (shows the value as it is) while the music is paused, the app is not active
+/// or in a thumbnail.
 struct SkinProgressReader<Content: View>: View {
     let elapsed: () -> Double
+    var playing: Bool = true
     @ViewBuilder let content: (Double) -> Content
     @Environment(\.skinThumbnail) private var thumbnail
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.stillLook) private var still
 
     var body: some View {
         if thumbnail {
             content(elapsed())
         } else {
-            TimelineView(.periodic(from: .now, by: 0.5)) { _ in content(elapsed()) }
+            let running = playing && scenePhase == .active
+            TimelineView(.animation(minimumInterval: StillRule.progressInterval(still: still), paused: !running)) { _ in
+                content(elapsed())
+            }
+            // Ticking the progress text once a second is allowed when still, so only count the faster ticking.
+            .fxMarker(.motion, active: running && !still)
         }
     }
 }

@@ -4,6 +4,7 @@ import SwiftUI
 // Next-up songs can be dragged around or swiped away; tap any song to jump to it.
 struct QueueView: View {
     @EnvironmentObject private var player: PlayerModel
+    @Environment(\.stillLook) private var still
     @Environment(\.dismiss) private var dismiss
     @State private var savingPlaylist = false
     @State private var showingEarlier = false
@@ -84,7 +85,7 @@ struct QueueView: View {
                         .font(Velvet.Font.medium(14, relativeTo: .subheadline))
                         .padding(.horizontal, 18)
                         .frame(minHeight: 44)
-                        .background(Capsule().fill(.regularMaterial))
+                        .background(Capsule().fill(still ? AnyShapeStyle(Velvet.Color.bar) : AnyShapeStyle(.regularMaterial)))
                         .padding(.bottom, 12)
                         .accessibilityIdentifier("queueNote")
                 }
