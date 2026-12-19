@@ -35,6 +35,7 @@ struct MiniPlayerView: View {
                                     .font(Velvet.Font.medium(12, relativeTo: .caption))
                                     .foregroundColor(Velvet.Color.muted)
                                     .lineLimit(1)
+                                    .accessibilityIdentifier("miniPlayerArtist")
                             }
                         }
                         Spacer(minLength: 0)

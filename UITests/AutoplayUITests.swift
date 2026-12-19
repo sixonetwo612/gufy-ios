@@ -57,12 +57,16 @@ final class AutoplayUITests: XCTestCase {
         playLastSong(app)
         let title = element(app, "miniPlayerTitle")
         XCTAssertTrue(title.waitForExistence(timeout: 60))
-        let before = title.label
+        // Fake titles repeat across albums, so the song is told apart by title and artist together.
+        let artist = element(app, "miniPlayerArtist")
+        func song() -> String { title.label + " | " + (artist.exists ? artist.label : "") }
+        let before = song()
         var changed = false
-        for _ in 0..<60 {
-            if title.label != before { changed = true; break }
+        for _ in 0..<75 {
+            if song() != before { changed = true; break }
             sleep(1)
         }
+        if !changed { attachScreenshot(named: "autoplay-no-change") }
         XCTAssertTrue(changed, "No new song after the last one ended")
         XCTAssertEqual(element(app, "miniPlayPause").label, "Pause", "Playback stopped after the queue's end")
         attachScreenshot(named: "autoplay-keeps-playing")
