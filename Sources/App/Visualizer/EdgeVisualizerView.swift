@@ -245,7 +245,8 @@ struct EdgeLiquidLayer: View {
     let hidden: Bool
 
     var body: some View {
-        if edgeViz.settings.style != .off, !hidden, !lowPower.isOn, let track = player.currentTrack, let bar = barFrame.rect {
+        // Not drawn in Low Power Mode or with the Saver look (the meter stops too).
+        if edgeViz.settings.style != .off, !hidden, !lowPower.isOn, !LookStore.shared.saver, let track = player.currentTrack, let bar = barFrame.rect {
             if !edgeViz.settings.colour.usesCover {
                 EdgeLiquidPlacer(bar: bar, songKey: track.key, cover: nil)
             } else {
@@ -300,6 +301,8 @@ private struct EdgeLiquidView: View {
     // Measuring the sound: also only while music plays.
     private var measuring: Bool { drawing && player.isPlaying }
     private var timelinePaused: Bool { reduceMotion || (settled && !player.isPlaying) }
+    // The line is running a timeline right now (for the -FxProbe test).
+    private var running: Bool { drawing && !timelinePaused }
 
     private var options: EdgeExtrasOptions {
         let s = edgeViz.settings
@@ -328,6 +331,7 @@ private struct EdgeLiquidView: View {
                 }
             }
         }
+        .fxMarker(.motion, active: running)
         .onAppear { engine.setStyle(settings.style) }
         .onChange(of: settings.style) { _, style in engine.setStyle(style); settled = false }
         .onChange(of: settings.colour) { _, _ in settled = false }

@@ -61,10 +61,15 @@ struct ChainSwing<Content: View>: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.skinThumbnail) private var thumbnail
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.stillLook) private var still
     // true = resting tilt; false = the far side of the swing
     @State private var rest = true
 
-    private var active: Bool { playing && !reduceMotion && !thumbnail }
+    private var active: Bool {
+        StillRule.mayAnimate(still: still, reduceMotion: reduceMotion, playing: playing,
+                             sceneActive: scenePhase == .active, thumbnail: thumbnail)
+    }
     private var angle: Double { (active && !rest) ? -tilt : tilt }
 
     /// One sweep from side to side lasts two beats, kept between 1.2 and 4 seconds.
@@ -75,6 +80,7 @@ struct ChainSwing<Content: View>: View {
             .rotationEffect(.degrees(angle), anchor: .top)
             .animation(active ? .easeInOut(duration: sweep).repeatForever(autoreverses: true) : .easeOut(duration: 0.25),
                        value: angle)
+            .fxMarker(.motion, active: active)
             .onAppear { rest = !active }
             .onChange(of: active) { _, now in rest = !now }
     }
@@ -87,6 +93,7 @@ struct ChainCapsuleButton: View {
     var tint: Color? = nil
     let id: String
     let action: () -> Void
+    @Environment(\.stillLook) private var still
 
     var body: some View {
         Button(action: action) {
@@ -98,7 +105,13 @@ struct ChainCapsuleButton: View {
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, minHeight: 48)
             .background {
-                if let tint { Capsule().fill(tint.opacity(0.28)) } else { Capsule().fill(.ultraThinMaterial) }
+                if let tint {
+                    Capsule().fill(tint.opacity(0.28))
+                } else if still {
+                    Capsule().fill(Velvet.Color.bar)
+                } else {
+                    Capsule().fill(.ultraThinMaterial).fxMarker(.blur)
+                }
             }
             .overlay(Capsule().strokeBorder(tint?.opacity(0.75) ?? .white.opacity(0.22), lineWidth: 1))
             .contentShape(Capsule())

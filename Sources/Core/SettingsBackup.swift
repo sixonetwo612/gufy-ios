@@ -125,6 +125,7 @@ enum SettingsBackup {
         "look.skin",
         "look.skinFollowsEra",
         "look.skinByEra",
+        "look.saver",
         "lyrics.size",
         "lyrics.font",
         "lyrics.align",

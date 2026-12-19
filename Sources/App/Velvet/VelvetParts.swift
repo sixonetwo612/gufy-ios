@@ -44,12 +44,18 @@ struct VelvetPillStyle: ButtonStyle {
 
 private struct PillBackground: ViewModifier {
     let filled: Bool
+    @Environment(\.stillLook) private var still
 
     func body(content: Content) -> some View {
         if filled {
             content.background(Capsule().fill(Velvet.Color.text))
+        } else if still {
+            // Saver or Low Power Mode: a solid pill, no glass.
+            content
+                .background(Capsule().fill(Velvet.Color.bar))
+                .overlay(Capsule().stroke(Velvet.Color.rule, lineWidth: 1))
         } else if #available(iOS 26, *) {
-            content.glassEffect(.regular.interactive(), in: .capsule)
+            content.glassEffect(.regular.interactive(), in: .capsule).fxMarker(.blur)
         } else {
             content
                 .background(Capsule().fill(Color.white.opacity(0.10)))

@@ -16,7 +16,7 @@ struct WheelNowPlayingView: View {
                 WheelBackground(era: model.era, palette: p)
                 VStack(spacing: 0) {
                     topBar
-                    SkinProgressReader(elapsed: model.elapsed) { t in
+                    SkinProgressReader(elapsed: model.elapsed, playing: model.isPlaying) { t in
                         VStack(spacing: 6) {
                             ring(p, d: d, t: t)
                             times(p, t: t)
@@ -142,7 +142,7 @@ struct WheelNowPlayingView: View {
                     .font(.system(size: 26, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 64, height: 64)
-                    .background(.ultraThinMaterial, in: Circle())
+                    .stillMaterial(in: Circle())
                     .overlay(Circle().fill(LinearGradient(colors: [.white.opacity(0.28), p.accent.opacity(0.08)],
                                                            startPoint: .topLeading, endPoint: .bottomTrailing)))
                     .overlay(Circle().strokeBorder(p.accent.opacity(0.7), lineWidth: 1.5))
@@ -168,20 +168,26 @@ struct WheelSpinCover: View {
     let playing: Bool
     @Environment(\.skinThumbnail) private var thumbnail
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.stillLook) private var still
 
     var body: some View {
         let cover = SkinArtView(era: era, slot: .cover, contentMode: .fill, round: true)
             .clipShape(Circle())
             .overlay(Circle().strokeBorder(.white.opacity(0.35), lineWidth: 1))
             .shadow(color: .black.opacity(0.5), radius: 18, y: 12)
-        if thumbnail || reduceMotion {
+        if thumbnail || reduceMotion || still {
+            // Still (Saver, Low Power Mode, Reduce Motion) or a thumbnail: the cover does not turn.
             cover
         } else {
-            // Paused: the clock stops, so the cover rests where it was.
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !playing)) { ctx in
+            // Paused or the app not active: the clock stops, so the cover rests where it was.
+            let running = StillRule.mayAnimate(still: still, reduceMotion: reduceMotion, playing: playing,
+                                               sceneActive: scenePhase == .active, thumbnail: thumbnail)
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !running)) { ctx in
                 let turn = ctx.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 40) / 40
                 cover.rotationEffect(.degrees(turn * 360))
             }
+            .fxMarker(.motion, active: running)
         }
     }
 }

@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Settings > Looks: theme, font, flat mode, cover tint, app icon, sideways Now Playing.
+// Settings > Looks: Saver, theme, font, flat mode, cover tint, app icon, sideways Now Playing.
 // Reads and writes LookStore.shared (theme, font, flat, coverTint), AppIconSwitcher (icon)
 // and @AppStorage(NowPlayingSideways.key) (sideways, default true).
 struct LooksSettingsView: View {
@@ -19,6 +19,7 @@ struct LooksSettingsView: View {
         let tint = Binding(get: { store.coverTint }, set: { store.setCoverTint($0) })
 
         let followEra = Binding(get: { store.skinFollowsEra }, set: { store.setSkinFollowsEra($0) })
+        let saver = Binding(get: { store.saver }, set: { store.setSaver($0) })
 
         List {
             Section("Look") {
@@ -29,6 +30,14 @@ struct LooksSettingsView: View {
                 }
             }
             .id("looks.skin")
+
+            Section {
+                Toggle("Saver", isOn: saver)
+                    .accessibilityIdentifier("saverToggle")
+            } footer: {
+                Text("Pure black, no glass or motion. Uses the least battery on OLED screens.")
+            }
+            .id("looks.saver")
 
             Section("Theme") {
                 LazyVGrid(columns: columns, spacing: 14) {

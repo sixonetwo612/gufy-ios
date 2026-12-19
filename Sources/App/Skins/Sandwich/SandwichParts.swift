@@ -58,7 +58,7 @@ struct SandwichIconButton: View {
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 44, height: 44)
-                .background(.ultraThinMaterial, in: Circle())
+                .stillMaterial(in: Circle())
                 .overlay(Circle().strokeBorder(.white.opacity(0.22), lineWidth: 1))
         }
         .buttonStyle(.plain)
@@ -74,6 +74,7 @@ struct SandwichPill: View {
     var accent: Color? = nil
     let id: String
     let action: () -> Void
+    @Environment(\.stillLook) private var still
 
     var body: some View {
         Button(action: action) {
@@ -97,8 +98,10 @@ struct SandwichPill: View {
         if let accent {
             Capsule().fill(LinearGradient(colors: [accent.opacity(0.42), accent.opacity(0.16)],
                                           startPoint: .topLeading, endPoint: .bottomTrailing))
+        } else if still {
+            Capsule().fill(Velvet.Color.bar)
         } else {
-            Capsule().fill(.ultraThinMaterial)
+            Capsule().fill(.ultraThinMaterial).fxMarker(.blur)
         }
     }
 }

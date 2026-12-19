@@ -80,7 +80,7 @@ struct CaseNowPlayingView: View {
     private func controls(accent: Color) -> some View {
         GlassPanel(corner: 30) {
             VStack(spacing: 6) {
-                SkinProgressReader(elapsed: model.elapsed) { t in
+                SkinProgressReader(elapsed: model.elapsed, playing: model.isPlaying) { t in
                     VStack(spacing: 6) {
                         SkinShapeBar(levels: model.levels, progress: model.duration > 0 ? t / model.duration : 0,
                                      style: .mirror, accent: accent, barCount: 72,

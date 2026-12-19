@@ -697,35 +697,43 @@ private struct NowPlayingMoreSheet: View {
 // MARK: background
 
 // A soft, heavy blur of the cover's colours behind everything. It drifts very slowly, but only
-// while this page is on screen, a song is playing and Low Power Mode is off. Otherwise it is still.
+// while this page is on screen, a song is playing and the screen is not still (Saver or Low Power Mode).
+// When still it is just the plain ground colour: no blur, no drift (pure black with Saver).
 // The drift is one SwiftUI animation (no timer, no polling).
 private struct BlurredCoverBackground: View {
     @EnvironmentObject private var player: PlayerModel
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.stillLook) private var still
     let track: Track?
-    @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
     @State private var drift = false
 
     private var shouldDrift: Bool {
-        player.isPlaying && scenePhase == .active && !lowPower && !reduceMotion
+        StillRule.mayAnimate(still: still, reduceMotion: reduceMotion, playing: player.isPlaying, sceneActive: scenePhase == .active)
     }
 
     var body: some View {
         ZStack {
             Color.black
-            if let track = track {
-                CoverView(thumb: track.thumb, title: track.album, pixels: 150, corner: 0)
-                    .scaleEffect(drift ? 3.1 : 2.7)
-                    .offset(x: drift ? 26 : -26, y: drift ? -18 : 18)
-                    .blur(radius: 70)
-                    .saturation(1.25)
-                    .opacity(0.9)
+            if StillRule.mayBlur(still: still) {
+                if let track = track {
+                    CoverView(thumb: track.thumb, title: track.album, pixels: 150, corner: 0)
+                        .scaleEffect(drift ? 3.1 : 2.7)
+                        .offset(x: drift ? 26 : -26, y: drift ? -18 : 18)
+                        .blur(radius: 70)
+                        .saturation(1.25)
+                        .opacity(0.9)
+                        .fxMarker(.blur)
+                }
+                // Keeps the text readable on bright covers.
+                Color.black.opacity(0.32)
+            } else {
+                // Still: the plain ground colour (the Saver palette is pure black).
+                Velvet.Color.groundTop
             }
-            // Keeps the text readable on bright covers.
-            Color.black.opacity(0.32)
         }
         .clipped()
+        .fxMarker(.motion, active: shouldDrift)
         .onChange(of: shouldDrift, initial: true) { _, on in
             if on {
                 withAnimation(.easeInOut(duration: 40).repeatForever(autoreverses: true)) { drift = true }
@@ -733,9 +741,6 @@ private struct BlurredCoverBackground: View {
                 // A new, short animation replaces the endless one: the picture settles.
                 withAnimation(.easeOut(duration: 1.5)) { drift = false }
             }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
-            lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
         }
     }
 }
@@ -748,6 +753,7 @@ private struct LyricLineUnderTitle: View {
     @EnvironmentObject private var player: PlayerModel
     @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.stillLook) private var still
     @StateObject private var lyrics = LyricsModel()
     @State private var current: Int?
     @State private var offset = 0.0      // this song's lyric sync offset (set on the Lyrics page)
@@ -760,10 +766,13 @@ private struct LyricLineUnderTitle: View {
 
     var body: some View {
         Group {
-            if case .ready(let lines, let synced) = lyrics.state, synced {
+            // Still (Saver or Low Power Mode): no live lyric line, its position checker would keep ticking.
+            // The Lyrics page still works.
+            if !still, case .ready(let lines, let synced) = lyrics.state, synced {
                 ZStack {
                     LyricsTicker(times: lines.map { $0.time ?? 0 },
                                  paused: !player.isPlaying || scenePhase != .active, current: $current, offset: offset)
+                        .fxMarker(.motion, active: player.isPlaying && scenePhase == .active)
                     Text(currentText(lines))
                         .font(Velvet.Font.medium(14, relativeTo: .footnote))
                         .foregroundColor(Velvet.Color.muted)
@@ -799,6 +808,8 @@ private struct LyricLineUnderTitle: View {
 private struct SongShapeBar: View {
     @EnvironmentObject private var player: PlayerModel
     @EnvironmentObject private var songInfo: SongInfoModel
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.stillLook) private var still
     @Binding var scrubbing: Bool
     let accent: Color
     @State private var dragging = false
@@ -824,7 +835,9 @@ private struct SongShapeBar: View {
 
     private var bar: some View {
         let levels = shapeLevels()
-        return TimelineView(.animation(minimumInterval: 0.5, paused: !player.isPlaying)) { _ in
+        // Redraws only while playing with the app active, and at most once a second when still.
+        let running = player.isPlaying && scenePhase == .active
+        return TimelineView(.animation(minimumInterval: StillRule.progressInterval(still: still), paused: !running)) { _ in
             let total = max(player.duration, 1)
             let now = dragging ? dragValue : min(player.elapsed(), total)
             VStack(spacing: 6) {
@@ -869,6 +882,8 @@ private struct SongShapeBar: View {
                 player.seek(to: min(max(player.elapsed() + step, 0), total))
             }
         }
+        // Counts as motion for the probe only while it redraws faster than the allowed once a second.
+        .fxMarker(.motion, active: running && !still)
     }
 
     // The loudness numbers for the song playing now (from the song map the Song info sheet loaded), or nil.

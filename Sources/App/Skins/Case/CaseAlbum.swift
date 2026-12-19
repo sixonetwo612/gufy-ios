@@ -81,7 +81,7 @@ struct CaseAlbumView: View {
                     .font(CaseStyle.font(15, .semibold))
                     .frame(maxWidth: .infinity, minHeight: 48)
                     .background(Capsule().fill(accent.opacity(0.28)))
-                    .background(.ultraThinMaterial, in: Capsule())
+                    .stillMaterial(in: Capsule())
                     .overlay(Capsule().strokeBorder(accent.opacity(0.8), lineWidth: 1))
             }
             .accessibilityIdentifier("albumPlay")
@@ -89,7 +89,7 @@ struct CaseAlbumView: View {
                 Label("Shuffle", systemImage: "shuffle")
                     .font(CaseStyle.font(15, .semibold))
                     .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(.ultraThinMaterial, in: Capsule())
+                    .stillMaterial(in: Capsule())
                     .overlay(Capsule().strokeBorder(.white.opacity(0.25), lineWidth: 1))
             }
             .accessibilityIdentifier("albumShuffle")

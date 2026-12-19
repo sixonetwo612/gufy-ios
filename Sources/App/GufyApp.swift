@@ -30,7 +30,7 @@ struct GufyApp: App {
     init() {
         // UI tests: -ResetLook puts the saved look back to Classic (a test that picked one must not leak it).
         if ProcessInfo.processInfo.arguments.contains("-ResetLook") {
-            for key in [LookKeys.skin, LookKeys.skinFollowsEra, LookKeys.skinByEra] {
+            for key in [LookKeys.skin, LookKeys.skinFollowsEra, LookKeys.skinByEra, LookKeys.saver] {
                 UserDefaults.standard.removeObject(forKey: key)
             }
         }
@@ -211,6 +211,8 @@ struct GufyApp: App {
         let saving: DownloadsModel = downloads
         return WindowGroup {
             RootView()
+                .providesStillLook()
+                .overlay(alignment: .topLeading) { FxProbeLabel() }
                 .preferredColorScheme(.dark)
                 .environmentObject(model)
                 .environmentObject(player)

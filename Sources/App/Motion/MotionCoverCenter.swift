@@ -1,6 +1,29 @@
 import Foundation
 import SwiftUI
 import UIKit
+import Observation
+
+// Helpers for the places that are not SwiftUI views (the motion and art video centers, Milk) and so cannot
+// read `@Environment(\.stillLook)`. Event driven: no timers.
+enum SaverWatch {
+    // True in Low Power Mode or with the Saver look on (the same rule as StillRule.isStill).
+    static var lowPowerOrSaver: Bool {
+        StillRule.isStill(saver: LookStore.shared.saver, lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
+    }
+
+    // Calls `apply` each time the Saver look is switched. `apply` returns false to stop watching.
+    @MainActor
+    static func watch(_ apply: @escaping @MainActor () -> Bool) {
+        withObservationTracking {
+            _ = LookStore.shared.saver
+        } onChange: {
+            // onChange runs just before the new value lands; look after it has.
+            Task { @MainActor in
+                if apply() { watch(apply) }
+            }
+        }
+    }
+}
 
 // Decides which covers on screen may move right now, and finds their videos.
 //
@@ -36,7 +59,7 @@ final class MotionCoverCenter {
     private init() {
         var start = MotionConditions()
         start.appIsActive = UIApplication.shared.applicationState != .background
-        start.lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
+        start.lowPowerMode = SaverWatch.lowPowerOrSaver
         start.thermalState = ProcessInfo.processInfo.thermalState
         start.settingOn = MotionCoverCenter.settingIsOn
         conditions = start
@@ -49,10 +72,15 @@ final class MotionCoverCenter {
             MainActor.assumeIsolated { self?.update { $0.appIsActive = true } }
         }
         notes.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.update { $0.lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled } }
+            MainActor.assumeIsolated { self?.update { $0.lowPowerMode = SaverWatch.lowPowerOrSaver } }
         }
         notes.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.update { $0.thermalState = ProcessInfo.processInfo.thermalState } }
+        }
+        // The Saver look counts like Low Power Mode: covers stop and show their still picture.
+        SaverWatch.watch { [weak self] in
+            self?.update { $0.lowPowerMode = SaverWatch.lowPowerOrSaver }
+            return self != nil
         }
     }
 

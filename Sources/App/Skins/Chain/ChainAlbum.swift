@@ -36,7 +36,7 @@ struct ChainAlbumView: View {
                             .font(.system(size: 18, weight: .semibold))
                             .foregroundStyle(.white)
                             .frame(width: 44, height: 44)
-                            .background(.ultraThinMaterial, in: Circle())
+                            .stillMaterial(in: Circle())
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)

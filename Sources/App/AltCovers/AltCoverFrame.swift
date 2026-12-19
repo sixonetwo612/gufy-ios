@@ -38,7 +38,7 @@ private struct AltCoverSlides: View {
     @AppStorage(Batch9Keys.altCoverSeconds) private var seconds = Batch9Keys.altCoverSecondsDefault
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.displayScale) private var scale
-    @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+    @Environment(\.stillLook) private var still    // Saver or Low Power Mode: no slideshow, the album's own cover stays
     @State private var slide = 0           // the slide showing now
     @State private var before = 0          // the slide that was showing, kept under the new one while it dissolves in
     @State private var pictures: [String: UIImage] = [:]   // only the current and the next one
@@ -51,7 +51,7 @@ private struct AltCoverSlides: View {
         let running: Bool
     }
 
-    private var running: Bool { scenePhase == .active && !lowPower }
+    private var running: Bool { scenePhase == .active && !still }
 
     var body: some View {
         ZStack {
@@ -78,11 +78,9 @@ private struct AltCoverSlides: View {
         .accessibilityLabel("Alternate covers")
         .accessibilityIdentifier("altCoverFrame")
         .accessibilityValue("\(min(slide, names.count))")
+        .fxMarker(.motion, active: running && !names.isEmpty)
         .onGeometryChange(for: CGFloat.self) { max($0.size.width, $0.size.height) } action: { side in
             pixels = Int(max(200, side * scale))
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange).receive(on: DispatchQueue.main)) { _ in
-            lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
         }
         // The slideshow: a sleeping loop that ends by itself when the view leaves the screen.
         .task(id: LoopKey(names: names, seconds: seconds, running: running)) {

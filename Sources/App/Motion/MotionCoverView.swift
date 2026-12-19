@@ -202,6 +202,7 @@ struct MotionCoverLayer: View {
                     onShowing: { showing = true },
                     onFailed: { slot.playbackFailed() })
                     .id(url)
+                    .fxMarker(.motion)
                     // The UI test looks for this once the video is really on screen.
                     .accessibilityElement(children: .ignore)
                     .accessibilityIdentifier(showing ? "motionCover\(idSuffix)" : "motionCoverLoading\(idSuffix)")

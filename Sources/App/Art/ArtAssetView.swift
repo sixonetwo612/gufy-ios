@@ -14,7 +14,7 @@ final class ArtPlayCenter {
 
     private init() {
         conditions.appIsActive = UIApplication.shared.applicationState != .background
-        conditions.lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
+        conditions.lowPowerMode = SaverWatch.lowPowerOrSaver
         conditions.thermalState = ProcessInfo.processInfo.thermalState
         let notes = NotificationCenter.default
         notes.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
@@ -24,10 +24,15 @@ final class ArtPlayCenter {
             MainActor.assumeIsolated { self?.change { $0.appIsActive = true } }
         }
         notes.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.change { $0.lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled } }
+            MainActor.assumeIsolated { self?.change { $0.lowPowerMode = SaverWatch.lowPowerOrSaver } }
         }
         notes.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.change { $0.thermalState = ProcessInfo.processInfo.thermalState } }
+        }
+        // The Saver look counts like Low Power Mode: art videos stop and show their poster.
+        SaverWatch.watch { [weak self] in
+            self?.change { $0.lowPowerMode = SaverWatch.lowPowerOrSaver }
+            return self != nil
         }
     }
 
@@ -171,6 +176,7 @@ struct ArtAssetView<Fallback: View>: View {
             }
             if model.showsVideo, let url = model.videoFile {
                 video(url)
+                    .fxMarker(.motion)
                     .opacity(model.videoShowing ? 1 : 0)
                     .animation(.easeInOut(duration: 0.3), value: model.videoShowing)
                     .allowsHitTesting(false)

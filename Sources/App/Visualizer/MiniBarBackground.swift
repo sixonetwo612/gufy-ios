@@ -4,9 +4,15 @@ import SwiftUI
 // chosen in Settings > Mini player edge > Bar look.
 struct MiniBarBackground: View {
     @EnvironmentObject private var edgeViz: EdgeVizModel
+    @Environment(\.stillLook) private var still
 
     var body: some View {
-        if Velvet.isFlat {
+        if still {
+            // Saver or Low Power Mode: a solid bar, no frosted glass.
+            Capsule()
+                .fill(Velvet.Color.bar)
+                .overlay(Capsule().stroke(Velvet.Color.rule, lineWidth: 1))
+        } else if Velvet.isFlat {
             // Flat look: a plain bar with a thin line, no blur.
             Capsule()
                 .fill(Velvet.Color.bar)
@@ -20,6 +26,7 @@ struct MiniBarBackground: View {
                 .fill(.ultraThinMaterial)
                 .overlay(Capsule().fill(Velvet.Color.bar.opacity(0.62)))
                 .overlay(Capsule().stroke(Velvet.Color.rule, lineWidth: 1))
+                .fxMarker(.blur)
         }
     }
 }

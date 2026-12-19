@@ -28,11 +28,27 @@ struct WheelPalette {
 extension View {
     /// Dark tinted glass with a bright top edge (panels over art need the dark for text contrast).
     func wheelGlass(_ p: WheelPalette, corner: CGFloat) -> some View {
+        modifier(WheelGlassSurface(palette: p, corner: corner))
+    }
+}
+
+/// The wheelGlass look; a solid dark panel when still (Saver or Low Power Mode).
+private struct WheelGlassSurface: ViewModifier {
+    let palette: WheelPalette
+    let corner: CGFloat
+    @Environment(\.stillLook) private var still
+
+    func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
-        return self
+        content
             .background {
-                shape.fill(.ultraThinMaterial)
-                    .overlay(shape.fill(p.night.opacity(0.42)))
+                if still {
+                    shape.fill(Velvet.Color.bar)
+                } else {
+                    shape.fill(.ultraThinMaterial)
+                        .overlay(shape.fill(palette.night.opacity(0.42)))
+                        .fxMarker(.blur)
+                }
             }
             .overlay {
                 shape.strokeBorder(
@@ -70,10 +86,20 @@ struct WheelBackground: View {
     /// Veil opacities at 0%, 32%, 56% and 78% of the height (Now Playing's curve; other screens pass their own).
     var veil: [Double] = [0.30, 0.0, 0.62, 0.9]
     var blur: CGFloat = 0
+    @Environment(\.stillLook) private var still
 
     var body: some View {
         Color(palette.night)
-            .overlay { SkinArtView(era: era, slot: .scene, contentMode: .fill).blur(radius: blur) }
+            .overlay {
+                if still {
+                    // Still (Saver or Low Power Mode): never blurred. A screen that wants the art blurred
+                    // (blur > 0) shows just the dark ground instead of the sharp art.
+                    if blur <= 0 { SkinArtView(era: era, slot: .scene, contentMode: .fill) }
+                } else {
+                    SkinArtView(era: era, slot: .scene, contentMode: .fill).blur(radius: blur)
+                        .fxMarker(.blur, active: blur > 0)
+                }
+            }
             .overlay {
                 LinearGradient(stops: [
                     .init(color: palette.night.opacity(veil[0]), location: 0),
