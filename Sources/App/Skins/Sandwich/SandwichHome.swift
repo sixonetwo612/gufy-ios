@@ -4,6 +4,7 @@ import SwiftUI
 // left, figure on the right poking above the strip). A glass mini-player floats at the bottom.
 struct SandwichHome: View {
     let model: HomeScreenModel
+    @Environment(\.stillLook) private var still
 
     var body: some View {
         let basis = model.playing ?? model.eras.first?.era ?? SkinEraArt.sample
@@ -21,16 +22,38 @@ struct SandwichHome: View {
                             }
                         }
                         .padding(.top, 40)
-                        .padding(.bottom, model.playingSong == nil ? 24 : 110)
+                        .padding(.bottom, 24)
                     }
-                }
-                if let song = model.playingSong {
-                    miniPlayer(song, palette: palette)
-                        .padding(.horizontal, 16).padding(.bottom, 8)
-                        .frame(maxHeight: .infinity, alignment: .bottom)
                 }
             }
         }
+        // The skin's own chrome: the mini-player (only while something plays) and the Home / Library / Search row.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 8) {
+                if let song = model.playingSong { miniPlayer(song, palette: palette) }
+                tabRow(palette)
+            }
+            .padding(.horizontal, 16).padding(.bottom, 8)
+        }
+    }
+
+    /// The glass strip behind the mini-player and the row; a solid fill while still (Saver, Low Power Mode).
+    private func glass<S: InsettableShape>(_ shape: S, _ palette: SandwichPalette) -> some View {
+        ZStack {
+            if still {
+                shape.fill(palette.dark.opacity(0.94))
+            } else {
+                shape.fill(.ultraThinMaterial).fxMarker(.blur)
+                shape.fill(palette.dark.opacity(0.45))
+            }
+            shape.strokeBorder(.white.opacity(0.2), lineWidth: 1)
+        }
+    }
+
+    private func tabRow(_ palette: SandwichPalette) -> some View {
+        SkinHomeTabRow(model: model, font: .sandwich(12, .medium), on: palette.accent, off: .white.opacity(0.68))
+            .padding(.horizontal, 12).padding(.vertical, 4)
+            .background { glass(Capsule(), palette) }
     }
 
     private var header: some View {
@@ -49,32 +72,24 @@ struct SandwichHome: View {
     private func miniPlayer(_ song: SkinSong, palette: SandwichPalette) -> some View {
         let card = RoundedRectangle(cornerRadius: 30, style: .continuous)
         return HStack(spacing: 12) {
-            SkinArtView(era: model.playing ?? SkinEraArt.sample, slot: .cover, contentMode: .fill)
-                .frame(width: 44, height: 44)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            VStack(alignment: .leading, spacing: 0) {
-                Text(song.version.map { "\(song.title) [\($0)]" } ?? song.title)
-                    .font(.sandwich(15, .semibold)).foregroundStyle(.white).lineLimit(1)
-                Text(model.playing?.title ?? song.album)
-                    .font(.sandwich(13)).foregroundStyle(.white.opacity(0.68)).lineLimit(1)
+            SkinHomeMiniOpen(model: model) {
+                HStack(spacing: 12) {
+                    SkinArtView(era: model.playing ?? SkinEraArt.sample, slot: .cover, contentMode: .fill)
+                        .frame(width: 44, height: 44)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(song.version.map { "\(song.title) [\($0)]" } ?? song.title)
+                            .font(.sandwich(15, .semibold)).foregroundStyle(.white).lineLimit(1)
+                        Text(model.playing?.title ?? song.album)
+                            .font(.sandwich(13)).foregroundStyle(.white.opacity(0.68)).lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                }
             }
-            Spacer(minLength: 8)
-            Button(action: model.playPause) {
-                Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 22)).foregroundStyle(palette.accent).frame(width: 44, height: 44)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(model.isPlaying ? "Pause" : "Play")
-            .accessibilityIdentifier("skinHomePlayPause")
+            SkinHomePlayPause(model: model, color: palette.accent)
         }
         .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 8)
-        .background {
-            ZStack {
-                card.fill(.ultraThinMaterial)
-                card.fill(palette.dark.opacity(0.45))
-                card.strokeBorder(.white.opacity(0.2), lineWidth: 1)
-            }
-        }
+        .background { glass(card, palette) }
     }
 }
 

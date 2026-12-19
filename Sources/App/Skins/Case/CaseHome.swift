@@ -3,12 +3,14 @@ import SwiftUI
 // Case: Home. A tower of spines, newest on top. Row height grows with the song count, the logo sits on the left,
 // the count on the right. The playing era is pulled out of the tower (the signature, slides out in 220 ms).
 // Right edge: a year strip you can drag to jump through the tower.
-// Not built: pinch to squash the tower, the "pull a spine sideways to peek" drag, the Library and Search tabs
-// (the app's own tab bar draws those).
+// Not built: pinch to squash the tower, the "pull a spine sideways to peek" drag.
+// The dock at the bottom holds the mini-player and the Home / Library / Search row (the app's own bar is hidden here).
 struct CaseHomeView: View {
     let model: HomeScreenModel
     @Environment(\.skinThumbnail) private var thumbnail
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.stillLook) private var still
+    @Environment(\.scenePhase) private var scenePhase
     @State private var pulled = false
     @State private var scrubY: CGFloat? = nil
 
@@ -20,6 +22,12 @@ struct CaseHomeView: View {
     private func height(_ e: HomeEra) -> CGFloat {
         let f = (Double(max(0, e.songCount - 1)) / 238).squareRoot()
         return CGFloat(44 + 28 * min(1, f))
+    }
+
+    /// The spine slide-out may only animate when the Saver / Reduce Motion / pause rules allow it.
+    private var mayAnimate: Bool {
+        StillRule.mayAnimate(still: still, reduceMotion: reduceMotion, playing: model.isPlaying,
+                             sceneActive: scenePhase == .active, thumbnail: thumbnail)
     }
 
     private var scene: SkinEraArt { model.playing ?? model.eras.first?.era ?? .sample }
@@ -53,9 +61,10 @@ struct CaseHomeView: View {
             .ignoresSafeArea()
         }
         .allowsHitTesting(!thumbnail)
+        .fxMarker(.motion, active: mayAnimate)
         .onAppear {
-            if reduceMotion || thumbnail { pulled = true }
-            else { withAnimation(.easeOut(duration: 0.22)) { pulled = true } }
+            if mayAnimate { withAnimation(.easeOut(duration: 0.22)) { pulled = true } }
+            else { pulled = true }
         }
     }
 
@@ -156,7 +165,11 @@ struct CaseHomeView: View {
         return GeometryReader { geo in
             let H = geo.size.height
             ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 11, style: .continuous).fill(.ultraThinMaterial)
+                if still {
+                    RoundedRectangle(cornerRadius: 11, style: .continuous).fill(CaseStyle.dark(scene.tint, level: 0.12))
+                } else {
+                    RoundedRectangle(cornerRadius: 11, style: .continuous).fill(.ultraThinMaterial).fxMarker(.blur)
+                }
                 RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(.white.opacity(0.18), lineWidth: 1)
                 ForEach(Array(marks.enumerated()), id: \.offset) { _, m in
                     Rectangle().fill(CaseStyle.ink.opacity(0.7)).frame(width: 4, height: 1)
@@ -189,33 +202,53 @@ struct CaseHomeView: View {
         .accessibilityHidden(true)
     }
 
-    // MARK: mini player
+    // MARK: dock: mini player and the Home / Library / Search row
 
-    @ViewBuilder private var dock: some View {
-        if let era = model.playing, let song = model.playingSong {
-            GlassPanel(corner: 34) {
-                HStack(spacing: 12) {
-                    SkinArtView(era: era, slot: .cover, contentMode: .fill)
-                        .frame(width: 44, height: 44)
-                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(song.title).font(CaseStyle.font(15, .semibold)).lineLimit(1)
-                        Text(era.albumTitle).font(CaseStyle.font(11, .medium))
-                            .foregroundStyle(CaseStyle.ink.opacity(0.7)).lineLimit(1)
-                    }
-                    Spacer(minLength: 8)
-                    Button(action: model.playPause) {
-                        Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 20, weight: .semibold)).frame(width: 44, height: 44)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(model.isPlaying ? "Pause" : "Play")
-                    .accessibilityIdentifier("skinHomePlayPause")
+    @ViewBuilder private func panel<Inner: View>(@ViewBuilder _ makeInner: () -> Inner) -> some View {
+        let inner = makeInner()
+        if still {
+            inner.background {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 34, style: .continuous).fill(CaseStyle.dark(scene.tint, level: 0.12))
+                    RoundedRectangle(cornerRadius: 34, style: .continuous).strokeBorder(.white.opacity(0.18), lineWidth: 1)
                 }
-                .padding(.horizontal, 10).padding(.vertical, 8)
             }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 6)
+        } else {
+            GlassPanel(corner: 34) { inner }.fxMarker(.blur)
         }
+    }
+
+    private var dock: some View {
+        VStack(spacing: 6) {
+            if let era = model.playing, let song = model.playingSong {
+                panel {
+                    HStack(spacing: 12) {
+                        SkinHomeMiniOpen(model: model) {
+                            HStack(spacing: 12) {
+                                SkinArtView(era: era, slot: .cover, contentMode: .fill)
+                                    .frame(width: 44, height: 44)
+                                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(song.title).font(CaseStyle.font(15, .semibold)).lineLimit(1)
+                                    Text(era.albumTitle).font(CaseStyle.font(11, .medium))
+                                        .foregroundStyle(CaseStyle.ink.opacity(0.7)).lineLimit(1)
+                                }
+                                Spacer(minLength: 8)
+                            }
+                        }
+                        SkinHomePlayPause(model: model, color: CaseStyle.ink, size: 20)
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 8)
+                }
+            }
+            panel {
+                SkinHomeTabRow(model: model, font: CaseStyle.font(11, .medium),
+                               on: CaseStyle.accent(scene.tint), off: CaseStyle.ink.opacity(0.7))
+                    .padding(.horizontal, 10).padding(.vertical, 2)
+            }
+        }
+        .foregroundStyle(CaseStyle.ink)
+        .padding(.horizontal, 12)
+        .padding(.bottom, 6)
     }
 }

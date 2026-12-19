@@ -9,6 +9,8 @@ struct WheelHomeView: View {
 
     @Environment(\.skinThumbnail) private var thumbnail
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.stillLook) private var still
+    @Environment(\.scenePhase) private var scenePhase
     /// Which era is at the top of the ring, as a position that moves smoothly while dragging.
     @State private var turn: Double
     @State private var dragStart: Double?
@@ -21,6 +23,12 @@ struct WheelHomeView: View {
         // Start on the playing era when there is one.
         let start = model.eras.firstIndex(where: { $0.isPlaying }) ?? 0
         _turn = State(initialValue: Double(start))
+    }
+
+    /// Turning and fading may only animate when the Saver / Reduce Motion / pause rules allow it.
+    private var mayAnimate: Bool {
+        StillRule.mayAnimate(still: still, reduceMotion: reduceMotion, playing: model.isPlaying,
+                             sceneActive: scenePhase == .active, thumbnail: thumbnail)
     }
 
     private var focus: Int {
@@ -42,11 +50,15 @@ struct WheelHomeView: View {
                     .transition(.opacity)
                 topContent(p)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                settingsGear
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .padding(.trailing, 8)
                 wheelLayer(p, width: geo.size.width, s: s)
                     .ignoresSafeArea(edges: .bottom)
                 hub(p)
             }
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: focus)
+            .animation(mayAnimate ? .easeOut(duration: 0.25) : nil, value: focus)
+            .fxMarker(.motion, active: mayAnimate)
             .foregroundStyle(p.ink)
         }
         .onChange(of: focus) {
@@ -105,7 +117,7 @@ struct WheelHomeView: View {
         }
         .padding(.horizontal, 14).padding(.vertical, 6)
         .shadow(color: .black.opacity(0.5), radius: 3, y: 1)
-        .wheelGlass(p, corner: 24)
+        .modifier(WheelHomePanel(palette: p, still: still))
     }
 
     // MARK: the ring
@@ -158,7 +170,7 @@ struct WheelHomeView: View {
     }
 
     private func snap(to i: Int) {
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { turn = Double(i) }
+        withAnimation(mayAnimate ? .easeOut(duration: 0.2) : nil) { turn = Double(i) }
     }
 
     // MARK: hub: the playing cover and the places
@@ -179,33 +191,28 @@ struct WheelHomeView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(model.isPlaying ? "Pause \(song.title)" : "Play \(song.title)")
                 .accessibilityIdentifier("skinHomePlayPause")
-                Text(song.title).font(wheelFont(14, .semibold)).lineLimit(1)
-                    .frame(maxWidth: 180)
-                    .shadow(color: .black.opacity(0.6), radius: 4, y: 1)
+                SkinHomeMiniOpen(model: model) {
+                    Text(song.title).font(wheelFont(14, .semibold)).lineLimit(1)
+                        .frame(maxWidth: 180, minHeight: 44)
+                        .shadow(color: .black.opacity(0.6), radius: 4, y: 1)
+                }
             }
-            HStack(spacing: 2) {
-                place("house.fill", "Home", on: true, action: {})
-                place("magnifyingglass", "Search", on: false, action: model.openSearch)
-                place("gearshape", "Settings", on: false, action: model.openSettings)
-            }
+            SkinHomeTabRow(model: model, font: wheelFont(12), on: p.accent, off: p.dim, itemWidth: 84)
         }
         .padding(.bottom, 4)
     }
 
-    private func place(_ icon: String, _ title: String, on: Bool, action: @escaping () -> Void) -> some View {
-        let p = WheelPalette(visualEra)
-        return Button(action: action) {
-            VStack(spacing: 0) {
-                Image(systemName: icon).font(.system(size: 18))
-                Text(title).font(wheelFont(12))
-            }
-            .foregroundStyle(on ? p.accent : p.dim)
-            .frame(width: 84, height: 44)
-            .contentShape(Rectangle())
+    /// Settings used to sit in the bottom row; it is a gear at the top right now.
+    private var settingsGear: some View {
+        Button(action: model.openSettings) {
+            Image(systemName: "gearshape").font(.system(size: 20))
+                .shadow(color: .black.opacity(0.6), radius: 4, y: 1)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityLabel("Settings")
+        .accessibilityIdentifier("skinSettings")
     }
 }
 
@@ -213,11 +220,17 @@ struct WheelHomeView: View {
 struct WheelRing: View {
     let s: CGFloat
     let turnDegrees: Double
+    @Environment(\.stillLook) private var still
 
     var body: some View {
         let band = 84 * s
         ZStack {
-            Circle().strokeBorder(.ultraThinMaterial, lineWidth: band)
+            // Frosted glass, or a flat dark band while still (Saver, Low Power Mode).
+            if still {
+                Circle().strokeBorder(Color.black.opacity(0.4), lineWidth: band)
+            } else {
+                Circle().strokeBorder(.ultraThinMaterial, lineWidth: band).fxMarker(.blur)
+            }
             Circle().strokeBorder(
                 LinearGradient(stops: [
                     .init(color: .white.opacity(0.42), location: 0),
@@ -250,6 +263,23 @@ struct WheelRing: View {
                 path.addLine(to: CGPoint(x: c.x + CGFloat(cos(a)) * r2, y: c.y + CGFloat(sin(a)) * r2))
                 ctx.stroke(path, with: .color(.white.opacity(long ? 0.95 : 0.6)), lineWidth: 1.2)
             }
+        }
+    }
+}
+
+/// The era panel's surface: clear glass, or a solid dark fill with a rim while still.
+private struct WheelHomePanel: ViewModifier {
+    let palette: WheelPalette
+    let still: Bool
+
+    func body(content: Content) -> some View {
+        if still {
+            let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+            content
+                .background { shape.fill(palette.night.opacity(0.92)) }
+                .overlay { shape.strokeBorder(.white.opacity(0.25), lineWidth: 1) }
+        } else {
+            content.wheelGlass(palette, corner: 24).fxMarker(.blur)
         }
     }
 }

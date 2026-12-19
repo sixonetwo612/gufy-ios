@@ -100,6 +100,22 @@ final class SkinsUITests: XCTestCase {
         XCTAssertTrue(element(app, "skin.home.\(skin)").waitForExistence(timeout: 15))
         settle()
         attachScreenshot(named: "skin-\(skin)-home")
+
+        // The skin owns the chrome on Home: the app's tab bar and mini-player are gone, the skin's are there.
+        XCTAssertFalse(app.tabBars.buttons["Albums"].isHittable, "the app's tab bar should be hidden on a skin's Home")
+        XCTAssertFalse(element(app, "miniPlayer").exists, "the app's mini-player should be hidden on a skin's Home")
+        XCTAssertFalse(app.buttons["miniPlayerOpen"].exists)
+        XCTAssertEqual(app.buttons.matching(identifier: "skinHomePlayPause").count, 1)
+        XCTAssertTrue(element(app, "skinHomeMiniOpen").exists)
+        XCTAssertTrue(element(app, "skinTab.home").exists)
+        XCTAssertTrue(element(app, "skinTab.library").exists)
+        XCTAssertTrue(element(app, "skinTab.search").exists)
+
+        // Library switches to the Albums tab and the app's tab bar comes back; then go Home again.
+        element(app, "skinTab.library").tap()
+        XCTAssertTrue(app.tabBars.buttons["Albums"].waitForExistence(timeout: 10))
+        tapTab(app, "Home")
+        XCTAssertTrue(element(app, "skin.home.\(skin)").waitForExistence(timeout: 15))
     }
 
     func testSandwich() { checkLook("sandwich") }

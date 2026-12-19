@@ -234,7 +234,9 @@ struct HomeView: View {
             // Looks as themes: today's scroll content unless the look for the playing era is built.
             SkinHomeRoute(openAlbum: { path.append(.album($0)) },
                           openSearch: { AppServices.router.openSearch = true },
-                          openSettings: { showSettings = true }) { classicHome }
+                          openSettings: { showSettings = true },
+                          openNowPlaying: { AppServices.router.openNowPlaying = true },
+                          openLibrary: { AppServices.router.openLibrary = true }) { classicHome }
             .sheet(isPresented: $showSettings) {
                 SettingsView()
                     .environmentObject(model)

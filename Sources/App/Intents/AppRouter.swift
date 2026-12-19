@@ -17,6 +17,9 @@ final class AppRouter: ObservableObject {
     @Published var pending: Destination?
     // A quick action or link asked for the Search tab (the tab view switches and sets it back to false).
     @Published var openSearch = false
+    // A skin's Home asked for the Library (Albums tab) or for Now Playing (the tab view does it and sets it back to false).
+    @Published var openLibrary = false
+    @Published var openNowPlaying = false
     // A shared link was opened (gufy://...). The tab view finds the album in the library and shows it.
     @Published var link: GufyLink?
     // A party link was opened (gufy://party/CODE or the party page's https address): the party join sheet shows for it (Batch 5b).

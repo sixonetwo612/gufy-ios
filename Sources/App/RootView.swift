@@ -228,6 +228,17 @@ struct MainTabView: View {
     @State private var artistsPath: [PageRoute] = []
     @State private var playlistsPath: [PageRoute] = []
     @Namespace private var zoom
+    // What the Home skin needs to be worked out (the same inputs SkinHomeRoute uses).
+    @ObservedObject private var artStore = ArtStore.shared
+    @AppStorage(ArtSettings.enabledKey) private var artOn = ArtSettings.enabledDefault
+
+    // True while a skin (not classic) draws the Home root screen: it brings its own mini player and
+    // Home / Library / Search row, so the app's tab bar, mini player and liquid edge step aside.
+    // Pushing a page from Home (the path is not empty) or switching tab brings the app's chrome back.
+    private var skinOwnsChrome: Bool {
+        guard selection == .home, homePath.isEmpty else { return false }
+        return SkinModelFactory.homeSkin(track: player.currentTrack, artOn: artOn, artStore: artStore) != .classic
+    }
 
     // Changes when the playing cover changes or the tint setting is switched.
     private var tintKey: String {
@@ -236,7 +247,7 @@ struct MainTabView: View {
 
     var body: some View {
         content
-            .overlay { EdgeLiquidLayer(hidden: showNowPlaying) }     // the liquid edge above the mini player
+            .overlay { EdgeLiquidLayer(hidden: showNowPlaying || skinOwnsChrome) }     // the liquid edge above the mini player
             .traitsSheets()                                          // Build a set and More like this
             .tint(Velvet.Color.primary)
             // "Tint the app to the playing cover": work out the playing cover's colour and give it to the look store.
@@ -266,6 +277,9 @@ struct MainTabView: View {
             // Search was asked for (a quick action): show that tab.
             .onChange(of: router.link) { _, _ in openLinkIfAsked() }
             .onChange(of: router.openSearch) { _, _ in openSearchIfAsked() }
+            // A skin's Home asked for the Library or for Now Playing.
+            .onChange(of: router.openLibrary) { _, _ in openLibraryIfAsked() }
+            .onChange(of: router.openNowPlaying) { _, _ in openNowPlayingIfAsked() }
             // A party link was opened: the join sheet shows with its code filled in.
             .sheet(isPresented: Binding(get: { router.partyCode != nil },
                                         set: { if !$0 { router.partyCode = nil } })) {
@@ -311,6 +325,18 @@ struct MainTabView: View {
         } else {
             router.openSearch = true
         }
+    }
+
+    private func openLibraryIfAsked() {
+        guard router.openLibrary else { return }
+        router.openLibrary = false
+        selection = .albums
+    }
+
+    private func openNowPlayingIfAsked() {
+        guard router.openNowPlaying else { return }
+        router.openNowPlaying = false
+        showNowPlaying = true
     }
 
     private func openSearchIfAsked() {
@@ -378,12 +404,15 @@ struct MainTabView: View {
         let bar = tabs(floatingMiniPlayer: false).tabBarMinimizeBehavior(.onScrollDown)
         if #available(iOS 26.1, *) {
             // The accessory is switched off while nothing is loaded.
-            bar.tabViewBottomAccessory(isEnabled: player.currentTrack != nil) {
+            bar.tabViewBottomAccessory(isEnabled: player.currentTrack != nil && !skinOwnsChrome) {
                 MiniPlayerAccessory(zoom: zoom, open: { showNowPlaying = true })
             }
         } else {
             bar.tabViewBottomAccessory {
-                MiniPlayerAccessory(zoom: zoom, open: { showNowPlaying = true })
+                // iOS 26.0 cannot switch the accessory off, so it shows nothing while a skin owns the chrome.
+                if !skinOwnsChrome {
+                    MiniPlayerAccessory(zoom: zoom, open: { showNowPlaying = true })
+                }
             }
         }
     }
@@ -392,7 +421,8 @@ struct MainTabView: View {
         let open = { showNowPlaying = true }
         return TabView(selection: $selection) {
             HomeView(path: $homePath)
-                .modifier(MiniPlayerInset(enabled: floatingMiniPlayer, zoom: zoom, open: open))
+                .toolbar(skinOwnsChrome ? .hidden : .automatic, for: .tabBar)
+                .modifier(MiniPlayerInset(enabled: floatingMiniPlayer && !skinOwnsChrome, zoom: zoom, open: open))
                 .tabItem { Label("Home", systemImage: "house") }
                 .tag(MainTab.home)
             AlbumsView(path: $albumsPath)

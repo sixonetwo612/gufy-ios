@@ -4,6 +4,7 @@ import SwiftUI
 // Three to a row, every other chain a little lower. The playing era is fully lit, the rest a touch dimmer.
 struct ChainHomeView: View {
     let model: HomeScreenModel
+    @Environment(\.stillLook) private var still
 
     private let columns = 3
 
@@ -39,13 +40,44 @@ struct ChainHomeView: View {
                 }
             }
         }
+        // The skin's own chrome: a mini-player (only while something plays) and the Home / Library / Search row,
+        // on a flat dark bar with a hairline above it.
+        .safeAreaInset(edge: .bottom, spacing: 0) { dock(accent: accent) }
+    }
+
+    private func dock(accent: Color) -> some View {
+        VStack(spacing: 0) {
+            ChainHairline(opacity: 0.28)
+            if let era = model.playing, let song = model.playingSong {
+                HStack(spacing: 12) {
+                    SkinHomeMiniOpen(model: model) {
+                        HStack(spacing: 12) {
+                            SkinArtView(era: era, slot: .cover, contentMode: .fill)
+                                .frame(width: 40, height: 40)
+                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(song.title).font(ChainStyle.font(15, .semibold)).foregroundStyle(.white).lineLimit(1)
+                                Text(era.albumTitle).font(ChainStyle.font(12)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                            }
+                            Spacer(minLength: 8)
+                        }
+                    }
+                    SkinHomePlayPause(model: model, color: accent)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 6)
+            }
+            SkinHomeTabRow(model: model, font: ChainStyle.font(11), on: accent, off: .white.opacity(0.7))
+                .padding(.horizontal, 16).padding(.bottom, 2)
+        }
+        .background(Color(red: 7 / 255, green: 14 / 255, blue: 24 / 255).opacity(0.94))
     }
 
     private var background: some View {
         ZStack {
             ChainStyle.ground
-            if let era = model.playing ?? model.eras.first?.era {
-                SkinBlurredCover(era: era, darken: 0.3)
+            // The blurred cover only when not still (Saver, Low Power Mode): then it is the flat ground.
+            if !still, let era = model.playing ?? model.eras.first?.era {
+                SkinBlurredCover(era: era, darken: 0.3).fxMarker(.blur)
             }
             Color(red: 7 / 255, green: 14 / 255, blue: 24 / 255).opacity(0.7)
         }

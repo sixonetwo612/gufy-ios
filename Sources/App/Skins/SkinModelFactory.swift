@@ -14,6 +14,14 @@ import SwiftUI
 // MARK: pure mapping (unit-tested in SkinModelFactoryTests)
 
 enum SkinModelFactory {
+    /// The look the Home root screen is drawn in for the playing song (nothing playing = unknown era).
+    /// The one place that decides it: SkinHomeRoute draws it, and the tab view hides the app's own tab bar
+    /// and mini-player when it is not classic.
+    @MainActor static func homeSkin(track: Track?, artOn: Bool, artStore: ArtStore) -> LookSkin {
+        let art = artOn ? track.flatMap { artStore.album(album: $0.album, artist: $0.artist) } : nil
+        return LookStore.shared.skin(forEra: track.map { eraTitle(album: $0.album, art: art) })
+    }
+
     /// The era's title: the art's era title when it has a non-empty one, else the album title.
     static func eraTitle(album: String, art: ArtAlbum?) -> String {
         let named = art?.era?.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -236,6 +244,8 @@ struct WithHomeModel<Content: View>: View {
     var openAlbum: (String) -> Void = { _ in }
     var openSearch: () -> Void = {}
     var openSettings: () -> Void = {}
+    var openNowPlaying: () -> Void = {}
+    var openLibrary: () -> Void = {}
     let content: (HomeScreenModel) -> Content
 
     @EnvironmentObject private var model: AppModel
@@ -244,8 +254,10 @@ struct WithHomeModel<Content: View>: View {
     @AppStorage(ArtSettings.enabledKey) private var artOn = ArtSettings.enabledDefault
 
     init(openAlbum: @escaping (String) -> Void = { _ in }, openSearch: @escaping () -> Void = {},
-         openSettings: @escaping () -> Void = {}, @ViewBuilder content: @escaping (HomeScreenModel) -> Content) {
+         openSettings: @escaping () -> Void = {}, openNowPlaying: @escaping () -> Void = {},
+         openLibrary: @escaping () -> Void = {}, @ViewBuilder content: @escaping (HomeScreenModel) -> Content) {
         self.openAlbum = openAlbum; self.openSearch = openSearch; self.openSettings = openSettings
+        self.openNowPlaying = openNowPlaying; self.openLibrary = openLibrary
         self.content = content
     }
 
@@ -270,7 +282,8 @@ struct WithHomeModel<Content: View>: View {
             totalSongs: model.index.tracks.count,
             artistName: SkinModelFactory.mainArtist(model.index.artists),
             openAlbum: openAlbum, openSearch: openSearch, openSettings: openSettings,
-            playPause: { [player] in player.togglePlayPause() })
+            playPause: { [player] in player.togglePlayPause() },
+            openNowPlaying: openNowPlaying, openLibrary: openLibrary)
     }
 }
 
@@ -280,6 +293,8 @@ struct SkinHomeRoute<Classic: View>: View {
     var openAlbum: (String) -> Void
     var openSearch: () -> Void
     var openSettings: () -> Void
+    var openNowPlaying: () -> Void = {}
+    var openLibrary: () -> Void = {}
     let classic: () -> Classic
 
     @EnvironmentObject private var player: PlayerModel
@@ -287,19 +302,20 @@ struct SkinHomeRoute<Classic: View>: View {
     @AppStorage(ArtSettings.enabledKey) private var artOn = ArtSettings.enabledDefault
 
     init(openAlbum: @escaping (String) -> Void, openSearch: @escaping () -> Void,
-         openSettings: @escaping () -> Void, @ViewBuilder classic: @escaping () -> Classic) {
+         openSettings: @escaping () -> Void, openNowPlaying: @escaping () -> Void = {},
+         openLibrary: @escaping () -> Void = {}, @ViewBuilder classic: @escaping () -> Classic) {
         self.openAlbum = openAlbum; self.openSearch = openSearch; self.openSettings = openSettings
+        self.openNowPlaying = openNowPlaying; self.openLibrary = openLibrary
         self.classic = classic
     }
 
     var body: some View {
-        let track = player.currentTrack
-        let art = artOn ? track.flatMap { artStore.album(album: $0.album, artist: $0.artist) } : nil
-        let skin = LookStore.shared.skin(forEra: track.map { SkinModelFactory.eraTitle(album: $0.album, art: art) })
+        let skin = SkinModelFactory.homeSkin(track: player.currentTrack, artOn: artOn, artStore: artStore)
         if skin == .classic {
             classic()
         } else {
-            WithHomeModel(openAlbum: openAlbum, openSearch: openSearch, openSettings: openSettings) {
+            WithHomeModel(openAlbum: openAlbum, openSearch: openSearch, openSettings: openSettings,
+                          openNowPlaying: openNowPlaying, openLibrary: openLibrary) {
                 SkinHomeHost(skin: skin, model: $0)
             }
         }

@@ -151,6 +151,10 @@ struct HomeScreenModel {
     var openSearch: () -> Void
     var openSettings: () -> Void
     var playPause: () -> Void
+    /// Opens Now Playing (the skin's mini-player taps it).
+    var openNowPlaying: () -> Void
+    /// Switches the app to the Albums tab (the skin's Library item).
+    var openLibrary: () -> Void
 }
 
 // MARK: samples (previews, thumbnails before anything plays, empty states)
@@ -179,5 +183,6 @@ extension AlbumScreenModel {
 extension HomeScreenModel {
     static let sample = HomeScreenModel(eras: [HomeEra(id: "sample", era: .sample, songCount: 1, year: nil, isPlaying: false)],
                                         playing: nil, playingSong: nil, isPlaying: false, totalSongs: 1, artistName: "Gufy",
-                                        openAlbum: { _ in }, openSearch: {}, openSettings: {}, playPause: {})
+                                        openAlbum: { _ in }, openSearch: {}, openSettings: {}, playPause: {},
+                                        openNowPlaying: {}, openLibrary: {})
 }
