@@ -136,6 +136,8 @@ struct LookSwapView: View {
                     ForEach(LookSkin.allCases) { skin in
                         Button {
                             withAnimation(.easeOut(duration: 0.2)) { position = skin }
+                            // Apply right away too, not only when the pager settles.
+                            if skin.isBuilt, skin != LookStore.shared.skin { LookStore.shared.setSkin(skin) }
                         } label: {
                             SkinThumbnail(skin: skin, model: model, width: 46)
                                 .opacity(skin.isBuilt ? 1 : 0.5)

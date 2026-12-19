@@ -133,9 +133,12 @@ final class SkinsUITests: XCTestCase {
         XCTAssertTrue(chain.waitForExistence(timeout: 15))
         chain.tap()
         sleep(1)
+        attachScreenshot(named: "skin-swap-picked")
         let done = element(app, "swapDone")
         XCTAssertTrue(done.waitForExistence(timeout: 15))
         done.tap()
+        sleep(1)
+        attachScreenshot(named: "skin-swap-done")
         XCTAssertTrue(element(app, "skin.nowplaying.chain").waitForExistence(timeout: 15))
     }
 
