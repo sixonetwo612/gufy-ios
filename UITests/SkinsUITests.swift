@@ -110,9 +110,17 @@ final class SkinsUITests: XCTestCase {
     // Hold the Now Playing background: the swap screen opens; picking Chain applies at once.
     func testSwapScreen() {
         savedALook = true
-        let app = launch(["-look.skin", "wheel", "-OpenPage", "album:album-1"])
-        openAlbumAndPlay(app, skin: "wheel")
-        openNowPlaying(app, skin: "wheel")
+        // Start on Classic with no -look.skin argument: a launch argument would override the saved pick
+        // and undo the swap as soon as the app re-reads its settings.
+        let app = launch(["-OpenPage", "album:album-1"])
+        let play = element(app, "albumPlay")
+        XCTAssertTrue(play.waitForExistence(timeout: 60))
+        play.tap()
+        settle()
+        if !element(app, "nowPlayingBackground").waitForExistence(timeout: 5) {
+            XCTAssertTrue(element(app, "miniPlayer").waitForExistence(timeout: 30))
+            app.buttons["miniPlayerOpen"].firstMatch.tap()
+        }
 
         // Hold a bare spot at the left edge (the middle of the screen is full of controls).
         XCTAssertTrue(element(app, "nowPlayingBackground").waitForExistence(timeout: 15))
