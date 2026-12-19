@@ -134,7 +134,8 @@ final class SaverUITests: XCTestCase {
         for _ in 0..<5 where !(toggle.exists && toggle.isHittable) { app.swipeUp() }
         XCTAssertTrue(toggle.waitForExistence(timeout: 10), "the Saver switch never showed")
         XCTAssertEqual(toggle.value as? String, "0")
-        toggle.tap()
+        // A tap on the row's middle lands on the label; tap the switch knob at the trailing edge.
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         sleep(1)
         XCTAssertEqual(app.switches["saverToggle"].value as? String, "1")
     }
