@@ -31,6 +31,11 @@ final class PlayerModel: ObservableObject {
         }
     }
     @Published private(set) var errorMessage: String?
+    // Autoplay (PlayerModel+Autoplay.swift): the queue places Autoplay added, the place it already looked at,
+    // and the place whose song ended with nothing lined up (the pick then starts as soon as it is ready).
+    @Published private(set) var autoplayItemIDs: Set<Int> = []
+    var autoplayHandledID: Int?
+    private var queueFinishedID: Int?
     // How many times setUpcomingOrder changed the order (the tests count them).
     private(set) var reorderCount = 0
     // True while an AutoMix blend is lined up for the next change of song (shows the "Mix" pill).
@@ -73,8 +78,8 @@ final class PlayerModel: ObservableObject {
     var currentSong: BlendSong? { currentTrack.flatMap { blendSong(for: $0) } }
     var hasSong: Bool { queue.current != nil }
 
-    private let app: AppModel
-    private weak var listening: ListeningModel?    // counts plays for the history and Plex
+    let app: AppModel
+    weak var listening: ListeningModel?    // counts plays for the history and Plex
     // Downloads (Phase 10): set once by GufyApp. Nil in tests; then nothing here changes.
     weak var downloads: DownloadsModel?
     // The player that is making sound. AutoMix swaps it for the spare one that held the blend (see "hand-over" below).
@@ -107,7 +112,7 @@ final class PlayerModel: ObservableObject {
     private var itemStartedAt = Date()   // when the playing item started
     private var waitingSince: Date?      // when the player began waiting to play
     private var prefetchTask: Task<Void, Never>?
-    private var failuresInARow = 0
+    var failuresInARow = 0
     private var resumeAfterInterruption = false
     // True once our audio session is active; see activateSession().
     private var sessionActive = false
@@ -323,19 +328,22 @@ final class PlayerModel: ObservableObject {
     // `shuffle` forces shuffle on or off for this queue; nil keeps it as it was.
     func play(tracks: [Track], from index: Int, shuffle: Bool? = nil) {
         guard tracks.indices.contains(index) else { return }
+        let skipped = skippedByUser(movingTo: tracks[index].key)
         let wantShuffle = shuffle ?? queue.isShuffled
         var fresh = PlayQueue.start(tracks: tracks, from: index, shuffle: wantShuffle,
                                     smart: wantShuffle ? listening?.shuffleContext(for: tracks) : nil)
         fresh.repeatMode = queue.repeatMode
         rememberQueue()
         queue = fresh
+        resetAutoplay()
         clearStopAfter()
         failuresInARow = 0
+        noteSkipped(skipped)
         loadCurrent(play: true, reason: "tap")
     }
 
     // Earlier queues: keep the queue that is about to be replaced (QueueHistory drops short and repeated ones).
-    private func rememberQueue() {
+    func rememberQueue() {
         guard !queue.items.isEmpty else { return }
         QueueHistory.shared.record(tracks: queue.items.map { $0.track }, index: queue.index)
     }
@@ -389,10 +397,20 @@ final class PlayerModel: ObservableObject {
         }
         var fresh = PlayQueue.start(tracks: tracks, from: start, shuffle: true, smart: smart)
         fresh.repeatMode = queue.repeatMode
+        startFreshQueue(fresh)
+    }
+
+    // Starts a new queue (the user picked it): the same steps for every way of starting one in a ready-made order.
+    func startFreshQueue(_ fresh: PlayQueue) {
+        var fresh = fresh
+        fresh.repeatMode = queue.repeatMode
+        let skipped = fresh.current.flatMap { skippedByUser(movingTo: $0.track.key) }
         rememberQueue()
         queue = fresh
+        resetAutoplay()
         clearStopAfter()
         failuresInARow = 0
+        noteSkipped(skipped)
         loadCurrent(play: true, reason: "tap")
     }
 
@@ -500,7 +518,9 @@ final class PlayerModel: ObservableObject {
     }
 
     func next() {
+        let skipped = skippedByUser(movingTo: queue.upcoming.first?.track.key)
         guard queue.next() else { return }
+        noteSkipped(skipped)
         loadCurrent(play: true, reason: "next")
     }
 
@@ -515,7 +535,9 @@ final class PlayerModel: ObservableObject {
     }
 
     func jump(toQueueID id: Int) {
+        let skipped = skippedByUser(movingTo: queue.items.first(where: { $0.id == id })?.track.key)
         guard queue.jump(toID: id) else { return }
+        noteSkipped(skipped)
         loadCurrent(play: true, reason: "tap")
     }
 
@@ -605,12 +627,13 @@ final class PlayerModel: ObservableObject {
 
     // Starts the queue's current song (from the beginning unless `startAt` says otherwise).
     // `reason` goes to the log: tap, next, previous, ended, failed, retry...
-    private func loadCurrent(play shouldPlay: Bool, reason: String, startAt: Double = 0) {
+    func loadCurrent(play shouldPlay: Bool, reason: String, startAt: Double = 0) {
         cancelSoftFade()
         // Offline mode (or no network): songs that are not on the phone are skipped at once.
         if shouldPlay, !skipToLocalSong() { return }
         guard let current = queue.current else { return }
-        listening?.trackStarted(current.track, playing: shouldPlay, retry: reason == "retry" || reason == "unblend")
+        listening?.trackStarted(current.track, playing: shouldPlay, retry: reason == "retry" || reason == "unblend",
+                                repeatOne: queue.repeatMode == .one)
         lastLoad = Date()
         itemStartedAt = Date()
         extrasFreed = false
@@ -661,6 +684,7 @@ final class PlayerModel: ObservableObject {
         loadArtwork()
         scheduleAutoMix()
         tellKaraoke()
+        if shouldPlay { autoplayCheck() }
     }
 
     // Karaoke hook: tells it which item plays now (its number), and for an AutoMix blend item where
@@ -966,6 +990,7 @@ final class PlayerModel: ObservableObject {
         startPrefetch()
         publishNowPlaying()
         scheduleAutoMix()
+        autoplayCheck()     // an edit may have made the playing song the last one
     }
 
     // A Playback setting changed (Gapless playback, Skip silence, Songs kept ready): plan the coming songs again.
@@ -1032,9 +1057,10 @@ final class PlayerModel: ObservableObject {
         tidyTokens()
         if let now = queue.current {
             Log.shared.write("song change reason=ended track=\(now.track.key) from=file")
-            listening?.trackStarted(now.track, playing: true, retry: false)
+            listening?.trackStarted(now.track, playing: true, retry: false, repeatOne: queue.repeatMode == .one)
         }
         tellKaraoke()
+        autoplayCheck()
         if wasBlend {
             // The handoff into a blend: keep the main thread light right now. The queue top-up,
             // the lock screen update and the cover work follow a moment later.
@@ -1101,9 +1127,61 @@ final class PlayerModel: ObservableObject {
         } else {
             // The queue is finished: show the last song, stopped at the start.
             Log.shared.write("queue finished")
+            // Autoplay: nothing was lined up (the pick was late, or the setting was off until now): pick now and
+            // play it as soon as it is ready. A stop point (sleep timer, stop after) means stop.
+            let keepGoing = AutoplaySetting.isOn && stopAfter == nil
             clearStopAfter()
             loadCurrent(play: false, reason: "finished")
+            if keepGoing, let finished = queue.current {
+                queueFinishedID = finished.id
+                if autoplayHandledID != finished.id { autoplayCheck() }
+            }
         }
+    }
+
+    // MARK: Autoplay and habits (the picking itself is in PlayerModel+Autoplay.swift)
+
+    // A new queue replaced the old one: the places are numbered again from 0, so forget what Autoplay knew.
+    private func resetAutoplay() {
+        autoplayItemIDs = []
+        autoplayHandledID = nil
+        queueFinishedID = nil
+    }
+
+    // The key of the playing song when the user is about to move on by hand and that counts as a skip
+    // (see HabitRules.isSkip). `newKey` is the song moved to: moving to the same song is not a skip.
+    // Songs that have not started (a finished queue, nothing played yet) never count.
+    private func skippedByUser(movingTo newKey: String?) -> String? {
+        guard let track = currentTrack, track.key != newKey else { return nil }
+        let played = elapsed()
+        guard played > 0, HabitRules.isSkip(played: played, duration: duration, byUser: true) else { return nil }
+        return track.key
+    }
+
+    private func noteSkipped(_ key: String?) {
+        guard let key = key else { return }
+        listening?.habits.noteSkip(key)
+    }
+
+    // Autoplay found a song for the queue place `id`. Added at the end, so the normal prefetch and gapless join
+    // take it. When the queue already ran out while it was being picked, it plays right away.
+    // False when the queue changed meanwhile and the song was not used.
+    @discardableResult
+    func autoplayAdd(_ track: Track, after id: Int) -> Bool {
+        guard AutoplaySetting.isOn, queue.current?.id == id, queue.itemAfterEnd() == nil else { return false }
+        if queueFinishedID == id, !isPlaying {
+            queueFinishedID = nil
+            let ids = queue.append([track])
+            autoplayItemIDs.formUnion(ids)
+            _ = queue.next()
+            loadCurrent(play: true, reason: "autoplay")
+            return true
+        }
+        let ids = addToQueue([track], next: false)
+        autoplayItemIDs.formUnion(ids)
+        let alive = Set(queue.items.map { $0.id })
+        autoplayItemIDs.formIntersection(alive)
+        return true
     }
 
     // MARK: stop after, sleep timer, adding to the queue
@@ -1124,7 +1202,7 @@ final class PlayerModel: ObservableObject {
     }
 
     // Clears the stop point without touching the player (it fired, or a new queue started).
-    private func clearStopAfter() {
+    func clearStopAfter() {
         guard stopAfter != nil else { return }
         quietStopClear = true
         stopAfter = nil
@@ -1477,6 +1555,7 @@ final class PlayerModel: ObservableObject {
         savedPosition = 0
         forgetQueued()
         queue = PlayQueue()
+        resetAutoplay()
         isPlaying = false
         errorMessage = nil
         artwork = nil
@@ -2631,6 +2710,7 @@ final class PlayerModel: ObservableObject {
               let restored = PlaybackSnapshotRules.queue(from: snapshot), let current = restored.current else { return }
         let saved = snapshotStore.loadPosition()
         queue = restored
+        resetAutoplay()
         savedPosition = PlaybackSnapshotRules.resumePosition(saved: saved.seconds, savedKey: saved.trackKey,
                                                              trackKey: current.track.key,
                                                              durationMs: current.track.durationMs)

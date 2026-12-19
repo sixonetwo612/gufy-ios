@@ -30,6 +30,8 @@ final class ListeningModel: ObservableObject {
     static let likedAtLeast = 8.0     // a Plex rating of 8 or more (4 stars+) counts as liked
 
     private let app: AppModel
+    // Skips and replays per song, for the smart next song (memory only with -FakePlex).
+    let habits: SongHabitsStore
     private let history: HistoryStore
     private let queue: SyncQueue
     private let sync: PlexSyncing
@@ -44,6 +46,7 @@ final class ListeningModel: ObservableObject {
 
     init(app: AppModel, folder: URL = LibraryCache.defaultFolder(), sync: PlexSyncing? = nil) {
         self.app = app
+        habits = SongHabitsStore(fake: app.isFake)
         if app.isFake {
             // The demo gets its own throw-away history so screenshots have something to show.
             let fake = FileManager.default.temporaryDirectory
@@ -131,14 +134,35 @@ final class ListeningModel: ObservableObject {
                                    seed: UInt64.random(in: 0...UInt64.max))
     }
 
+    // What the smart next song needs to know about the listener and the queue.
+    func nextSongContext(queueKeys: Set<String>, recentArtists: [String], spread: TraitSpread,
+                         habits habitList: SongHabits) -> NextSongContext {
+        var liked = Set<String>()
+        for (key, set) in likes where set { liked.insert(key) }
+        for track in app.index.tracks where likes[track.key] == nil && isLiked(track) { liked.insert(track.key) }
+        var last: [String: Int] = [:]
+        for (key, use) in usage where use.lastPlayed > 0 { last[key] = use.lastPlayed }
+        return NextSongContext(lastPlayed: last, habits: habitList.byKey, liked: liked, avoid: queueKeys,
+                               recentArtists: recentArtists, now: Int(Date().timeIntervalSince1970),
+                               spread: spread, jitter: NextSong.autoplayJitter,
+                               seed: UInt64.random(in: 0...UInt64.max))
+    }
+
     // MARK: following the song that plays
 
     // A song was loaded. The one before it (if any) ends here, unless this is a retry of the same song.
-    func trackStarted(_ track: Track, playing: Bool, retry: Bool) {
+    func trackStarted(_ track: Track, playing: Bool, retry: Bool, repeatOne: Bool = false) {
         let now = Date()
         if retry, session?.track == track.key {
             session?.setPlaying(playing, at: now)
             return
+        }
+        // A replay: this song came back soon after its last counted play. Read BEFORE the old session is counted
+        // below. The same song loading again (a resume) is not a replay.
+        if playing, session?.track != track.key,
+           HabitRules.isReplay(lastPlayed: usage[track.key]?.lastPlayed ?? 0,
+                               now: Int(now.timeIntervalSince1970), repeatOne: repeatOne) {
+            habits.noteReplay(track.key)
         }
         finishSession(ended: false, at: now)
         session = PlaySession(track: track.key, album: track.albumKey, artist: track.artist,

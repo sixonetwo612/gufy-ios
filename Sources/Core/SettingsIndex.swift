@@ -27,6 +27,7 @@ enum SettingsIndex {
         SettingsEntry(id: "playback.keepPitch", title: "Keep pitch", section: "Playback", words: "pitch tempo speed chipmunk time stretch"),
         SettingsEntry(id: "playback.songsAhead", title: "Songs kept ready", section: "Playback", words: "download ahead cache buffer preload storage songs"),
         SettingsEntry(id: "playback.evenVolume", title: "Even volume", section: "Playback", words: "loudness normalize normalise replaygain same level quiet loud"),
+        SettingsEntry(id: "playback.autoplay", title: "Autoplay", section: "Playback", words: "autoplay keep playing queue ends radio continue next song"),
         // Downloads
         SettingsEntry(id: "downloads.quality", title: "Download quality", section: "Downloads", words: "bitrate size offline"),
         SettingsEntry(id: "downloads.mobileData", title: "Use mobile data", section: "Downloads", words: "cellular 4g 5g wifi"),
