@@ -35,6 +35,10 @@ struct GufyApp: App {
                 UserDefaults.standard.removeObject(forKey: key)
             }
         }
+        // UI tests: -ResetHeadGestures puts "Nod to like, shake to skip" back to its default (off).
+        if ProcessInfo.processInfo.arguments.contains("-ResetHeadGestures") {
+            UserDefaults.standard.removeObject(forKey: HeadGestureRules.settingKey)
+        }
         let build = Bundle.main.object(forInfoDictionaryKey: "GufyCommit") as? String ?? ""
         RunMarker.appLaunched(build: build)
         DiagnosticsWatcher.shared.start()

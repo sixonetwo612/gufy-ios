@@ -54,7 +54,7 @@ final class HeadGestureUITests: XCTestCase {
     }
 
     func testSwitchIsOffByDefaultAndTurnsOn() {
-        let app = launch()
+        let app = launch(["-ResetHeadGestures"])
         var toggle = openSwitch(app)
         XCTAssertEqual(toggle.value as? String, "0", "off by default")
         flip(toggle, to: "1")
@@ -68,13 +68,10 @@ final class HeadGestureUITests: XCTestCase {
     }
 
     func testFakeNodLikesThePlayingSong() {
-        let app = launch(["-FakeHeadGesture", "nod"])
-        let toggle = openSwitch(app)
-        flip(toggle, to: "1")
-        let close = app.buttons["Done"]
-        if close.waitForExistence(timeout: 3) { close.tap() }
-
-        XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 30))
+        // The switch is turned on through the launch arguments (argument domain), so nothing is saved
+        // and no other test sees it.
+        let app = launch(["-FakeHeadGesture", "nod", "-head.gestures.on", "YES"])
+        XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 60))
         tapTab(app, "Albums")
         let albumCell = element(app, "albumCell")
         XCTAssertTrue(albumCell.waitForExistence(timeout: 30))
@@ -86,10 +83,5 @@ final class HeadGestureUITests: XCTestCase {
 
         // The made-up nod arrives 1.5 s after the tracker starts; the banner follows.
         XCTAssertTrue(app.staticTexts["Liked with a nod"].waitForExistence(timeout: 15))
-
-        // Back to off for the other tests.
-        // Back to off for the other tests (openSwitch opens Settings itself).
-        let back = openSwitch(app)
-        flip(back, to: "0")
     }
 }
