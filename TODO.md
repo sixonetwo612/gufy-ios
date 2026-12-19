@@ -19,12 +19,12 @@ Owner's words: "make sure to keep an ultra performant theme with oled darks etc 
 - Rule for all skins (add to DESIGN.md looks rules): in Low Power Mode, or when Saver is on, every skin stops its animations and blur and draws static; skins must never run a timeline/animation while paused or in the background.
 - Check: a UI test with Saver on that checks the Now Playing has no blur/animation views, plus a measured number (Instruments energy log or CPU % while playing for 60 s on the phone, before and after) written into DESIGN.md.
 
-## Smart next song + Autoplay + playlist page (in progress 2026-12-19, branch `autopilot/2026-12-19`)
+## Smart next song + Autoplay + playlist page (done 2026-12-19, branch `autopilot/2026-12-19`; merge into `skins` only with the owner's OK, never main)
 - Autopilot default: the work moved from `skins` to `autopilot/2026-12-19` (branched from skins at 8551c84, the contract commit). Merge it into `skins` only with the owner's OK; never into main.
 - Done: contract `Sources/Core/NextSong.swift` (score/pick/order, weights pinned) + `Sources/Core/SongHabits.swift` (skip/replay rules), pinned by `Tests/NextSongTests.swift`.
 - Done: Autoplay wiring (pool, habits store, Settings + Up Next toggles, `playSmartShuffled`) and the playlist page (header, Play + big Shuffle), UI tests `AutoplayUITests` + `PlaylistShuffleUITests`. `testQueueEndKeepsPlaying` tells songs apart by title + artist (fake titles repeat across albums).
 - Not checked by hand: how the picks feel on the real library; the playlist page with real covers on the phone.
-- Open bug (CI run 50460116882, shard 1): `testQueueEndKeepsPlaying` still fails. Real bug, not the test: autoplay adds the song and gapless prepares the join ("gapless spliced"), but no song change follows when the last song ends. A builder is fixing it on branch `fix/autoplay-handover` (merge into autopilot/2026-12-19 after its CI is green and the diff is reviewed).
+- Fixed: `testQueueEndKeepsPlaying` failed because the fake tone cache reused a full-length WAV from the earlier non-short test, so the "30 s" song ran for minutes. The cache file name now holds the length (Sources/Core/FakeLibrary.swift). CI run 50467694088 green on all 4 shards.
 - Next after this: the owner-loved ideas below, starting with (2) the band around your head. Plan written: PLAN-band-around-head.md (autopilot default: own binaural panner in the existing stem tap, not AVAudioEnvironmentNode).
 
 ## Owner asks 2026-12-19 (parked while the Saver look + skin Home chrome is finished)
