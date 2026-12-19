@@ -18,6 +18,33 @@ enum LookKeys {
     static let skin = "look.skin"              // LookSkin raw value, default "classic" (today's screens)
     static let skinFollowsEra = "look.skinFollowsEra" // Bool, default false: "Look follows the era"
     static let skinByEra = "look.skinByEra"    // String: JSON object {SkinChoice.eraKey: LookSkin raw value}, default "{}"
+    static let saver = "look.saver"            // Bool, default false: the Saver look (pure black, nothing moves, see StillRule)
+}
+
+// The Saver look and Low Power Mode (owner ask 2026-12-19: "an ultra performant theme with oled darks... use up no battery").
+// A screen is "still" when Saver is on or the phone is in Low Power Mode. Rules that must always hold while still:
+// - no blur, no Material/glass: solid fills only (backgrounds pure #000 when Saver is on);
+// - no repeatForever animation, no unpaused TimelineView/CADisplayLink, no motion covers, no live level bars,
+//   no visualizers, no drifting backgrounds; only the progress text may tick, at most once a second;
+// - Apple's one-shot transitions (a tap, a sheet) are fine: they end, nothing keeps redrawing while idle.
+// And always, still or not: nothing runs a timeline or animation while paused or with the app in the background.
+enum StillRule {
+    // still(saver: false, lowPower: false) == false; any true -> true.
+    static func isStill(saver: Bool, lowPower: Bool) -> Bool { saver || lowPower }
+
+    // Whether a continuous animation (drift, sway, ring, level bars, motion cover) may run.
+    // Only true when not still, Reduce Motion is off, music is playing, the app is active and the view is
+    // not a thumbnail. Example: mayAnimate(still: false, reduceMotion: false, playing: true, sceneActive: true) == true;
+    // flip any one of the five inputs and it is false.
+    static func mayAnimate(still: Bool, reduceMotion: Bool, playing: Bool, sceneActive: Bool, thumbnail: Bool = false) -> Bool {
+        !still && !reduceMotion && playing && sceneActive && !thumbnail
+    }
+
+    // Whether blur or Material/glass may be drawn: only when not still.
+    static func mayBlur(still: Bool) -> Bool { !still }
+
+    // How often the progress text/bar may update, in seconds: 1 when still, else 0.5.
+    static func progressInterval(still: Bool) -> Double { still ? 1.0 : 0.5 }
 }
 
 // The colours of one theme, as 0xRRGGBB. Every theme is dark (the app is dark only).

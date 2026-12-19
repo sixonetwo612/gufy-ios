@@ -27,6 +27,9 @@ final class LookStore {
     private(set) var skin: LookSkin
     private(set) var skinFollowsEra: Bool
     private(set) var skinByEra: [String: String]
+    // The Saver look (LookKeys.saver): pure black palette and every screen still (StillRule). Views read the
+    // combined flag `@Environment(\.stillLook)` (Sources/App/Looks/StillLook.swift), not this property.
+    private(set) var saver: Bool
     // The playing cover's colour when "Tint the app" is on and the colour is useful, else nil.
     private(set) var appTint: RGBColor? = nil
     // Bumped when the system text size changes, so fonts made from system fonts are worked out again.
@@ -45,6 +48,7 @@ final class LookStore {
         skin = LookSkin.resolve(defaults.string(forKey: LookKeys.skin))
         skinFollowsEra = defaults.bool(forKey: LookKeys.skinFollowsEra)
         skinByEra = SkinChoice.decodeByEra(defaults.string(forKey: LookKeys.skinByEra))
+        saver = defaults.bool(forKey: LookKeys.saver)
         sizeObserver = NotificationCenter.default.addObserver(
             forName: UIContentSizeCategory.didChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -52,7 +56,8 @@ final class LookStore {
         }
     }
 
-    var palette: LookPalette { theme.palette }
+    // Saver on: the pure black palette, whatever theme is chosen (the chosen theme comes back when Saver is off).
+    var palette: LookPalette { saver ? LookTheme.black.palette : theme.palette }
 
     // After a settings restore: read the four look settings from storage again (each changes only when it differs).
     func reloadFromDefaults() {
@@ -70,6 +75,8 @@ final class LookStore {
         if skinFollowsEra != newFollow { skinFollowsEra = newFollow }
         let newByEra = SkinChoice.decodeByEra(defaults.string(forKey: LookKeys.skinByEra))
         if skinByEra != newByEra { skinByEra = newByEra }
+        let newSaver = defaults.bool(forKey: LookKeys.saver)
+        if saver != newSaver { saver = newSaver }
         refreshAppTint()
     }
 
@@ -94,6 +101,11 @@ final class LookStore {
         next[SkinChoice.eraKey(era)] = value?.rawValue
         defaults.set(SkinChoice.encodeByEra(next), forKey: LookKeys.skinByEra)
         if skinByEra != next { skinByEra = next }
+    }
+
+    func setSaver(_ value: Bool) {
+        defaults.set(value, forKey: LookKeys.saver)
+        if saver != value { saver = value }
     }
 
     func setTheme(_ value: LookTheme) {
