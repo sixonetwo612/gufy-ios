@@ -13,6 +13,9 @@ struct StemSharedState {
     var ready: Bool = false               // true once masks for that item are in `window`
     var rate: Int = 0                     // the sample rate the masks are for
     var levels = StemLevels()
+    var stageOn: Bool = false             // Stage (the band around the head) is on
+    var stageLayout = StageLayout()
+    var headYaw: Float = 0                // degrees, positive = head turned right (already smoothed)
     var window = StemMaskWindow()
 }
 
@@ -56,6 +59,23 @@ final class StemShared {
         os_unfair_lock_unlock(p.lock)
     }
 
+    // Main thread: Stage on or off, and where each part stands.
+    func setStage(on: Bool, layout: StageLayout) {
+        let p = pointers
+        os_unfair_lock_lock(p.lock)
+        p.state.pointee.stageOn = on
+        p.state.pointee.stageLayout = layout
+        os_unfair_lock_unlock(p.lock)
+    }
+
+    // Any thread (the head tracker's): the smoothed head yaw in degrees. A few words under the lock.
+    func setHeadYaw(_ yaw: Float) {
+        let p = pointers
+        os_unfair_lock_lock(p.lock)
+        p.state.pointee.headYaw = yaw
+        os_unfair_lock_unlock(p.lock)
+    }
+
     // Main thread: the masks around the playing spot. Free any block memory this no longer
     // points to only AFTER this returns.
     func setWindow(_ window: StemMaskWindow, rate: Int) {
@@ -76,6 +96,14 @@ final class StemShared {
         p.state.pointee.window = StemMaskWindow()
         os_unfair_lock_unlock(p.lock)
     }
+}
+
+// The two stage looks the sheet offers.
+enum StagePreset: String, CaseIterable {
+    case around = "Around"
+    case wide = "Wide"
+
+    var layout: StageLayout { self == .wide ? .wide : .around }
 }
 
 // MARK: rates
@@ -130,6 +158,8 @@ enum StemFetchRule {
 struct StemSettingsStore {
     static let levelsKey = "stems.levels.v1"
     static let mobileDataKey = "stems.mobileData"
+    static let stageOnKey = "stems.stage.on"
+    static let stageWideKey = "stems.stage.wide"
 
     let defaults: UserDefaults
 
@@ -154,6 +184,22 @@ struct StemSettingsStore {
 
     func save(mobileData: Bool) {
         defaults.set(mobileData, forKey: Self.mobileDataKey)
+    }
+
+    func loadStageOn() -> Bool {
+        return defaults.object(forKey: Self.stageOnKey) as? Bool ?? false
+    }
+
+    func save(stageOn: Bool) {
+        defaults.set(stageOn, forKey: Self.stageOnKey)
+    }
+
+    func loadStagePreset() -> StagePreset {
+        return (defaults.object(forKey: Self.stageWideKey) as? Bool ?? false) ? .wide : .around
+    }
+
+    func save(stagePreset: StagePreset) {
+        defaults.set(stagePreset == .wide, forKey: Self.stageWideKey)
     }
 
     static func clamped(_ l: StemLevels) -> StemLevels {

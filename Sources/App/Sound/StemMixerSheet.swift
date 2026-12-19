@@ -36,6 +36,8 @@ struct StemMixerSheet: View {
                         .accessibilityIdentifier("stemReset")
                 }
 
+                stageSection
+
                 Toggle("Use on mobile data", isOn: $stem.mobileData)
                     .font(Velvet.Font.semibold(15, relativeTo: .subheadline))
                     .foregroundColor(Velvet.Color.text)
@@ -52,6 +54,48 @@ struct StemMixerSheet: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .velvetBackground(nil)
         .onAppear { stem.sheetOpened() }
+    }
+
+    // Stage: put the parts around you. Plain controls only: no moving head picture, so Saver needs no special case.
+    private var stageSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Toggle("Stage", isOn: $stem.stageOn)
+                .font(Velvet.Font.semibold(15, relativeTo: .subheadline))
+                .foregroundColor(Velvet.Color.text)
+                .tint(Velvet.Color.primary)
+                .accessibilityIdentifier("stemStage")
+            if stem.stageOn {
+                HStack(spacing: 8) {
+                    ForEach(StagePreset.allCases, id: \.self) { preset in
+                        stageChip(preset)
+                    }
+                    Spacer()
+                    Button("Recenter") { stem.recenter() }
+                        .font(Velvet.Font.semibold(14, relativeTo: .subheadline))
+                        .foregroundColor(Velvet.Color.text)
+                        .frame(minHeight: 40)
+                        .accessibilityIdentifier("stemRecenter")
+                }
+            }
+            Text("Places voice in front, drums behind, bass and other around you. With AirPods the band stays in place when you turn your head; Recenter sets where front is.")
+                .font(Velvet.Font.medium(12, relativeTo: .footnote))
+                .foregroundColor(Velvet.Color.faint)
+        }
+    }
+
+    private func stageChip(_ preset: StagePreset) -> some View {
+        let chosen = stem.stagePreset == preset
+        return Button(action: { stem.stagePreset = preset }) {
+            Text(preset.rawValue)
+                .font(Velvet.Font.semibold(14, relativeTo: .subheadline))
+                .foregroundColor(chosen ? Velvet.Color.ink : Velvet.Color.text)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 40)
+                .background(Capsule().fill(chosen ? Velvet.Color.text : Velvet.Color.cardRaised))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+        .accessibilityIdentifier("stemStage\(preset.rawValue)")
     }
 
     private var presets: some View {

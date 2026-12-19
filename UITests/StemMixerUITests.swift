@@ -69,4 +69,47 @@ final class StemMixerUITests: XCTestCase {
 
         app.swipeDown()
     }
+
+    // Stage on (fixed head, no AirPods needed): Recenter shows up and can be tapped, then Stage goes off again.
+    func testStageSwitchAndRecenter() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FakePlex", "-FakeHead"]
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"
+        app.launch()
+
+        XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 30))
+        tapTab(app, "Albums")
+        let albumCell = element(app, "albumCell")
+        XCTAssertTrue(albumCell.waitForExistence(timeout: 30))
+        albumCell.tap()
+        let row = app.buttons.matching(identifier: "trackRow").firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 30))
+        row.tap()
+        XCTAssertTrue(element(app, "miniPlayer").waitForExistence(timeout: 30))
+        app.buttons["miniPlayerOpen"].firstMatch.tap()
+        XCTAssertTrue(element(app, "nowPlayingTitle").waitForExistence(timeout: 30))
+
+        app.buttons["moreButton"].firstMatch.tap()
+        let button = element(app, "stemMixerButton")
+        XCTAssertTrue(button.waitForExistence(timeout: 30))
+        button.tap()
+        XCTAssertTrue(element(app, "stemMixerSheet").waitForExistence(timeout: 15))
+
+        let stage = element(app, "stemStage")
+        XCTAssertTrue(stage.waitForExistence(timeout: 10))
+        XCTAssertFalse(element(app, "stemRecenter").exists)
+        stage.tap()
+        let recenter = element(app, "stemRecenter")
+        XCTAssertTrue(recenter.waitForExistence(timeout: 10))
+        attachScreenshot(named: "stem-mixer-stage-on")
+        recenter.tap()
+        XCTAssertTrue(recenter.exists)
+
+        stage.tap()
+        let gone = NSPredicate(format: "exists == false")
+        expectation(for: gone, evaluatedWith: recenter)
+        waitForExpectations(timeout: 10)
+
+        app.swipeDown()
+    }
 }
