@@ -13,6 +13,7 @@ struct QueueView: View {
     @State private var knownUpcoming = 0
     @State private var smoothing = false
     @State private var note: String?
+    @AppStorage(AutoplaySetting.key) private var autoplay = true
 
     var body: some View {
         NavigationStack {
@@ -27,6 +28,7 @@ struct QueueView: View {
                 }
                 Section {
                     upcomingRows
+                    autoplayRow
                 } header: {
                     Text("Next up")
                 }
@@ -137,11 +139,24 @@ extension QueueView {
     }
 
     private func upcomingRow(_ item: QueueItem) -> some View {
-        Button(action: { player.jump(toQueueID: item.id) }) {
-            QueueRow(title: item.track.title, artist: item.track.shownArtist, playing: false)
+        let byAutoplay = player.autoplayItemIDs.contains(item.id)
+        return Button(action: { player.jump(toQueueID: item.id) }) {
+            QueueRow(title: item.track.title, artist: item.track.shownArtist, playing: false,
+                     caption: byAutoplay ? "Autoplay" : nil)
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("queueRow")
+        .accessibilityIdentifier(byAutoplay ? "queueAutoplayRow" : "queueRow")
+    }
+
+    // The Autoplay switch under the Next up list. Turning it off removes nothing that was already added.
+    private var autoplayRow: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Toggle("Autoplay", isOn: $autoplay)
+                .accessibilityIdentifier("queueAutoplayToggle")
+            Text("Keeps going with songs that fit when the queue ends")
+                .font(Velvet.Font.medium(12, relativeTo: .caption))
+                .foregroundColor(Velvet.Color.muted)
+        }
     }
 
     // The next-up songs. iOS 27 has its own drag-to-reorder (`reorderable` + `reorderContainer`
@@ -190,6 +205,7 @@ private struct QueueRow: View {
     let title: String
     let artist: String
     let playing: Bool
+    var caption: String? = nil    // a small line under the artist (for example "Autoplay")
 
     var body: some View {
         HStack {
@@ -199,6 +215,12 @@ private struct QueueRow: View {
                     .font(Velvet.Font.medium(12, relativeTo: .caption))
                     .foregroundColor(Velvet.Color.muted)
                     .lineLimit(1)
+                if let caption = caption {
+                    Text(caption)
+                        .font(Velvet.Font.medium(11, relativeTo: .caption2))
+                        .foregroundColor(.accentColor)
+                        .lineLimit(1)
+                }
             }
             Spacer()
             if playing {
