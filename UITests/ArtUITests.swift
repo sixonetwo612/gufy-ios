@@ -84,7 +84,13 @@ final class ArtUITests: XCTestCase {
             app.swipeUp(); tries += 1
         }
         XCTAssertTrue(toggle.exists)
-        XCTAssertTrue(element(app, "artCellularToggle").exists)
+        // The second toggle can sit just below the first: scroll on until it is there.
+        let cellular = element(app, "artCellularToggle")
+        tries = 0
+        while !cellular.waitForExistence(timeout: 2) && tries < 4 {
+            app.swipeUp(); tries += 1
+        }
+        XCTAssertTrue(cellular.exists)
         sleep(1)
         attachScreenshot(named: "art-settings-looks")
     }
