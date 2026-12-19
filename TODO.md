@@ -25,7 +25,13 @@ Owner's words: "make sure to keep an ultra performant theme with oled darks etc 
 - Done: Autoplay wiring (pool, habits store, Settings + Up Next toggles, `playSmartShuffled`) and the playlist page (header, Play + big Shuffle), UI tests `AutoplayUITests` + `PlaylistShuffleUITests`. `testQueueEndKeepsPlaying` tells songs apart by title + artist (fake titles repeat across albums).
 - Not checked by hand: how the picks feel on the real library; the playlist page with real covers on the phone.
 - Fixed: `testQueueEndKeepsPlaying` failed because the fake tone cache reused a full-length WAV from the earlier non-short test, so the "30 s" song ran for minutes. The cache file name now holds the length (Sources/Core/FakeLibrary.swift). CI run 50467694088 green on all 4 shards.
-- Next after this: the owner-loved ideas below, starting with (2) the band around your head. Plan written: PLAN-band-around-head.md (autopilot default: own binaural panner in the existing stem tap, not AVAudioEnvironmentNode).
+- Next: done, see below.
+
+## The band around your head (in progress 2026-12-19, branch `autopilot/2026-12-19`, plan PLAN-band-around-head.md)
+- Done: contract Sources/Core/StemStageMath.swift (Woodworth ITD, Brown-Duda head shadow normalised to front = 1 and capped at 1, -6 dB back shelf, yaw smoothing, pack/unpack of the stereo-packed transform) + Tests/StemStageMathTests.swift; `StemProcessor.process(..., stage:)` stub.
+- Autopilot defaults: each stem is placed from the mid signal (L+R)/2, so Stage gives up the song's own stereo width; "Wide" preset = bass -60, other +60 (front sides), voice 0, drums 180; with no masks Stage changes nothing.
+- In progress: builder A = Stage path in StemProcessor + CPU benchmark (Sources/Core/StemMix.swift, Tests/StemStageProcessorTests.swift); builder B = HeadTracker, StemShared/StemMixerModel wiring, Stage switch/preset/Recenter in the mixer sheet, NSMotionUsageDescription, UI test. Each gets its own CI run; review A's diff before merging (hard piece).
+- Not checkable from Zima: real head tracking and the sound, only on the owner's AirPods.
 
 ## Owner asks 2026-12-19 (parked while the Saver look + skin Home chrome is finished)
 - Next feature, owner asked: smart shuffle "that picks the next best song" + autoplay + a better default playlist view with a Shuffle button. Smart shuffle (Core/SmartShuffle.swift) and Song radio (`/nearest`) already exist: the new part is picking each next song by fit (sonic neighbour of the current one, mood/tempo flow, not played lately), autoplay that keeps going with that pick when the queue ends (on by default, Settings switch, "Autoplay" row in Up Next), and a playlist page redesign (big header, Play + Shuffle buttons) that fits the skins.
