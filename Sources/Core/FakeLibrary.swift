@@ -104,11 +104,14 @@ enum FakeTone {
     static func file(for track: Track, in folder: URL) -> URL? {
         let manager = FileManager.default
         try? manager.createDirectory(at: folder, withIntermediateDirectories: true)
-        let url = folder.appendingPathComponent(quietEdges ? "fake-q-\(track.key).wav" : "fake-\(track.key).wav")
-        if manager.fileExists(atPath: url.path) { return url }
-        let pitch = 220.0 + Double(Int(Format.fnv1a64(track.key) % 8)) * 40.0
         // As long as the song says it is, but at a low sample rate to keep the file small.
         let seconds = max(5.0, Double(track.durationMs ?? 30_000) / 1000.0)
+        // The length is part of the name: the same song is 3 minutes in one run and 30 s in a -FakeShortSongs run,
+        // and a file left by an earlier run must not be reused for the wrong length.
+        let name = "\(track.key)-\(Int(seconds))"
+        let url = folder.appendingPathComponent(quietEdges ? "fake-q-\(name).wav" : "fake-\(name).wav")
+        if manager.fileExists(atPath: url.path) { return url }
+        let pitch = 220.0 + Double(Int(Format.fnv1a64(track.key) % 8)) * 40.0
         let data = ToneMaker.wavData(frequency: pitch, seconds: seconds, sampleRate: 8000,
                                     leadSilence: quietEdges ? 1.0 : 0, trailSilence: quietEdges ? 1.5 : 0)
         do {
