@@ -390,5 +390,11 @@ Uses gufy_server's social, together and blend APIs (no server changes). Wire typ
 - Checks: Tests/NextSongTests (score, pick, order, habits), Tests/AutoplayRulesTests (`PlayQueue.start(tracks:order:)`), UITests/AutoplayUITests (an Autoplay row appears after the last song; the queue end keeps playing with -FakeShortSongs), UITests/PlaylistShuffleUITests (screenshots `playlist-page`, `playlist-shuffled`).
 - Not checked yet: how the picks feel with the real library (the fixtures have fake traits); the playlist page with real covers on the phone.
 
+## The band around your head: Stage (2026-12-19)
+- Own binaural panner inside the existing stem tap (no AVAudioEngine, no second player): Sources/Core/StemStageMath.swift holds the ear model (Woodworth ITD as a per-bin phase, Brown-Duda head shadow normalised to front = 1 and capped at 1, -6 dB back shelf). StemProcessor unpacks the stereo-packed transform, places each stem's share of the mid signal (L+R)/2 by its angle, and packs both ears back for ONE inverse.
+- Angles: 0 front, +90 right, 180 behind; Around = voice 0, drums 180, bass -110, other +110; Wide = bass -60, other +60. Head yaw from CMHeadphoneMotionManager (positive = turned right), smoothed 80 ms, at most 30 Hz, only while Stage is on; Recenter makes the current direction 0.
+- Rules: Stage off = bit-exact old output; angle 0 = same on both ears; no ear louder than the plain sound; Stage off during AutoMix blends; no head graphic (nothing moving in Saver).
+- Checks: Tests/StemStageMathTests.swift, Tests/StemStageProcessorTests.swift (incl. CPU budget: on < 2x off), UITests/StemMixerUITests testStageSwitchAndRecenter. How it sounds: only on the owner's AirPods.
+
 ## Design taste (owner reactions, newest last)
 - 2026-12-19 gufy iOS, show-off feature ideas pitched as text (1 lock-screen wallpaper with the cut-out over the clock, 2 stems placed around your head with AirPods head tracking, 3 AR album shelf, 4 word-by-word lyric clip for Stories, 5 ticket stubs, 6 camera "soundtrack this" mix). Owner: "Skip wallpaper maker. Love 2 what other airpod pro 3 exclusive things could we add? ... 3 love it add it. 4 is okay park it for maybe later. 5 sucks. 6 is okay." Reading: hardware-native wow (AirPods, AR) beats share/collectible gimmicks; collectible badges (ticket stubs) read as cheap.
