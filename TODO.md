@@ -18,6 +18,11 @@ Owner's words: "make sure to keep an ultra performant theme with oled darks etc 
 - Rule for all skins (add to DESIGN.md looks rules): in Low Power Mode, or when Saver is on, every skin stops its animations and blur and draws static; skins must never run a timeline/animation while paused or in the background.
 - Check: a UI test with Saver on that checks the Now Playing has no blur/animation views, plus a measured number (Instruments energy log or CPU % while playing for 60 s on the phone, before and after) written into DESIGN.md.
 
+## Owner asks 2026-12-19 (parked while the Saver look + skin Home chrome is finished)
+- Next feature, owner asked: smart shuffle "that picks the next best song" + autoplay + a better default playlist view with a Shuffle button. Smart shuffle (Core/SmartShuffle.swift) and Song radio (`/nearest`) already exist: the new part is picking each next song by fit (sonic neighbour of the current one, mood/tempo flow, not played lately), autoplay that keeps going with that pick when the queue ends (on by default, Settings switch, "Autoplay" row in Up Next), and a playlist page redesign (big header, Play + Shuffle buttons) that fits the skins.
+- Ideas the owner loved (build after that): (2) the band around your head: stems placed around the listener with AirPods head tracking (CMHeadphoneMotionManager + AVAudioEnvironmentNode); (3) AR album shelf: covers, pendants and name logos as objects in the room (RealityKit), tap to play. Owner also asked for more AirPods Pro 3-only ideas (pitched 2026-12-19 in chat: heart-rate tempo match via HealthKit, nod/shake to like/skip, Conversation-aware stem ducking, hearing-profile EQ).
+- Okay, later: (6) "Soundtrack this" camera mix. Parked: (4) word-by-word lyric clip for Stories. Rejected: (1) lock-screen wallpaper maker, (5) ticket stubs.
+
 ## CI notes
 - Sharded CI merged into main 2026-12-11 (user's choice; about 1 run in 2 still fails one shard on a random slow UI query).
   When a shard fails: `gh run rerun <run id> --failed -R sixonetwo612/gufy-ios` (re-runs only that shard; publish then follows).
