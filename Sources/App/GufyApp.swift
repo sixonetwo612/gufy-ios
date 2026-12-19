@@ -18,6 +18,7 @@ struct GufyApp: App {
     @StateObject private var songInfo: SongInfoModel
     @StateObject private var karaoke: KaraokeModel
     @StateObject private var stemMixer: StemMixerModel
+    @StateObject private var headGestures: HeadGestureController   // nod to like, shake to skip
     @StateObject private var downloads: DownloadsModel
     @StateObject private var settingsBackup: SettingsBackupModel
     @StateObject private var party: PartyModel
@@ -109,6 +110,8 @@ struct GufyApp: App {
         saving.isGufySignedIn = { [weak signedIn] in signedIn?.username != nil }
         _stemMixer = StateObject(wrappedValue: stems)
         AppServices.stem = stems
+        // Nod to like, shake to skip: listens only with its Settings switch on and music playing.
+        _headGestures = StateObject(wrappedValue: HeadGestureController(player: playing, listening: heard))
         // Crossfeed for headphones (Batch 9b): follows its settings and the audio output, at events only.
         CrossfeedAudio.start()
         // -FakeArt: a made-up art manifest with tiny pictures (no server).

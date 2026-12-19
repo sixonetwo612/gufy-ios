@@ -403,5 +403,12 @@ Uses gufy_server's social, together and blend APIs (no server changes). Wire typ
 - Rules: every slot is exactly 1.2 m from you and faces you; neighbours never overlap; rows centred straight ahead; at most 18. Layout math in Sources/Core/ShelfLayout.swift (no RealityKit).
 - Checks: Tests/ShelfLayoutTests.swift, UITests/ARShelfUITests testOpenShelfInFakeMode. How it looks in a real room: only on the owner's phone.
 
+## Nod to like, shake to skip (2026-12-19)
+- Settings > Now Playing: switch "Nod to like, shake to skip" (off by default). With AirPods: a nod likes the playing song (never unlikes; already liked = a soft tap only), a shake skips to the next song. Light haptic and the Undo banner ("Liked with a nod" / "Skipped with a shake"; Undo = unlike / previous song). Log lines `headgesture: ...`.
+- Listens only with the switch on AND music playing; paused or off = motion stopped, no timers.
+- Files: Sources/Core/HeadGesture.swift (detector, no CoreMotion), Sources/App/Sound/HeadTracker.swift (one shared motion manager for Stage and gestures, raw samples), Sources/App/Sound/HeadGestureController.swift (rules, like/skip, banner), Tests/HeadGestureTests.swift, UITests/HeadGestureUITests.swift (`-FakeHeadGesture nod|shake` plays a made-up gesture).
+- Rules (one line): nod = 2-4 alternating pitch moves of 10+ degrees starting down; shake = 3-6 yaw swings of 12+; quiet 0.6 s before, bobbing to the beat never fires, diagonal = nothing, 1.5 s cooldown.
+- Not checked on real AirPods: pitch sign (chin up = positive is assumed, one constant in HeadTracker.swift), thresholds, false fires while walking, behaviour with the screen locked.
+
 ## Design taste (owner reactions, newest last)
 - 2026-12-19 gufy iOS, show-off feature ideas pitched as text (1 lock-screen wallpaper with the cut-out over the clock, 2 stems placed around your head with AirPods head tracking, 3 AR album shelf, 4 word-by-word lyric clip for Stories, 5 ticket stubs, 6 camera "soundtrack this" mix). Owner: "Skip wallpaper maker. Love 2 what other airpod pro 3 exclusive things could we add? ... 3 love it add it. 4 is okay park it for maybe later. 5 sucks. 6 is okay." Reading: hardware-native wow (AirPods, AR) beats share/collectible gimmicks; collectible badges (ticket stubs) read as cheap.
