@@ -2,6 +2,12 @@
 
 Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN.md`.
 
+## Owner ask 2026-12-19: an ultra-low-power OLED look (do right after the skins step-one merge)
+Owner's words: "make sure to keep an ultra performant theme with oled darks etc make it use up no battery."
+- Keep the existing Black theme (pure #000) and make it the base of a "Saver" choice that works with every skin: pure black backgrounds, no blur or glass, no drifting backgrounds, no live level bars or ring animation, no motion covers, nothing redrawing while the screen is idle (only the progress text ticks, at most once a second).
+- Rule for all skins (add to DESIGN.md looks rules): in Low Power Mode, or when Saver is on, every skin stops its animations and blur and draws static; skins must never run a timeline/animation while paused or in the background.
+- Check: a UI test with Saver on that checks the Now Playing has no blur/animation views, plus a measured number (Instruments energy log or CPU % while playing for 60 s on the phone, before and after) written into DESIGN.md.
+
 ## CI notes
 - Sharded CI merged into main 2026-12-11 (user's choice; about 1 run in 2 still fails one shard on a random slow UI query).
   When a shard fails: `gh run rerun <run id> --failed -R sixonetwo612/gufy-ios` (re-runs only that shard; publish then follows).
