@@ -67,10 +67,11 @@ final class HeadGestureUITests: XCTestCase {
         flip(toggle, to: "0")   // back to off for the other tests
     }
 
-    func testFakeNodLikesThePlayingSong() {
+    func testFakeShakeSkipsToTheNextSong() {
         // The switch is turned on through the launch arguments (argument domain), so nothing is saved
-        // and no other test sees it.
-        let app = launch(["-FakeHeadGesture", "nod", "-head.gestures.on", "YES"])
+        // and no other test sees it. A shake, not a nod: FakeLibrary marks some songs liked already, and a nod
+        // on a liked song only taps (no banner); the nod itself is pinned by HeadGestureTests.
+        let app = launch(["-FakeHeadGesture", "shake", "-head.gestures.on", "YES"])
         XCTAssertTrue(app.staticTexts["Recently added"].waitForExistence(timeout: 60))
         tapTab(app, "Albums")
         let albumCell = element(app, "albumCell")
@@ -81,7 +82,11 @@ final class HeadGestureUITests: XCTestCase {
         row.tap()
         XCTAssertTrue(element(app, "miniPlayer").waitForExistence(timeout: 30))
 
-        // The made-up nod arrives 1.5 s after the tracker starts; the banner follows.
-        XCTAssertTrue(app.staticTexts["Liked with a nod"].waitForExistence(timeout: 15))
+        // The made-up shake arrives 1.5 s after the tracker starts; the banner follows.
+        let banner = app.staticTexts["Skipped with a shake"]
+        if !banner.waitForExistence(timeout: 15) {
+            let texts = app.staticTexts.allElementsBoundByIndex.prefix(40).map(\.label)
+            XCTFail("no shake banner; visible texts: \(texts)")
+        }
     }
 }
