@@ -38,8 +38,9 @@ struct StageLayout: Codable, Equatable, Sendable {
     static let wide = StageLayout(voice: 0, drums: 180, bass: -60, other: 60)
 
     // The angles the audio thread uses this moment: each stem relative to the head.
-    func input(headYaw: Float, sampleRate: Double) -> StageInput {
-        StageInput(on: true, sampleRate: sampleRate,
+    // `lean`: the part you look at gets louder (StemLean.swift).
+    func input(headYaw: Float, sampleRate: Double, lean: Bool = false) -> StageInput {
+        StageInput(on: true, lean: lean, sampleRate: sampleRate,
                    voice: StageMath.relativeAngle(stem: voice, headYaw: headYaw),
                    drums: StageMath.relativeAngle(stem: drums, headYaw: headYaw),
                    bass: StageMath.relativeAngle(stem: bass, headYaw: headYaw),
@@ -51,6 +52,7 @@ struct StageLayout: Codable, Equatable, Sendable {
 // The angles are already relative to the head (StageLayout.input).
 struct StageInput: Equatable, Sendable {
     var on = false
+    var lean = false        // lean in to solo (StemLean.swift); only counts while `on`
     var sampleRate: Double = 48_000
     var voice: Float = 0
     var drums: Float = 0

@@ -253,6 +253,12 @@ struct StemProcessor {
     private let stageTable: UnsafeMutablePointer<Float>
     // Stage cache: [0...3] the angle each stem's table was made for, [4] the sample rate, [5] 1 once filled.
     private let stageCache: UnsafeMutablePointer<Double>
+    // Lean in to solo: the gains in use now (one value), gliding toward LeanMath.targets window by window.
+    private let leanGains: UnsafeMutablePointer<LeanGains>
+
+    // True while a lean gain is not exactly 1. The tap then runs the peak limiter, because a lifted part can go
+    // over full scale.
+    var leaning: Bool { leanGains.pointee != .one }
 
     init(size: Int, hop: Int) {
         self.size = size
@@ -277,6 +283,8 @@ struct StemProcessor {
         stageTable.initialize(repeating: 0, count: 16 * (size / 2 + 1))
         stageCache = UnsafeMutablePointer<Double>.allocate(capacity: 6)
         stageCache.initialize(repeating: 0, count: 6)
+        leanGains = UnsafeMutablePointer<LeanGains>.allocate(capacity: 1)
+        leanGains.initialize(to: .one)
         state[3] = Int.max
         for n in 0..<size {
             window[n] = Float(0.5 - 0.5 * cos(2.0 * Double.pi * Double(n) / Double(size)))
@@ -292,6 +300,7 @@ struct StemProcessor {
         state.deallocate()
         stageTable.deallocate()
         stageCache.deallocate()
+        leanGains.deallocate()
     }
 
     // Forget the history (after a seek or a new song). The next `latency` frames come out as the plain
@@ -339,7 +348,12 @@ struct StemProcessor {
         }
         stageCache[4] = stage.sampleRate
         let t0 = stageTable, t1 = stageTable + 4 * bins, t2 = stageTable + 8 * bins, t3 = stageTable + 12 * bins
-        let lv0 = levels.voice / 255, lv1 = levels.drums / 255, lv2 = levels.bass / 255, lv3 = levels.other / 255
+        // Lean in: one small step per window (hop frames) toward the gains for this head angle. Times 1 changes nothing.
+        let lean = LeanMath.smooth(current: leanGains.pointee, target: LeanMath.targets(stage: stage, levels: levels),
+                                   dt: stage.sampleRate > 0 ? Float(Double(hop) / stage.sampleRate) : 0)
+        leanGains.pointee = lean
+        let lv0 = levels.voice / 255 * lean.voice, lv1 = levels.drums / 255 * lean.drums
+        let lv2 = levels.bass / 255 * lean.bass, lv3 = levels.other / 255 * lean.other
         for k in 0...(size / 2) {
             let m = (size - k) % size
             let u = StageMath.unpack(a: specRe[k], b: specIm[k], c: specRe[m], d: specIm[m])
@@ -383,6 +397,7 @@ struct StemProcessor {
         if stage.on, let row {
             placeStems(row: row, levels: levels, stage: stage)
         } else if let row {
+            leanGains.pointee = .one    // Stage is off: the next time it comes on, lean starts from normal
             for k in 0...(size / 2) {
                 let gain = levels.gain(drums: row[k * 3], bass: row[k * 3 + 1], voice: row[k * 3 + 2])
                 specRe[k] *= gain
