@@ -271,12 +271,13 @@ struct WheelRing: View {
 private struct WheelHomePanel: ViewModifier {
     let palette: WheelPalette
     let still: Bool
+    @Environment(\.saverLook) private var saverLook
 
     func body(content: Content) -> some View {
         if still {
             let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
             content
-                .background { shape.fill(palette.night.opacity(0.92)) }
+                .background { shape.fill(saverLook ? Color.black : palette.night.opacity(0.92)) }
                 .overlay { shape.strokeBorder(.white.opacity(0.25), lineWidth: 1) }
         } else {
             content.wheelGlass(palette, corner: 24).fxMarker(.blur)

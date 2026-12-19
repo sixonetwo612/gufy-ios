@@ -4,6 +4,7 @@ import SwiftUI
 // the song list runs underneath.
 struct ChainAlbumView: View {
     let model: AlbumScreenModel
+    @Environment(\.saverLook) private var saverLook
 
     private let warm = Color(red: 13 / 255, green: 10 / 255, blue: 7 / 255)
 
@@ -51,9 +52,13 @@ struct ChainAlbumView: View {
 
     private var background: some View {
         ZStack {
-            warm
-            SkinBlurredCover(era: model.era, darken: 0.3)
-            warm.opacity(0.55)
+            if saverLook {
+                Color.black
+            } else {
+                warm
+                SkinBlurredCover(era: model.era, darken: 0.3)
+                warm.opacity(0.55)
+            }
         }
         .ignoresSafeArea()
     }

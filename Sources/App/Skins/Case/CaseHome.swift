@@ -10,6 +10,7 @@ struct CaseHomeView: View {
     @Environment(\.skinThumbnail) private var thumbnail
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.stillLook) private var still
+    @Environment(\.saverLook) private var saverLook
     @Environment(\.scenePhase) private var scenePhase
     @State private var pulled = false
     @State private var scrubY: CGFloat? = nil
@@ -53,10 +54,14 @@ struct CaseHomeView: View {
         .foregroundStyle(CaseStyle.ink)
         .background {
             ZStack {
-                CaseStyle.dark(scene.tint, level: 0.07)
-                SkinArtView(era: scene, slot: .scene, contentMode: .fill)
-                    .opacity(0.9)
-                CaseStyle.dark(scene.tint, level: 0.07).opacity(0.5)
+                if saverLook {
+                    Color.black
+                } else {
+                    CaseStyle.dark(scene.tint, level: 0.07)
+                    SkinArtView(era: scene, slot: .scene, contentMode: .fill)
+                        .opacity(0.9)
+                    CaseStyle.dark(scene.tint, level: 0.07).opacity(0.5)
+                }
             }
             .ignoresSafeArea()
         }
@@ -166,7 +171,7 @@ struct CaseHomeView: View {
             let H = geo.size.height
             ZStack(alignment: .topLeading) {
                 if still {
-                    RoundedRectangle(cornerRadius: 11, style: .continuous).fill(CaseStyle.dark(scene.tint, level: 0.12))
+                    RoundedRectangle(cornerRadius: 11, style: .continuous).fill(saverLook ? Color.black : CaseStyle.dark(scene.tint, level: 0.12))
                 } else {
                     RoundedRectangle(cornerRadius: 11, style: .continuous).fill(.ultraThinMaterial).fxMarker(.blur)
                 }
@@ -184,7 +189,7 @@ struct CaseHomeView: View {
                 }
                 if let y = scrubY {
                     Capsule().fill(accent).frame(width: 4, height: 36)
-                        .shadow(color: accent, radius: 6)
+                        .shadow(color: saverLook ? .clear : accent, radius: 6)
                         .position(x: 18, y: min(max(18, y), H - 18))
                 }
             }
@@ -209,7 +214,7 @@ struct CaseHomeView: View {
         if still {
             inner.background {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 34, style: .continuous).fill(CaseStyle.dark(scene.tint, level: 0.12))
+                    RoundedRectangle(cornerRadius: 34, style: .continuous).fill(saverLook ? Color.black : CaseStyle.dark(scene.tint, level: 0.12))
                     RoundedRectangle(cornerRadius: 34, style: .continuous).strokeBorder(.white.opacity(0.18), lineWidth: 1)
                 }
             }

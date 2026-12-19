@@ -4,14 +4,15 @@ import SwiftUI
 // over the page below the banner; facts and the Play / Shuffle pills sit to the left of the legs.
 struct SandwichAlbum: View {
     let model: AlbumScreenModel
+    @Environment(\.saverLook) private var saverLook
 
     var body: some View {
         let palette = SandwichPalette(model.era)
         GeometryReader { geo in
             let w = geo.size.width
             ZStack(alignment: .topLeading) {
-                palette.dark.ignoresSafeArea()
-                SkinBlurredCover(era: model.era, darken: 0.6).ignoresSafeArea()
+                (saverLook ? Color.black : palette.dark).ignoresSafeArea()
+                if !saverLook { SkinBlurredCover(era: model.era, darken: 0.6).ignoresSafeArea() }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         banner(width: w, palette: palette)
@@ -31,14 +32,16 @@ struct SandwichAlbum: View {
         let hasFigure = model.era.source(.figure) == .figure
         return ZStack(alignment: .topLeading) {
             // the scene, fading into the page
-            SkinArtView(era: model.era, slot: .scene, contentMode: .fill)
-                .frame(width: w, height: 400).clipped()
-                .mask(LinearGradient(stops: [.init(color: .black, location: 0.72), .init(color: .clear, location: 1)],
-                                     startPoint: .top, endPoint: .bottom))
-                .allowsHitTesting(false)
-            LinearGradient(colors: [palette.dark.opacity(0.85), palette.dark.opacity(0.4), .clear],
-                           startPoint: .top, endPoint: .bottom)
-                .frame(width: w, height: 230).allowsHitTesting(false)
+            if !saverLook {
+                SkinArtView(era: model.era, slot: .scene, contentMode: .fill)
+                    .frame(width: w, height: 400).clipped()
+                    .mask(LinearGradient(stops: [.init(color: .black, location: 0.72), .init(color: .clear, location: 1)],
+                                         startPoint: .top, endPoint: .bottom))
+                    .allowsHitTesting(false)
+                LinearGradient(colors: [palette.dark.opacity(0.85), palette.dark.opacity(0.4), .clear],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(width: w, height: 230).allowsHitTesting(false)
+            }
             // the name logo
             SkinArtView(era: model.era, slot: .logo, skin: .sandwich, titleSize: 44)
                 .frame(width: w * 0.66, height: 130)

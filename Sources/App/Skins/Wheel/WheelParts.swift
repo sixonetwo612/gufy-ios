@@ -87,8 +87,17 @@ struct WheelBackground: View {
     var veil: [Double] = [0.30, 0.0, 0.62, 0.9]
     var blur: CGFloat = 0
     @Environment(\.stillLook) private var still
+    @Environment(\.saverLook) private var saverLook
 
     var body: some View {
+        if saverLook {
+            Color.black.ignoresSafeArea()
+        } else {
+            scene
+        }
+    }
+
+    private var scene: some View {
         Color(palette.night)
             .overlay {
                 if still {

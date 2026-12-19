@@ -5,6 +5,7 @@ import SwiftUI
 struct SandwichHome: View {
     let model: HomeScreenModel
     @Environment(\.stillLook) private var still
+    @Environment(\.saverLook) private var saverLook
 
     var body: some View {
         let basis = model.playing ?? model.eras.first?.era ?? SkinEraArt.sample
@@ -12,7 +13,7 @@ struct SandwichHome: View {
         GeometryReader { geo in
             let stripWidth = geo.size.width - 32
             ZStack {
-                palette.dark.ignoresSafeArea()
+                (saverLook ? Color.black : palette.dark).ignoresSafeArea()
                 ScrollView {
                     VStack(spacing: 0) {
                         header
@@ -41,7 +42,7 @@ struct SandwichHome: View {
     private func glass<S: InsettableShape>(_ shape: S, _ palette: SandwichPalette) -> some View {
         ZStack {
             if still {
-                shape.fill(palette.dark.opacity(0.94))
+                shape.fill((saverLook ? Color.black : palette.dark).opacity(0.94))
             } else {
                 shape.fill(.ultraThinMaterial).fxMarker(.blur)
                 shape.fill(palette.dark.opacity(0.45))

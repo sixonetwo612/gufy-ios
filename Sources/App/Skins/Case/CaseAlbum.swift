@@ -5,6 +5,7 @@ import SwiftUI
 struct CaseAlbumView: View {
     let model: AlbumScreenModel
     @Environment(\.skinThumbnail) private var thumbnail
+    @Environment(\.saverLook) private var saverLook
 
     var body: some View {
         let accent = CaseStyle.accent(model.era.tint)
@@ -46,11 +47,15 @@ struct CaseAlbumView: View {
         }
         .background {
             ZStack(alignment: .top) {
-                CaseStyle.dark(model.era.tint, level: 0.1)
-                SkinBlurredCover(era: model.era, darken: 0.3)
-                    .frame(height: 640)
-                    .mask(LinearGradient(stops: [.init(color: .black, location: 0.5), .init(color: .clear, location: 1)],
-                                         startPoint: .top, endPoint: .bottom))
+                if saverLook {
+                    Color.black
+                } else {
+                    CaseStyle.dark(model.era.tint, level: 0.1)
+                    SkinBlurredCover(era: model.era, darken: 0.3)
+                        .frame(height: 640)
+                        .mask(LinearGradient(stops: [.init(color: .black, location: 0.5), .init(color: .clear, location: 1)],
+                                             startPoint: .top, endPoint: .bottom))
+                }
             }
             .ignoresSafeArea()
         }
