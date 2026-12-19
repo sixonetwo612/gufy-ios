@@ -303,54 +303,60 @@ struct StemProcessor {
         state[3] = Int.max
     }
 
+    private func stageAngle(_ a: (Float, Float, Float, Float), _ s: Int) -> Float {
+        s == 0 ? a.0 : (s == 1 ? a.1 : (s == 2 ? a.2 : a.3))
+    }
+
+    // Refills one stem's table for `angle` and remembers the angle.
+    private func fillTable(_ s: Int, angle: Float, stage: StageInput) {
+        let base = stageTable + s * 4 * bins
+        StageMath.fillResponse(angle: angle, sampleRate: stage.sampleRate, size: size,
+                               leftRe: base, leftIm: base + bins,
+                               rightRe: base + 2 * bins, rightIm: base + 3 * bins)
+        stageCache[s] = Double(angle)
+    }
+
     // Stage path for one window: refill any stem table whose angle moved, then for every bin build the mid
     // signal, weight it per stem by its mask and level, and give each ear its own response. Audio thread:
     // no allocation.
     private func placeStems(row: UnsafePointer<UInt8>, levels: StemLevels, stage: StageInput) {
         let angles = (stage.voice, stage.drums, stage.bass, stage.other)
-        let rateChanged = stageCache[5] != 1 || stageCache[4] != stage.sampleRate
-        for s in 0..<4 {
-            let angle: Float
-            switch s {
-            case 0: angle = angles.0
-            case 1: angle = angles.1
-            case 2: angle = angles.2
-            default: angle = angles.3
+        if stageCache[5] != 1 || stageCache[4] != stage.sampleRate {
+            // First use or a new sample rate: make all four tables now.
+            for s in 0..<4 { fillTable(s, angle: stageAngle(angles, s), stage: stage) }
+            stageCache[5] = 1
+        } else {
+            // Later: refill only the stem that has moved the most (and more than 0.25 degrees), one per
+            // window, so a fast head turn never costs four table fills in a single audio callback.
+            var worst = -1
+            var worstMove: Float = 0.25
+            for s in 0..<4 {
+                // Angular distance on the circle, so 179 -> -179 counts as a small move.
+                let moved = abs(StageMath.wrap(stageAngle(angles, s) - Float(stageCache[s])))
+                if moved > worstMove { worstMove = moved; worst = s }
             }
-            // Angular distance on the circle, so 179 -> -179 counts as a small move.
-            let moved = abs(StageMath.wrap(angle - Float(stageCache[s])))
-            if rateChanged || moved > 0.25 {
-                let base = stageTable + s * 4 * bins
-                StageMath.fillResponse(angle: angle, sampleRate: stage.sampleRate, size: size,
-                                       leftRe: base, leftIm: base + bins,
-                                       rightRe: base + 2 * bins, rightIm: base + 3 * bins)
-                stageCache[s] = Double(angle)
-            }
+            if worst >= 0 { fillTable(worst, angle: stageAngle(angles, worst), stage: stage) }
         }
         stageCache[4] = stage.sampleRate
-        stageCache[5] = 1
+        let t0 = stageTable, t1 = stageTable + 4 * bins, t2 = stageTable + 8 * bins, t3 = stageTable + 12 * bins
         let lv0 = levels.voice / 255, lv1 = levels.drums / 255, lv2 = levels.bass / 255, lv3 = levels.other / 255
         for k in 0...(size / 2) {
             let m = (size - k) % size
             let u = StageMath.unpack(a: specRe[k], b: specIm[k], c: specRe[m], d: specIm[m])
             let midRe = (u.lRe + u.rRe) / 2
             let midIm = (u.lIm + u.rIm) / 2
-            let d = Float(row[k * 3]), b = Float(row[k * 3 + 1]), v = Float(row[k * 3 + 2])
-            let o = Float(max(0, 255 - Int(row[k * 3]) - Int(row[k * 3 + 1]) - Int(row[k * 3 + 2])))
+            let d = Int(row[k * 3]), b = Int(row[k * 3 + 1]), v = Int(row[k * 3 + 2])
             // Stem order matches the tables: voice, drums, bass, other.
-            let w0 = lv0 * v, w1 = lv1 * d, w2 = lv2 * b, w3 = lv3 * o
-            var lRe: Float = 0, lIm: Float = 0, rRe: Float = 0, rIm: Float = 0
-            for s in 0..<4 {
-                let w = s == 0 ? w0 : (s == 1 ? w1 : (s == 2 ? w2 : w3))
-                if w == 0 { continue }
-                let base = stageTable + s * 4 * bins
-                let wr = midRe * w, wi = midIm * w
-                let hlr = base[k], hli = base[bins + k], hrr = base[2 * bins + k], hri = base[3 * bins + k]
-                lRe += hlr * wr - hli * wi
-                lIm += hlr * wi + hli * wr
-                rRe += hrr * wr - hri * wi
-                rIm += hrr * wi + hri * wr
-            }
+            let w0 = lv0 * Float(v), w1 = lv1 * Float(d), w2 = lv2 * Float(b), w3 = lv3 * Float(max(0, 255 - d - b - v))
+            // Each ear's response is the weighted sum of the four stems' responses; then one multiply by mid.
+            let hlRe = w0 * t0[k] + w1 * t1[k] + w2 * t2[k] + w3 * t3[k]
+            let hlIm = w0 * t0[bins + k] + w1 * t1[bins + k] + w2 * t2[bins + k] + w3 * t3[bins + k]
+            let hrRe = w0 * t0[2 * bins + k] + w1 * t1[2 * bins + k] + w2 * t2[2 * bins + k] + w3 * t3[2 * bins + k]
+            let hrIm = w0 * t0[3 * bins + k] + w1 * t1[3 * bins + k] + w2 * t2[3 * bins + k] + w3 * t3[3 * bins + k]
+            let lRe = hlRe * midRe - hlIm * midIm
+            let lIm = hlRe * midIm + hlIm * midRe
+            let rRe = hrRe * midRe - hrIm * midIm
+            let rIm = hrRe * midIm + hrIm * midRe
             let y = StageMath.pack(lRe: lRe, lIm: lIm, rRe: rRe, rIm: rIm)
             specRe[k] = y.re
             specIm[k] = y.im

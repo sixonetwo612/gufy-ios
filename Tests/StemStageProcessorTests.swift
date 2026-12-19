@@ -134,7 +134,8 @@ final class StemStageProcessorTests: XCTestCase {
             let yaw = Float(t / 1600)
             return StageLayout.around.input(headYaw: yaw, sampleRate: 48_000)
         }
-        print("STAGE BENCH off=\(off) s, on=\(on) s")
+        let still = time { _ in StageLayout.around.input(headYaw: 0, sampleRate: 48_000) }
+        print("STAGE BENCH off=\(off) s, on=\(on) s, on-with-still-head=\(still) s")
         XCTAssertLessThan(on, 2.0 * off + 0.05)
     }
 }
