@@ -38,7 +38,11 @@ final class HeadGestureUITests: XCTestCase {
         if !(toggle.exists && toggle.isHittable) {
             jumpToSetting(app, search: "nod", resultId: "np.headGestures")
         }
-        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        if !toggle.waitForExistence(timeout: 10) {
+            // Busy CI runners: the jump sometimes lands before the row is built; search once more.
+            jumpToSetting(app, search: "nod", resultId: "np.headGestures")
+        }
+        XCTAssertTrue(toggle.waitForExistence(timeout: 20))
         Thread.sleep(forTimeInterval: 1.5)   // let the list stop moving
         return toggle
     }

@@ -65,7 +65,9 @@ final class HeadGestureController: ObservableObject {
     }
 
     private var switchIsOn: Bool {
-        UserDefaults.standard.object(forKey: HeadGestureRules.settingKey) as? Bool ?? HeadGestureRules.defaultOn
+        // bool(forKey:) also reads "YES" from a launch argument (UI tests); `as? Bool` would not.
+        let d = UserDefaults.standard
+        return d.object(forKey: HeadGestureRules.settingKey) == nil ? HeadGestureRules.defaultOn : d.bool(forKey: HeadGestureRules.settingKey)
     }
 
     // Start or stop the tracker so it matches "switch on and playing".
