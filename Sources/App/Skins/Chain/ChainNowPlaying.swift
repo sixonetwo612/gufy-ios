@@ -3,6 +3,7 @@ import SwiftUI
 // Chain: Now Playing. The pendant hangs from the top edge, caught mid-swing; the song sits under it.
 struct ChainNowPlayingView: View {
     let model: NowPlayingScreenModel
+    @Environment(\.saverLook) private var saverLook
 
     var body: some View {
         let accent = ChainStyle.accent(model.era)
@@ -31,10 +32,14 @@ struct ChainNowPlayingView: View {
 
     private var background: some View {
         ZStack {
-            ChainStyle.ground
-            SkinBlurredCover(era: model.era, darken: 0.2)
-            ChainStyle.veil.opacity(0.6)
-            LinearGradient(colors: [.clear, ChainStyle.ground.opacity(0.9)], startPoint: .center, endPoint: .bottom)
+            if saverLook {
+                Color.black
+            } else {
+                ChainStyle.ground
+                SkinBlurredCover(era: model.era, darken: 0.2)
+                ChainStyle.veil.opacity(0.6)
+                LinearGradient(colors: [.clear, ChainStyle.ground.opacity(0.9)], startPoint: .center, endPoint: .bottom)
+            }
         }
         .ignoresSafeArea()
     }

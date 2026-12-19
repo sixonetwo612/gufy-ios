@@ -84,13 +84,18 @@ struct CaseOpenCase: View {
 /// The era's cover, enlarged, blurred and darkened, with a tinted veil that goes dark toward the bottom.
 struct CaseBackdrop: View {
     let era: SkinEraArt
+    @Environment(\.saverLook) private var saverLook
     var body: some View {
         ZStack {
-            CaseStyle.dark(era.tint, level: 0.09)
-            SkinBlurredCover(era: era, darken: 0.3)
-            LinearGradient(colors: [CaseStyle.dark(era.tint, level: 0.09).opacity(0.25),
-                                    CaseStyle.dark(era.tint, level: 0.09).opacity(0.92)],
-                           startPoint: .top, endPoint: .bottom)
+            if saverLook {
+                Color.black
+            } else {
+                CaseStyle.dark(era.tint, level: 0.09)
+                SkinBlurredCover(era: era, darken: 0.3)
+                LinearGradient(colors: [CaseStyle.dark(era.tint, level: 0.09).opacity(0.25),
+                                        CaseStyle.dark(era.tint, level: 0.09).opacity(0.92)],
+                               startPoint: .top, endPoint: .bottom)
+            }
         }
         .ignoresSafeArea()
     }

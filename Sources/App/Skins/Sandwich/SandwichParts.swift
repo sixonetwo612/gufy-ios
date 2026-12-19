@@ -75,6 +75,7 @@ struct SandwichPill: View {
     let id: String
     let action: () -> Void
     @Environment(\.stillLook) private var still
+    @Environment(\.saverLook) private var saverLook
 
     var body: some View {
         Button(action: action) {
@@ -88,7 +89,7 @@ struct SandwichPill: View {
             .background { fill }
             .overlay(Capsule().strokeBorder((accent ?? Color.white).opacity(accent == nil ? 0.25 : 0.85),
                                             lineWidth: accent == nil ? 1 : 1.5))
-            .shadow(color: (accent ?? Color.clear).opacity(0.4), radius: 10)
+            .shadow(color: saverLook ? .clear : (accent ?? Color.clear).opacity(0.4), radius: 10)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(id)

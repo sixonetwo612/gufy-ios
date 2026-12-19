@@ -6,6 +6,7 @@ import SwiftUI
 struct WheelNowPlayingView: View {
     let model: NowPlayingScreenModel
     @Environment(\.skinThumbnail) private var thumbnail
+    @Environment(\.saverLook) private var saverLook
 
     var body: some View {
         let p = WheelPalette(model.era)
@@ -146,7 +147,7 @@ struct WheelNowPlayingView: View {
                     .overlay(Circle().fill(LinearGradient(colors: [.white.opacity(0.28), p.accent.opacity(0.08)],
                                                            startPoint: .topLeading, endPoint: .bottomTrailing)))
                     .overlay(Circle().strokeBorder(p.accent.opacity(0.7), lineWidth: 1.5))
-                    .shadow(color: p.accent.opacity(0.3), radius: 14)
+                    .shadow(color: saverLook ? .clear : p.accent.opacity(0.3), radius: 14)
             }
             .accessibilityLabel(model.isPlaying ? "Pause" : "Play").accessibilityIdentifier("playPauseButton")
             Button(action: model.actions.next) {

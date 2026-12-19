@@ -5,6 +5,7 @@ import SwiftUI
 struct ChainHomeView: View {
     let model: HomeScreenModel
     @Environment(\.stillLook) private var still
+    @Environment(\.saverLook) private var saverLook
 
     private let columns = 3
 
@@ -69,17 +70,17 @@ struct ChainHomeView: View {
             SkinHomeTabRow(model: model, font: ChainStyle.font(11), on: accent, off: .white.opacity(0.7))
                 .padding(.horizontal, 16).padding(.bottom, 2)
         }
-        .background(Color(red: 7 / 255, green: 14 / 255, blue: 24 / 255).opacity(0.94))
+        .background(saverLook ? Color.black : ChainStyle.ground)
     }
 
     private var background: some View {
         ZStack {
-            ChainStyle.ground
+            (saverLook ? Color.black : ChainStyle.ground)
             // The blurred cover only when not still (Saver, Low Power Mode): then it is the flat ground.
-            if !still, let era = model.playing ?? model.eras.first?.era {
+            if !still, !saverLook, let era = model.playing ?? model.eras.first?.era {
                 SkinBlurredCover(era: era, darken: 0.3).fxMarker(.blur)
             }
-            Color(red: 7 / 255, green: 14 / 255, blue: 24 / 255).opacity(0.7)
+            if !saverLook { Color(red: 7 / 255, green: 14 / 255, blue: 24 / 255).opacity(0.7) }
         }
         .ignoresSafeArea()
     }

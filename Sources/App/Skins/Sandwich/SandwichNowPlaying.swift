@@ -9,6 +9,7 @@ struct SandwichNowPlaying: View {
     @Environment(\.skinThumbnail) private var thumbnail
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.stillLook) private var still
+    @Environment(\.saverLook) private var saverLook
     @State private var settled = false
 
     private var animated: Bool { !thumbnail && !reduceMotion && !still }
@@ -16,7 +17,7 @@ struct SandwichNowPlaying: View {
     var body: some View {
         let palette = SandwichPalette(model.era)
         ZStack {
-            palette.dark.ignoresSafeArea()
+            (saverLook ? Color.black : palette.dark).ignoresSafeArea()
             layers(palette)
                 .ignoresSafeArea()
                 .skinSwapHold(model.actions.openSwap)
@@ -48,21 +49,23 @@ struct SandwichNowPlaying: View {
             let hasFigure = model.era.source(.figure) == .figure
             ZStack(alignment: .top) {
                 // 1. the scene, fading into the dark
-                SkinArtView(era: model.era, slot: .scene, contentMode: .fill)
-                    .frame(width: w, height: h * 0.72)
-                    .clipped()
-                    .mask(LinearGradient(stops: [.init(color: .black, location: 0.7), .init(color: .clear, location: 1)],
-                                         startPoint: .top, endPoint: .bottom))
-                    .scaleEffect(move ? 1.05 : 1)
-                    .frame(maxHeight: .infinity, alignment: .top)
-                LinearGradient(colors: [palette.dark.opacity(0.8), palette.dark.opacity(0.3), .clear],
-                               startPoint: .top, endPoint: .bottom)
-                    .frame(height: h * 0.35)
-                    .frame(maxHeight: .infinity, alignment: .top)
+                if !saverLook {
+                    SkinArtView(era: model.era, slot: .scene, contentMode: .fill)
+                        .frame(width: w, height: h * 0.72)
+                        .clipped()
+                        .mask(LinearGradient(stops: [.init(color: .black, location: 0.7), .init(color: .clear, location: 1)],
+                                             startPoint: .top, endPoint: .bottom))
+                        .scaleEffect(move ? 1.05 : 1)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                    LinearGradient(colors: [palette.dark.opacity(0.8), palette.dark.opacity(0.3), .clear],
+                                   startPoint: .top, endPoint: .bottom)
+                        .frame(height: h * 0.35)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                }
                 // 2. the name logo
                 SkinArtView(era: model.era, slot: .logo, skin: .sandwich, titleSize: 56)
                     .frame(width: w - 48, height: h * 0.14)
-                    .shadow(color: palette.accent.opacity(0.5), radius: 12)
+                    .shadow(color: saverLook ? .clear : palette.accent.opacity(0.5), radius: 12)
                     .padding(.top, h * 0.13)
                     .offset(y: move ? -8 : 0)
                 // 3. the figure, in front of the logo; its feet fade into the dark
@@ -82,7 +85,7 @@ struct SandwichNowPlaying: View {
                         .offset(y: move ? 14 : 0)
                 }
                 // the dark under the controls
-                LinearGradient(colors: [.clear, palette.dark.opacity(0.45), palette.dark.opacity(0.8)],
+                LinearGradient(colors: [.clear, (saverLook ? Color.black : palette.dark).opacity(0.45), (saverLook ? Color.black : palette.dark).opacity(0.8)],
                                startPoint: .top, endPoint: .bottom)
                     .frame(height: h * 0.55)
                     .frame(maxHeight: .infinity, alignment: .bottom)
