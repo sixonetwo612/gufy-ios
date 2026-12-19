@@ -25,7 +25,7 @@ struct ARShelfView: View {
         let n = albums.count
         if n == 0 { return "No albums yet" }
         if useAR && !tracking { return "Move your phone to find the room" }
-        return "\(n) albums"
+        return n == 1 ? "1 album" : "\(n) albums"
     }
 
     var body: some View {

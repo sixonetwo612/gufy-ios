@@ -396,5 +396,12 @@ Uses gufy_server's social, together and blend APIs (no server changes). Wire typ
 - Rules: Stage off = bit-exact old output; angle 0 = same on both ears; no ear louder than the plain sound; Stage off during AutoMix blends; no head graphic (nothing moving in Saver).
 - Checks: Tests/StemStageMathTests.swift, Tests/StemStageProcessorTests.swift (incl. CPU budget: on < 2x off), UITests/StemMixerUITests testStageSwitchAndRecenter. How it sounds: only on the owner's AirPods.
 
+## AR album shelf (2026-12-19)
+- Library toolbar "Shelf" (cube) opens a full-screen RealityKit view: the newest 18 albums on a curved wall 1.2 m ahead (6 per row, 3 rows, 26 cm covers, top row 20 cm above eye level), world-anchored where the phone points when it opens. Each album: cover, owner pendant hanging above (if any), owner name logo below (else the title as 3D text). Unlit so covers keep their real colours.
+- Tap a cover, pendant or logo: it pops 5 cm toward you, light haptic, the album plays from track 1; the shelf stays open.
+- No AR (Simulator, fake mode, no camera): same shelf on a dark backdrop, drag to turn.
+- Rules: every slot is exactly 1.2 m from you and faces you; neighbours never overlap; rows centred straight ahead; at most 18. Layout math in Sources/Core/ShelfLayout.swift (no RealityKit).
+- Checks: Tests/ShelfLayoutTests.swift, UITests/ARShelfUITests testOpenShelfInFakeMode. How it looks in a real room: only on the owner's phone.
+
 ## Design taste (owner reactions, newest last)
 - 2026-12-19 gufy iOS, show-off feature ideas pitched as text (1 lock-screen wallpaper with the cut-out over the clock, 2 stems placed around your head with AirPods head tracking, 3 AR album shelf, 4 word-by-word lyric clip for Stories, 5 ticket stubs, 6 camera "soundtrack this" mix). Owner: "Skip wallpaper maker. Love 2 what other airpod pro 3 exclusive things could we add? ... 3 love it add it. 4 is okay park it for maybe later. 5 sucks. 6 is okay." Reading: hardware-native wow (AirPods, AR) beats share/collectible gimmicks; collectible badges (ticket stubs) read as cheap.

@@ -26,7 +26,7 @@ struct ShelfSpec: Equatable {
     var radius: Float = 1.2     // distance from the viewer
     var itemWidth: Float = 0.26 // cover side
     var gap: Float = 0.06       // arc length between covers
-    var rowHeight: Float = 0.42 // cover + pendant above + logo below
+    var rowHeight: Float = 0.48 // cover + pendant above + logo below, with clearance between rows
     var perRow: Int = 6
     var maxRows: Int = 3
     var topY: Float = 0.2       // top row centre, above the viewer's eye level

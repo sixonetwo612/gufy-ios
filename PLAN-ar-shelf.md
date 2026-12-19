@@ -11,7 +11,7 @@ Goal: from the Library, open a curved shelf of your albums floating in the room 
 ## Defaults (autopilot picks)
 - Entry: a toolbar button "Shelf" (cube icon) on the Library albums page, id `arShelfButton`; opens a full-screen cover `arShelfView`, close button `arShelfClose`, status label `arShelfStatus` ("18 albums" / "Move your phone to find the room").
 - Which albums: newest added first, up to 18 (6 per row, 3 rows).
-- Layout: a curved wall 1.2 m from you, centred straight ahead where the phone points when the shelf opens; covers 26 cm, 6 cm apart; top row 20 cm above eye level; rows 42 cm apart. World-anchored (you can walk around it). No plane detection needed.
+- Layout: a curved wall 1.2 m from you, centred straight ahead where the phone points when the shelf opens; covers 26 cm, 6 cm apart; top row 20 cm above eye level; rows 48 cm apart. World-anchored (you can walk around it). No plane detection needed.
 - Each album: cover (CoverStore image, flat square), pendant 9 cm hanging above it if the album has one (ArtStore), name logo below (owner logo if present, else the title as 3D text). Unlit materials so covers keep their real colours.
 - Tap: the cover pops 5 cm toward you, a light haptic, and the album plays from track 1 (no shuffle); the shelf stays open. Tapping a pendant or logo counts as its album.
 - No AR (Simulator, fake mode, no camera permission): the same shelf in a non-AR RealityKit view on a dark backdrop with drag-to-turn, so fake mode and UI tests can open it.
