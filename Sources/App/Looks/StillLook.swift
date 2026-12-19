@@ -17,10 +17,22 @@ private struct StillLookKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+private struct SaverLookKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
     var stillLook: Bool {
         get { self[StillLookKey.self] }
         set { self[StillLookKey.self] = newValue }
+    }
+
+    // True only when the Saver look is on (not for Low Power Mode alone). With it, every screen's ground is
+    // pure #000 (Color.black): no cover-coloured tints or gradients behind the content, and no coloured glow
+    // shadows. `stillLook` is always true too when this is true.
+    var saverLook: Bool {
+        get { self[SaverLookKey.self] }
+        set { self[SaverLookKey.self] = newValue }
     }
 }
 
@@ -29,7 +41,10 @@ private struct ProvidesStillLook: ViewModifier {
     @ObservedObject private var lowPower = LowPowerWatcher.shared
 
     func body(content: Content) -> some View {
-        content.environment(\.stillLook, StillRule.isStill(saver: LookStore.shared.saver, lowPower: lowPower.isOn))
+        let saver = LookStore.shared.saver
+        return content
+            .environment(\.stillLook, StillRule.isStill(saver: saver, lowPower: lowPower.isOn))
+            .environment(\.saverLook, saver)
     }
 }
 
