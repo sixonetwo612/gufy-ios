@@ -22,7 +22,10 @@ Owner's words: "make sure to keep an ultra performant theme with oled darks etc 
 ## Smart next song + Autoplay + playlist page (in progress 2026-12-19, branch `autopilot/2026-12-19`)
 - Autopilot default: the work moved from `skins` to `autopilot/2026-12-19` (branched from skins at 8551c84, the contract commit). Merge it into `skins` only with the owner's OK; never into main.
 - Done: contract `Sources/Core/NextSong.swift` (score/pick/order, weights pinned) + `Sources/Core/SongHabits.swift` (skip/replay rules), pinned by `Tests/NextSongTests.swift`.
-- Building: Autoplay wiring (pool, habits store, Settings + Up Next toggles, `playSmartShuffled`) and the playlist page (header, Play + big Shuffle).
+- Done: Autoplay wiring (pool, habits store, Settings + Up Next toggles, `playSmartShuffled`) and the playlist page (header, Play + big Shuffle), UI tests `AutoplayUITests` + `PlaylistShuffleUITests`. `testQueueEndKeepsPlaying` tells songs apart by title + artist (fake titles repeat across albums).
+- Not checked by hand: how the picks feel on the real library; the playlist page with real covers on the phone.
+- Last step: CI run 50460116882 (commit with the title+artist test fix) was still running at hand-over; check it, rerun a single failed shard with `gh run rerun <id> --failed`.
+- Next after this: the owner-loved ideas below, starting with (2) the band around your head.
 
 ## Owner asks 2026-12-19 (parked while the Saver look + skin Home chrome is finished)
 - Next feature, owner asked: smart shuffle "that picks the next best song" + autoplay + a better default playlist view with a Shuffle button. Smart shuffle (Core/SmartShuffle.swift) and Song radio (`/nearest`) already exist: the new part is picking each next song by fit (sonic neighbour of the current one, mood/tempo flow, not played lately), autoplay that keeps going with that pick when the queue ends (on by default, Settings switch, "Autoplay" row in Up Next), and a playlist page redesign (big header, Play + Shuffle buttons) that fits the skins.
