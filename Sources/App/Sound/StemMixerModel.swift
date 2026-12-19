@@ -27,6 +27,13 @@ final class StemMixerModel: ObservableObject {
             if !isFake { evaluate() }
         }
     }
+    // Stage: the band around your head. On = parts are placed around you (and follow AirPods head turns).
+    @Published var stageOn: Bool {
+        didSet { if stageOn != oldValue { stageChanged() } }
+    }
+    @Published var stagePreset: StagePreset {
+        didSet { if stagePreset != oldValue { stageChanged() } }
+    }
     // The line under the sliders ("Off", "Getting the song's parts…", "Ready", ...).
     @Published private(set) var status: String = "Off"
 
@@ -42,6 +49,7 @@ final class StemMixerModel: ObservableObject {
     private let store: MaskStore
     private let settings: StemSettingsStore
     private let persists: Bool
+    private let head = HeadTracker()
 
     // The 403 rule, as Karaoke: the account may not use song analysis until the next sign-in.
     private var notAllowed = false
@@ -84,13 +92,22 @@ final class StemMixerModel: ObservableObject {
         if isFake {
             levels = .flat
             mobileData = false
+            stageOn = false
+            stagePreset = .around
         } else {
             levels = settings.loadLevels()
             mobileData = settings.loadMobileData()
+            stageOn = settings.loadStageOn()
+            stagePreset = settings.loadStagePreset()
         }
-        status = levels.isFlat ? "Off" : "Getting the song's parts…"
-        if !isFake { StemShared.shared.setLevels(levels) }
-        engaged = !levels.isFlat
+        status = flat ? "Off" : "Getting the song's parts…"
+        head.onYaw = { yaw in StemShared.shared.setHeadYaw(yaw) }
+        if !isFake {
+            StemShared.shared.setLevels(levels)
+            StemShared.shared.setStage(on: stageOn, layout: stagePreset.layout)
+        }
+        if stageOn { head.start() }
+        engaged = !flat
     }
 
     // MARK: what the sheet changes
@@ -102,6 +119,28 @@ final class StemMixerModel: ObservableObject {
     func reset() {
         levels = .flat
     }
+
+    // The way you face now becomes the front of the stage.
+    func recenter() {
+        head.recenter()
+    }
+
+    // Stage went on or off, or the preset changed.
+    private func stageChanged() {
+        if persists {
+            settings.save(stageOn: stageOn)
+            settings.save(stagePreset: stagePreset)
+        }
+        if stageOn { head.start() } else { head.stop() }
+        if isFake { return }
+        StemShared.shared.setStage(on: stageOn, layout: stagePreset.layout)
+        if stageOn { engaged = true }
+        updateTapWanted()
+        evaluate()
+    }
+
+    // True when nothing needs the masks: flat levels and Stage off.
+    private var flat: Bool { levels.isFlat && !stageOn }
 
     // The sheet opened: look again (the network, the sign-in or the server may have changed since).
     func sheetOpened() {
@@ -125,14 +164,14 @@ final class StemMixerModel: ObservableObject {
             return
         }
         StemShared.shared.setLevels(levels)
-        if !levels.isFlat { engaged = true }
+        if !flat { engaged = true }
         updateTapWanted()
         evaluate()
     }
 
     // The tap must exist while the mixer is in use (not flat, or already engaged on this song).
     private func updateTapWanted() {
-        let wanted = !levels.isFlat || engaged
+        let wanted = !flat || engaged
         if wanted == tapWantedSent { return }
         tapWantedSent = wanted
         AppServices.equalizer?.setStemWanted(wanted)
@@ -152,7 +191,7 @@ final class StemMixerModel: ObservableObject {
             dropMasks(shareToken: blendItem ? 0 : (token ?? 0))
             loadedToken = token
             loadedIdentity = identity
-            engaged = !levels.isFlat
+            engaged = !flat
             updateTapWanted()
         }
         evaluate()
@@ -177,7 +216,7 @@ final class StemMixerModel: ObservableObject {
 
     private func evaluate() {
         if isFake { return }
-        if levels.isFlat {
+        if flat {
             // Nothing to fetch. Masks already in use stay (the dry sound keeps running); a download stops.
             if !engaged { cancelWork() }
             status = "Off"
@@ -228,7 +267,7 @@ final class StemMixerModel: ObservableObject {
 
     // True while this run is still the one wanted (same song, mixer in use).
     private func live(_ gen: Int) -> Bool {
-        return gen == generation && !levels.isFlat && !Task.isCancelled
+        return gen == generation && !flat && !Task.isCancelled
     }
 
     private func start(song: BlendSong, rate: Int, key: String) {
@@ -255,7 +294,7 @@ final class StemMixerModel: ObservableObject {
             return
         }
         let cached = store.has(hash: hash, rate: rate)
-        switch StemFetchRule.decide(levelsFlat: levels.isFlat, cached: cached, network: app.network.state,
+        switch StemFetchRule.decide(levelsFlat: flat, cached: cached, network: app.network.state,
                                     mobileData: mobileData) {
         case .nothing:
             return
@@ -359,7 +398,7 @@ final class StemMixerModel: ObservableObject {
     // Works out which block holds the playing spot, starts decoding it and the next one if needed, and
     // publishes what is ready.
     private func refreshWindow() {
-        guard let masks = file, !levels.isFlat || engaged else { return }
+        guard let masks = file, !flat || engaged else { return }
         let seconds = player?.elapsed() ?? 0
         let slice = StemRates.slice(atSeconds: seconds, rate: masks.rate, hop: masks.hop)
         let playing = masks.blockIndex(forSlice: slice)
@@ -424,7 +463,7 @@ final class StemMixerModel: ObservableObject {
         }
     }
 
-    private var levelsAllow: Bool { !levels.isFlat }
+    private var levelsAllow: Bool { !flat }
 
     private func freeBlocks(except keep: Set<Int>) {
         for (index, memory) in blocks where !keep.contains(index) {
@@ -450,14 +489,14 @@ final class StemMixerModel: ObservableObject {
     // Once per song, when this song's masks are in and the mixer is in use: fetch the next queued song's
     // masks too (same network rule), so a song change does not wait. Failures are ignored.
     private func prefetchNext(rate: Int, key: String) {
-        guard !levels.isFlat, prefetchedKey != key, let next = player?.nextSong else { return }
+        guard !flat, prefetchedKey != key, let next = player?.nextSong else { return }
         prefetchedKey = key
         let gen = generation
         prefetchTask = Task { [weak self] in
             guard let self = self else { return }
             let hash = await self.hashes.hash(identity: next.identity, file: next.file, isOriginal: next.isOriginal)
             guard self.live(gen), let found = hash, !self.store.has(hash: found, rate: rate) else { return }
-            guard StemFetchRule.decide(levelsFlat: self.levels.isFlat, cached: false, network: self.app.network.state,
+            guard StemFetchRule.decide(levelsFlat: self.flat, cached: false, network: self.app.network.state,
                                        mobileData: self.mobileData) == .download,
                   self.isSignedIn(), !self.notAllowed else { return }
             guard let data = try? await self.client.masks(hash: found, rate: rate), self.live(gen) else { return }

@@ -363,7 +363,8 @@ private func stemStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList: 
     guard shared.pointee.token == ctx.pointee.token, shared.pointee.ready,
           shared.pointee.rate == Int(rate) else { return }
     let levels = shared.pointee.levels
-    if levels.isFlat && !ctx.pointee.stemEngaged { return }
+    let stageOn = shared.pointee.stageOn
+    if levels.isFlat && !stageOn && !ctx.pointee.stemEngaged { return }
     let list = UnsafeMutableAudioBufferListPointer(bufferList)
     if list.count != 2 { return }
     guard let leftData = list[0].mData, let rightData = list[1].mData else { return }
@@ -371,9 +372,12 @@ private func stemStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList: 
                     Int(list[1].mDataByteSize) / MemoryLayout<Float>.size)
     if count < 1 { return }
     ctx.pointee.stemEngaged = true
+    // Stage: each part's angle for this moment. Off (also while two songs blend: the token then does not match,
+    // so we returned above) gives today's sound.
+    let stage = stageOn ? shared.pointee.stageLayout.input(headYaw: shared.pointee.headYaw, sampleRate: rate) : StageInput.off
     processor.process(left: leftData.assumingMemoryBound(to: Float.self),
                       right: rightData.assumingMemoryBound(to: Float.self),
-                      frames: count, songFrame: resolved.start, levels: levels, window: shared.pointee.window)
+                      frames: count, songFrame: resolved.start, levels: levels, window: shared.pointee.window, stage: stage)
 }
 
 // The edge visualizer's part of the audio thread: measures the 8 bands of the final audio, but only while
