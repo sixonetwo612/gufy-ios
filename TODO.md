@@ -24,7 +24,7 @@ Owner's words: "make sure to keep an ultra performant theme with oled darks etc 
 - Done: contract `Sources/Core/NextSong.swift` (score/pick/order, weights pinned) + `Sources/Core/SongHabits.swift` (skip/replay rules), pinned by `Tests/NextSongTests.swift`.
 - Done: Autoplay wiring (pool, habits store, Settings + Up Next toggles, `playSmartShuffled`) and the playlist page (header, Play + big Shuffle), UI tests `AutoplayUITests` + `PlaylistShuffleUITests`. `testQueueEndKeepsPlaying` tells songs apart by title + artist (fake titles repeat across albums).
 - Not checked by hand: how the picks feel on the real library; the playlist page with real covers on the phone.
-- Last step: CI run 50460116882 (commit with the title+artist test fix) was still running at hand-over; check it, rerun a single failed shard with `gh run rerun <id> --failed`.
+- Open bug (CI run 50460116882, shard 1): `testQueueEndKeepsPlaying` still fails. Real bug, not the test: autoplay adds the song and gapless prepares the join ("gapless spliced"), but no song change follows when the last song ends. A builder is fixing it on branch `fix/autoplay-handover` (merge into autopilot/2026-12-19 after its CI is green and the diff is reviewed).
 - Next after this: the owner-loved ideas below, starting with (2) the band around your head. Plan written: PLAN-band-around-head.md (autopilot default: own binaural panner in the existing stem tap, not AVAudioEnvironmentNode).
 
 ## Owner asks 2026-12-19 (parked while the Saver look + skin Home chrome is finished)
