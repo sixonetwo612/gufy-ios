@@ -4,15 +4,16 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
 
 ## Looks as quick-swap themes (branch `skins`, not merged to main: needs the owner's OK)
 Done 2026-12-19 (step one): LookSkin contract (classic + 13 looks, `look.skin`, `look.skinByEra`, "Look follows the era"), 3 shared screen models (Now Playing, Album, Home), classic adapter routes, era-art fallbacks, quick-swap screen (hold the Now Playing background), Look grid on the Looks page, and 4 skins: Sandwich, Chain, Case, Wheel. CI green on all 4 shards; UI-test screenshots compared by eye with docs/design/round3 mockups (on branch `next`).
+Done 2026-12-19 (step two): Saver look (Settings > Looks > Saver: pure black grounds, no blur/glass, no animation, progress ticks 1/s, lyric line hidden; Low Power Mode alone also makes every skin still) and skins own the Home chrome (one mini-player + one Home/Library/Search row per skin; the app tab bar and mini-player hide on skin Home). SaverUITests (-FxProbe) proves 0 blur / 0 motion views on Now Playing for classic + 4 skins.
+Still open from step two: measure the Saver battery gain on the phone (Settings > Battery, 1 h of playback with and without); the Chain Home dock was see-through (made opaque, check on the phone).
 Next, in order:
-1. Saver look (owner ask above).
-2. App chrome on skin screens: on skin Home the app's mini-player and tab bar sit on top of the skin's own (Sandwich/Case show two mini-players, Wheel shows two tab rows). Decision to make: skins own the chrome on Home (hide the app tab bar + mini-player when a skin Home is shown; each skin draws a mini-player + Home/Library/Search row like its mockup) - Chain and Wheel then need one.
-3. Small gaps vs the mockups: Chain album has no "Pieces from this era" strip (check it shows with 2+ pendants); Case NP lacks the neighbouring-era ribbons at the top and the album "Booklet" row; swap screen lacks the "N of 13" counter and the Shuffle looks toggle.
-4. The other 9 looks in batches of 3 (mockups in gufy_ios-next/docs/design/round3/<look>/), then the per-era pairing UI.
-5. Pendant art kind: document in ART.md and add to gufy_server.
-6. Design review (/ui-design-review:ui-review + ui-polish) of each skin with real art on the phone: the CI fixtures are flat colour blocks, so only layout was checked.
+1. Small gaps vs the mockups: Chain album has no "Pieces from this era" strip (check it shows with 2+ pendants); Case NP lacks the neighbouring-era ribbons at the top and the album "Booklet" row; swap screen lacks the "N of 13" counter and the Shuffle looks toggle.
+2. The other 9 looks in batches of 3 (mockups in gufy_ios-next/docs/design/round3/<look>/), then the per-era pairing UI.
+3. Pendant art kind: document in ART.md and add to gufy_server.
+4. Design review (/ui-design-review:ui-review + ui-polish) of each skin with real art on the phone: the CI fixtures are flat colour blocks, so only layout was checked.
 
 ## Owner ask 2026-12-19: an ultra-low-power OLED look (do right after the skins step-one merge)
+Built 2026-12-19 as the Saver look (see "step two" above); only the battery measurement on the phone is left.
 Owner's words: "make sure to keep an ultra performant theme with oled darks etc make it use up no battery."
 - Keep the existing Black theme (pure #000) and make it the base of a "Saver" choice that works with every skin: pure black backgrounds, no blur or glass, no drifting backgrounds, no live level bars or ring animation, no motion covers, nothing redrawing while the screen is idle (only the progress text ticks, at most once a second).
 - Rule for all skins (add to DESIGN.md looks rules): in Low Power Mode, or when Saver is on, every skin stops its animations and blur and draws static; skins must never run a timeline/animation while paused or in the background.
