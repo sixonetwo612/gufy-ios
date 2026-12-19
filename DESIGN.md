@@ -362,3 +362,11 @@ Uses gufy_server's social, together and blend APIs (no server changes). Wire typ
 - Rules that must always hold: nothing polls while the app is idle in the background (listening along while audio plays
   is the only background poll); no network on the main thread; signed-out users see none of it (except `-FakeFriends`);
   request bodies carry only the fields the server knows (it rejects unknown ones).
+
+## Looks as quick-swap themes (skins)
+- A look (skin) changes the layout of Now Playing, Album and Home; the colour theme (`LookTheme`) still sets the colours. `LookSkin` (Sources/Core/LookSkin.swift) holds classic plus the 13 looks, saved by name under `look.skin`; `look.skinByEra` maps an era to a look when "Look follows the era" is on (`LookStore.skin(forEra:)`).
+- Every skin draws from three shared models (Sources/App/Skins/SkinModels.swift, built by SkinModelFactory.swift): Now Playing, Album, Home. The classic adapter routes (`NowPlayingRoute`, `SkinAlbumRoute`, `SkinHomeRoute`) show today's screens unchanged when the look is classic.
+- Built: Sandwich, Chain, Case, Wheel (Sources/App/Skins/<Name>/). Shared parts in Skins/Kit (fonts via the CoreText wght axis, shape bar, ring: inner radius = 62% of outer). The quick-swap screen opens on a long press on the Now Playing background; the Looks page has a Look grid.
+- Mockups: branch `next`, docs/design/round3/<look>/ (render with tools/build_shared.py, fetch_fonts.py, render.sh).
+- Checks: Tests/LookSkinTests, SkinKitTests, SkinModelFactoryTests; UITests/SkinsUITests saves screenshots `skin-<look>-nowplaying|album|home`, `skin-swap`, `skin-looks-page` (CI artifact tests-shard-1). `-ResetLook` clears a saved look so later UI tests start from classic.
+- Rules that must always hold: classic stays the default and draws exactly today's screens; a missing era art never leaves a blank or broken view (every skin falls back to the cover, then to the plain look); all controls keep their ids so the transport works the same in every skin; covers keep their aspect (fit or fill, never warped); in Low Power Mode (and the coming Saver look) no skin animates or blurs, and no skin runs an animation while paused or in the background.
