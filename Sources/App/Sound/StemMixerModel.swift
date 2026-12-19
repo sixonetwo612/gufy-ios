@@ -31,6 +31,10 @@ final class StemMixerModel: ObservableObject {
     @Published var stageOn: Bool {
         didSet { if stageOn != oldValue { stageChanged() } }
     }
+    // Lean in to solo: turn toward a part and it gets louder (only with Stage on).
+    @Published var leanOn: Bool {
+        didSet { if leanOn != oldValue { stageChanged() } }
+    }
     @Published var stagePreset: StagePreset {
         didSet { if stagePreset != oldValue { stageChanged() } }
     }
@@ -93,18 +97,20 @@ final class StemMixerModel: ObservableObject {
             levels = .flat
             mobileData = false
             stageOn = false
+            leanOn = false
             stagePreset = .around
         } else {
             levels = settings.loadLevels()
             mobileData = settings.loadMobileData()
             stageOn = settings.loadStageOn()
+            leanOn = settings.loadStageLean()
             stagePreset = settings.loadStagePreset()
         }
         status = flat ? "Off" : "Getting the song's parts…"
         head.onYaw = { yaw in StemShared.shared.setHeadYaw(yaw) }
         if !isFake {
             StemShared.shared.setLevels(levels)
-            StemShared.shared.setStage(on: stageOn, layout: stagePreset.layout)
+            StemShared.shared.setStage(on: stageOn, layout: stagePreset.layout, lean: leanOn)
         }
         if stageOn { head.start() }
         engaged = !flat
@@ -129,11 +135,12 @@ final class StemMixerModel: ObservableObject {
     private func stageChanged() {
         if persists {
             settings.save(stageOn: stageOn)
+            settings.save(stageLean: leanOn)
             settings.save(stagePreset: stagePreset)
         }
         if stageOn { head.start() } else { head.stop() }
         if isFake { return }
-        StemShared.shared.setStage(on: stageOn, layout: stagePreset.layout)
+        StemShared.shared.setStage(on: stageOn, layout: stagePreset.layout, lean: leanOn)
         if stageOn { engaged = true }
         updateTapWanted()
         evaluate()

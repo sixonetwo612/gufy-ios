@@ -15,6 +15,7 @@ struct StemSharedState {
     var levels = StemLevels()
     var stageOn: Bool = false             // Stage (the band around the head) is on
     var stageLayout = StageLayout()
+    var stageLean: Bool = false           // Lean in to solo: the part you face gets louder
     var headYaw: Float = 0                // degrees, positive = head turned right (already smoothed)
     var window = StemMaskWindow()
 }
@@ -60,11 +61,12 @@ final class StemShared {
     }
 
     // Main thread: Stage on or off, and where each part stands.
-    func setStage(on: Bool, layout: StageLayout) {
+    func setStage(on: Bool, layout: StageLayout, lean: Bool) {
         let p = pointers
         os_unfair_lock_lock(p.lock)
         p.state.pointee.stageOn = on
         p.state.pointee.stageLayout = layout
+        p.state.pointee.stageLean = lean
         os_unfair_lock_unlock(p.lock)
     }
 
@@ -160,6 +162,7 @@ struct StemSettingsStore {
     static let mobileDataKey = "stems.mobileData"
     static let stageOnKey = "stems.stage.on"
     static let stageWideKey = "stems.stage.wide"
+    static let stageLeanKey = "stems.stage.lean"
 
     let defaults: UserDefaults
 
@@ -192,6 +195,14 @@ struct StemSettingsStore {
 
     func save(stageOn: Bool) {
         defaults.set(stageOn, forKey: Self.stageOnKey)
+    }
+
+    func loadStageLean() -> Bool {
+        return defaults.object(forKey: Self.stageLeanKey) as? Bool ?? false
+    }
+
+    func save(stageLean: Bool) {
+        defaults.set(stageLean, forKey: Self.stageLeanKey)
     }
 
     func loadStagePreset() -> StagePreset {
