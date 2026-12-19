@@ -113,8 +113,11 @@ final class HeadGestureTests: XCTestCase {
     }
 
     func testJitterIsIgnored() {
-        let s = (0..<250).map { i in
-            HeadSample(time: Double(i) / 25, pitch: i % 2 == 0 ? 1.5 : -1.5, yaw: i % 3 == 0 ? 1.5 : -1)
+        var s: [HeadSample] = []
+        for i in 0..<250 {
+            let pitch: Double = i % 2 == 0 ? 1.5 : -1.5
+            let yaw: Double = i % 3 == 0 ? 1.5 : -1.0
+            s.append(HeadSample(time: Double(i) / 25.0, pitch: pitch, yaw: yaw))
         }
         XCTAssertEqual(run(s), [])
     }
