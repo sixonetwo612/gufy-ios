@@ -31,6 +31,7 @@ struct CaseNowPlayingView: View {
                 .padding(.bottom, 8)
             }
             .foregroundStyle(CaseStyle.ink)
+            .frame(width: geo.size.width)
         }
         .background(CaseBackdrop(era: model.era))
         .skinSwapHold(model.actions.openSwap)
@@ -95,12 +96,13 @@ struct CaseNowPlayingView: View {
                         .foregroundStyle(CaseStyle.ink.opacity(0.8))
                     }
                 }
-                HStack {
-                    SkinLikeButton(model: model, tint: accent)
-                    Spacer()
+                // Transport stays centred; the heart sits at the left so the row never grows wider than the panel.
+                ZStack {
                     SkinTransport(model: model, tint: .white, playSize: 72)
-                    Spacer()
-                    Color.clear.frame(width: 44, height: 44)
+                    HStack {
+                        SkinLikeButton(model: model, tint: accent)
+                        Spacer()
+                    }
                 }
             }
             .padding(.horizontal, 16)

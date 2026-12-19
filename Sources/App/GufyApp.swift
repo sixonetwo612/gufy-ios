@@ -28,6 +28,12 @@ struct GufyApp: App {
 
     // The player needs the app model, so both are made together.
     init() {
+        // UI tests: -ResetLook puts the saved look back to Classic (a test that picked one must not leak it).
+        if ProcessInfo.processInfo.arguments.contains("-ResetLook") {
+            for key in [LookKeys.skin, LookKeys.skinFollowsEra, LookKeys.skinByEra] {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+        }
         let build = Bundle.main.object(forInfoDictionaryKey: "GufyCommit") as? String ?? ""
         RunMarker.appLaunched(build: build)
         DiagnosticsWatcher.shared.start()
