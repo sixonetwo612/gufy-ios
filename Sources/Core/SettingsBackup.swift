@@ -134,6 +134,7 @@ enum SettingsBackup {
         "np.sideways",
         "np.background",
         "np.lyricLine",
+        "head.gestures.on",
         "lock.fillScreen",
         "motion.inApp",
         "milk.preset",

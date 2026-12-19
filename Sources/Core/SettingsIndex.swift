@@ -96,6 +96,7 @@ enum SettingsIndex {
         SettingsEntry(id: "np.coverPulse", title: "Cover pulses on the beat", section: "Now Playing", words: "beat bounce pulse cover animation"),
         SettingsEntry(id: "np.upNextStrip", title: "Up next strip", section: "Now Playing", words: "queue next songs strip"),
         SettingsEntry(id: "np.controlHaptics", title: "Haptics on buttons", section: "Now Playing", words: "vibration vibrate tap feel buttons"),
+        SettingsEntry(id: "np.headGestures", title: "Nod to like, shake to skip", section: "Now Playing", words: "airpods head nod shake like skip gesture motion"),
         // Lyrics
         SettingsEntry(id: "lyrics.online", title: "Find lyrics online", section: "Lyrics", words: "words songs lrclib internet"),
         SettingsEntry(id: "lyrics.line", title: "Lyric line under the song", section: "Lyrics", words: "words now playing karaoke"),

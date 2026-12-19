@@ -80,6 +80,7 @@ struct SettingsView: View {
     @AppStorage(Batch8Keys.autoFavourites) private var autoFavourites = Batch8Keys.autoFavouritesDefault
     @AppStorage(Batch8Keys.keepRecent) private var keepRecent = Batch8Keys.keepRecentDefault
     @AppStorage(Batch8Keys.controlHaptics) private var controlHaptics = Batch8Keys.controlHapticsDefault
+    @AppStorage(HeadGestureRules.settingKey) private var headGestures = HeadGestureRules.defaultOn
     @Environment(\.dismiss) private var dismiss
     @State private var showSearch = false
 
@@ -577,10 +578,14 @@ struct SettingsView: View {
                         .accessibilityIdentifier("controlHapticsToggle")
                         .accessibilityHint("Gives a light tap when you press the player buttons.")
                         .id("np.controlHaptics")
+                    Toggle("Nod to like, shake to skip", isOn: $headGestures)
+                        .accessibilityIdentifier("headGesturesSwitch")
+                        .accessibilityHint("With AirPods: nod to like the song, shake your head to skip it.")
+                        .id("np.headGestures")
                 } header: {
                     Text("Now Playing")
                 } footer: {
-                    Text("The cover pulse follows the song's beat. The up next strip shows the next songs under the controls. Haptics on buttons gives a light tap when you press play, skip and the other player buttons.")
+                    Text("With AirPods: nod to like the song, shake your head to skip it. The cover pulse follows the song's beat. The up next strip shows the next songs under the controls. Haptics on buttons gives a light tap when you press play, skip and the other player buttons.")
                 }
 
                 Section {
