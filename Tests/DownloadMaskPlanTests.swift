@@ -52,4 +52,35 @@ final class DownloadMaskPlanTests: XCTestCase {
         gate.settingOn = false
         XCTAssertNil(job(["a"], gate: gate))
     }
+
+    // ---- MaskPace ----
+
+    private let t0 = Date(timeIntervalSince1970: 1_000_000)
+
+    func testPaceLeavesAGapBetweenSongs() {
+        var pace = MaskPace()
+        XCTAssertEqual(pace.wait(now: t0), 0)
+        pace.finished(.answered, now: t0)
+        XCTAssertEqual(pace.wait(now: t0), 2)
+        XCTAssertEqual(pace.wait(now: t0.addingTimeInterval(5)), 0)
+    }
+
+    func testPaceBacksOffWhenTheServerIsBusy() {
+        var pace = MaskPace()
+        var waits: [TimeInterval?] = []
+        for _ in 0..<7 {
+            pace.finished(.busy, now: t0)
+            waits.append(pace.wait(now: t0))
+        }
+        XCTAssertEqual(waits, [60, 120, 240, 480, 960, 1800, 1800])
+        pace.finished(.answered, now: t0)
+        pace.finished(.trouble, now: t0)
+        XCTAssertEqual(pace.wait(now: t0), 60)   // a good answer starts the count afresh
+    }
+
+    func testPaceStopsForGoodWhenRefused() {
+        var pace = MaskPace()
+        pace.finished(.refused, now: t0)
+        XCTAssertNil(pace.wait(now: t0.addingTimeInterval(1_000_000)))
+    }
 }

@@ -40,6 +40,32 @@ enum MasksFetchError: Error, Equatable {
     case notAllowed    // 403: the account may not use song analysis
 }
 
+// Why a song's parts (stem mixer, lean in) or voice (karaoke) could not be had from the Gufy server, in words for
+// the page.
+enum SongPartsTrouble {
+    static func words(for error: Error) -> String {
+        switch error {
+        case MasksFetchError.notReady: return "Your Gufy server hasn't analysed this song yet"
+        case MasksFetchError.notAllowed, GufyError.notAllowed: return "Your Gufy account can't use song analysis"
+        case GufyError.tooManyTries: return "Your Gufy server is too busy. Try again in a minute"
+        case GufyError.invalid: return "Your Gufy server refused the request"
+        case GufyError.server: return "Your Gufy server had a problem. Try again later"
+        case GufyError.signedOut: return "Sign in to your Gufy server in Settings"
+        default: return "Can't reach your Gufy server"
+        }
+    }
+
+    // How long to leave the server alone about this song after `error`, in seconds. Moving a slider asks again
+    // each time, so without this a refusal would be asked for over and over.
+    static func rest(after error: Error) -> TimeInterval {
+        switch error {
+        case GufyError.invalid, MasksFetchError.notAllowed, GufyError.notAllowed: return 600
+        case MasksFetchError.notReady, GufyError.tooManyTries: return 60
+        default: return 10
+        }
+    }
+}
+
 enum GufyError: Error, Equatable, LocalizedError {
     case wrongLogin
     case wrongInviteCode
@@ -363,12 +389,25 @@ actor GufyServerClient {
         }
     }
 
-    // GET /api/analysis/{hash}/masks/{rate} -> the whole song's masks (a GMB1 file, see MaskFile).
+    // The masks for a song at `rate`: the ones made for that rate, else the 48 kHz ones, which the server has for
+    // nearly every song (`StemRates.masks` turns them into `rate`). Throws like `masks`.
+    func songMasks(hash: String, rate: Int) async throws -> Data {
+        do {
+            return try await masks(hash: hash, rate: rate)
+        } catch MasksFetchError.notReady where rate != 48000 {
+            return try await masks(hash: hash, rate: 48000)
+        }
+    }
+
+    // GET /api/analysis/{hash}/masks/{rate}?from=0&to=4294967295 -> the whole song's masks (a GMB1 file, see
+    // MaskFile). The server wants both slice numbers (400 without them) and stops at the song's end by itself, so
+    // the largest number it takes means "to the end".
     // 404 -> MasksFetchError.notReady (the server has not made them for this song yet);
     // 403 -> MasksFetchError.notAllowed (the account lacks the analyse right); others GufyError.from(...).
     // The server has 44100, 48000, 88200 and 96000 only: ask for no other rate.
     func masks(hash: String, rate: Int) async throws -> Data {
-        let (status, data) = try await authorized("/api/analysis/\(hash)/masks/\(rate)", body: nil, method: "GET")
+        let (status, data) = try await authorized("/api/analysis/\(hash)/masks/\(rate)?from=0&to=\(UInt32.max)",
+                                                  body: nil, method: "GET")
         switch status {
         case 200: return data
         case 404: throw MasksFetchError.notReady

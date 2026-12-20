@@ -62,6 +62,8 @@ struct MaskFile: Sendable {
     private let data: Data
     private let blockStarts: [Int]
     private let blockLengths: [Int]
+    // Set when these masks were made for another rate and are worked out again block by block (see `fitted`).
+    private let converted: MaskRateChange?
 
     // Reads the header and block table. The blocks stay packed until `decodeBlock`.
     // Throws `.notMasks` for a wrong magic or a table that does not fit `data`.
@@ -103,6 +105,48 @@ struct MaskFile: Sendable {
         blockStarts = starts
         blockLengths = lengths
         self.data = Data(bytes)
+        converted = nil
+    }
+
+    // Masks for `rate` worked out from `source` (made for another rate). Its blocks are cut as the source's are.
+    private init(converting source: MaskFile, rate: Int, size: Int, hop: Int, frames: Int, totalSlices: Int) {
+        version = source.version
+        self.rate = rate
+        self.size = size
+        self.hop = hop
+        bins = size / 2 + 1
+        self.frames = frames
+        self.totalSlices = totalSlices
+        blockSlices = source.blockSlices
+        blocks = stride(from: 0, to: totalSlices, by: source.blockSlices).map {
+            (firstSlice: $0, sliceCount: min(source.blockSlices, totalSlices - $0))
+        }
+        blockStarts = []
+        blockLengths = []
+        data = Data()
+        converted = MaskRateChange(source: source, rate: rate, size: size, hop: hop)
+    }
+
+    // These masks for a song at `rate`: themselves when they were made for it, else worked out from the other
+    // rate's. The server has most songs at 48 kHz only, and a mask says "how much of this pitch at this moment
+    // is voice", which is the same question at any rate: only the grid of moments and pitches differs.
+    // `size` and `hop` are the transform the mixer uses at `rate`. Nil when the layout does not match, or when
+    // only a part of the song is here (its blocks must run from slice 0 to the end without a gap).
+    func fitted(to rate: Int, size: Int, hop: Int) -> MaskFile? {
+        guard rate > 0, size > 0, hop > 0, self.rate > 0, self.size > 0, self.hop > 0,
+              bins == self.size / 2 + 1 else { return nil }
+        if rate == self.rate { return size == self.size && hop == self.hop ? self : nil }
+        guard converted == nil, frames > 0, blockSlices > 0, totalSlices > 0 else { return nil }
+        var next = 0
+        for block in blocks {
+            guard block.firstSlice == next, block.sliceCount > 0 else { return nil }
+            next += block.sliceCount
+        }
+        guard next == totalSlices else { return nil }
+        let newFrames = Int((Double(frames) * Double(rate) / Double(self.rate)).rounded())
+        // The last window that still touches the song ends at most `size` frames after it.
+        let slices = (newFrames + size - 1) / hop + 1
+        return MaskFile(converting: self, rate: rate, size: size, hop: hop, frames: newFrames, totalSlices: slices)
     }
 
     // Which block in `blocks` holds `slice`, or nil.
@@ -119,6 +163,7 @@ struct MaskFile: Sendable {
         guard index >= 0, index < blocks.count else { throw MaskFileError.damaged }
         let first = blocks[index].firstSlice
         let count = blocks[index].sliceCount
+        if let converted { return try converted.block(firstSlice: first, sliceCount: count, bins: bins) }
         let start = blockStarts[index]
         let length = blockLengths[index]
         guard count >= 0, bins > 0, length >= 0, start + length <= data.count else { throw MaskFileError.damaged }
@@ -156,6 +201,84 @@ struct MaskFile: Sendable {
     // The slice whose window ends at song frame `frame`: frame / hop (for frame a multiple of hop).
     static func slice(endingAt frame: Int, hop: Int) -> Int {
         hop > 0 ? frame / hop : 0
+    }
+}
+
+// Works out masks for one rate from masks made for another: each wanted (moment, pitch) point is read from the
+// source grid, mixing the two nearest slices and the two nearest bins.
+// A class only so that MaskFile can hold one that itself holds a MaskFile. Nothing in it changes.
+private final class MaskRateChange: Sendable {
+    private let source: MaskFile
+    private let rate: Int
+    private let size: Int
+    private let hop: Int
+
+    init(source: MaskFile, rate: Int, size: Int, hop: Int) {
+        self.source = source
+        self.rate = rate
+        self.size = size
+        self.hop = hop
+    }
+
+    // Where the middle of wanted slice `s` falls among the source's slices. Slice s covers frames
+    // s * hop - size ..< s * hop, so its middle is at frame s * hop - size / 2.
+    private func sourceSlice(_ s: Int) -> Double {
+        let seconds = (Double(s * hop) - Double(size) / 2) / Double(rate)
+        let at = (seconds * Double(source.rate) + Double(source.size) / 2) / Double(source.hop)
+        return min(max(at, 0), Double(source.totalSlices - 1))
+    }
+
+    // Where the pitch of wanted bin `k` falls among the source's bins (above its top: the top bin).
+    private func sourceBin(_ k: Int) -> Double {
+        let hertz = Double(k) * Double(rate) / Double(size)
+        return min(hertz * Double(source.size) / Double(source.rate), Double(source.bins - 1))
+    }
+
+    func block(firstSlice: Int, sliceCount: Int, bins: Int) throws -> MaskBlock {
+        // The source blocks this stretch touches.
+        let lowest = Int(sourceSlice(firstSlice))
+        let highest = min(Int(sourceSlice(firstSlice + sliceCount - 1)) + 1, source.totalSlices - 1)
+        guard let from = source.blockIndex(forSlice: lowest), let to = source.blockIndex(forSlice: highest) else {
+            throw MaskFileError.damaged
+        }
+        let parts = try (from...to).map { try source.decodeBlock($0) }
+        func part(_ slice: Int) -> Int { (source.blockIndex(forSlice: slice) ?? from) - from }
+
+        let width = source.bins * 3
+        let binAt = (0..<bins).map { Int(sourceBin($0)) * 3 }
+        let binMix = (0..<bins).map { Float(sourceBin($0) - Double(Int(sourceBin($0)))) }
+        var rows = [UInt8](repeating: 0, count: sliceCount * bins * 3)
+        var power = [[Float]](repeating: [Float](repeating: 0, count: sliceCount), count: 4)
+        var mixed = [Float](repeating: 0, count: width + 3)   // one slice, between two source slices; 3 spare
+        for i in 0..<sliceCount {
+            let at = sourceSlice(firstSlice + i)
+            let a = Int(at), b = min(a + 1, source.totalSlices - 1)
+            let mix = Float(at - Double(a))
+            let partA = parts[part(a)], partB = parts[part(b)]
+            let rowA = a - partA.firstSlice, rowB = b - partB.firstSlice
+            partA.rows.withUnsafeBufferPointer { ra in
+                partB.rows.withUnsafeBufferPointer { rb in
+                    for n in 0..<width {
+                        let x = Float(ra[rowA * width + n])
+                        mixed[n] = x + (Float(rb[rowB * width + n]) - x) * mix
+                    }
+                }
+            }
+            // The top bin has no neighbour above: it stands in for it.
+            for n in 0..<3 { mixed[width + n] = mixed[width - 3 + n] }
+            let out = i * bins * 3
+            for k in 0..<bins {
+                for n in 0..<3 {
+                    let x = mixed[binAt[k] + n]
+                    rows[out + k * 3 + n] = UInt8(min(max(x + (mixed[binAt[k] + 3 + n] - x) * binMix[k] + 0.5, 0), 255))
+                }
+            }
+            for bus in 0..<4 {
+                let x = partA.power[bus][rowA]
+                power[bus][i] = x + (partB.power[bus][rowB] - x) * mix
+            }
+        }
+        return MaskBlock(firstSlice: firstSlice, sliceCount: sliceCount, bins: bins, rows: rows, power: power)
     }
 }
 

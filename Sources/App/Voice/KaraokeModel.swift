@@ -264,8 +264,8 @@ final class KaraokeModel: ObservableObject {
                 if live(gen) { status = "Your Gufy account can't use song analysis." }
                 return
             } catch {
-                if live(gen) { status = "Couldn't get the voice. Try again later." }
-                Log.shared.write("karaoke voice fetch failed")
+                if live(gen) { status = SongPartsTrouble.words(for: error) + "." }
+                Log.shared.write("karaoke voice fetch failed: \(SongPartsTrouble.words(for: error))")
                 return
             }
             guard live(gen) else { return }
@@ -277,7 +277,7 @@ final class KaraokeModel: ObservableObject {
                 return
             case .notYet:
                 if attempt >= KaraokeModel.retryDelays.count {
-                    status = "Try again later."
+                    status = "Your Gufy server is still separating the voice. Try again later."
                     return
                 }
                 status = "Your Gufy server is separating the voice…"
@@ -323,7 +323,7 @@ final class KaraokeModel: ObservableObject {
             if live(gen) { status = "Your Gufy account can't use song analysis." }
             return false
         } catch {
-            if live(gen) { status = "Couldn't get the voice. Try again later." }
+            if live(gen) { status = SongPartsTrouble.words(for: error) + "." }
             return false
         }
     }
@@ -400,7 +400,7 @@ final class KaraokeModel: ObservableObject {
     }
 
     // Finds where the voice sits against the song as this phone decodes it: a stretch where the voice
-    // sings is read from the song file and matched (VoiceLineUp). Up to 3 stretches are tried.
+    // sings is read from the song file and matched (VoiceLineUp). Up to 3 stretches decide together.
     private func findLag(_ file: VoiceFile, song: BlendSong) async -> LineUp {
         let window = VoiceLineUp.window
         let maxLag = VoiceLineUp.maxLag
@@ -409,6 +409,7 @@ final class KaraokeModel: ObservableObject {
         start = max(maxLag, min(start, file.frames - window - maxLag))
         let step = 3 * rate
         var sang = 0
+        var matches: [VoiceLineUp.Match] = []
         var k = 0
         while k < 10 && sang < 3 {
             let s = start + k * step
@@ -422,8 +423,13 @@ final class KaraokeModel: ObservableObject {
             sang += 1
             guard let piece = await SongReader.mono(file: song.file, start: s, frames: window) else { continue }
             if piece.rate != rate { return .wrongRate }
-            if let lag = VoiceLineUp.lag(song: piece.samples, voice: voiceFrames) { return .lag(lag) }
+            let match = await Task.detached(priority: .utility) {
+                VoiceLineUp.match(song: piece.samples, voice: voiceFrames)
+            }.value
+            if let match { matches.append(match) }
         }
-        return .none
+        // All together first; if one odd stretch spoils that, the first stretch that fits by itself.
+        let lag = VoiceLineUp.lag(of: matches) ?? matches.compactMap { VoiceLineUp.lag(of: [$0]) }.first
+        return lag.map { LineUp.lag($0) } ?? LineUp.none
     }
 }

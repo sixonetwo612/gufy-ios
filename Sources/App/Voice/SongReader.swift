@@ -13,7 +13,8 @@ enum SongReader {
     // `frames` frames starting at song frame `start`. Nil when the file cannot be read or is too short.
     static func mono(file: URL, start: Int, frames: Int) async -> Piece? {
         guard start >= 0, frames > 0 else { return nil }
-        let asset = AVURLAsset(url: file)
+        // Precise timing, as the player opens the file: without it a seek into some files lands beside the spot.
+        let asset = AVURLAsset(url: file, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         guard let track = try? await asset.loadTracks(withMediaType: .audio).first,
               let descriptions = try? await track.load(.formatDescriptions),
               let description = descriptions.first,
@@ -42,6 +43,7 @@ enum SongReader {
             var out = [Float]()
             out.reserveCapacity(frames)
             var scratch = [Float]()
+            var skip: Int?   // frames to pass over because the first buffer starts before `start`
             while out.count < frames, let buffer = output.copyNextSampleBuffer() {
                 guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
                 let bytes = CMBlockBufferGetDataLength(block)
@@ -54,7 +56,15 @@ enum SongReader {
                 }
                 if !copied { continue }
                 let n = count / channels
-                var i = 0
+                if skip == nil {
+                    // The first buffer says which frame it starts at. Later than asked: the gap is silence.
+                    let time = CMSampleBufferGetPresentationTimeStamp(buffer)
+                    let first = time.isNumeric ? Int((time.seconds * Double(rate)).rounded()) : start
+                    if first > start { out.append(contentsOf: repeatElement(0, count: min(first - start, frames))) }
+                    skip = max(start - first, 0)
+                }
+                var i = min(skip ?? 0, n)
+                skip = (skip ?? 0) - i
                 while i < n && out.count < frames {
                     var sum: Float = 0
                     var c = 0

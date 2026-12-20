@@ -123,6 +123,13 @@ enum StemRates {
         }
     }
 
+    // Reads a server answer as masks for a song at `rate` (worked out from another rate's masks when it holds
+    // those). Nil when it cannot be read or does not fit.
+    static func masks(_ data: Data, rate: Int) -> MaskFile? {
+        guard let layout = layout(rate: rate) else { return nil }
+        return (try? MaskFile(data: data))?.fitted(to: rate, size: layout.size, hop: layout.hop)
+    }
+
     // The mask slice for a song time: Int(t * rate) / hop.
     static func slice(atSeconds t: Double, rate: Int, hop: Int) -> Int {
         guard hop > 0, t.isFinite, t > 0 else { return 0 }

@@ -72,6 +72,8 @@ final class StemMixerModel: ObservableObject {
     private var file: MaskFile?
     private var readyKey: String?           // "identity|rate" of `file`
     private var taskKey: String?
+    // The last failed request: the same song is not asked for again before `until`.
+    private var trouble: (key: String, words: String, until: Date)?
     private var blocks: [Int: BlockMemory] = [:]    // decoded blocks by index (at most the playing one and the next)
     private var decoding = Set<Int>()
     private var focusIndex: Int?
@@ -155,6 +157,7 @@ final class StemMixerModel: ObservableObject {
     }
 
     func accountSignedIn() {
+        trouble = nil
         notAllowed = false
         if !isFake { evaluate() }
     }
@@ -259,6 +262,10 @@ final class StemMixerModel: ObservableObject {
             return
         }
         if task != nil && taskKey == key { return }
+        if let trouble = trouble, trouble.key == key, Date() < trouble.until {
+            status = trouble.words
+            return
+        }
         start(song: song, rate: info.rate, key: key)
     }
 
@@ -317,7 +324,7 @@ final class StemMixerModel: ObservableObject {
                 return
             }
             if notAllowed {
-                status = "Your Gufy account can't use this"
+                status = SongPartsTrouble.words(for: MasksFetchError.notAllowed)
                 return
             }
             await download(gen, hash: hash, rate: rate, key: key)
@@ -335,23 +342,19 @@ final class StemMixerModel: ObservableObject {
     private func download(_ gen: Int, hash: String, rate: Int, key: String) async {
         let data: Data
         do {
-            data = try await client.masks(hash: hash, rate: rate)
-        } catch MasksFetchError.notReady {
-            if live(gen) { status = "Not ready for this song yet" }
-            Log.shared.write("stems masks not ready")
-            return
-        } catch MasksFetchError.notAllowed {
-            notAllowed = true
-            if live(gen) { status = "Your Gufy account can't use this" }
-            return
+            data = try await client.songMasks(hash: hash, rate: rate)
         } catch {
-            if live(gen) { status = "Couldn't get the song's parts" }
-            Log.shared.write("stems fetch failed")
+            if case MasksFetchError.notAllowed = error { notAllowed = true }
+            guard live(gen) else { return }   // the song changed: this is an ended request, not trouble
+            let words = SongPartsTrouble.words(for: error)
+            status = words
+            trouble = (key: key, words: words, until: Date().addingTimeInterval(SongPartsTrouble.rest(after: error)))
+            Log.shared.write("stems fetch failed: \(words)")
             return
         }
         guard live(gen) else { return }
         // Only a file that parses is kept.
-        let parsed = await Task.detached(priority: .utility) { (try? MaskFile(data: data)) != nil }.value
+        let parsed = await Task.detached(priority: .utility) { StemRates.masks(data, rate: rate) != nil }.value
         guard parsed else {
             if live(gen) { status = "Couldn't get the song's parts" }
             Log.shared.write("stems masks unreadable")
@@ -364,10 +367,9 @@ final class StemMixerModel: ObservableObject {
 
     // Parses the masks, makes them the current song's and decodes the first blocks.
     private func install(_ data: Data, gen: Int, hash: String, rate: Int, key: String) async {
-        let parsed: MaskFile? = await Task.detached(priority: .utility) { try? MaskFile(data: data) }.value
+        let parsed: MaskFile? = await Task.detached(priority: .utility) { StemRates.masks(data, rate: rate) }.value
         guard live(gen) else { return }
-        guard let masks = parsed, masks.rate == rate, let layout = StemRates.layout(rate: rate),
-              masks.size == layout.size, masks.hop == layout.hop, masks.bins == layout.size / 2 + 1 else {
+        guard let masks = parsed else {
             // A broken file in the cache would fail every time: remove it so the next try downloads it again.
             store.remove(hash: hash, rate: rate)
             status = "Couldn't get the song's parts"
@@ -506,8 +508,8 @@ final class StemMixerModel: ObservableObject {
             guard StemFetchRule.decide(levelsFlat: self.flat, cached: false, network: self.app.network.state,
                                        mobileData: self.mobileData) == .download,
                   self.isSignedIn(), !self.notAllowed else { return }
-            guard let data = try? await self.client.masks(hash: found, rate: rate), self.live(gen) else { return }
-            let parsed = await Task.detached(priority: .utility) { (try? MaskFile(data: data)) != nil }.value
+            guard let data = try? await self.client.songMasks(hash: found, rate: rate), self.live(gen) else { return }
+            let parsed = await Task.detached(priority: .utility) { StemRates.masks(data, rate: rate) != nil }.value
             if parsed {
                 self.store.save(data, hash: found, rate: rate)
                 Log.shared.write("stems next song masks kept")
