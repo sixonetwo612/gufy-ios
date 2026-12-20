@@ -73,7 +73,9 @@ Test vectors (album, artist -> key, base):
       "alt_covers": [ASSET],
       "banner": { "scene": ASSET, "art": ASSET, "art_right": 0.0, "dark": 0.9 },
       "logo": { "still": ASSET, "motion": ASSET },
-      "era": { "title": "AftërLyfe", "image": ASSET }
+      "era": { "title": "AftërLyfe", "image": ASSET },
+      "pendant": ASSET,
+      "pieces": [{ "name": "Bell chain, 2021", "image": ASSET }]
     }
   ]
 }
@@ -90,6 +92,10 @@ ASSET:
 - `banner.scene` is the wide background, `banner.art` the transparent figure drawn over it,
   `art_right` its horizontal place (0 = right edge), `dark` the strength of the dark veil (0..1)
   behind text, as in the desktop's `banner.json`.
+- `pendant` and `pieces` (both optional) are pieces of the era's jewellery: transparent PNGs. The pendant also
+  hangs in the Chain header and the Wheel look. Chain's album page shows a "Pieces from this era" strip
+  (the pendant first, then `pieces`) once there are two different pictures; `name` may be missing.
+  Older manifests simply lack both fields.
 
 ## Server endpoints (gufy_server)
 

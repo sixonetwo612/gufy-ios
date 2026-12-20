@@ -15,6 +15,7 @@ struct ChainAlbumView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     header(accent: accent)
+                    piecesStrip
                     VStack(spacing: 0) {
                         ForEach(Array(model.tracks.enumerated()), id: \.element.id) { i, song in
                             ChainHairline()
@@ -86,5 +87,52 @@ struct ChainAlbumView: View {
             .padding(.trailing, 24)
             .padding(.top, 76)
         }
+    }
+
+    // "Pieces from this era": the era's jewellery as bare stills. Draws nothing (no gap) when there are none.
+    @ViewBuilder
+    private var piecesStrip: some View {
+        let pieces = model.era.art?.strip ?? []
+        if !pieces.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Pieces from this era")
+                    .font(ChainStyle.font(15, .medium))
+                    .foregroundStyle(.white)
+                    .padding(.leading, 24)
+                    .accessibilityAddTraits(.isHeader)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(Array(pieces.enumerated()), id: \.offset) { i, piece in
+                            pieceItem(piece, index: i)
+                        }
+                    }
+                }
+                .contentMargins(.horizontal, 24, for: .scrollContent)
+            }
+            .padding(.top, 24)
+            .padding(.bottom, 16)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("chainPieces")
+        }
+    }
+
+    private func pieceItem(_ piece: ArtPiece, index: Int) -> some View {
+        VStack(spacing: 8) {
+            ArtAssetView(asset: piece.image, source: ArtStore.shared, contentMode: .fit) { Color.clear }
+                .frame(width: 76, height: 76)
+            if let name = piece.name {
+                Text(name)
+                    .font(ChainStyle.font(11))
+                    .foregroundStyle(.white.opacity(0.72))
+                    .lineSpacing(3)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .frame(width: 76)
+            }
+        }
+        .frame(width: 76, alignment: .top)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(piece.name ?? "Piece \(index + 1)")
+        .accessibilityIdentifier("chainPiece.\(index)")
     }
 }

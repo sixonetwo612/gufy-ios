@@ -5,7 +5,9 @@ import Foundation
 //   Fake album 1 (Aurora Vale, Glass Coast): everything. Colours: moving cover orange/magenta (square),
 //     banner scene blue/teal (16:9), figure yellow (right half see-through), name logo pink (4:1) and a
 //     white moving logo, era picture purple, two alternate covers green and red, pendant (silver ring, teal
-//     diamond charm, transparent, 2:3).
+//     diamond charm, transparent, 2:3) and two more pieces for the Chain "Pieces from this era" strip
+//     ("Ring chain, 2022": smaller, orange charm; and one with no name: larger, pink charm). The pendant is named
+//     "Teal charm, 2021" in the strip.
 //   Fake album 0 (Aurora Vale, Night Orchard): only a still name logo (green, 4:1), no banner.
 enum ArtFakeFixtures {
     static let fullAlbumIndex = 1
@@ -55,6 +57,8 @@ enum ArtFakeFixtures {
         let altGreen = keep(try ArtFixtureMaker.still(in: folder, w: 200, h: 200, color: RGB(r: 40, g: 200, b: 60)))
         let altRed = keep(try ArtFixtureMaker.still(in: folder, w: 200, h: 200, color: RGB(r: 230, g: 40, b: 40)))
         let pendant = keep(try ArtFixtureMaker.pendant(in: folder, w: 128))
+        let ringChain = keep(try ArtFixtureMaker.pendant(in: folder, w: 96, charm: RGB(r: 240, g: 140, b: 30)))
+        let pinkPiece = keep(try ArtFixtureMaker.pendant(in: folder, w: 160, charm: RGB(r: 240, g: 70, b: 160)))
         let greenLogo = keep(try ArtFixtureMaker.still(in: folder, w: 320, h: 80, color: RGB(r: 40, g: 220, b: 90)))
 
         func entry(_ index: Int, _ build: (String, String) -> ArtAlbum) -> ArtAlbum {
@@ -73,6 +77,9 @@ enum ArtFakeFixtures {
             a.logo = ArtLogo(still: logoStill, motion: logoMotion)
             a.era = ArtEra(title: "Fake era", image: era)
             a.pendant = pendant   // silver ring with a teal charm (transparent), for the Chain and Wheel looks
+            a.pieces = [ArtPiece(name: "Teal charm, 2021", image: pendant),
+                        ArtPiece(name: "Ring chain, 2022", image: ringChain),
+                        ArtPiece(name: nil, image: pinkPiece)]
             return a
         }
         let logoOnly = entry(logoOnlyAlbumIndex) { title, artist in
