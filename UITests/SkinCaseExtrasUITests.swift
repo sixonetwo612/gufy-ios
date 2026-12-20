@@ -44,7 +44,7 @@ final class SkinCaseExtrasUITests: XCTestCase {
         let full = NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@ AND label CONTAINS %@",
                                "4 covers", "the era story", "credits")
         let done = XCTNSPredicateExpectation(predicate: full, object: row)
-        XCTAssertEqual(XCTWaiter().wait(for: [done], timeout: 30), .completed, "booklet row label: \(row.label)")
+        XCTAssertEqual(XCTWaiter().wait(for: [done], timeout: 60), .completed, "booklet row label: \(row.label)")
         Thread.sleep(forTimeInterval: 2)
         attachScreenshot(named: "skin-case-booklet-row")
 

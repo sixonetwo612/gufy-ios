@@ -428,6 +428,7 @@ private struct SkinSwapHold: ViewModifier {
         content
             .contentShape(Rectangle())
             .onLongPressGesture(minimumDuration: 0.5) { if !thumbnail { open() } }
+            .accessibilityElement(children: .contain)  // without this the id below replaces every child's own id
             .accessibilityIdentifier("nowPlayingBackground")
             .accessibilityAction(named: "Change look") { if !thumbnail { open() } }
     }

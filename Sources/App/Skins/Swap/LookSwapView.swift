@@ -134,9 +134,10 @@ struct LookSwapView: View {
             }
         } else {
             HStack(spacing: 8) {
+                // The short label keeps its full size; the long one takes the rest and shrinks a little.
                 switchCapsule("Look follows the era", id: "swapFollowEra", isOn: follow, tint: tint)
-                    .layoutPriority(1)
                 switchCapsule("Shuffle looks", id: "swapShuffle", isOn: shuffle, tint: tint)
+                    .fixedSize(horizontal: true, vertical: false)
             }
         }
     }
@@ -144,11 +145,11 @@ struct LookSwapView: View {
     // One glass capsule: the words on the left, a small real switch on the right.
     // Tapping the words flips the switch too, so the whole capsule is a big enough target.
     private func switchCapsule(_ title: String, id: String, isOn: Binding<Bool>, tint: Color) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             Text(title)
-                .font(.system(size: 15, weight: .medium))
+                .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(.white)
-                .lineLimit(1).minimumScaleFactor(0.8)
+                .lineLimit(1).minimumScaleFactor(0.65)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
                 .onTapGesture { isOn.wrappedValue.toggle() }
@@ -156,8 +157,8 @@ struct LookSwapView: View {
             Toggle(title, isOn: isOn)
                 .labelsHidden()
                 .tint(tint)
-                .scaleEffect(0.8)
-                .frame(width: 41, height: 31)
+                .scaleEffect(0.75)
+                .frame(width: 48, height: 31)
                 .accessibilityIdentifier(id)
         }
         .padding(.leading, 12).padding(.trailing, 8)

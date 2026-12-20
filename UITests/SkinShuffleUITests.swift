@@ -114,6 +114,8 @@ final class SkinShuffleUITests: XCTestCase {
         XCTAssertTrue(follow.isHittable)
         XCTAssertTrue(shuffle.isHittable)
         XCTAssertFalse(follow.frame.intersects(shuffle.frame), "the two switches must not overlap")
+        // The words "Shuffle looks" sit between the two switches; without them the gap is only about 35 pt.
+        XCTAssertGreaterThan(shuffle.frame.minX - follow.frame.maxX, 90, "the Shuffle looks label is squeezed out")
 
         // Shuffle on: the look changes at once and the pager follows, so the counter moves.
         flip(shuffle, to: "1")
