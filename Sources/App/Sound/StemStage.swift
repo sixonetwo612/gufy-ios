@@ -12,6 +12,7 @@ struct StemSharedState {
     var token: Int = 0                    // the item that gets the mixer (0 = none)
     var ready: Bool = false               // true once masks for that item are in `window`
     var rate: Int = 0                     // the sample rate the masks are for
+    var offsetSeconds: Double = 0         // song time = item time + this (after a blend or a gapless join)
     var levels = StemLevels()
     var stageOn: Bool = false             // Stage (the band around the head) is on
     var stageLayout = StageLayout()
@@ -42,10 +43,11 @@ final class StemShared {
     }
 
     // Main thread: which item gets the mixer. Always forgets the old masks (they were another song's).
-    func setItem(token: Int) {
+    func setItem(token: Int, offsetSeconds: Double = 0) {
         let p = pointers
         os_unfair_lock_lock(p.lock)
         p.state.pointee.token = token
+        p.state.pointee.offsetSeconds = offsetSeconds
         p.state.pointee.ready = false
         p.state.pointee.rate = 0
         p.state.pointee.window = StemMaskWindow()

@@ -202,6 +202,13 @@ struct MaskFile: Sendable {
     static func slice(endingAt frame: Int, hop: Int) -> Int {
         hop > 0 ? frame / hop : 0
     }
+
+    // The same for a frame that is not a multiple of hop: the nearest slice (at most half a hop, 6 ms, off), or -1
+    // before the song. Examples: (1024, 512) is 2; (1279, 512) is 2; (1280, 512) is 3; (-300, 512) is -1.
+    static func nearestSlice(endingAt frame: Int, hop: Int) -> Int {
+        guard hop > 0, frame >= 0 else { return -1 }
+        return (frame + hop / 2) / hop
+    }
 }
 
 // Works out masks for one rate from masks made for another: each wanted (moment, pitch) point is read from the
@@ -323,10 +330,20 @@ struct StemMaskWindow {
     var bins: Int = 0
     var current = StemMaskSpan()
     var next = StemMaskSpan()
+    // Slices before this one have no row: after a blend or a gapless join the item starts with two songs mixed
+    // together, and this song's masks do not fit that part, so it plays unchanged.
+    var firstAllowed = 0
+
+    // The first slice whose whole window (`size` frames, ending on frame slice * hop) lies at or after `frame`.
+    // Examples: (0, 2048, 512) is 0; (1, 2048, 512) is 5; (5120, 2048, 512) is 14.
+    static func firstSlice(notBefore frame: Int, size: Int, hop: Int) -> Int {
+        guard frame > 0, hop > 0 else { return 0 }
+        return (frame + size + hop - 1) / hop
+    }
 
     // The `bins * 3` bytes for `slice`, or nil when neither span holds it (or `bins` does not match).
     func row(slice: Int, bins wanted: Int) -> UnsafePointer<UInt8>? {
-        guard wanted == bins, wanted > 0 else { return nil }
+        guard wanted == bins, wanted > 0, slice >= firstAllowed else { return nil }
         // No array here: this runs on the audio thread.
         if let rows = current.rows, slice >= current.firstSlice, slice < current.firstSlice + current.sliceCount {
             return rows + (slice - current.firstSlice) * bins * 3
@@ -369,7 +386,8 @@ struct StemProcessor {
     private let outIm: UnsafeMutablePointer<Float>
     // Counters: [0] ring position (oldest input), [1] next output slot in acc, [2] frames since reset,
     // [3] frames-since-reset from which the overlap-add is complete (Int.max = not yet),
-    // [4] song frame expected next, [5] 1 once [4] has been set.
+    // [4] song frame expected next, [5] 1 once [4] has been set, [6] frames left of the fade from the direct
+    // sound to the delayed one.
     private let state: UnsafeMutablePointer<Int>
     // Stage tables: per stem (voice, drums, bass, other) four arrays of `bins` floats (left re/im, right re/im),
     // at offset (stem * 4 + part) * bins.
@@ -400,8 +418,8 @@ struct StemProcessor {
         inRe = make(); inIm = make()
         specRe = make(); specIm = make()
         outRe = make(); outIm = make()
-        state = UnsafeMutablePointer<Int>.allocate(capacity: 6)
-        state.initialize(repeating: 0, count: 6)
+        state = UnsafeMutablePointer<Int>.allocate(capacity: 7)
+        state.initialize(repeating: 0, count: 7)
         stageTable = UnsafeMutablePointer<Float>.allocate(capacity: 16 * (size / 2 + 1))
         stageTable.initialize(repeating: 0, count: 16 * (size / 2 + 1))
         stageCache = UnsafeMutablePointer<Double>.allocate(capacity: 6)
@@ -433,6 +451,34 @@ struct StemProcessor {
         accR.update(repeating: 0, count: size)
         state[2] = 0
         state[3] = Int.max
+        state[6] = 0
+    }
+
+    // True once the last `size` frames of the song are in memory, so `process` can start without a hole.
+    var filled: Bool { state[2] >= size }
+    private var entryFrames: Int { size / 2 }
+
+    // The mixer is not in use: remembers the sound and leaves it alone. When `process` then takes over it has the
+    // last moment of the song and fades over to it, instead of starting with `latency` frames of silence.
+    func feed(left: UnsafePointer<Float>, right: UnsafePointer<Float>, frames: Int, songFrame: Int) {
+        guard frames > 0, size > 0 else { return }
+        if state[3] != Int.max || state[6] != 0 || (state[5] == 1 && state[4] != songFrame) { reset() }
+        var pos = state[0]
+        for i in 0..<frames {
+            ringL[pos] = left[i]
+            ringR[pos] = right[i]
+            pos = pos + 1 >= size ? 0 : pos + 1
+        }
+        state[0] = pos
+        state[1] = (state[1] + frames) % size
+        state[2] = min(state[2] + frames, size)
+        state[4] = songFrame + frames
+        state[5] = 1
+    }
+
+    // Call right before the first `process` after `feed`: the direct sound fades into the delayed one.
+    func fadeFromDirect() {
+        state[6] = entryFrames
     }
 
     private func stageAngle(_ a: (Float, Float, Float, Float), _ s: Int) -> Float {
@@ -505,8 +551,8 @@ struct StemProcessor {
     }
 
     // One window: the last `size` input frames, scaled bin by bin, added into the output sums.
-    // `end` is the song frame the window ends on.
-    private func runWindow(end: Int, levels: StemLevels, window mask: StemMaskWindow, stage: StageInput) {
+    // `slice` is the mask slice that belongs to it.
+    private func runWindow(slice: Int, levels: StemLevels, window mask: StemMaskWindow, stage: StageInput) {
         guard let forward, let inverse else { return }
         let ringPos = state[0]
         for n in 0..<size {
@@ -516,7 +562,7 @@ struct StemProcessor {
             inIm[n] = ringR[at] * window[n]
         }
         vDSP_DFT_Execute(forward, inRe, inIm, specRe, specIm)
-        let row = mask.row(slice: MaskFile.slice(endingAt: end, hop: hop), bins: bins)
+        let row = mask.row(slice: slice, bins: bins)
         if stage.on, let row {
             placeStems(row: row, levels: levels, stage: stage)
         } else if let row {
@@ -549,29 +595,41 @@ struct StemProcessor {
     // frames that are multiples of `hop`, so the window ending at frame `s * hop` uses mask slice `s`.
     // `stage` (StemStageMath.swift): when on, each stem is placed around the head; when off, this is
     // today's path bit for bit.
+    // `maskOffset`: after a blend or a gapless join the player counts from the start of the joined file, not of the
+    // song: `songFrame` is then the file's frame and this is what to add to find the song's. It becomes known while
+    // the item already runs, so it only picks the mask slice and never moves the windows (that would be a click).
     func process(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, frames: Int,
-                 songFrame: Int, levels: StemLevels, window mask: StemMaskWindow, stage: StageInput = .off) {
+                 songFrame: Int, maskOffset: Int = 0, levels: StemLevels, window mask: StemMaskWindow,
+                 stage: StageInput = .off) {
         guard frames > 0, size > 0, hop > 0 else { return }
         if state[5] == 1 && state[4] != songFrame { reset() }
         for i in 0..<frames {
             let frame = songFrame + i
             // A window ends here: all `size` frames before this one are new enough to use.
             if frame % hop == 0 && state[2] >= size {
-                runWindow(end: frame, levels: levels, window: mask, stage: stage)
+                runWindow(slice: MaskFile.nearestSlice(endingAt: frame + maskOffset, hop: hop), levels: levels, window: mask, stage: stage)
                 if state[3] == Int.max { state[3] = state[2] + size - hop }
             }
             let pos = state[0]
             let slot = state[1]
             let dryL = ringL[pos]
             let dryR = ringR[pos]
-            ringL[pos] = left[i]
-            ringR[pos] = right[i]
+            let directL = left[i]
+            let directR = right[i]
+            ringL[pos] = directL
+            ringR[pos] = directR
             if state[2] >= state[3] {
                 left[i] = accL[slot]
                 right[i] = accR[slot]
             } else {
                 left[i] = dryL
                 right[i] = dryR
+            }
+            if state[6] > 0 {
+                let direct = Float(state[6]) / Float(entryFrames)
+                left[i] += (directL - left[i]) * direct
+                right[i] += (directR - right[i]) * direct
+                state[6] -= 1
             }
             accL[slot] = 0
             accR[slot] = 0

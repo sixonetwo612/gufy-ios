@@ -60,7 +60,8 @@ final class StemMixerModel: ObservableObject {
 
     // The item playing now (PlayerModel's number) and what the taps told us about each item.
     private var currentToken: Int?
-    private var blendItem = false           // an AutoMix blend item (two songs): no mixer there
+    private var itemOffset = 0.0            // song time = item time + this (not 0 after a blend or a gapless join)
+    private var songStartsAt = 0.0          // the second of the song from which it plays alone (after the blend)
     private var tapInfo: [Int: (rate: Int, channels: Int, active: Bool)] = [:]
     private var loadedToken: Int?
     private var loadedIdentity: String?
@@ -189,16 +190,17 @@ final class StemMixerModel: ObservableObject {
 
     // MARK: what the player tells us (no timers)
 
-    // Same call as KaraokeModel.itemChanged. A blend item (offset or notBefore not zero) holds two songs, so the
-    // masks of one song do not fit it: no mixer there. `elapsed` is where the song is now.
+    // Same call as KaraokeModel.itemChanged. An item made by AutoMix or a gapless join starts with two songs mixed
+    // together: that part plays unchanged (the masks fit one song only), the song after it gets the mixer.
     func itemChanged(token: Int?, offset: Double, notBefore: Double) {
         currentToken = token
-        blendItem = offset != 0 || notBefore != 0
+        itemOffset = offset
+        songStartsAt = notBefore > 0 ? max(0, notBefore + offset) : 0
         if isFake { return }
         let identity = token == nil ? nil : player?.currentSong?.identity
         if token != loadedToken || identity != loadedIdentity {
             cancelWork()
-            dropMasks(shareToken: blendItem ? 0 : (token ?? 0))
+            dropMasks(shareToken: token ?? 0)
             loadedToken = token
             loadedIdentity = identity
             engaged = !flat
@@ -222,6 +224,14 @@ final class StemMixerModel: ObservableObject {
         refreshWindow()
     }
 
+    // How late (in seconds of the song) this item's sound comes out because it runs through the mixer, 0 when it
+    // does not. The hand-over into a blend waits this long with its fade: both players are late by it.
+    func delay(ofItem token: Int) -> Double {
+        guard !isFake, !flat, let info = tapInfo[token], info.active, info.channels == 2,
+              let layout = StemRates.layout(rate: info.rate) else { return 0 }
+        return Double(layout.size) / Double(info.rate)
+    }
+
     // MARK: deciding what to do
 
     private func evaluate() {
@@ -234,10 +244,6 @@ final class StemMixerModel: ObservableObject {
         }
         guard let token = currentToken else {
             status = "Getting the song's parts…"
-            return
-        }
-        if blendItem {
-            status = "Paused while two songs blend"
             return
         }
         guard let song = player?.currentSong else {
@@ -455,7 +461,10 @@ final class StemMixerModel: ObservableObject {
             player?.setStemMark(atSongSeconds: nil)
             return
         }
-        let window = StemMaskWindow(bins: masks.bins, current: span(blocks[playing]), next: span(blocks[playing + 1]))
+        let alone = StemMaskWindow.firstSlice(notBefore: Int((songStartsAt * Double(masks.rate)).rounded()),
+                                              size: masks.size, hop: masks.hop)
+        let window = StemMaskWindow(bins: masks.bins, current: span(blocks[playing]), next: span(blocks[playing + 1]),
+                                    firstAllowed: alone)
         StemShared.shared.setWindow(window, rate: masks.rate)
         // setWindow returned: the audio thread no longer holds the old pointers.
         freeBlocks(except: [playing, playing + 1])
@@ -483,7 +492,7 @@ final class StemMixerModel: ObservableObject {
 
     // Takes the masks away from the taps, then frees them.
     private func dropMasks(shareToken: Int) {
-        StemShared.shared.setItem(token: shareToken)   // clears the window; the taps stop reading it
+        StemShared.shared.setItem(token: shareToken, offsetSeconds: itemOffset)   // clears the window; the taps stop reading it
         freeBlocks(except: [])
         decoding.removeAll()
         file = nil

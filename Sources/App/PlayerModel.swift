@@ -139,6 +139,7 @@ final class PlayerModel: ObservableObject {
         let offset: Double             // add to the item's time to get the incoming song's own time
         let incomingFrom: Double       // the earliest second of the incoming song the item holds
         let outgoingEnd: Double        // seconds into the outgoing song where it stops
+        let flat: URL?                 // the one file it plays (nil: the two-part composition)
         let files: [URL]               // the files this blend plays from (kept until it is over)
         let nextID: Int                // the queue place of the song the blend leads into
         let stopAt: Double             // where the outgoing song hands over, in its own item time
@@ -157,7 +158,7 @@ final class PlayerModel: ObservableObject {
             refreshMixCountdown()
         }
     }
-    private var activeBlend: (token: Int, offset: Double, incomingFrom: Double, files: [URL])? {
+    private var activeBlend: (token: Int, offset: Double, incomingFrom: Double, files: [URL], flat: URL?)? {
         didSet {
             if activeBlend == nil, blendWindow != nil { blendWindow = nil }
             refreshBlendGuard()
@@ -699,7 +700,9 @@ final class PlayerModel: ObservableObject {
             offset = active.offset
             notBefore = active.incomingFrom - active.offset
         }
-        karaoke.itemChanged(token: token, offset: offset, notBefore: notBefore)
+        // The file that plays, when it is not the song's own (a blend or a gapless join with the song after it).
+        let playing = activeBlend?.token == token ? activeBlend?.flat : nil
+        karaoke.itemChanged(token: token, offset: offset, notBefore: notBefore, playing: playing)
         AppServices.stem?.itemChanged(token: token, offset: offset, notBefore: notBefore)
     }
 
@@ -1033,7 +1036,7 @@ final class PlayerModel: ObservableObject {
         clearMixNow()
         resetNextMixStyle()      // "Next mix style" was for the blend that has just played (or been dropped)
         if wasBlend, let queued = queuedBlend {
-            activeBlend = (queued.token, queued.offset, queued.incomingFrom, queued.files)
+            activeBlend = (queued.token, queued.offset, queued.incomingFrom, queued.files, queued.flat)
             queuedBlend = nil
             activeIsGapless = queued.gapless
             if queued.gapless {
@@ -2041,6 +2044,8 @@ final class PlayerModel: ObservableObject {
         // Preferred: one flat file (blend, then the rest of the song) written off the main thread, played as a
         // plain item. If that fails (disk full, unreadable file) the two-part composition is used instead.
         var flatURL: URL?
+        // Song time minus item time. The flat file knows it to the frame.
+        var songOffset = splice.incomingOffset
         let asset: AVAsset
         let wrote = Date()
         do {
@@ -2052,6 +2057,7 @@ final class PlayerModel: ObservableObject {
                 return try FlatBlendFile.make(blend: blendFile, incoming: incomingFile, splice: splice, folder: folder)
             }
             flatURL = result.url
+            songOffset = result.songOffset
             blendInFlight = [made.file, result.url]
             refreshBlendGuard()
             let flatMs = Int(Date().timeIntervalSince(wrote) * 1000)
@@ -2073,6 +2079,7 @@ final class PlayerModel: ObservableObject {
             Log.shared.write("\(tag) flat file failed (\(type(of: error))), using composition")
             if let url = flatURL { try? FileManager.default.removeItem(at: url) }
             flatURL = nil
+            songOffset = splice.incomingOffset
             blendInFlight = [made.file]
             refreshBlendGuard()
             do {
@@ -2129,8 +2136,8 @@ final class PlayerModel: ObservableObject {
             if reason == "late", !gapless, mixNow != nil { mixNowFallback(reason: "late") }
             return
         }
-        queuedBlend = AppliedBlend(token: registered.token, outgoing: outItem, offset: splice.incomingOffset,
-                                   incomingFrom: splice.incomingFrom, outgoingEnd: splice.outgoingEnd, files: blendFiles,
+        queuedBlend = AppliedBlend(token: registered.token, outgoing: outItem, offset: songOffset,
+                                   incomingFrom: splice.incomingFrom, outgoingEnd: splice.outgoingEnd, flat: flatURL, files: blendFiles,
                                    nextID: nextID, stopAt: stopAt, blendSeconds: splice.blendSeconds,
                                    gapless: gapless, cutOutMs: cut?.cutOutMs ?? 0, cutInMs: cut?.cutInMs ?? 0)
         armed = Armed(spare: spare, item: blendItem, plannedHost: nil, task: nil)
@@ -2373,6 +2380,14 @@ final class PlayerModel: ObservableObject {
                 }
                 armed?.needsPreroll = true
                 continue
+            }
+            // With the stem mixer in use both players' sound comes out a moment late: the old one still has the last
+            // of its part to play, and the new one is silent until then.
+            let mixerDelay = AppServices.stem?.delay(ofItem: queued.token) ?? 0
+            if mixerDelay > 0 {
+                let until = planned + PlaybackSpeed.wallSeconds(mixerDelay, speed: PlaybackSpeed.chosen())
+                try? await Task.sleep(for: .seconds(max(0, until - hostNow())), tolerance: .zero)
+                guard alive() else { return }
             }
             // 5. Crossfade from the old song to the spare. The volumes follow the clock, so a late step
             // just jumps further and the fade still ends about 30 ms after it began.
