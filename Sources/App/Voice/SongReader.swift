@@ -10,6 +10,10 @@ enum SongReader {
         let rate: Int
     }
 
+    // Frames read before the wanted ones and thrown away: after a jump into an MP3 or AAC file the first packets
+    // do not decode right, because they lean on the ones before them.
+    private static let leadIn = 8192
+
     // `frames` frames starting at song frame `start`. Nil when the file cannot be read or is too short.
     static func mono(file: URL, start: Int, frames: Int) async -> Piece? {
         guard start >= 0, frames > 0 else { return nil }
@@ -37,13 +41,15 @@ enum SongReader {
             output.alwaysCopiesSampleData = false
             guard reader.canAdd(output) else { return nil }
             reader.add(output)
-            reader.timeRange = CMTimeRange(start: CMTime(value: CMTimeValue(start), timescale: CMTimeScale(rate)),
-                                           duration: CMTime(value: CMTimeValue(frames), timescale: CMTimeScale(rate)))
+            let from = max(0, start - leadIn)
+            reader.timeRange = CMTimeRange(start: CMTime(value: CMTimeValue(from), timescale: CMTimeScale(rate)),
+                                           duration: CMTime(value: CMTimeValue(start - from + frames),
+                                                            timescale: CMTimeScale(rate)))
             guard reader.startReading() else { return nil }
             var out = [Float]()
             out.reserveCapacity(frames)
             var scratch = [Float]()
-            var skip: Int?   // frames to pass over because the first buffer starts before `start`
+            var skip: Int?   // frames still to pass over before `start`
             while out.count < frames, let buffer = output.copyNextSampleBuffer() {
                 guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
                 let bytes = CMBlockBufferGetDataLength(block)
@@ -59,7 +65,7 @@ enum SongReader {
                 if skip == nil {
                     // The first buffer says which frame it starts at. Later than asked: the gap is silence.
                     let time = CMSampleBufferGetPresentationTimeStamp(buffer)
-                    let first = time.isNumeric ? Int((time.seconds * Double(rate)).rounded()) : start
+                    let first = time.isNumeric ? Int((time.seconds * Double(rate)).rounded()) : from
                     if first > start { out.append(contentsOf: repeatElement(0, count: min(first - start, frames))) }
                     skip = max(start - first, 0)
                 }

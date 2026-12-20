@@ -102,9 +102,11 @@ final class SongReaderTests: XCTestCase {
             let start = Int(at * 44100)
             let piece = await SongReader.mono(file: url, start: start, frames: 16_384)
             let found = piece.flatMap { offset(of: $0.samples, in: song, start: start) }
-            let old = offset(of: try await decode(url, exact: false, from: start, frames: 16_384), in: song, start: start)
+            let before = try await decode(url, exact: false, from: start, frames: 16_384)
+            let old = offset(of: before, in: song, start: start)
+            let oldEnd = offset(of: Array(before.suffix(8192)), in: song, start: start + before.count - min(before.count, 8192))
             print("SONGREADER|file=\(label)|at=\(at)|read=\(piece != nil)|offset=\(found.map(String.init) ?? "nowhere")"
-                + "|old=\(old.map(String.init) ?? "nowhere")")
+                + "|old=\(old.map(String.init) ?? "nowhere")|oldEnd=\(oldEnd.map(String.init) ?? "nowhere")")
             XCTAssertEqual(found, 0, "\(label) at \(at) s")
         }
     }
