@@ -1,5 +1,6 @@
 import XCTest
 import AVFoundation
+import Synchronization
 @testable import GufyPlayer
 
 // What really comes out of the app's own audio tap, for a song that is reached through a joined file (AutoMix or a
@@ -15,6 +16,9 @@ final class TapSoundTests: XCTestCase {
     private var blendSound: [Float] = []     // the joined file's own sound
 
     override func setUpWithError() throws {
+        // Other tests share this app's one equalizer and crossfeed and may have left them on.
+        EQShared.shared.publish(filters: [], preampDB: 0)
+        crossfeedAmountBits.store(Float(0).bitPattern, ordering: .relaxed)
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("tapsound-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var x: UInt32 = 7
