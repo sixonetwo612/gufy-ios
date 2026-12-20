@@ -8,9 +8,9 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
 - Karaoke: SongReader jumped to the wrong place in FLAC (thousands of frames off) and some MP3s, so the voice never lined up. Now opened with exact timing, with a lead-in read and dropped. Pinned by Tests/SongReaderTests.swift. Line-up search widened from 48 to 2400 frames for MP3s without a Xing/LAME header (529 frames apart from the server's decode).
 - Clearer messages for refused, too busy, not analysed yet, not signed in, no connection.
 - CI: full run 50579014484 (09114c7) green on all 4 shards, attempt 2 (attempt 1: Apple's Metal Toolchain download failed before any test; main already tolerates that, 3b58394). All 23 SongReader spots at offset 0.
-- Not proven yet: a real stem request getting 200 from the live server (needs a sign-in). Either a spare test login in `~/gufy-test-login.txt`, or the owner's phone after the merge while watching `docker logs gufy-server` (read-only).
-- Ways to the phone, waiting for the owner's choice: (a) put run 50579014484's IPA on the `test-build` pre-release (made from this branch, now at 7038a14, has lean in), no merge; (b) cherry-pick 0900ddb..09114c7 onto main (checked: no conflicts; main has no lean in); (c) merge the whole branch (conflict in TODO.md only).
-- By hand on the phone, on the test build or after a merge: stem mixer, lean in and karaoke, on one FLAC and one MP3.
+- Proven 2026-12-20 on the live server: after the owner installed the new build, all 72 songs the phone asked for got their stems (200), no 400 or 429. A 404 on `masks/44100` followed by 200 on `masks/48000` is the normal fallback, not a fault.
+- On the phone: the owner chose the `test-build` pre-release (now build 761, 09114c7, IPA from run 50579014484). Nothing merged; merging to `skins` or `main` still needs the owner's OK.
+- Still open: the owner confirms by ear that the stem mixer, lean in and karaoke work, on one FLAC and one MP3. If one fails: get the song name and message, then read `docker logs gufy-server` (ssh zima-host, read-only).
 - Known, small: for an MP3 without a Xing/LAME header the stem masks are 529 frames (12 ms, about one slice) off too. Fix only if it can be heard.
 
 ## Looks as quick-swap themes (branch `skins`, not merged to main: needs the owner's OK)
