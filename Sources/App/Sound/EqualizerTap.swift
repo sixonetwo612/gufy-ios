@@ -313,7 +313,7 @@ private func voiceStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList:
                         frameCount: Int, range: CMTimeRange) {
     if frameCount < 1 || !range.start.isValid { return }
     let rate = ctx.pointee.sampleRate
-    let reported = Int((range.start.seconds * rate).rounded())
+    let reported = VoiceStage.frame(seconds: range.start.seconds, rate: rate)
     let resolved = VoiceStage.resolveStart(reported: reported, expected: ctx.pointee.hasExpected ? ctx.pointee.expected : nil)
     ctx.pointee.expected = resolved.start + frameCount
     ctx.pointee.hasExpected = true
@@ -368,7 +368,7 @@ private func stemStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList: 
     let left = leftData.assumingMemoryBound(to: Float.self)
     let right = rightData.assumingMemoryBound(to: Float.self)
     let rate = ctx.pointee.sampleRate
-    let reported = Int((range.start.seconds * rate).rounded())
+    let reported = VoiceStage.frame(seconds: range.start.seconds, rate: rate)
     let resolved = VoiceStage.resolveStart(reported: reported, expected: ctx.pointee.stemHasExpected ? ctx.pointee.stemExpected : nil)
     let first = !ctx.pointee.stemHasExpected
     ctx.pointee.stemExpected = resolved.start + frameCount

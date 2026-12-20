@@ -562,6 +562,14 @@ final class PlayerModel: ObservableObject {
             loadCurrent(play: isPlaying, reason: "unblend", startAt: max(0, seconds))
             return
         }
+        // A song that began while it was downloading is played without exact timing (that needs the whole file), so after
+        // a jump the player can be wrong about where it is, and Karaoke and the stem mixer go by that. The file is
+        // here by now: carry on from it.
+        if let item = player.currentItem, loaders[ObjectIdentifier(item)] != nil,
+           let track = queue.current?.track, readyFile(for: track) != nil {
+            loadCurrent(play: isPlaying, reason: "exact", startAt: max(0, seconds))
+            return
+        }
         // A lined-up blend waits until the seek is done, then plans its hand-over again from the new spot.
         disarm()
         // The blend item's own clock starts earlier than the song's clock.
@@ -633,7 +641,7 @@ final class PlayerModel: ObservableObject {
         // Offline mode (or no network): songs that are not on the phone are skipped at once.
         if shouldPlay, !skipToLocalSong() { return }
         guard let current = queue.current else { return }
-        listening?.trackStarted(current.track, playing: shouldPlay, retry: reason == "retry" || reason == "unblend",
+        listening?.trackStarted(current.track, playing: shouldPlay, retry: reason == "retry" || reason == "unblend" || reason == "exact",
                                 repeatOne: queue.repeatMode == .one)
         lastLoad = Date()
         itemStartedAt = Date()

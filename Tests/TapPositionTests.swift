@@ -6,7 +6,7 @@ import MediaToolbox
 
 // Karaoke and the stem mixer trust one number: the place in the song that the player reports with every piece of
 // sound it hands to the audio tap. Here a real player plays real files, a tap writes down the sound and the
-// reported place, and the sound is then searched for in the whole song. Every case must land within 2 frames.
+// reported place, and the sound is then searched for in the whole song. Every case must land on the exact frame.
 final class TapPositionTests: XCTestCase {
     // What the test's own tap writes down. Raw memory, as the audio thread may not allocate.
     struct Probe {
@@ -141,16 +141,16 @@ final class TapPositionTests: XCTestCase {
         // Runs: pieces that follow each other by the reported time.
         let rate = probe.pointee.rate
         print("TAPPOS|\(kind)|precise=\(precise)|late=\(lateMix)|tapRate=\(rate)|fileRate=\(song.rate)|ch=\(probe.pointee.channels)|pieces=\(probe.pointee.pieces)|frames=\(probe.pointee.frames)")
-        var runs: [(start: Int, from: Int, count: Int, drift: Int)] = []
+        var runs: [(start: Int, from: Int, count: Int, drift: Int, piece: Int)] = []
         var at = 0
         for i in 0..<probe.pointee.pieces {
-            let start = Int((probe.pointee.starts[i] * rate).rounded())
+            let start = VoiceStage.frame(seconds: probe.pointee.starts[i], rate: rate)
             let count = probe.pointee.counts[i]
             if let last = runs.last, abs(start - (last.start + last.count)) <= 2 {
                 runs[runs.count - 1].count += count
                 runs[runs.count - 1].drift = max(last.drift, abs(start - (last.start + last.count)))
             } else {
-                runs.append((start, at, count, 0))
+                runs.append((start, at, count, 0, i))
             }
             at += count
         }
@@ -163,11 +163,11 @@ final class TapPositionTests: XCTestCase {
             // Skip the run's first 4096 frames: a decoder may need a moment after a jump.
             let piece = Array(UnsafeBufferPointer(start: probe.pointee.sound + run.from + 4096, count: 8192))
             let off = offset(of: piece, in: song.samples, start: run.start + 4096)
-            print("TAPPOS|\(kind)|run start=\(run.start) count=\(run.count) drift=\(run.drift) off=\(off.map(String.init) ?? "none")")
+            print("TAPPOS|\(kind)|exact=\(probe.pointee.starts[run.piece] * rate)|run start=\(run.start) count=\(run.count) drift=\(run.drift) off=\(off.map(String.init) ?? "none")")
             checked += 1
             if mustFit {
                 XCTAssertEqual(Int(rate), song.rate, "\(kind): the tap runs at another rate than the file")
-                XCTAssertLessThanOrEqual(abs(off ?? 99_999), 2, "\(kind): the reported place is wrong")
+                XCTAssertEqual(off ?? 99_999, 0, "\(kind): the reported place is wrong")
             }
         }
         XCTAssertGreaterThan(checked, 0, "\(kind): the tap heard nothing")

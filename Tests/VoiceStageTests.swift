@@ -234,6 +234,9 @@ final class VoiceStageTests: XCTestCase {
     }
 
     func testResolveStart() {
+        XCTAssertEqual(VoiceStage.frame(seconds: 3193.0 / 600, rate: 44100), 234_685)
+        XCTAssertEqual(VoiceStage.frame(seconds: 1630.0 / 600, rate: 44100), 119_805)
+        XCTAssertEqual(VoiceStage.frame(seconds: 22_444.0 / 44100, rate: 44100), 22_444)
         XCTAssertEqual(VoiceStage.resolveStart(reported: 1000, expected: 1001).start, 1001)
         XCTAssertTrue(VoiceStage.resolveStart(reported: 1000, expected: 1001).continuous)
         XCTAssertEqual(VoiceStage.resolveStart(reported: 5000, expected: 1001).start, 5000)

@@ -42,6 +42,16 @@ struct VoiceRamp {
 enum VoiceStage {
     static let rampFrames = 4800
 
+    // The song frame a buffer starts on, from the player's time stamp. After a jump the stamp can lie between two
+    // frames (the app's jumps are in 1/600 s, 73.5 frames at 44.1 kHz) and the sound then starts on the frame BEFORE
+    // it: measured with a real player (Tests/TapPositionTests). One frame off already lets the voice's treble through
+    // in Karaoke. The small extra is for stamps that are a hair under a whole frame.
+    // Examples at 44100: 5.3216667 s (234685.5) is 234685; 2.7166667 s (119805.0) is 119805.
+    @inline(__always)
+    static func frame(seconds: Double, rate: Double) -> Int {
+        Int((seconds * rate + 0.02).rounded(.down))
+    }
+
     // A buffer's first frame is "continuous" when it follows the last one (give or take a couple of
     // frames of rounding in the time stamp). Then the old position is kept so the voice never jitters.
     static func resolveStart(reported: Int, expected: Int?) -> (start: Int, continuous: Bool) {
