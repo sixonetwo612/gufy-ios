@@ -509,8 +509,9 @@ final class DownloadsModel: ObservableObject {
             guard let self = self else { return }
             if let outcome = outcome {
                 self.maskPace.finished(outcome, now: Date())
-                // Not this song's fault: it gets another turn after the rest.
-                if outcome == .busy || outcome == .trouble { self.maskTried.remove(key) }
+                // Busy is not this song's fault: it is asked for again after the rest time. After trouble the next song
+                // goes first, so one song the server chokes on cannot hold up all the others.
+                if outcome == .busy { self.maskTried.remove(key) }
                 if outcome != .answered { Log.shared.write("dl masks \(outcome)") }
             }
             self.maskTask = nil

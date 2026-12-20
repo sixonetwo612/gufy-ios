@@ -53,6 +53,9 @@ final class SongReaderTests: XCTestCase {
     }
 
     // Where `piece` really sits in `song`, as frames after `start` (nil: not within `reach` frames).
+    // The right place scores 1 (the same samples) and a wrong one below 0. AAC fills some bands with random noise
+    // that comes out different after a jump, so there the right place scores less: 0.88 measured at 2.1 s of the
+    // M4A with ffmpeg, 1.00 for the same music encoded without that noise. Hence the limit of 0.5.
     private func offset(of piece: [Float], in song: [Float], start: Int, reach: Int = 12_000) -> Int? {
         let n = min(piece.count, 8192)
         let lo = max(0, start - reach), hi = min(song.count - n, start + reach)
@@ -71,7 +74,7 @@ final class SongReaderTests: XCTestCase {
                 if score > best { best = score; bestAt = at }
             }
         }
-        return best >= 0.9 * energy ? bestAt - start : nil
+        return best >= 0.5 * energy ? bestAt - start : nil
     }
 
     // A stereo FLAC whose loudness changes a lot, so equal times take very different numbers of bytes
