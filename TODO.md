@@ -9,14 +9,15 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
 - Clearer messages for refused, too busy, not analysed yet, not signed in, no connection.
 - CI: full run 50579014484 (09114c7) green on all 4 shards, attempt 2 (attempt 1: Apple's Metal Toolchain download failed before any test; main already tolerates that, 3b58394). All 23 SongReader spots at offset 0.
 - Proven 2026-12-20 on the live server: after the owner installed the new build, all 72 songs the phone asked for got their stems (200), no 400 or 429. A 404 on `masks/44100` followed by 200 on `masks/48000` is the normal fallback, not a fault.
-- On the phone: the owner chose the `test-build` pre-release (now build 761, 09114c7, IPA from run 50579014484). Nothing merged; merging to `skins` or `main` still needs the owner's OK.
-- Owner's test of build 761 (2026-12-20): "Karaoke still doesn't work. Lean in and stage and stem mixer is very off". Four more causes found and fixed the same day (0494679, ab93403 and the commit after it):
+- On the phone: the owner chose the `test-build` pre-release (now build 769, fb1c42c, IPA from run 50609818052; before that build 761, 09114c7). Nothing merged; merging to `skins` or `main` still needs the owner's OK.
+- Owner's test of build 761 (2026-12-20): "Karaoke still doesn't work. Lean in and stage and stem mixer is very off". Four more causes found and fixed the same day (0494679, ab93403, 4aea457):
   1. After a blend or a gapless join a 44.1 kHz song played from a 48 kHz copy, so karaoke was off for the whole song. The joined file now keeps the song's own rate and frames.
   2. The stem mixer, Stage and lean in were off for the whole song after any blend or gapless join. They now work from where the song plays alone.
   3. Moving a slider mid-song made a 46 ms hole, and song changes a 46 ms skip. Now a fade, and every song is equally late.
   4. After a jump (or when the tap came in mid-song) the song position was one sample off about half the time at 44.1 kHz: enough to let the voice's treble through. Jumps now land on whole samples and karaoke checks its line-up by listening (`VoiceNudge`). Songs first played while downloading could be 1152 samples off after a jump; they now carry on from the file.
 - Pinned by Tests/TapSoundTests (the app's real tap on a joined file: voice gone to the frame), Tests/TapPositionTests (a real player, position exact) and Tests/FlatBlendFileTests.
-- Still open: the owner listens again on the new test build, one FLAC and one MP3. If one fails: the app log (Settings, About, Share log), whether AutoMix or Gapless was on, and what the karaoke and mixer sheets said.
+- CI for build 769: full run 50609818052 (fb1c42c) green on all 4 shards. BlendHandoverSimTests.testPauseSeekAndSkipJustBeforeASplice failed its first try on a slow runner (46 s, main thread stalls) and passed the retry: the old flaky test from Batch 4; repeated alone in runs 50615056199 and 50615067339.
+- Still open: the owner listens again on build 769, one FLAC and one MP3. If one fails: the app log (Settings, About, Share log), whether AutoMix or Gapless was on, and what the karaoke and mixer sheets said.
 - Not known yet: whether Stage turns the right way on the AirPods (the direction sign is an assumption, HeadTracker.swift).
 - Known, small: for an MP3 without a Xing/LAME header the stem masks are 529 frames (12 ms, about one slice) off too. Fix only if it can be heard.
 
