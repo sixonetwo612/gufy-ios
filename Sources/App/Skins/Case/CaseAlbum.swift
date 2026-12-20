@@ -73,7 +73,11 @@ struct CaseAlbumView: View {
         .allowsHitTesting(!thumbnail)
         // art arrives late, so load again when it does
         .task(id: "\(model.albumID)|\(model.era.art == nil)") {
-            if !thumbnail { booklet = model.booklet() }  // a swap thumbnail has no use for it
+            guard !thumbnail else { return }  // a swap thumbnail has no use for it
+            booklet = model.booklet()
+            await model.prepareBooklet()      // the era story may still be on disk only
+            guard !Task.isCancelled else { return }
+            booklet = model.booklet()
         }
         .sheet(isPresented: $showBooklet) {
             if let booklet { CaseBookletView(era: model.era, booklet: booklet) }

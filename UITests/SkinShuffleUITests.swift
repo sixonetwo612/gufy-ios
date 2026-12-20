@@ -61,7 +61,7 @@ final class SkinShuffleUITests: XCTestCase {
 
     // Waits until the element's value (or label) satisfies the predicate.
     private func wait(_ el: XCUIElement, _ format: String, timeout: TimeInterval = 10) -> Bool {
-        let exp = expectation(for: NSPredicate(format: format), evaluatedWith: el)
+        let exp = XCTNSPredicateExpectation(predicate: NSPredicate(format: format), object: el)
         return XCTWaiter().wait(for: [exp], timeout: timeout) == .completed
     }
 

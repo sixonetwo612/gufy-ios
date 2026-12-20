@@ -162,6 +162,9 @@ struct AlbumScreenModel {
     /// The album's booklet. Worked out only when called (it reads the tracker), so call it once when the page
     /// appears, not in `body`.
     var booklet: () -> SkinBooklet? = { nil }
+    /// Reads the trackers' saved copies from disk (no network), so a `booklet()` after it has the story and
+    /// credits even when no tracker page was opened since launch.
+    var prepareBooklet: () async -> Void = {}
 }
 
 /// One era on Home.

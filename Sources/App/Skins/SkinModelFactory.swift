@@ -263,7 +263,8 @@ struct WithAlbumModel<Content: View>: View {
                     timeline: timeline.isEmpty ? nil : timeline,
                     credits: BookletText.credits(tracks: album.tracks, albumArtist: album.artist,
                                                  eraSongs: era?.songs ?? []))
-            })
+            },
+            prepareBooklet: { await TrackerStore.shared.loadSavedEras() })
     }
 }
 
