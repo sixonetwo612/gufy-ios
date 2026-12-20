@@ -85,6 +85,8 @@ struct SkinActions {
     var openQueue: () -> Void = {}
     /// Open the "…" sheet (today's More sheet).
     var openMore: () -> Void = {}
+    /// Close Now Playing and open an album's page (Album.id), e.g. a neighbouring era's ribbon.
+    var openAlbum: (String) -> Void = { _ in }
 
     static let none = SkinActions()
 }
@@ -104,6 +106,39 @@ struct NowPlayingScreenModel {
     /// The next song in the queue, for the peek.
     var next: SkinSong?
     var actions: SkinActions
+    /// The eras around the playing one in Home's order, at most two: the farther first, the nearest last
+    /// (SkinModelFactory.neighbourAlbums). Worked out only when called, so looks without ribbons pay nothing.
+    /// `era.tint` is nil: wrap a ribbon in CoverTintReader for its colour.
+    var neighbours: () -> [HomeEra] = { [] }
+}
+
+/// What the Case album's booklet holds.
+struct SkinBooklet {
+    /// The library (or moving) cover first, then the era picture, the art's alternate covers, the owner's own pictures.
+    var covers: [SkinBookletCover]
+    /// The tracker era's write-up in paragraphs; empty when there is none.
+    var story: [String]
+    /// "Recorded 2018, leaked 2020"; nil when unknown.
+    var timeline: String?
+    var credits: [BookletCredit]
+
+    /// The row's text; nil = no row.
+    var line: String? {
+        SkinText.bookletLine(covers: covers.count, story: !story.isEmpty, credits: !credits.isEmpty)
+    }
+}
+
+/// One page of covers in the booklet.
+struct SkinBookletCover: Identifiable {
+    enum Picture {
+        case main              // draw with SkinArtView(era:, slot: .cover)
+        case art(ArtAsset)     // draw with ArtAssetView
+        case file(URL)         // one of the owner's pictures on the phone (AltCoverStore.loadImage)
+    }
+    var id: String
+    /// "Cover", "Era picture", "Alternate cover 1", "Your picture 1".
+    var caption: String
+    var picture: Picture
 }
 
 /// The album page.
@@ -124,6 +159,9 @@ struct AlbumScreenModel {
     var shuffle: () -> Void
     /// Pop back (nil when the page is the root of its stack).
     var back: (() -> Void)?
+    /// The album's booklet. Worked out only when called (it reads the tracker), so call it once when the page
+    /// appears, not in `body`.
+    var booklet: () -> SkinBooklet? = { nil }
 }
 
 /// One era on Home.

@@ -29,7 +29,7 @@ enum TrackerDemo {
                 song(3, "Lost Letter", length: nil, date: nil, kind: nil, tags: ["Not Available"]),
             ]),
         TrackerEra(
-            name: "Glass Coast Demos", subtitle: "", names: [],
+            name: "Glass Coast Demos", subtitle: "", names: ["Glass Coast"],
             story: "Rough ideas for the second album.", timeline: "", counts: "2 Total Full",
             songs: [
                 song(4, "Salt Air", length: "2:30", date: "Mar 2, 2025", kind: "OG File", tags: ["type:OG File"],

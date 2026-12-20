@@ -77,7 +77,7 @@ enum SettingsIndex {
         SettingsEntry(id: "friends.blends", title: "Blends on Home", section: "Friends", words: "blend mix together weekly taste match"),
         SettingsEntry(id: "friends.beatReactions", title: "Reactions on the beat", section: "Friends", words: "listen along emoji react beat sync together"),
         // Looks
-        SettingsEntry(id: "looks.open", title: "Looks", section: "Looks", words: "theme colour color dark black oled font text flat plain icon app icon tint cover sideways landscape rotate turn saver battery pure black"),
+        SettingsEntry(id: "looks.open", title: "Looks", section: "Looks", words: "theme colour color dark black oled font text flat plain icon app icon tint cover sideways landscape rotate turn saver battery pure black shuffle skin era"),
         SettingsEntry(id: "looks.art", title: "Your art", section: "Looks", words: "banner logo era server"),
         SettingsEntry(id: "looks.artCellular", title: "Use cellular for art", section: "Looks", words: "videos wifi banner"),
         // Shuffle

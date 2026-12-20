@@ -248,6 +248,7 @@ struct MainTabView: View {
     var body: some View {
         content
             .overlay { EdgeLiquidLayer(hidden: showNowPlaying || skinOwnsChrome) }     // the liquid edge above the mini player
+            .modifier(LookShuffleWatcher())                          // "Shuffle looks": a new look for each album
             .traitsSheets()                                          // Build a set and More like this
             .tint(Velvet.Color.primary)
             // "Tint the app to the playing cover": work out the playing cover's colour and give it to the look store.
@@ -540,6 +541,7 @@ struct NowPlayingRoute: View {
     let openSwap: () -> Void
 
     @EnvironmentObject private var player: PlayerModel
+    @EnvironmentObject private var router: AppRouter
     @ObservedObject private var artStore = ArtStore.shared
     @AppStorage(ArtSettings.enabledKey) private var artOn = ArtSettings.enabledDefault
     // The queue and More sheets a look can ask for (the same ones the classic page opens).
@@ -573,7 +575,8 @@ struct NowPlayingRoute: View {
             NowPlayingView(close: close, openSwap: openSwap)
         } else {
             WithNowPlayingModel(close: close, openSwap: openSwap,
-                                openQueue: { showQueue = true }, openMore: { showMore = true }) {
+                                openQueue: { showQueue = true }, openMore: { showMore = true },
+                                openAlbum: { close(); router.pending = .album($0) }) {
                 SkinNowPlayingHost(skin: skin, model: $0)
             }
             .safeAreaPadding(windowInsets)   // this overlay ignores the safe area; a look wants it respected

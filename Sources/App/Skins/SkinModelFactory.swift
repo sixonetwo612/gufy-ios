@@ -90,6 +90,33 @@ enum SkinModelFactory {
         }
     }
 
+    /// The albums around one album in Home's order (newestFirst), for Now Playing's ribbons: the next older ones
+    /// first, topped up with the next newer ones when there are too few. Returned farthest first, nearest last.
+    /// Examples with newest-first [A, B, C, D] and count 2: A -> [C, B]; B -> [D, C]; C -> [B, D]; D -> [B, C];
+    /// an unknown or nil id -> []; [A] alone -> [].
+    static func neighbourAlbums(of id: String?, in albums: [Album], count: Int = 2) -> [Album] {
+        let sorted = newestFirst(albums)
+        guard let at = sorted.firstIndex(where: { $0.id == id }) else { return [] }
+        let older = sorted[(at + 1)...].prefix(count)
+        let newer = sorted[..<at].reversed().prefix(count - older.count)
+        return (Array(older) + Array(newer)).reversed()
+    }
+
+    /// The booklet's covers, in page order (see SkinBooklet.covers). `art` is nil when "Your art" is off.
+    static func bookletCovers(art: ArtAlbum?, own: [URL]) -> [SkinBookletCover] {
+        var pages = [SkinBookletCover(id: "main", caption: "Cover", picture: .main)]
+        if let era = art?.era?.image {
+            pages.append(SkinBookletCover(id: "era", caption: "Era picture", picture: .art(era)))
+        }
+        for (i, alt) in (art?.altCovers ?? []).enumerated() {
+            pages.append(SkinBookletCover(id: "alt-\(i)", caption: "Alternate cover \(i + 1)", picture: .art(alt)))
+        }
+        for (i, url) in own.enumerated() {
+            pages.append(SkinBookletCover(id: "own-\(i)", caption: "Your picture \(i + 1)", picture: .file(url)))
+        }
+        return pages
+    }
+
     /// The id of the playing song when it is one of the album's songs.
     static func playingID(current: Track?, in album: Album) -> String? {
         guard let current = current, album.tracks.contains(where: { $0.key == current.key }) else { return nil }
@@ -110,10 +137,12 @@ struct WithNowPlayingModel<Content: View>: View {
     var openSwap: () -> Void = {}
     var openQueue: () -> Void = {}
     var openMore: () -> Void = {}
+    var openAlbum: (String) -> Void = { _ in }
     let content: (NowPlayingScreenModel) -> Content
 
     @EnvironmentObject private var player: PlayerModel
     @EnvironmentObject private var listening: ListeningModel
+    @EnvironmentObject private var library: AppModel
     @EnvironmentObject private var songInfo: SongInfoModel
     // Art arriving, or "Your art" switched, redraws the skin.
     @ObservedObject private var artStore = ArtStore.shared
@@ -121,8 +150,10 @@ struct WithNowPlayingModel<Content: View>: View {
 
     init(close: @escaping () -> Void = {}, openSwap: @escaping () -> Void = {},
          openQueue: @escaping () -> Void = {}, openMore: @escaping () -> Void = {},
+         openAlbum: @escaping (String) -> Void = { _ in },
          @ViewBuilder content: @escaping (NowPlayingScreenModel) -> Content) {
         self.close = close; self.openSwap = openSwap; self.openQueue = openQueue; self.openMore = openMore
+        self.openAlbum = openAlbum
         self.content = content
     }
 
@@ -144,6 +175,7 @@ struct WithNowPlayingModel<Content: View>: View {
         actions.openSwap = openSwap
         actions.openQueue = openQueue
         actions.openMore = openMore
+        actions.openAlbum = openAlbum
 
         guard let track = track else {
             return NowPlayingScreenModel(song: nil, era: .sample, isPlaying: false, isLiked: false, levels: nil,
@@ -158,7 +190,18 @@ struct WithNowPlayingModel<Content: View>: View {
                                         quality: SkinModelFactory.qualityLabel(of: track)),
             era: era, isPlaying: player.isPlaying, isLiked: listening.isLiked(track), levels: shapeLevels(),
             elapsed: { [player] in player.elapsed() }, duration: player.duration,
-            next: upcoming.map { SkinModelFactory.song(from: $0) }, actions: actions)
+            next: upcoming.map { SkinModelFactory.song(from: $0) }, actions: actions,
+            neighbours: { [library, artStore, artOn] in
+                let around = SkinModelFactory.neighbourAlbums(of: SkinModelFactory.albumID(of: track),
+                                                              in: library.index.albums)
+                return around.map { album in
+                    HomeEra(id: album.id,
+                            era: SkinModelFactory.era(album: album.title, artist: album.artist, thumb: album.thumb,
+                                                      art: artStore.album(album: album.title, artist: album.artist),
+                                                      artOn: artOn),
+                            songCount: album.tracks.count, year: album.year, isPlaying: false)
+                }
+            })
     }
 
     // The song-shape numbers, read the same way the classic bar reads them.
@@ -207,7 +250,20 @@ struct WithAlbumModel<Content: View>: View {
             play: { [player] in player.play(tracks: tracks, from: $0) },
             playAll: { [player] in player.play(tracks: tracks, from: 0, shuffle: false) },
             shuffle: { [player] in player.playShuffled(tracks: tracks) },
-            back: back)
+            back: back,
+            booklet: { [album, artStore, artOn] in
+                let covers = AltCoverStore.shared
+                let era = StoryModel.findEra(album: album).era
+                let timeline = era?.timeline.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                return SkinBooklet(
+                    covers: SkinModelFactory.bookletCovers(
+                        art: artOn ? artStore.album(album: album.title, artist: album.artist) : nil,
+                        own: covers.names(for: album.id).map { covers.url(for: $0) }),
+                    story: BookletText.paragraphs(era?.story ?? ""),
+                    timeline: timeline.isEmpty ? nil : timeline,
+                    credits: BookletText.credits(tracks: album.tracks, albumArtist: album.artist,
+                                                 eraSongs: era?.songs ?? []))
+            })
     }
 }
 

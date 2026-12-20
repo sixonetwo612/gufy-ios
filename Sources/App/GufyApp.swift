@@ -31,7 +31,8 @@ struct GufyApp: App {
     init() {
         // UI tests: -ResetLook puts the saved look back to Classic (a test that picked one must not leak it).
         if ProcessInfo.processInfo.arguments.contains("-ResetLook") {
-            for key in [LookKeys.skin, LookKeys.skinFollowsEra, LookKeys.skinByEra, LookKeys.saver] {
+            for key in [LookKeys.skin, LookKeys.skinFollowsEra, LookKeys.skinByEra,
+                        LookKeys.skinShuffle, LookKeys.saver] {
                 UserDefaults.standard.removeObject(forKey: key)
             }
         }

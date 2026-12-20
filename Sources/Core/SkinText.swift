@@ -46,4 +46,18 @@ enum SkinText {
         let h = minutes / 60, m = minutes % 60
         return m == 0 ? "\(head), \(h) hr" : "\(head), \(h) hr \(m) min"
     }
+
+    /// The album page's booklet row: what the booklet holds. nil (no row) when it would only show the one cover
+    /// the page already shows.
+    /// Examples: (7, true, true) -> "Booklet: 7 covers, the era story, credits"; (1, true, false) -> "Booklet: 1 cover, the era story";
+    /// (4, false, true) -> "Booklet: 4 covers, credits"; (2, false, false) -> "Booklet: 2 covers";
+    /// (1, false, false) -> nil; (0, false, false) -> nil; (0, true, false) -> "Booklet: the era story".
+    static func bookletLine(covers: Int, story: Bool, credits: Bool) -> String? {
+        guard covers > 1 || story || credits else { return nil }
+        var parts: [String] = []
+        if covers > 0 { parts.append(covers == 1 ? "1 cover" : "\(covers) covers") }
+        if story { parts.append("the era story") }
+        if credits { parts.append("credits") }
+        return "Booklet: " + parts.joined(separator: ", ")
+    }
 }

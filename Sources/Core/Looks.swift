@@ -18,6 +18,7 @@ enum LookKeys {
     static let skin = "look.skin"              // LookSkin raw value, default "classic" (today's screens)
     static let skinFollowsEra = "look.skinFollowsEra" // Bool, default false: "Look follows the era"
     static let skinByEra = "look.skinByEra"    // String: JSON object {SkinChoice.eraKey: LookSkin raw value}, default "{}"
+    static let skinShuffle = "look.skinShuffle" // Bool, default false: "Shuffle looks", a new look for each album (LookShuffle)
     static let saver = "look.saver"            // Bool, default false: the Saver look (pure black, nothing moves, see StillRule)
 }
 
