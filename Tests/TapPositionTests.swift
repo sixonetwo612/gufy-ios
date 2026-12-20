@@ -73,7 +73,7 @@ final class TapPositionTests: XCTestCase {
         let length = Int(file.length)
         var count = length
         while count > 44100 {
-            if let piece = await SongReader.mono(file: url, start: 0, frames: count) { return piece }
+            if let piece = await SongReader.mono(file: url, start: 0, frames: count) { return (piece.samples, piece.rate) }
             count -= 1000   // the file's own length can be a little more than what can be read
         }
         throw XCTSkip("could not read \(url.lastPathComponent)")
@@ -130,6 +130,10 @@ final class TapPositionTests: XCTestCase {
         _ = await player.seek(to: CMTime(seconds: jumpTo, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         let before = probe.pointee.frames
         await wait(15) { probe.pointee.frames > before + 44100 }
+        // A jump the way the app does it: no tolerance given, so the player may land nearby.
+        _ = await player.seek(to: CMTime(seconds: 2.7183, preferredTimescale: 600))
+        let again = probe.pointee.frames
+        await wait(15) { probe.pointee.frames > again + 44100 }
         player.pause()
         player.replaceCurrentItem(with: nil)
         await wait(0.5)
