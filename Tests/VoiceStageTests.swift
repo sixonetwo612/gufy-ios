@@ -234,13 +234,67 @@ final class VoiceStageTests: XCTestCase {
     }
 
     func testResolveStart() {
-        XCTAssertEqual(VoiceStage.frame(seconds: 3193.0 / 600, rate: 44100), 234_685)
-        XCTAssertEqual(VoiceStage.frame(seconds: 1630.0 / 600, rate: 44100), 119_805)
-        XCTAssertEqual(VoiceStage.frame(seconds: 22_444.0 / 44100, rate: 44100), 22_444)
         XCTAssertEqual(VoiceStage.resolveStart(reported: 1000, expected: 1001).start, 1001)
         XCTAssertTrue(VoiceStage.resolveStart(reported: 1000, expected: 1001).continuous)
         XCTAssertEqual(VoiceStage.resolveStart(reported: 5000, expected: 1001).start, 5000)
         XCTAssertFalse(VoiceStage.resolveStart(reported: 5000, expected: 1001).continuous)
         XCTAssertFalse(VoiceStage.resolveStart(reported: 0, expected: nil).continuous)
+    }
+
+    func testWholeFrameTimes() {
+        for seconds in [5.3217, 2.7183, 0.0049, 199.999] {
+            let time = WholeFrameTime.time(seconds)
+            XCTAssertEqual(time.seconds, seconds, accuracy: 1.0 / 590)
+            XCTAssertEqual(time.seconds, WholeFrameTime.seconds(seconds), accuracy: 1e-12)
+            for rate in [44100, 48000, 88200, 96000] { XCTAssertEqual(time.value * Int64(rate) % Int64(time.timescale), 0) }
+        }
+        XCTAssertEqual(WholeFrameTime.time(-1).value, 0)
+        XCTAssertEqual(WholeFrameTime.time(.nan).value, 0)
+    }
+
+    // A dull voice (as real singing) under louder music, `off` frames away from where the player says it is.
+    // Returns the correction after each buffer of 4096 frames.
+    private func nudges(off: Int, seconds: Double, voiceLevel: Float = 0.1, seed: UInt64 = 1) -> [Int] {
+        var x = seed &* 0x9E37_79B9_7F4A_7C15
+        func noise() -> Float {
+            x ^= x << 13; x ^= x >> 7; x ^= x << 17
+            return Float(x >> 40) / Float(1 << 23) - 1
+        }
+        let total = Int(seconds * 44100) + 100
+        var voice = [Int16](), song = [Float]()
+        var v: Float = 0, m: Float = 0
+        for _ in 0..<total {
+            v = 0.7 * v + 0.3 * noise(); m = 0.7 * m + 0.3 * noise()
+            voice.append(Int16(v * voiceLevel * 32767))
+            song.append(m * 0.4)
+        }
+        for n in 20..<(total - 20) { song[n] += Float(voice[n + off]) / 32767 }
+        var nudge = VoiceNudge(), out = [Int]()
+        for at in stride(from: 4096, to: total - 4200, by: 4096) {
+            song.withUnsafeBufferPointer { s in
+                voice.withUnsafeBufferPointer { v in
+                    nudge.listen(song: s.baseAddress! + at, songChannels: 2, count: 4096, voice: v.baseAddress!,
+                                 voiceFrames: total, voiceChannels: 1, at: at)
+                }
+            }
+            out.append(nudge.frames)
+        }
+        return out
+    }
+
+    func testNudgeFindsTheFrame() {
+        for off in -1...1 {
+            for seed in 1...5 {
+                let found = nudges(off: off, seconds: 8, seed: UInt64(seed))
+                XCTAssertTrue(found.dropFirst(22).allSatisfy { $0 == off }, "off \(off) seed \(seed): \(found)")
+            }
+        }
+        // One frame off with a voice as loud as the music: right within a second.
+        XCTAssertTrue(nudges(off: -1, seconds: 4, voiceLevel: 0.4).dropFirst(11).allSatisfy { $0 == -1 })
+    }
+
+    func testNudgeStaysPutWhenRightOrSilent() {
+        for seed in 1...5 { XCTAssertTrue(nudges(off: 0, seconds: 30, seed: UInt64(seed)).allSatisfy { $0 == 0 }, "seed \(seed)") }
+        XCTAssertTrue(nudges(off: 1, seconds: 10, voiceLevel: 0).allSatisfy { $0 == 0 })
     }
 }

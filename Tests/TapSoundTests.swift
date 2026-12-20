@@ -88,11 +88,11 @@ final class TapSoundTests: XCTestCase {
     // The second of the joined file from which the song plays alone, and what to add to get song time.
     private var alone: Double { 3.2 - flat.songOffset }
 
-    private func startKaraoke() {
+    private func startKaraoke(lag: Int = 0) {
         let voice = UnsafeMutablePointer<Int16>.allocate(capacity: songFrames * 2)
         for n in 0..<songFrames { voice[n * 2] = ints[n]; voice[n * 2 + 1] = ints[n] }
         VoiceShared.shared.setItem(token: token, offsetSeconds: flat.songOffset, notBeforeSeconds: alone)
-        VoiceShared.shared.setVoice(voice, frames: songFrames, channels: 2, rate: rate, lag: 0)?.deallocate()
+        VoiceShared.shared.setVoice(voice, frames: songFrames, channels: 2, rate: rate, lag: lag)?.deallocate()
         VoiceShared.shared.setGains(a: 1, b: -1)
     }
 
@@ -112,6 +112,16 @@ final class TapSoundTests: XCTestCase {
         let out = try await render(from: 5.4321)
         XCTAssertGreaterThan(out.count, rate)
         XCTAssertLessThan(loudest(out[(rate / 4)..<(out.count - 100)]), 0.001, "the voice is still there")
+    }
+
+    // The player's place one frame wrong: the tap hears it and puts it right within a second.
+    func testKaraokeFindsTheFrameByListening() async throws {
+        for lag in [-1, 1] {
+            startKaraoke(lag: lag)
+            let out = try await render()
+            let from = flat.blendFrames + rate
+            XCTAssertLessThan(loudest(out[from..<(flat.frames - 100)]), 0.001, "lag \(lag): the voice is still there")
+        }
     }
 
     func testStemMixerWorksAfterABlend() async throws {

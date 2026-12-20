@@ -573,7 +573,7 @@ final class PlayerModel: ObservableObject {
         // A lined-up blend waits until the seek is done, then plans its hand-over again from the new spot.
         disarm()
         // The blend item's own clock starts earlier than the song's clock.
-        let target = CMTime(seconds: max(0, seconds - shownOffset), preferredTimescale: 600)
+        let target = WholeFrameTime.time(seconds - shownOffset)
         player.seek(to: target) { [weak self] _ in
             Task { @MainActor in
                 self?.scheduleHandover()
@@ -672,7 +672,7 @@ final class PlayerModel: ObservableObject {
         player.insert(made.item, after: nil)
         trackedItem = made.item
         if startAt > 1 {
-            player.seek(to: CMTime(seconds: startAt, preferredTimescale: 600)) { [weak self] _ in
+            player.seek(to: WholeFrameTime.time(startAt)) { [weak self] _ in
                 Task { @MainActor in
                     self?.scheduleAutoMix()     // the jump may have passed the mark set below
                     AppServices.stem?.positionChanged()
@@ -2213,7 +2213,7 @@ final class PlayerModel: ObservableObject {
     // `at` is where in the blend it should start (0 = the first sample; later for a late join).
     private func prerollAgain(_ spare: AVQueuePlayer, at: Double = 0) async {
         if abs(spare.currentTime().seconds - at) > 0.001 {
-            let target = CMTime(seconds: at, preferredTimescale: 48000)
+            let target = WholeFrameTime.time(at)
             _ = await spare.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
         }
         _ = await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
@@ -2332,7 +2332,7 @@ final class PlayerModel: ObservableObject {
                     dropQueuedBlend(reason: "late")
                     return
                 }
-                join = x
+                join = WholeFrameTime.seconds(x)     // between two frames karaoke would be one off
                 // The spare goes to that spot in the blend and gets its first audio ready (it is back at 0 if called off).
                 armed?.needsPreroll = true
                 await prerollAgain(state.spare, at: join)
@@ -2357,7 +2357,7 @@ final class PlayerModel: ObservableObject {
             // 2. Tell the spare when to start.
             // It starts silent: the crossfade below brings it up as the old song goes down.
             state.spare.volume = 0
-            state.spare.setRate(Float(PlaybackSpeed.chosen()), time: CMTime(seconds: join, preferredTimescale: 48000),
+            state.spare.setRate(Float(PlaybackSpeed.chosen()), time: WholeFrameTime.time(join),
                                 atHostTime: CMTime(seconds: planned, preferredTimescale: 1_000_000_000))
             armed?.plannedHost = planned
             let plannedInMs = (planned - now) * 1000

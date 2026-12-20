@@ -88,6 +88,7 @@ struct EQTapContext {
     var token: Int                           // the item's number (PlayerModel's per-item token)
     var voice: VoiceSharedPointers
     var ramp: VoiceRamp
+    var nudge = VoiceNudge()                 // a frame more or less, found by listening
     var expected: Int                        // where the next buffer should start (song frames)
     var hasExpected: Bool
     var channelPointers: UnsafeMutablePointer<UnsafeMutablePointer<Float>>   // maxChannels entries
@@ -313,10 +314,11 @@ private func voiceStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList:
                         frameCount: Int, range: CMTimeRange) {
     if frameCount < 1 || !range.start.isValid { return }
     let rate = ctx.pointee.sampleRate
-    let reported = VoiceStage.frame(seconds: range.start.seconds, rate: rate)
+    let reported = Int((range.start.seconds * rate).rounded())
     let resolved = VoiceStage.resolveStart(reported: reported, expected: ctx.pointee.hasExpected ? ctx.pointee.expected : nil)
     ctx.pointee.expected = resolved.start + frameCount
     ctx.pointee.hasExpected = true
+    if !resolved.continuous { ctx.pointee.nudge.reset() }
     let p = ctx.pointee.voice
     // The main thread holds it for a few words only: look again a few times, or the voice would be back for a moment.
     var locked = os_unfair_lock_trylock(p.lock)
@@ -343,10 +345,18 @@ private func voiceStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList:
     if !resolved.continuous { ctx.pointee.ramp.restart() }
     let offset = Int((shared.pointee.offsetSeconds * rate).rounded())
     let notBefore = Int(((shared.pointee.notBeforeSeconds + shared.pointee.offsetSeconds) * rate).rounded())
+    let startFrame = resolved.start + offset
+    let lag = shared.pointee.lag
+    // Listen only while the voice is in use and the song plays alone.
+    if ctx.pointee.ramp.targetB != 0, startFrame >= notBefore {
+        ctx.pointee.nudge.listen(song: ctx.pointee.channelPointers[0], songChannels: channels, count: count,
+                                 voice: UnsafePointer(voice), voiceFrames: shared.pointee.frames,
+                                 voiceChannels: shared.pointee.channels, at: startFrame + lag)
+    }
     VoiceStage.process(song: UnsafePointer(ctx.pointee.channelPointers), songChannels: channels, frames: count,
                        voice: UnsafePointer(voice), voiceFrames: shared.pointee.frames,
-                       voiceChannels: shared.pointee.channels, startFrame: resolved.start + offset,
-                       notBefore: notBefore, lag: shared.pointee.lag, ramp: &ctx.pointee.ramp)
+                       voiceChannels: shared.pointee.channels, startFrame: startFrame,
+                       notBefore: notBefore, lag: lag + ctx.pointee.nudge.frames, ramp: &ctx.pointee.ramp)
 }
 
 // The stem mixer's part of the audio thread: scales the song's parts (voice, drums, bass, other) with the
@@ -368,7 +378,7 @@ private func stemStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList: 
     let left = leftData.assumingMemoryBound(to: Float.self)
     let right = rightData.assumingMemoryBound(to: Float.self)
     let rate = ctx.pointee.sampleRate
-    let reported = VoiceStage.frame(seconds: range.start.seconds, rate: rate)
+    let reported = Int((range.start.seconds * rate).rounded())
     let resolved = VoiceStage.resolveStart(reported: reported, expected: ctx.pointee.stemHasExpected ? ctx.pointee.stemExpected : nil)
     let first = !ctx.pointee.stemHasExpected
     ctx.pointee.stemExpected = resolved.start + frameCount

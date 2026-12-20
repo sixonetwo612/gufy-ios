@@ -1,4 +1,5 @@
 import Foundation
+import CoreMedia
 import os
 
 // The real-time side of Karaoke: out = a * song + b * voice, per frame, with a and b ramping.
@@ -41,16 +42,6 @@ struct VoiceRamp {
 
 enum VoiceStage {
     static let rampFrames = 4800
-
-    // The song frame a buffer starts on, from the player's time stamp. After a jump the stamp can lie between two
-    // frames (the app's jumps are in 1/600 s, 73.5 frames at 44.1 kHz) and the sound then starts on the frame BEFORE
-    // it: measured with a real player (Tests/TapPositionTests). One frame off already lets the voice's treble through
-    // in Karaoke. The small extra is for stamps that are a hair under a whole frame.
-    // Examples at 44100: 5.3216667 s (234685.5) is 234685; 2.7166667 s (119805.0) is 119805.
-    @inline(__always)
-    static func frame(seconds: Double, rate: Double) -> Int {
-        Int((seconds * rate + 0.02).rounded(.down))
-    }
 
     // A buffer's first frame is "continuous" when it follows the last one (give or take a couple of
     // frames of rounding in the time stamp). Then the old position is kept so the voice never jitters.
@@ -127,6 +118,85 @@ enum VoiceStage {
             }
             frame += 1
         }
+    }
+}
+
+// Karaoke's own check that the voice sits on the right frame. The player gives every stretch of sound a place in
+// whole frames, but when it starts between two frames (an audio route change, a tap put on mid-song) that number is
+// one too high half of the time (measured: Tests/TapPositionTests), and one frame already lets the treble of the voice
+// through. So the sound itself decides: taking the voice out must leave LESS sound than taking it out one frame
+// earlier or later. That is compared on the differences between neighbouring samples (they hold the treble, where a
+// frame matters) in blocks of 512 frames; only when one side wins clearly and steadily does the place move by one.
+// Lives in the tap's own memory; no allocation, safe on the audio thread.
+struct VoiceNudge {
+    static let block = 512
+    static let most = 1            // the player is at most one frame wrong; further away this comparison cannot tell
+    static let memory = 0.998      // per block: the last 6 seconds or so count
+    static let sure = 25.0         // (sum of the block results)^2 over the sum of their squares: 5 sigma, at best 25 blocks
+    private(set) var frames = 0    // add to the voice's place
+    private var early = 0.0, earlySquares = 0.0    // below 0: one frame earlier leaves less sound
+    private var late = 0.0, lateSquares = 0.0
+
+    // A seek or a new item: the player's number counts again.
+    mutating func reset() { self = VoiceNudge() }
+
+    // `song`: the buffer's first channel, still untouched. `at`: the voice frame that belongs to its first sample,
+    // `frames` (the correction) not yet added.
+    mutating func listen(song: UnsafePointer<Float>, songChannels: Int, count: Int,
+                         voice: UnsafePointer<Int16>, voiceFrames: Int, voiceChannels: Int, at: Int) {
+        guard count > 1, voiceChannels > 0 else { return }
+        let first = at + frames
+        if first < 2 || first + count + 2 > voiceFrames { return }
+        let average = songChannels == 1 && voiceChannels > 1      // as VoiceStage.process does for a mono song
+        @inline(__always) func v(_ frame: Int) -> Float {
+            let left = Float(voice[frame * voiceChannels])
+            return (average ? (left + Float(voice[frame * voiceChannels + 1])) / 2 : left) / 32767
+        }
+        var start = 1
+        while start < count {
+            let end = min(start + VoiceNudge.block, count)
+            var here: Float = 0, before: Float = 0, after: Float = 0, sound: Float = 0, sung: Float = 0
+            var n = start
+            while n < end {
+                let k = first + n
+                let a = v(k - 2), b = v(k - 1), c = v(k), d = v(k + 1)
+                let s = song[n] - song[n - 1]
+                let now = c - b, sooner = b - a, later = d - c
+                here += (s - now) * (s - now)
+                before += (s - sooner) * (s - sooner)
+                after += (s - later) * (s - later)
+                sound += s * s
+                sung += now * now
+                n += 1
+            }
+            // A block without singing says nothing.
+            if sung > 1e-7 * Float(end - start) {
+                let scale = Double(sound + sung)
+                let x = Double(before - here) / scale, y = Double(after - here) / scale
+                let keep = VoiceNudge.memory
+                early = early * keep + x; earlySquares = earlySquares * keep + x * x
+                late = late * keep + y; lateSquares = lateSquares * keep + y * y
+            }
+            start = end
+        }
+        let goEarly = early < 0 && early * early > VoiceNudge.sure * earlySquares
+        let goLate = late < 0 && late * late > VoiceNudge.sure * lateSquares
+        guard goEarly || goLate else { return }
+        let step = goEarly && (!goLate || early < late) ? -1 : 1
+        let moved = frames + step
+        reset()
+        frames = min(max(moved, -VoiceNudge.most), VoiceNudge.most)
+    }
+}
+
+// The times the app jumps to. A jump that lands between two frames makes the player's own place one frame wrong (see
+// VoiceNudge), so every jump goes to a multiple of 1/300 s: a whole frame at 44.1, 48, 88.2 and 96 kHz.
+// Examples: 5.3217 is 1597/300; 0 is 0; -1 is 0.
+enum WholeFrameTime {
+    static func seconds(_ seconds: Double) -> Double { Double(value(seconds)) / 300 }
+    static func time(_ seconds: Double) -> CMTime { CMTime(value: value(seconds), timescale: 300) }
+    private static func value(_ seconds: Double) -> CMTimeValue {
+        seconds.isFinite ? CMTimeValue((max(0, seconds) * 300).rounded()) : 0
     }
 }
 
