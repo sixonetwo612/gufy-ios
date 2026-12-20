@@ -19,15 +19,22 @@ struct LooksSettingsView: View {
         let tint = Binding(get: { store.coverTint }, set: { store.setCoverTint($0) })
 
         let followEra = Binding(get: { store.skinFollowsEra }, set: { store.setSkinFollowsEra($0) })
+        let shuffle = Binding(get: { store.skinShuffle }, set: { store.setSkinShuffle($0) })
         let saver = Binding(get: { store.saver }, set: { store.setSaver($0) })
 
         List {
-            Section("Look") {
+            Section {
                 Toggle("Look follows the era", isOn: followEra)
                     .accessibilityIdentifier("skinFollowEraToggle")
+                Toggle("Shuffle looks", isOn: shuffle)
+                    .accessibilityIdentifier("skinShuffleToggle")
                 WithNowPlayingModel { model in
                     LookSkinGrid(model: model, chosen: store.skin) { store.setSkin($0) }
                 }
+            } header: {
+                Text("Look")
+            } footer: {
+                Text("Shuffle picks a new look each time another album starts. Eras paired to a look keep it.")
             }
             .id("looks.skin")
 
