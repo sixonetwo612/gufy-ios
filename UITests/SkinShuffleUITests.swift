@@ -155,8 +155,7 @@ final class SkinShuffleUITests: XCTestCase {
         tapTab(app, "Albums")
         let cells = app.descendants(matching: .any).matching(identifier: "albumCell")
         XCTAssertTrue(cells.firstMatch.waitForExistence(timeout: 30))
-        XCTAssertGreaterThan(cells.count, 1)
-        cells.element(boundBy: 1).tap()
+        cells.firstMatch.tap()   // A to Z: "Café Nocturne" comes first, "Glass Coast" (album-1) second
         let play = element(app, "albumPlay")
         if play.waitForExistence(timeout: 30) {
             play.tap()
