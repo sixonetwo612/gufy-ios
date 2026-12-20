@@ -14,10 +14,11 @@ struct CaseNowPlayingView: View {
             let shown = ribbons(around, room: geo.size.height - 420)
             let used = shown.enumerated().reduce(CGFloat(0)) { $0 + ribbonHeight($1.offset, of: shown.count) }
             // the cover shrinks on short phones so everything fits
-            let side = min(300, max(170, geo.size.height - 420 - used), geo.size.width - CaseOpenCase.spine - 48)
+            let side = min(300, max(170, geo.size.height - (shown.isEmpty ? 420 : 400) - used), geo.size.width - CaseOpenCase.spine - 48)
             VStack(spacing: 0) {
                 topBar
-                Spacer(minLength: 8)
+                // ribbons hang right under the buttons; without them the case is centred in the free room
+                Spacer(minLength: 8).frame(maxHeight: shown.isEmpty ? .infinity : 8)
                 ForEach(Array(shown.enumerated()), id: \.element.id) { i, item in
                     CaseRibbon(item: item, height: ribbonHeight(i, of: shown.count), openAlbum: model.actions.openAlbum)
                 }

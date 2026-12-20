@@ -6,11 +6,12 @@ Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN
 Done 2026-12-19 (step one): LookSkin contract (classic + 13 looks, `look.skin`, `look.skinByEra`, "Look follows the era"), 3 shared screen models (Now Playing, Album, Home), classic adapter routes, era-art fallbacks, quick-swap screen (hold the Now Playing background), Look grid on the Looks page, and 4 skins: Sandwich, Chain, Case, Wheel. CI green on all 4 shards; UI-test screenshots compared by eye with docs/design/round3 mockups (on branch `next`).
 Done 2026-12-19 (step two): Saver look (Settings > Looks > Saver: pure black grounds, no blur/glass, no animation, progress ticks 1/s, lyric line hidden; Low Power Mode alone also makes every skin still) and skins own the Home chrome (one mini-player + one Home/Library/Search row per skin; the app tab bar and mini-player hide on skin Home). SaverUITests (-FxProbe) proves 0 blur / 0 motion views on Now Playing for classic + 4 skins.
 Still open from step two: measure the Saver battery gain on the phone (Settings > Battery, 1 h of playback with and without); the Chain Home dock was see-through (made opaque, check on the phone).
+Done 2026-12-20 (small gaps vs the mockups, branch `autopilot/2026-12-19`): Chain "Pieces from this era" strip (2+ pendants), Case ribbons on Now Playing, Case Booklet row + sheet, "N of 13" counter and Shuffle looks switch on the swap screen. Rules: DESIGN.md "Mockup gaps closed".
 Next, in order:
-1. Small gaps vs the mockups: Chain album has no "Pieces from this era" strip (check it shows with 2+ pendants); Case NP lacks the neighbouring-era ribbons at the top and the album "Booklet" row; swap screen lacks the "N of 13" counter and the Shuffle looks toggle.
-2. The other 9 looks in batches of 3 (mockups in gufy_ios-next/docs/design/round3/<look>/), then the per-era pairing UI.
-3. Pendant art kind: document in ART.md and add to gufy_server.
-4. Design review (/ui-design-review:ui-review + ui-polish) of each skin with real art on the phone: the CI fixtures are flat colour blocks, so only layout was checked.
+1. The other 9 looks in batches of 3 (mockups in gufy_ios-next/docs/design/round3/<look>/), then the per-era pairing UI.
+2. Pendant art kind: documented in ART.md (`pendant` + `pieces`); still to add to gufy_server `tools/art_upload.py`. Until then the Chain strip stays hidden on the real phone.
+3. Design review (/ui-design-review:ui-review + ui-polish) of each skin with real art on the phone: the CI fixtures are flat colour blocks, so only layout was checked.
+4. Offered to the owner, no answer yet: measure the app's speed (start-up, scrolling, main-thread stalls) and fix the slow parts. Moving app code to Rust was asked about and not recommended (DESIGN.md: no Rust in the app).
 
 ## Owner ask 2026-12-19: an ultra-low-power OLED look (do right after the skins step-one merge)
 Built 2026-12-19 as the Saver look (see "step two" above); only the battery measurement on the phone is left.

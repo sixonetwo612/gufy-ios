@@ -86,6 +86,10 @@ final class SkinCaseExtrasUITests: XCTestCase {
         XCTAssertEqual(app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH %@", "caseNeighbour.")).count, 2)
         XCTAssertLessThan(far.frame.minY, near.frame.minY)
+        // the buttons keep their own ids (the swap hold once overwrote them) and the ribbons hang right below
+        let close = element(app, "skinClose")
+        XCTAssertTrue(close.exists)
+        XCTAssertLessThan(far.frame.minY - close.frame.maxY, 24)
         Thread.sleep(forTimeInterval: 2)
         attachScreenshot(named: "skin-case-ribbons")
 
