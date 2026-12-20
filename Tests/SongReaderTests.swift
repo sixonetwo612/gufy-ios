@@ -15,18 +15,24 @@ final class SongReaderTests: XCTestCase {
         throw XCTSkip("missing resource \(name).\(ext)")
     }
 
-    // The whole file as one channel, decoded from the start the way the player opens it.
-    private func wholeSong(_ url: URL) async throws -> [Float] {
-        let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+    // The file as one channel (the two channels' average, as SongReader makes it). From the start, opened with
+    // exact timing as the player does, it is the truth. With `from` and without `exact` it is how SongReader read
+    // a stretch before 2026-12-20; only printed, to show what that did.
+    private func decode(_ url: URL, exact: Bool = true, from: Int? = nil, frames: Int = 0) async throws -> [Float] {
+        let asset = AVURLAsset(url: url, options: exact ? [AVURLAssetPreferPreciseDurationAndTimingKey: true] : nil)
         let found = try await asset.loadTracks(withMediaType: .audio).first
         let track = try XCTUnwrap(found)
         let reader = try AVAssetReader(asset: asset)
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
             AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true,
-            AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false, AVNumberOfChannelsKey: 1,
+            AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false, AVNumberOfChannelsKey: 2,
             AVSampleRateKey: 44100,
         ])
         reader.add(output)
+        if let from {
+            reader.timeRange = CMTimeRange(start: CMTime(value: CMTimeValue(from), timescale: 44100),
+                                           duration: CMTime(value: CMTimeValue(frames), timescale: 44100))
+        }
         XCTAssertTrue(reader.startReading())
         var out: [Float] = []
         while let buffer = output.copyNextSampleBuffer() {
@@ -37,7 +43,11 @@ final class SongReaderTests: XCTestCase {
                 CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: bytes, destination: $0.baseAddress!)
             }
             XCTAssertEqual(status, kCMBlockBufferNoErr)
-            out += part
+            if out.isEmpty, let from {
+                let time = CMSampleBufferGetPresentationTimeStamp(buffer).seconds * 44100
+                print("SONGREADER|stamp|exact=\(exact)|asked=\(from)|first=\(time)|frames=\(part.count / 2)")
+            }
+            for i in 0..<(part.count / 2) { out.append((part[2 * i] + part[2 * i + 1]) / 2) }
         }
         return out
     }
@@ -87,12 +97,14 @@ final class SongReaderTests: XCTestCase {
     }
 
     private func check(_ label: String, _ url: URL, seconds: [Double]) async throws {
-        let song = try await wholeSong(url)
+        let song = try await decode(url)
         for at in seconds {
             let start = Int(at * 44100)
             let piece = await SongReader.mono(file: url, start: start, frames: 16_384)
             let found = piece.flatMap { offset(of: $0.samples, in: song, start: start) }
-            print("SONGREADER|file=\(label)|at=\(at)|read=\(piece != nil)|offset=\(found.map(String.init) ?? "nowhere")")
+            let old = offset(of: try await decode(url, exact: false, from: start, frames: 16_384), in: song, start: start)
+            print("SONGREADER|file=\(label)|at=\(at)|read=\(piece != nil)|offset=\(found.map(String.init) ?? "nowhere")"
+                + "|old=\(old.map(String.init) ?? "nowhere")")
             XCTAssertEqual(found, 0, "\(label) at \(at) s")
         }
     }
