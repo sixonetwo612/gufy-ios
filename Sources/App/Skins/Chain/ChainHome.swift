@@ -9,8 +9,10 @@ struct ChainHomeView: View {
 
     private let columns = 3
 
+    // The eras with a pendant come first (the library holds thousands of covers), then the rest.
     private var rows: [[HomeEra]] {
-        stride(from: 0, to: model.eras.count, by: columns).map { Array(model.eras[$0..<min($0 + columns, model.eras.count)]) }
+        let eras = ChainOrder.pendantsFirst(model.eras)
+        return stride(from: 0, to: eras.count, by: columns).map { Array(eras[$0..<min($0 + columns, eras.count)]) }
     }
 
     var body: some View {
@@ -101,6 +103,16 @@ struct ChainHomeView: View {
         .padding(.top, 16)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// The order of the Chain home strip.
+enum ChainOrder {
+    /// Eras that have a pendant first, the others after them; each group keeps its incoming order.
+    static func pendantsFirst(_ eras: [HomeEra]) -> [HomeEra] {
+        let with = eras.filter { $0.era.source(.pendant) == .pendant }
+        let without = eras.filter { $0.era.source(.pendant) != .pendant }
+        return with + without
     }
 }
 
