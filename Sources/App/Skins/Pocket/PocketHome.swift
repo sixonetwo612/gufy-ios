@@ -83,7 +83,7 @@ struct PocketHomeView: View {
             ForEach(-2...2, id: \.self) { off in
                 let i = current + off
                 if model.eras.indices.contains(i) {
-                    let near = abs(off) == 2 ? 150.0 : (off == 0 ? 216.0 : 180.0)
+                    let near = abs(off) == 2 ? 130.0 : (off == 0 ? 190.0 : 156.0)
                     Button { if off == 0 { open() } else { go(i) } } label: {
                         PocketCoverTile(era: model.eras[i].era, side: near * s)
                             .rotation3DEffect(.degrees(off == 0 ? 0 : (off < 0 ? -48 : 48)),
@@ -91,7 +91,7 @@ struct PocketHomeView: View {
                             .shadow(color: .black.opacity(0.4), radius: 10, y: 6)
                     }
                     .buttonStyle(.plain)
-                    .offset(x: CGFloat(off) * 112 * s - (abs(off) == 2 ? CGFloat(off) * 6 * s : 0))
+                    .offset(x: CGFloat(off) * 100 * s - (abs(off) == 2 ? CGFloat(off) * 6 * s : 0))
                     .zIndex(off == 0 ? 10 : Double(5 - abs(off)))
                     .accessibilityLabel(off == 0 ? "Open \(model.eras[i].era.title)" : "Show \(model.eras[i].era.title)")
                     .accessibilityIdentifier("pocketCover.\(off)")
@@ -99,7 +99,7 @@ struct PocketHomeView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 216 * s * 1.2 + 14)
+        .frame(height: 190 * s * 1.2 + 10)
         .clipped()
         .padding(.top, 10)
     }
@@ -138,7 +138,7 @@ struct PocketHomeView: View {
             menuRow(p, "Settings", count: nil, selected: false, id: "skinSettings", action: model.openSettings)
         }
         .padding(.horizontal, 12)
-        .padding(.top, 16)
+        .padding(.top, 8)
     }
 
     private func menuRow(_ p: PocketPalette, _ title: String, count: Int?, selected: Bool, id: String,
