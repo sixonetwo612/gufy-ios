@@ -162,11 +162,17 @@ struct ContactGround: View {
             } else {
                 ContactStyle.dark(era.tint, level: 0.1)
                 if StillRule.mayBlur(still: still) {
-                    ContactPicture(era: era, picture: picture)
-                        .scaleEffect(1.5)
-                        .blur(radius: 44)
-                        .overlay(Color.black.opacity(0.42))
-                        .fxMarker(.blur)
+                    // the square picture is made big enough to cover the whole screen
+                    GeometryReader { geo in
+                        let big = max(geo.size.width, geo.size.height) * 1.3
+                        ContactPicture(era: era, picture: picture)
+                            .frame(width: big, height: big)
+                            .blur(radius: 44)
+                            .overlay(Color.black.opacity(0.42))
+                            .position(x: geo.size.width / 2, y: geo.size.height / 2)
+                    }
+                    .clipped()
+                    .fxMarker(.blur)
                 }
                 LinearGradient(colors: [.clear, ContactStyle.dark(era.tint, level: 0.07).opacity(0.9)],
                                startPoint: .center, endPoint: .bottom)
@@ -193,7 +199,7 @@ struct ContactPencilRing: Shape {
             // a rounded square rather than an ellipse
             let x = (c < 0 ? -1.0 : 1.0) * pow(abs(c), 0.5)
             let y = (s < 0 ? -1.0 : 1.0) * pow(abs(s), 0.5)
-            let wobble = 1 + 0.012 * sin(t * 2 * .pi * 6 + 1.3) + 0.028 * t - 0.012
+            let wobble = 1 + 0.006 * sin(t * 2 * .pi * 6 + 1.3) + 0.014 * t - 0.007
             let point = CGPoint(x: cx + a * wobble * x, y: cy + b * wobble * y)
             if i == 0 { p.move(to: point) } else { p.addLine(to: point) }
         }
@@ -203,7 +209,7 @@ struct ContactPencilRing: Shape {
 
 extension View {
     /// Circles a frame with the grease pencil.
-    func contactPencil(_ on: Bool, accent: Color, outset: CGFloat = 7) -> some View {
+    func contactPencil(_ on: Bool, accent: Color, outset: CGFloat = 3) -> some View {
         overlay {
             if on {
                 ContactPencilRing()
