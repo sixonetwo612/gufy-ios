@@ -6,8 +6,7 @@ import SwiftUI
 struct ContactSheetSkin: SkinScreens {
     static let skin = LookSkin.contactSheet
 
-    // STUB (contract commit): replaced by ContactSheetNowPlayingView / ContactSheetAlbumView / ContactSheetHomeView.
-    func nowPlaying(_ model: NowPlayingScreenModel) -> some View { SkinClassicPlaceholder(skin: Self.skin) }
-    func album(_ model: AlbumScreenModel) -> some View { SkinClassicPlaceholder(skin: Self.skin) }
-    func home(_ model: HomeScreenModel) -> some View { SkinClassicPlaceholder(skin: Self.skin) }
+    func nowPlaying(_ model: NowPlayingScreenModel) -> some View { ContactSheetNowPlayingView(model: model) }
+    func album(_ model: AlbumScreenModel) -> some View { ContactSheetAlbumView(model: model) }
+    func home(_ model: HomeScreenModel) -> some View { ContactSheetHomeView(model: model) }
 }
