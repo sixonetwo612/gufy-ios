@@ -82,6 +82,8 @@ final class EraLooksUITests: XCTestCase {
         // The picker closes, the row shows the look, and following switched on by itself.
         XCTAssertTrue(waitForValue(glass, "Chain"))
         XCTAssertEqual(value(element(app, "eraLooks.follow")), "1")
+        Thread.sleep(forTimeInterval: 2)
+        attachScreenshot(named: "era-looks-paired")  // the divider tab in Chain's own font
 
         // Paper Moons has no art: Chain is offered but marked as missing its art. Main look keeps it unpaired.
         let paper = element(app, "eraLook.paper moons")
