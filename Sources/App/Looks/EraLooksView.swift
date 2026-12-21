@@ -204,12 +204,13 @@ private struct EraPickerSheet: View {
                         Spacer(minLength: 8)
                         if current == nil { check }
                     }
-                    .frame(minHeight: 48)
+                    .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier(EraPairingIDs.pickMain)
+                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                 .accessibilityAddTraits(current == nil ? .isSelected : [])
             }
 
@@ -247,7 +248,7 @@ private struct EraPickerSheet: View {
                 Spacer(minLength: 8)
                 if current == skin { check }
             }
-            .frame(minHeight: 48)
+            .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -255,6 +256,7 @@ private struct EraPickerSheet: View {
         .accessibilityIdentifier(EraPairingIDs.pick(skin))
         .accessibilityValue(value)
         .accessibilityAddTraits(current == skin ? .isSelected : [])
+        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
     }
 
     private func choose(_ skin: LookSkin?) {
