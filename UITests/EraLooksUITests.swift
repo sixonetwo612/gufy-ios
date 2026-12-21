@@ -54,7 +54,6 @@ final class EraLooksUITests: XCTestCase {
     }
 
     func testPairAnEraWithALook() throws {
-        try XCTSkipIf(true, "TODO(builder): remove once EraLooksView is built")
         var app = launch(["-ResetLook"])
         var link = openLooksPage(app)
         XCTAssertEqual(value(link), "None paired")
