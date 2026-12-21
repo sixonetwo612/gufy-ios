@@ -35,7 +35,7 @@ struct HaloHomeView: View {
                         .ignoresSafeArea()
                     pendants
                 }
-                dock(safe: safe)
+                dock()
             }
             .foregroundStyle(.white)
         }
@@ -151,7 +151,7 @@ struct HaloHomeView: View {
 
     // MARK: dock: mini-player and the Home / Library / Search row
 
-    private func dock(safe: EdgeInsets) -> some View {
+    private func dock() -> some View {
         VStack(spacing: 8) {
             Spacer(minLength: 0)
             if let era = model.playing, let song = model.playingSong {
@@ -182,6 +182,5 @@ struct HaloHomeView: View {
                 .padding(.horizontal, HaloToken.margin)
                 .haloShadow(tint)
         }
-        .padding(.bottom, safe.bottom)
     }
 }
