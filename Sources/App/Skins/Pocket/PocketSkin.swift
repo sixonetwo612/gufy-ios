@@ -6,8 +6,7 @@ import SwiftUI
 struct PocketSkin: SkinScreens {
     static let skin = LookSkin.pocket
 
-    // STUB (contract commit): replaced by PocketNowPlayingView / PocketAlbumView / PocketHomeView.
-    func nowPlaying(_ model: NowPlayingScreenModel) -> some View { SkinClassicPlaceholder(skin: Self.skin) }
-    func album(_ model: AlbumScreenModel) -> some View { SkinClassicPlaceholder(skin: Self.skin) }
-    func home(_ model: HomeScreenModel) -> some View { SkinClassicPlaceholder(skin: Self.skin) }
+    func nowPlaying(_ model: NowPlayingScreenModel) -> some View { PocketNowPlayingView(model: model) }
+    func album(_ model: AlbumScreenModel) -> some View { PocketAlbumView(model: model) }
+    func home(_ model: HomeScreenModel) -> some View { PocketHomeView(model: model) }
 }
