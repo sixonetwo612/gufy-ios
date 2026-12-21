@@ -126,11 +126,8 @@ final class StackedAlphaUIView: MTKView {
               let buffer = out.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) else { return }
         guard let drawable = currentDrawable, let cmd = queue.makeCommandBuffer() else { return }
 
-        let picture = StackedAlpha.composite(CIImage(cvPixelBuffer: buffer))
-        let target = CGSize(width: drawable.texture.width, height: drawable.texture.height)
-        let placed = Self.place(picture, in: target, fit: fit)
-        StackedAlpha.context.render(placed, to: drawable.texture, commandBuffer: cmd,
-                                    bounds: CGRect(origin: .zero, size: target), colorSpace: CGColorSpaceCreateDeviceRGB())
+        Self.draw(StackedAlpha.composite(CIImage(cvPixelBuffer: buffer)), into: drawable.texture,
+                  commandBuffer: cmd, fit: fit)
         cmd.present(drawable)
         cmd.commit()
         if !shownFirst {
@@ -140,8 +137,16 @@ final class StackedAlphaUIView: MTKView {
         }
     }
 
-    // Scales the picture (keeping its aspect) into the target, centred, and flips it for Metal
-    // (Core Image's y goes up, a texture's y goes down). Never stretches.
+    // The per-frame drawing: place the picture in the texture and render it there.
+    // Core Image's render-to-texture already puts the picture the right way up, so no flip here.
+    static func draw(_ picture: CIImage, into texture: MTLTexture, commandBuffer: MTLCommandBuffer, fit: Bool) {
+        let target = CGSize(width: texture.width, height: texture.height)
+        let placed = place(picture, in: target, fit: fit)
+        StackedAlpha.context.render(placed, to: texture, commandBuffer: commandBuffer,
+                                    bounds: CGRect(origin: .zero, size: target), colorSpace: CGColorSpaceCreateDeviceRGB())
+    }
+
+    // Scales the picture (keeping its aspect) into the target and centres it. Never stretches, never flips.
     static func place(_ picture: CIImage, in target: CGSize, fit: Bool) -> CIImage {
         let e = picture.extent
         guard e.width > 0, e.height > 0 else { return picture }
@@ -156,9 +161,7 @@ final class StackedAlphaUIView: MTKView {
         // Over clear across the whole target, so letterbox bands are cleared every frame.
         let clear = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: 0))
             .cropped(to: CGRect(origin: .zero, size: target))
-        // Flip vertically inside the target.
         return placed.composited(over: clear)
-            .transformed(by: CGAffineTransform(scaleX: 1, y: -1).translatedBy(x: 0, y: -target.height))
     }
 
     func stop() {

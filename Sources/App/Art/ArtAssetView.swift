@@ -171,11 +171,15 @@ struct ArtAssetView<Fallback: View>: View {
                 Image(uiImage: image)
                     .resizable()
                     .aspectRatio(contentMode: contentMode)
+                    // A see-through video would show the still under it too: hide the still once
+                    // the video's first frame is on screen (never before, so there is no gap).
+                    .opacity(hidesStill ? 0 : 1)
             } else {
                 fallback()
             }
             if model.showsVideo, let url = model.videoFile {
                 video(url)
+                    .id(url)
                     .fxMarker(.motion)
                     .opacity(model.videoShowing ? 1 : 0)
                     .animation(.easeInOut(duration: 0.3), value: model.videoShowing)
@@ -188,6 +192,8 @@ struct ArtAssetView<Fallback: View>: View {
         }
         .onDisappear { model.unload() }
     }
+
+    private var hidesStill: Bool { asset.alpha == .stacked && model.videoShowing }
 
     @ViewBuilder
     private func video(_ url: URL) -> some View {
