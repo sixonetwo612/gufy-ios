@@ -37,7 +37,9 @@ struct RosterNowPlayingView: View {
         return GeometryReader { geo in
             ZStack(alignment: .topLeading) {
                 RosterFigure(era: model.era)
-                    .frame(width: geo.size.width * 0.74, height: geo.size.height)
+                    // starts to the right of the stat column (edge + 124 + gap) and below the logo
+                    .frame(width: max(120, geo.size.width - RosterStyle.edge - 124 - 12 - 8),
+                           height: max(120, geo.size.height - 92))
                     .frame(width: geo.size.width, height: geo.size.height, alignment: .bottomTrailing)
                     .shadow(color: .black.opacity(saverLook ? 0 : 0.5), radius: 10, y: 4)
                 RosterLogo(era: model.era, width: 220, height: 80)
@@ -45,8 +47,10 @@ struct RosterNowPlayingView: View {
                 if !rows.isEmpty {
                     RosterStatBars(rows: rows, accent: accent, stacked: true)
                         .frame(width: 124)
-                        .shadow(color: .black.opacity(saverLook ? 0 : 0.6), radius: 4)
-                        .padding(.leading, RosterStyle.edge)
+                        .padding(8)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(saverLook ? Color.black : RosterStyle.dark(model.era.tint, level: 0.1).opacity(0.75)))
+                        .padding(.leading, RosterStyle.edge - 8)
                         .frame(maxHeight: .infinity, alignment: .bottom)
                         .padding(.bottom, 20)
                 }
