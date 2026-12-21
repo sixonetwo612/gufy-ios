@@ -83,9 +83,7 @@ struct LineupLogo: View {
             .frame(width: size.width, height: size.height)
             .background {
                 if backing {
-                    RadialGradient(colors: [LineupStyle.accent(era.tint).opacity(0.22), .clear],
-                                   center: .center, startRadius: 0, endRadius: max(size.width, size.height) * 0.6)
-                        .frame(width: size.width * 1.1, height: size.height * 1.1)
+                    LineupGlow(color: LineupStyle.accent(era.tint).opacity(0.22), size: CGSize(width: size.width * 1.1, height: size.height * 1.1))
                 }
             }
     }
@@ -111,5 +109,19 @@ struct LineupBackdrop: View {
             }
         }
         .ignoresSafeArea()
+    }
+}
+
+/// A soft oval patch of colour that fades to nothing exactly at its edge (no hard box, no blur).
+struct LineupGlow: View {
+    let color: Color
+    let size: CGSize
+    var body: some View {
+        RadialGradient(colors: [color, .clear], center: .center, startRadius: 0, endRadius: 50)
+            .frame(width: 100, height: 100)
+            .scaleEffect(x: size.width / 100, y: size.height / 100)
+            .frame(width: size.width, height: size.height)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }

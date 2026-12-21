@@ -94,9 +94,7 @@ struct LineupHomeView: View {
                 LineupLogo(era: item.era, size: size, titleSize: size.height * 0.45)
                     .background {
                         if item.isPlaying && !saverLook {
-                            RadialGradient(colors: [accent.opacity(0.35), .clear], center: .center,
-                                           startRadius: 0, endRadius: size.width * 0.5)
-                                .frame(width: size.width * 1.2, height: size.height * 1.6)
+                            LineupGlow(color: accent.opacity(0.4), size: CGSize(width: size.width * 1.3, height: size.height * 1.7))
                         }
                     }
                     .overlay(alignment: .leading) {
