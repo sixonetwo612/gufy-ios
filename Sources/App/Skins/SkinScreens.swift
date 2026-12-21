@@ -44,6 +44,9 @@ struct SkinNowPlayingHost: View {
             case .chain: ChainSkin().nowPlaying(model)
             case .jewelCase: CaseSkin().nowPlaying(model)
             case .wheel: WheelSkin().nowPlaying(model)
+            case .titleCard: TitleCardSkin().nowPlaying(model)
+            case .lineup: LineupSkin().nowPlaying(model)
+            case .halo: HaloSkin().nowPlaying(model)
             default: SkinClassicPlaceholder(skin: skin)
             }
         }
@@ -64,6 +67,9 @@ struct SkinAlbumHost: View {
             case .chain: ChainSkin().album(model)
             case .jewelCase: CaseSkin().album(model)
             case .wheel: WheelSkin().album(model)
+            case .titleCard: TitleCardSkin().album(model)
+            case .lineup: LineupSkin().album(model)
+            case .halo: HaloSkin().album(model)
             default: SkinClassicPlaceholder(skin: skin)
             }
         }
@@ -84,6 +90,9 @@ struct SkinHomeHost: View {
             case .chain: ChainSkin().home(model)
             case .jewelCase: CaseSkin().home(model)
             case .wheel: WheelSkin().home(model)
+            case .titleCard: TitleCardSkin().home(model)
+            case .lineup: LineupSkin().home(model)
+            case .halo: HaloSkin().home(model)
             default: SkinClassicPlaceholder(skin: skin)
             }
         }

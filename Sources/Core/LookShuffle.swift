@@ -9,7 +9,7 @@ import Foundation
 // - the first album after a launch does not roll (the look you left is the look you come back to);
 // - a look picked by hand stays until another album starts.
 enum LookShuffle {
-    /// The looks it picks from, in the mockups' order: today [.sandwich, .chain, .jewelCase, .wheel].
+    /// The looks it picks from, in the mockups' order: today [.sandwich, .chain, .jewelCase, .wheel, .titleCard, .lineup, .halo].
     static let pool: [LookSkin] = LookSkin.looks.filter(\.isBuilt)
 
     /// The next look. `roll` is 0..<1 and picks evenly from the pool without `current`; out of range is clamped.

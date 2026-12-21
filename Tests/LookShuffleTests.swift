@@ -12,18 +12,21 @@ final class LookShuffleTests: XCTestCase {
     }
 
     func testPool() {
-        XCTAssertEqual(LookShuffle.pool, [.sandwich, .chain, .jewelCase, .wheel])
+        XCTAssertEqual(LookShuffle.pool, [.sandwich, .chain, .jewelCase, .wheel, .titleCard, .lineup, .halo])
     }
 
     func testNextPicksFromTheOthers() {
+        // After Chain the 6 others: sandwich, case, wheel, titleCard, lineup, halo.
         XCTAssertEqual(LookShuffle.next(after: .chain, roll: 0), .sandwich)
-        XCTAssertEqual(LookShuffle.next(after: .chain, roll: 0.34), .jewelCase)
-        XCTAssertEqual(LookShuffle.next(after: .chain, roll: 0.99), .wheel)
-        XCTAssertEqual(LookShuffle.next(after: .chain, roll: 1), .wheel)
+        XCTAssertEqual(LookShuffle.next(after: .chain, roll: 0.2), .jewelCase)
+        XCTAssertEqual(LookShuffle.next(after: .chain, roll: 0.34), .wheel)
+        XCTAssertEqual(LookShuffle.next(after: .chain, roll: 0.99), .halo)
+        XCTAssertEqual(LookShuffle.next(after: .chain, roll: 1), .halo)
         XCTAssertEqual(LookShuffle.next(after: .chain, roll: -1), .sandwich)
+        // After Classic all 7.
         XCTAssertEqual(LookShuffle.next(after: .classic, roll: 0), .sandwich)
-        XCTAssertEqual(LookShuffle.next(after: .classic, roll: 0.5), .jewelCase)
-        XCTAssertEqual(LookShuffle.next(after: .classic, roll: 0.99), .wheel)
+        XCTAssertEqual(LookShuffle.next(after: .classic, roll: 0.5), .wheel)
+        XCTAssertEqual(LookShuffle.next(after: .classic, roll: 0.99), .halo)
     }
 
     func testNeverTheSameTwiceNorClassic() {

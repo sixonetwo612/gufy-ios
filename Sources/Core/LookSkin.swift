@@ -39,8 +39,8 @@ enum LookSkin: String, CaseIterable, Identifiable {
     /// The 13 looks in the mockups' order (classic is not one of them).
     static var looks: [LookSkin] { allCases.filter { $0 != .classic } }
 
-    /// The skins that have views in this build. Step one: classic plus Sandwich, Chain, Case, Wheel.
-    static let built: Set<LookSkin> = [.classic, .sandwich, .chain, .jewelCase, .wheel]
+    /// The skins that have views in this build. Classic plus Sandwich, Chain, Case, Wheel, Title card, Lineup, Halo.
+    static let built: Set<LookSkin> = [.classic, .sandwich, .chain, .jewelCase, .wheel, .titleCard, .lineup, .halo]
 
     var isBuilt: Bool { LookSkin.built.contains(self) }
 
@@ -102,6 +102,9 @@ enum LookSkin: String, CaseIterable, Identifiable {
         case .chain: return "Geist"
         case .jewelCase: return "Archivo"
         case .wheel: return "Bricolage Grotesque"
+        case .titleCard: return "Sofia Sans Extra Condensed"
+        case .lineup: return "Archivo"
+        case .halo: return "Inter Tight"
         default: return nil
         }
     }
