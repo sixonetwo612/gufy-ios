@@ -6,8 +6,7 @@ import SwiftUI
 struct LineupSkin: SkinScreens {
     static let skin = LookSkin.lineup
 
-    // STUB (contract commit): replaced by LineupNowPlayingView / LineupAlbumView / LineupHomeView.
-    func nowPlaying(_ model: NowPlayingScreenModel) -> some View { SkinClassicPlaceholder(skin: Self.skin) }
-    func album(_ model: AlbumScreenModel) -> some View { SkinClassicPlaceholder(skin: Self.skin) }
-    func home(_ model: HomeScreenModel) -> some View { SkinClassicPlaceholder(skin: Self.skin) }
+    func nowPlaying(_ model: NowPlayingScreenModel) -> some View { LineupNowPlayingView(model: model) }
+    func album(_ model: AlbumScreenModel) -> some View { LineupAlbumView(model: model) }
+    func home(_ model: HomeScreenModel) -> some View { LineupHomeView(model: model) }
 }
