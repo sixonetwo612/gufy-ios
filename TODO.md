@@ -1,5 +1,7 @@
 # TODO
 
+- AutoMix v2 roadmap for all three Gufy projects (iOS, desktop, server): `PLAN-automix-v2.md` on branch `plan/automix-v2` of gufy_server (folder `~/projects/gufy_server-automix2`); branch inventory in its Phase 0.1.
+
 Every phase ends with a working IPA on the phone. Full plan and reasons: `DESIGN.md`.
 
 ## Stem mixer, lean in and karaoke failed on the phone (fixed 2026-12-20, branch `autopilot/2026-12-19`, NOT merged: needs the owner's OK)
