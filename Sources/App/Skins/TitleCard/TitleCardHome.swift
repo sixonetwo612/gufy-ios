@@ -9,6 +9,8 @@ struct TitleCardHomeView: View {
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 0) {
+                // room under the status bar and the app name, so the first logo is not under the header
+                Color.clear.frame(height: 72)
                 ForEach(model.eras) { item in card(item) }
                 if model.eras.isEmpty { empty }
             }
@@ -65,7 +67,7 @@ struct TitleCardHomeView: View {
 
     /// "23 scenes, playing now" (the accent marks the playing one), else "23 scenes, 2024".
     private func strip(_ item: HomeEra) -> some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 0) {
             Text(scenes(item.songCount))
             if item.isPlaying {
                 Text(", ").foregroundStyle(TitleCardStyle.dim)
