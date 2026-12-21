@@ -145,6 +145,24 @@ final class TapSoundTests: XCTestCase {
         XCTAssertLessThan(loudest(out[(flat.blendFrames + 3 * 2048)..<(flat.frames - 100)]), 0.002, "the voice is still there")
     }
 
+    // A song that starts at a spot (a late join into a blend, a song loaded part way in) with the mixer in use: just as
+    // late as every other song from its first buffer, never the plain sound first.
+    func testStemMixerFromASpotIsJustAsLate() async throws {
+        let slices = songFrames / 512 + 1, bins = 1025
+        let rows = UnsafeMutablePointer<UInt8>.allocate(capacity: slices * bins * 3)
+        defer { StemShared.shared.clearWindow(); rows.deallocate() }
+        for i in 0..<(slices * bins) { rows[i * 3] = 0; rows[i * 3 + 1] = 0; rows[i * 3 + 2] = 255 }
+        StemShared.shared.setLevels(.noVoice)
+        StemShared.shared.setItem(token: token, offsetSeconds: flat.songOffset)
+        StemShared.shared.setWindow(StemMaskWindow(bins: bins, current: StemMaskSpan(rows: rows, firstSlice: 0, sliceCount: slices),
+                                                   firstAllowed: StemMaskWindow.firstSlice(notBefore: Int(3.2 * Double(rate)), size: 2048, hop: 512)),
+                                    rate: rate)
+        let out = try await render(from: 6.25)
+        XCTAssertGreaterThan(out.count, rate)
+        XCTAssertEqual(loudest(out[0..<2000]), 0, accuracy: 1e-5, "the first buffer came out at once")
+        XCTAssertLessThan(loudest(out[(3 * 2048)..<(out.count - 100)]), 0.002, "the voice is still there")
+    }
+
     // The next song, pre-rolled while this one still plays: as late as the one before it, from its first frame.
     func testAnItemWithoutMasksIsJustAsLate() async throws {
         StemShared.shared.setItem(token: token + 1)

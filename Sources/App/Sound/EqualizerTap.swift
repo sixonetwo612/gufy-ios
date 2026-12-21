@@ -410,8 +410,10 @@ private func stemStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList: 
     // A seek with the mixer back at flat: the plain sound again.
     if !resolved.continuous && !wanted { ctx.pointee.stemEngaged = false }
     if !ctx.pointee.stemEngaged {
-        if wanted && first && resolved.start < processor.size {
-            ctx.pointee.stemEngaged = true          // the item's very start
+        if wanted && first {
+            // The item's first buffer, wherever it starts (also a late join or a song loaded at a spot): as late as
+            // every other song, so a hand-over that waits for the mixer lines the two players up.
+            ctx.pointee.stemEngaged = true
         } else if wanted && processor.filled && resolved.continuous {
             processor.fadeFromDirect()              // in the middle of a song
             ctx.pointee.stemEngaged = true
