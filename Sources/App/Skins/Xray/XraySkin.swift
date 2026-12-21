@@ -6,8 +6,7 @@ import SwiftUI
 struct XraySkin: SkinScreens {
     static let skin = LookSkin.xray
 
-    // STUB (contract commit): replaced by XrayNowPlayingView / XrayAlbumView / XrayHomeView.
-    func nowPlaying(_ model: NowPlayingScreenModel) -> some View { SkinClassicPlaceholder(skin: Self.skin) }
-    func album(_ model: AlbumScreenModel) -> some View { SkinClassicPlaceholder(skin: Self.skin) }
-    func home(_ model: HomeScreenModel) -> some View { SkinClassicPlaceholder(skin: Self.skin) }
+    func nowPlaying(_ model: NowPlayingScreenModel) -> some View { XrayNowPlayingView(model: model) }
+    func album(_ model: AlbumScreenModel) -> some View { XrayAlbumView(model: model) }
+    func home(_ model: HomeScreenModel) -> some View { XrayHomeView(model: model) }
 }
