@@ -6,8 +6,7 @@ import SwiftUI
 struct StencilSkin: SkinScreens {
     static let skin = LookSkin.stencil
 
-    // STUB (contract commit): replaced by StencilNowPlayingView / StencilAlbumView / StencilHomeView.
-    func nowPlaying(_ model: NowPlayingScreenModel) -> some View { SkinClassicPlaceholder(skin: Self.skin) }
-    func album(_ model: AlbumScreenModel) -> some View { SkinClassicPlaceholder(skin: Self.skin) }
-    func home(_ model: HomeScreenModel) -> some View { SkinClassicPlaceholder(skin: Self.skin) }
+    func nowPlaying(_ model: NowPlayingScreenModel) -> some View { StencilNowPlayingView(model: model) }
+    func album(_ model: AlbumScreenModel) -> some View { StencilAlbumView(model: model) }
+    func home(_ model: HomeScreenModel) -> some View { StencilHomeView(model: model) }
 }
