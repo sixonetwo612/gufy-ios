@@ -30,6 +30,10 @@ struct EraLooksView: View {
     @AppStorage(ArtSettings.enabledKey) private var artOn = ArtSettings.enabledDefault
     @State private var picking: EraLooksEntry?
     @State private var confirmClear = false
+    // The choice made in the picker. It is saved once the sheet has fully closed, so the list
+    // changes only after the sheet is gone (nothing is tapped through a closing sheet).
+    @State private var choice: EraChoice?
+    @State private var picks = 0
 
     var body: some View {
         let store = LookStore.shared
@@ -76,12 +80,31 @@ struct EraLooksView: View {
         }
         .navigationTitle("Looks per era")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $picking) { entry in
-            EraPickerSheet(entry: entry)
+        .sheet(item: $picking, onDismiss: applyChoice) { entry in
+            EraPickerSheet(entry: entry) { choice = EraChoice(title: entry.row.title, skin: $0) }
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
         }
+        .sensoryFeedback(.selection, trigger: picks)
     }
+}
+
+extension EraLooksView {
+    /// Saves the picker's choice: the pairing, and "Look follows the era" switched on when needed.
+    fileprivate func applyChoice() {
+        guard let c = choice else { return }
+        choice = nil
+        let store = LookStore.shared
+        let r = EraPairing.pick(c.skin, followOn: store.skinFollowsEra)
+        store.setSkin(r.skin, forEra: c.title)
+        if r.turnFollowOn { store.setSkinFollowsEra(true) }
+        picks += 1
+    }
+}
+
+private struct EraChoice {
+    var title: String
+    var skin: LookSkin?
 }
 
 /// The look's number as two digits: "07".
@@ -148,8 +171,8 @@ private struct DividerTab: View {
 
 private struct EraPickerSheet: View {
     let entry: EraLooksEntry
+    let onPick: (LookSkin?) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var picks = 0
 
     var body: some View {
         let store = LookStore.shared
@@ -205,7 +228,6 @@ private struct EraPickerSheet: View {
                 }
             }
         }
-        .sensoryFeedback(.selection, trigger: picks)
     }
 
     private var check: some View {
@@ -236,11 +258,7 @@ private struct EraPickerSheet: View {
     }
 
     private func choose(_ skin: LookSkin?) {
-        let store = LookStore.shared
-        let r = EraPairing.pick(skin, followOn: store.skinFollowsEra)
-        store.setSkin(r.skin, forEra: entry.row.title)
-        if r.turnFollowOn { store.setSkinFollowsEra(true) }
-        picks += 1
+        onPick(skin)
         dismiss()
     }
 }
