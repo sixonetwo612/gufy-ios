@@ -6,8 +6,7 @@ import SwiftUI
 struct TimeSkin: SkinScreens {
     static let skin = LookSkin.time
 
-    // STUB (contract commit): replaced by TimeNowPlayingView / TimeAlbumView / TimeHomeView.
-    func nowPlaying(_ model: NowPlayingScreenModel) -> some View { SkinClassicPlaceholder(skin: Self.skin) }
-    func album(_ model: AlbumScreenModel) -> some View { SkinClassicPlaceholder(skin: Self.skin) }
-    func home(_ model: HomeScreenModel) -> some View { SkinClassicPlaceholder(skin: Self.skin) }
+    func nowPlaying(_ model: NowPlayingScreenModel) -> some View { TimeNowPlayingView(model: model) }
+    func album(_ model: AlbumScreenModel) -> some View { TimeAlbumView(model: model) }
+    func home(_ model: HomeScreenModel) -> some View { TimeHomeView(model: model) }
 }
