@@ -129,6 +129,11 @@ Root `C:\Users\itsvi\Gufy Player` (`--root`). Facts found 2026-12-12, check them
   describes the moving logo, to be rendered into a stacked-alpha MP4. Look for an existing renderer
   in the secret_player `logo-art` branch/worktree before writing one.
 - Alt covers: `alt_covers.json` (by desktop album key) with files in `alt_covers/`, if present.
+- Pendant and pieces: `pieces/<artist-slug>/<album-slug>/`, the same folders as secret_player's
+  `tools/logolab/manual/yeat/pieces/` (branch `claude/logo-art`; copy them to `pieces/yeat/`). Only PNGs with
+  `pendant` in the file name are jewellery; the other cut-outs there (figures, scenes) are left out.
+  `pendant.png` (else the first such file by name) is the `pendant`; the rest, by file name, are `pieces`.
+  A piece's `name` comes from that folder's `pieces.json` (`{"pieces": [{"file": ..., "name": ...}]}`) if listed.
 - Folder slugs look like: accents dropped, lowercase, other characters become `-` (`AftërLyfe (Deluxe)` ->
   `afterlyfe-deluxe`), with some hand-made exceptions (`2-alive-green`). Match folders to real titles
   with the library list in `library_cache.json`; folders that match nothing go in `tools/art_aliases.json`
