@@ -47,7 +47,9 @@ struct StencilHomeView: View {
 
     private func poster(_ item: HomeEra, index: Int) -> some View {
         let pushed = index % 4 == 3
-        let aspect = min(5, max(1.8, StencilStyle.logoAsset(item.era)?.aspect ?? 2.6))
+        // the box hugs the letters: the logo's own shape, else about half a box height per letter of the name
+        let wordAspect = 0.5 * Double(max(3, item.era.albumTitle.count))
+        let aspect = min(6, max(1.8, StencilStyle.logoAsset(item.era)?.aspect ?? wordAspect))
         return Button { model.openAlbum(item.id) } label: {
             VStack(alignment: pushed ? .trailing : .leading, spacing: 6) {
                 StencilWindow(era: item.era, kind: .scene, thin: .plain)
@@ -117,6 +119,8 @@ struct StencilHomeView: View {
                     .padding(.horizontal, 8)
             }
             .padding(.vertical, 4)
+            // nearly opaque, so no caption shows through behind the tab labels
+            .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(StencilStyle.ground.opacity(0.88)))
         }
         .foregroundStyle(StencilStyle.ink)
         .padding(.horizontal, 12)
