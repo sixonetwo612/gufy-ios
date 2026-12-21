@@ -119,7 +119,7 @@ final class LookSkinTests: XCTestCase {
         XCTAssertEqual(SkinChoice.skin(chosen: .wheel, followEra: true, byEra: byEra, era: nil), .wheel)
         XCTAssertEqual(SkinChoice.skin(chosen: .wheel, followEra: true, byEra: byEra, era: "LYFESTYLE"), .wheel)
         XCTAssertEqual(SkinChoice.skin(chosen: .wheel, followEra: true, byEra: byEra, era: "AftërLyfe"), .classic)
-        XCTAssertEqual(SkinChoice.skin(chosen: .pocket, followEra: false, byEra: [:], era: nil), .classic)
+        XCTAssertEqual(SkinChoice.skin(chosen: .time, followEra: false, byEra: [:], era: nil), .classic)
     }
 
     // MARK: text
