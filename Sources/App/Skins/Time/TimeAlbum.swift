@@ -48,8 +48,9 @@ struct TimeAlbumView: View {
     private func hero(_ ground: Color) -> some View {
         ZStack(alignment: .bottomLeading) {
             if !saverLook {
-                SkinArtView(era: model.era, slot: .scene, contentMode: .fill)
-                    .frame(maxWidth: .infinity).frame(height: 300)
+                // the picture is laid over an empty box, so its fill can never widen the page
+                Color.clear.frame(maxWidth: .infinity).frame(height: 300)
+                    .overlay { SkinArtView(era: model.era, slot: .scene, contentMode: .fill) }
                     .clipped()
                     .mask(LinearGradient(stops: [.init(color: .black, location: 0.55), .init(color: .clear, location: 1)],
                                          startPoint: .top, endPoint: .bottom))
