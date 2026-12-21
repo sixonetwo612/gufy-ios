@@ -4,7 +4,9 @@ import XCTest
 // and that shuffle gives a different look when another album starts.
 // Never pass -look.skin or -look.skinShuffle here: a launch argument overrides the saved value.
 final class SkinShuffleUITests: XCTestCase {
-    private let looks = ["sandwich", "chain", "case", "wheel"]
+    // Every built look's raw value (LookSkin), so the shuffle can land on any of them.
+    private let looks = ["sandwich", "chain", "case", "wheel", "titlecard", "contact", "lineup",
+                         "time", "roster", "xray", "pocket", "stencil", "halo"]
 
     override func setUp() {
         continueAfterFailure = true
