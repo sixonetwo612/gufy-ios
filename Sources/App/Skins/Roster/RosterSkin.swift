@@ -6,8 +6,7 @@ import SwiftUI
 struct RosterSkin: SkinScreens {
     static let skin = LookSkin.roster
 
-    // STUB (contract commit): replaced by RosterNowPlayingView / RosterAlbumView / RosterHomeView.
-    func nowPlaying(_ model: NowPlayingScreenModel) -> some View { SkinClassicPlaceholder(skin: Self.skin) }
-    func album(_ model: AlbumScreenModel) -> some View { SkinClassicPlaceholder(skin: Self.skin) }
-    func home(_ model: HomeScreenModel) -> some View { SkinClassicPlaceholder(skin: Self.skin) }
+    func nowPlaying(_ model: NowPlayingScreenModel) -> some View { RosterNowPlayingView(model: model) }
+    func album(_ model: AlbumScreenModel) -> some View { RosterAlbumView(model: model) }
+    func home(_ model: HomeScreenModel) -> some View { RosterHomeView(model: model) }
 }
