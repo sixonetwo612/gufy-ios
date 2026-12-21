@@ -119,7 +119,12 @@ struct CoverView: View {
             image = picture
             return
         }
+        // No picture for this song: don't keep the previous song's one on screen.
+        if thumb == nil { image = nil }
         guard !model.isFake, let thumb = thumb, let server = model.server else { return }
-        image = await CoverStore.shared.image(thumb: thumb, side: pixels, server: server)
+        let loaded = await CoverStore.shared.image(thumb: thumb, side: pixels, server: server)
+        // A load that was replaced by a newer one must not overwrite the newer cover.
+        guard !Task.isCancelled else { return }
+        image = loaded
     }
 }
