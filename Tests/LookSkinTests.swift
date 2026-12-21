@@ -32,7 +32,9 @@ final class LookSkinTests: XCTestCase {
     }
 
     func testUnbuiltLooksDrawClassic() {
-        XCTAssertEqual(LookSkin.built, [.classic, .sandwich, .chain, .jewelCase, .wheel, .titleCard, .lineup, .halo])
+        XCTAssertEqual(LookSkin.built, [.classic, .sandwich, .chain, .jewelCase, .wheel, .titleCard, .contactSheet, .lineup,
+                                        .pocket, .stencil, .halo])
+        XCTAssertEqual(LookSkin.stencil.drawn, .stencil)
         XCTAssertEqual(LookSkin.wheel.drawn, .wheel)
         XCTAssertEqual(LookSkin.halo.drawn, .halo)
         XCTAssertEqual(LookSkin.xray.drawn, .classic)

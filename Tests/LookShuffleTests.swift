@@ -12,20 +12,23 @@ final class LookShuffleTests: XCTestCase {
     }
 
     func testPool() {
-        XCTAssertEqual(LookShuffle.pool, [.sandwich, .chain, .jewelCase, .wheel, .titleCard, .lineup, .halo])
+        XCTAssertEqual(LookShuffle.pool, [.sandwich, .chain, .jewelCase, .wheel, .titleCard, .contactSheet, .lineup,
+                                          .pocket, .stencil, .halo])
     }
 
     func testNextPicksFromTheOthers() {
-        // After Chain the 6 others: sandwich, case, wheel, titleCard, lineup, halo.
+        // After Chain the 9 others: sandwich, case, wheel, titleCard, contactSheet, lineup, pocket, stencil, halo.
         XCTAssertEqual(LookShuffle.next(after: .chain, roll: 0), .sandwich)
-        XCTAssertEqual(LookShuffle.next(after: .chain, roll: 0.2), .jewelCase)
-        XCTAssertEqual(LookShuffle.next(after: .chain, roll: 0.34), .wheel)
+        XCTAssertEqual(LookShuffle.next(after: .chain, roll: 0.12), .jewelCase)
+        XCTAssertEqual(LookShuffle.next(after: .chain, roll: 0.34), .titleCard)
+        XCTAssertEqual(LookShuffle.next(after: .chain, roll: 0.6), .lineup)
         XCTAssertEqual(LookShuffle.next(after: .chain, roll: 0.99), .halo)
         XCTAssertEqual(LookShuffle.next(after: .chain, roll: 1), .halo)
         XCTAssertEqual(LookShuffle.next(after: .chain, roll: -1), .sandwich)
-        // After Classic all 7.
+        // After Classic all 10.
         XCTAssertEqual(LookShuffle.next(after: .classic, roll: 0), .sandwich)
-        XCTAssertEqual(LookShuffle.next(after: .classic, roll: 0.5), .wheel)
+        XCTAssertEqual(LookShuffle.next(after: .classic, roll: 0.5), .contactSheet)
+        XCTAssertEqual(LookShuffle.next(after: .classic, roll: 0.75), .pocket)
         XCTAssertEqual(LookShuffle.next(after: .classic, roll: 0.99), .halo)
     }
 
