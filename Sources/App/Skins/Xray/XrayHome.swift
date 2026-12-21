@@ -203,7 +203,7 @@ struct XrayHomeView: View {
                     }
                     SkinHomePlayPause(model: model, color: XrayStyle.ink, size: 20)
                 }
-                .padding(.leading, 10).padding(.trailing, 6).padding(.top, 4)
+                .padding(.leading, 10).padding(.trailing, 6).padding(.vertical, 4)
                 Rectangle().fill(XrayStyle.hair).frame(height: 1).padding(.horizontal, 14)
             }
             SkinHomeTabRow(model: model, font: XrayStyle.text(11, .medium), on: accent, off: XrayStyle.ink.opacity(0.7))

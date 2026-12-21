@@ -145,7 +145,7 @@ struct XrayAlbumView: View {
                 if let leaked = found?.leaked {
                     Text(leaked.text).font(XrayStyle.mono(11)).foregroundStyle(XrayStyle.dim)
                         .lineLimit(2).multilineTextAlignment(.trailing)
-                        .frame(width: 70, alignment: .trailing)
+                        .frame(width: 86, alignment: .trailing)
                 }
             }
             .padding(.horizontal, XrayStyle.edge)
