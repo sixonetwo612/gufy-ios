@@ -23,6 +23,17 @@ enum SkinModelFactory {
     }
 
     /// The era's title: the art's era title when it has a non-empty one, else the album title.
+    /// The tracker era named like the album, from the trackers' copies in memory (TrackerStore.loadSavedEras fills
+    /// them from disk), as facts for the looks; nil when no tracker has it. Same match as StoryModel.findEra.
+    @MainActor static func trackerFacts(albumTitle: String) -> EraFacts? {
+        let store = TrackerStore.shared
+        for source in store.sources {
+            let eras = store.eras(sheet: source.sheetID, gid: source.eraGid)
+            if let era = AlbumStory.matchEra(albumTitle: albumTitle, eras: eras) { return TrackerFacts.era(era) }
+        }
+        return nil
+    }
+
     static func eraTitle(album: String, art: ArtAlbum?) -> String {
         let named = art?.era?.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return named.isEmpty ? album : named
@@ -201,7 +212,9 @@ struct WithNowPlayingModel<Content: View>: View {
                                                       artOn: artOn),
                             songCount: album.tracks.count, year: album.year, isPlaying: false)
                 }
-            })
+            },
+            tracker: { SkinModelFactory.trackerFacts(albumTitle: track.album) },
+            prepareTracker: { await TrackerStore.shared.loadSavedEras() })
     }
 
     // The song-shape numbers, read the same way the classic bar reads them.
@@ -264,7 +277,8 @@ struct WithAlbumModel<Content: View>: View {
                     credits: BookletText.credits(tracks: album.tracks, albumArtist: album.artist,
                                                  eraSongs: era?.songs ?? []))
             },
-            prepareBooklet: { await TrackerStore.shared.loadSavedEras() })
+            prepareBooklet: { await TrackerStore.shared.loadSavedEras() },
+            tracker: { [album] in SkinModelFactory.trackerFacts(albumTitle: album.title) })
     }
 }
 
@@ -340,7 +354,19 @@ struct WithHomeModel<Content: View>: View {
             artistName: SkinModelFactory.mainArtist(model.index.artists),
             openAlbum: openAlbum, openSearch: openSearch, openSettings: openSettings,
             playPause: { [player] in player.togglePlayPause() },
-            openNowPlaying: openNowPlaying, openLibrary: openLibrary)
+            openNowPlaying: openNowPlaying, openLibrary: openLibrary,
+            playEra: { [player, albums = model.index.albums] id in
+                guard let album = albums.first(where: { $0.id == id }), !album.tracks.isEmpty else { return }
+                player.play(tracks: album.tracks, from: 0, shuffle: false)
+            },
+            tracker: { [albums = model.index.albums] in
+                var facts: [String: EraFacts] = [:]
+                for album in albums {
+                    if let era = SkinModelFactory.trackerFacts(albumTitle: album.title) { facts[album.id] = era }
+                }
+                return facts
+            },
+            prepareTracker: { await TrackerStore.shared.loadSavedEras() })
     }
 }
 

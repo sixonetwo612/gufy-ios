@@ -39,10 +39,8 @@ enum LookSkin: String, CaseIterable, Identifiable {
     /// The 13 looks in the mockups' order (classic is not one of them).
     static var looks: [LookSkin] { allCases.filter { $0 != .classic } }
 
-    /// The skins that have views in this build. Classic plus Sandwich, Chain, Case, Wheel, Title card, Contact sheet,
-    /// Lineup, Pocket, Stencil, Halo.
-    static let built: Set<LookSkin> = [.classic, .sandwich, .chain, .jewelCase, .wheel, .titleCard, .contactSheet, .lineup,
-                                       .pocket, .stencil, .halo]
+    /// The skins that have views in this build: classic and all 13 looks.
+    static let built: Set<LookSkin> = Set(LookSkin.allCases)
 
     var isBuilt: Bool { LookSkin.built.contains(self) }
 
@@ -110,6 +108,9 @@ enum LookSkin: String, CaseIterable, Identifiable {
         case .contactSheet: return "Inter Tight"
         case .pocket: return "Schibsted Grotesk"
         case .stencil: return "Big Shoulders Display"
+        case .time: return "Geist"
+        case .roster: return "Geist"
+        case .xray: return "Geist"
         default: return nil
         }
     }
@@ -235,7 +236,7 @@ enum SkinChoice {
     /// otherwise the chosen one. Either way through `drawn`, so an unbuilt skin draws classic.
     /// Examples: chosen .wheel, follow off -> .wheel; chosen .wheel, follow on, byEra ["2093": "chain"],
     /// era "2093" -> .chain; same but era "AftërLyfe" (not paired) -> .wheel; follow on, era nil -> chosen;
-    /// paired to an unknown name ("disco") -> chosen; paired to an unbuilt look (.xray) -> .classic.
+    /// paired to an unknown name ("disco") -> chosen; paired to an unbuilt look -> .classic (none today: every look is built).
     /// The era map as saved under LookKeys.skinByEra (a JSON object string, so settings backup carries it).
     /// Bad or missing JSON, or non-string values, give an empty map / are dropped.
     /// Examples: #"{"2093":"chain"}"# -> ["2093": "chain"]; nil -> [:]; "oops" -> [:]; #"{"a":1,"b":"wheel"}"# -> ["b": "wheel"].

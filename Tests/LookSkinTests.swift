@@ -32,12 +32,13 @@ final class LookSkinTests: XCTestCase {
     }
 
     func testUnbuiltLooksDrawClassic() {
-        XCTAssertEqual(LookSkin.built, [.classic, .sandwich, .chain, .jewelCase, .wheel, .titleCard, .contactSheet, .lineup,
-                                        .pocket, .stencil, .halo])
+        XCTAssertEqual(LookSkin.built, Set(LookSkin.allCases))
+        XCTAssertEqual(LookSkin.time.drawn, .time)
+        XCTAssertEqual(LookSkin.roster.drawn, .roster)
         XCTAssertEqual(LookSkin.stencil.drawn, .stencil)
         XCTAssertEqual(LookSkin.wheel.drawn, .wheel)
         XCTAssertEqual(LookSkin.halo.drawn, .halo)
-        XCTAssertEqual(LookSkin.xray.drawn, .classic)
+        XCTAssertEqual(LookSkin.xray.drawn, .xray)
         for skin in LookSkin.allCases {
             XCTAssertTrue(skin.drawn.isBuilt, "\(skin) draws an unbuilt skin")
         }
@@ -118,8 +119,8 @@ final class LookSkinTests: XCTestCase {
         XCTAssertEqual(SkinChoice.skin(chosen: .wheel, followEra: true, byEra: byEra, era: "Up 2 Më"), .wheel)
         XCTAssertEqual(SkinChoice.skin(chosen: .wheel, followEra: true, byEra: byEra, era: nil), .wheel)
         XCTAssertEqual(SkinChoice.skin(chosen: .wheel, followEra: true, byEra: byEra, era: "LYFESTYLE"), .wheel)
-        XCTAssertEqual(SkinChoice.skin(chosen: .wheel, followEra: true, byEra: byEra, era: "AftërLyfe"), .classic)
-        XCTAssertEqual(SkinChoice.skin(chosen: .time, followEra: false, byEra: [:], era: nil), .classic)
+        XCTAssertEqual(SkinChoice.skin(chosen: .wheel, followEra: true, byEra: byEra, era: "AftërLyfe"), .xray)
+        XCTAssertEqual(SkinChoice.skin(chosen: .time, followEra: false, byEra: [:], era: nil), .time)
     }
 
     // MARK: text

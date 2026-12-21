@@ -110,6 +110,14 @@ struct NowPlayingScreenModel {
     /// (SkinModelFactory.neighbourAlbums). Worked out only when called, so looks without ribbons pay nothing.
     /// `era.tint` is nil: wrap a ribbon in CoverTintReader for its colour.
     var neighbours: () -> [HomeEra] = { [] }
+    /// The tracker's facts for the playing era (Core/TrackerFacts.swift): counts, dated timeline, every song row with
+    /// leak date, type, quality and versions. nil when no tracker has this era. Worked out only when called: call it
+    /// once per song (in `.task(id: song?.id)` after `prepareTracker`), never in `body`. The playing song's row is
+    /// `facts.song(matching: song.title)`, its versions `facts.versions(of: row)`.
+    var tracker: () -> EraFacts? = { nil }
+    /// Reads the trackers' saved copies from disk (no network), so `tracker()` has them even when no tracker page was
+    /// opened since launch.
+    var prepareTracker: () async -> Void = {}
 }
 
 /// What the Case album's booklet holds.
@@ -162,9 +170,12 @@ struct AlbumScreenModel {
     /// The album's booklet. Worked out only when called (it reads the tracker), so call it once when the page
     /// appears, not in `body`.
     var booklet: () -> SkinBooklet? = { nil }
-    /// Reads the trackers' saved copies from disk (no network), so a `booklet()` after it has the story and
-    /// credits even when no tracker page was opened since launch.
+    /// Reads the trackers' saved copies from disk (no network), so a `booklet()` or `tracker()` after it has the
+    /// story, credits and facts even when no tracker page was opened since launch.
     var prepareBooklet: () async -> Void = {}
+    /// The tracker's facts for this era (see NowPlayingScreenModel.tracker), nil when no tracker has it. Call it once
+    /// when the page appears, after `prepareBooklet`, not in `body`. A track's row is `facts.song(matching: title)`.
+    var tracker: () -> EraFacts? = { nil }
 }
 
 /// One era on Home.
@@ -196,6 +207,14 @@ struct HomeScreenModel {
     var openNowPlaying: () -> Void
     /// Switches the app to the Albums tab (the skin's Library item).
     var openLibrary: () -> Void
+    /// Plays an era (HomeEra.id) from its first song, in order.
+    var playEra: (String) -> Void = { _ in }
+    /// The tracker's facts per era, keyed by HomeEra.id; eras no tracker has are missing. Worked out only when
+    /// called: call it once when Home appears (after `prepareTracker`), never in `body`.
+    /// For "on this day": TrackerFacts.onThisDay(month:day:year:eras:) with the facts in `eras` order.
+    var tracker: () -> [String: EraFacts] = { [:] }
+    /// Reads the trackers' saved copies from disk (no network) before the first `tracker()`.
+    var prepareTracker: () async -> Void = {}
 }
 
 // MARK: samples (previews, thumbnails before anything plays, empty states)

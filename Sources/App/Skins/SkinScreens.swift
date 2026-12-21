@@ -50,6 +50,9 @@ struct SkinNowPlayingHost: View {
             case .contactSheet: ContactSheetSkin().nowPlaying(model)
             case .pocket: PocketSkin().nowPlaying(model)
             case .stencil: StencilSkin().nowPlaying(model)
+            case .time: TimeSkin().nowPlaying(model)
+            case .roster: RosterSkin().nowPlaying(model)
+            case .xray: XraySkin().nowPlaying(model)
             default: SkinClassicPlaceholder(skin: skin)
             }
         }
@@ -76,6 +79,9 @@ struct SkinAlbumHost: View {
             case .contactSheet: ContactSheetSkin().album(model)
             case .pocket: PocketSkin().album(model)
             case .stencil: StencilSkin().album(model)
+            case .time: TimeSkin().album(model)
+            case .roster: RosterSkin().album(model)
+            case .xray: XraySkin().album(model)
             default: SkinClassicPlaceholder(skin: skin)
             }
         }
@@ -102,6 +108,9 @@ struct SkinHomeHost: View {
             case .contactSheet: ContactSheetSkin().home(model)
             case .pocket: PocketSkin().home(model)
             case .stencil: StencilSkin().home(model)
+            case .time: TimeSkin().home(model)
+            case .roster: RosterSkin().home(model)
+            case .xray: XraySkin().home(model)
             default: SkinClassicPlaceholder(skin: skin)
             }
         }

@@ -383,6 +383,30 @@ Uses gufy_server's social, together and blend APIs (no server changes). Wire typ
   - Stencil (`stencil`, Big Shoulders Display + Archivo): signature = the era name logo cut out of the art, the picture showing through the letters (cover on Now Playing, scene on Album/Home). Now Playing: the logo turned to read bottom to top, played part sharp, unplayed frosted, a hairline playhead; a right rail with the vertical title and the transport. A logo under 22% opaque (or a JPEG) counts as thin and is replaced by the era name in heavy Big Shoulders. Home: stacked stencils that hug their letters, every fourth pushed right, nearly opaque dock.
   - Contact sheet (`contact`, Inter Tight): signature = every cover of the era on one numbered film sheet, the one in use circled in grease pencil. Tapping a frame picks that cover for this look (`contact.picks` in UserDefaults, keyed by lowercased era title; a vanished pick falls back to the first cover). Home = edge-to-edge 4-column mosaic, every 4th era and the playing era double size, the playing era circled.
   - Pocket (`pocket`, Schibsted Grotesk): signature = one glass click wheel (Menu, previous, next, play/pause, hub `pocketHub`) under covers tilted 48 degrees in 3D with reflections. Spin = 5 s seek per 24 degrees on Now Playing, moves the highlight on Album, flips covers on Home; a haptic tick per step. The spin gesture sits under the marks so taps on the standard controls still work. Under still the wheel is a solid fill; under Saver no reflection.
+- Batch 3 of the other looks (2026-12-21), each from its round3 mockup. All three need tracker data, so the contract added
+  `Sources/Core/TrackerFacts.swift` (pinned by Tests/TrackerFactsTests): `EraFacts` (counts `EraTally`, dated timeline
+  `events`, `released`, `story`, every row as `TrackedSong` with leak date, file date, type, available length, quality,
+  notes, version number) read from the trackers' saved copies, never the network. Models: `tracker()` +
+  `prepareTracker()` on Now Playing and Home (Album uses `prepareBooklet`), `HomeScreenModel.playEra`. Rule: nothing is
+  made up; a missing fact hides its part (or shows the library fallback below), never a zero, blank or guessed date.
+  The demo tracker gives album-1 "Glass Coast" counts, a 3-line dated timeline and "Silver Lines" V1/V2, so CI shows it.
+  - Time (`time`, Geist; years in Big Shoulders Display): signature = a year rail with the song as a lit dot on its
+    date. Song date = its row's leak date, else the era's `released`, else the album year (no dot without any).
+    Now Playing: rail at the left, date chip, era logo, title, credit, two timeline events as sentences (else the
+    story's first sentence), song-shape progress, transport, Next card. Home: the eras newest first on one rail
+    (year labels, cover, logo, "<released> <era> officially released", "N full songs, M still unreleased" else
+    "N songs"), dated events between them; header "On this day" (TrackerFacts.onThisDay) else the artist and year span.
+  - Roster (`roster`, Geist; numbers in Chakra Petch): signature = the era's cut-out figure standing over its tracker
+    counts as bars (bar = count / largest shown). No figure: the cover (art fallback). No counts: no bars; Home shows
+    "N songs". Home: "Era N of M", date, the figure big with the neighbours small and soft behind, logo, "Play <era>"
+    (`playEra`), 4 stat bars, pager dots; swipe between eras.
+  - X-ray (`xray`, Geist; file facts in Geist Mono): signature = the song's versions stacked behind the cover like
+    film, each card "V2 · OG File, CD Quality". Now Playing: version chips (not-available ones hatched), Quality /
+    Type / Available / Leaked grid, the row's notes. No "Compare" (only the library version has audio). No tracker
+    row: the cover alone and only Quality (from the file). Album: stacked count bar, library tracks with a status dot
+    (full / partial / none), quality, type and leak date; "N songs, M in the tracker". Tracker-only rows ("Watch")
+    are left out. Home: "Fresh from the tracker" (newest leaks across eras) and "Still missing" (unreleased counts),
+    else the era grid.
 - Mockup gaps closed (2026-12-20):
   - Shuffle looks (`look.skinShuffle`, switch on the quick-swap screen and in Settings > Looks): a random built look, never Classic and never the same twice in a row, each time another album starts; switching it on changes the look at once. The first album after launch changes nothing, and an era paired to a look keeps it while "Look follows the era" is on. Rules in Sources/Core/LookShuffle.swift, watcher in Sources/App/Looks/LookShuffleWatcher.swift. The quick-swap pager follows a change that came from elsewhere, never its own.
   - Case Now Playing: the two eras next to the playing one in Home's order lie above the case as ribbons (older first, newer fills up), tap opens the album. The cover never goes under 170 pt for them: short phones show one ribbon or none.

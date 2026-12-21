@@ -61,6 +61,8 @@ enum SkinFontMaker {
         switch family {
         case "Schibsted Grotesk": return ["SchibstedGrotesk-Regular", "Schibsted Grotesk"]
         case "Geist": return ["Geist-Regular", "Geist"]
+        case "Geist Mono": return ["GeistMono-Regular", "GeistMono", "Geist Mono"]
+        case "Chakra Petch": return ["ChakraPetch-SemiBold", "Chakra Petch SemiBold", "Chakra Petch"]
         case "Archivo": return ["Archivo-SemiBold", "ArchivoRoman-Regular", "Archivo-Regular", "Archivo"]
         case "Bricolage Grotesque": return ["BricolageGrotesque-96ptExtraBold", "BricolageGrotesque-Regular", "Bricolage Grotesque"]
         default: return [family]

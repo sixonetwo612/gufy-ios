@@ -131,16 +131,16 @@ final class TrackerUITests: XCTestCase {
     func testPlayableFilterShowsOnlyErasWithLibrarySongs() {
         let app = launch("tracker:eras:\(sheet)")
         XCTAssertTrue(element(app, "trackerEras").waitForExistence(timeout: 30))
-        // Orchard Tapes has library songs (Golden Hour, Afterglow); Glass Coast Demos has none.
+        // Orchard Tapes has library songs (Golden Hour, Afterglow); Harbor Sessions has none.
         XCTAssertTrue(element(app, "eraTile.Orchard Tapes").waitForExistence(timeout: 10))
-        XCTAssertTrue(element(app, "eraTile.Glass Coast Demos").exists)
+        XCTAssertTrue(element(app, "eraTile.Harbor Sessions").exists)
         let before = eraTiles(app).count
         XCTAssertGreaterThanOrEqual(before, 2)
 
         let filter = element(app, "playableFilter")
         let toggle = app.switches["playableFilter"]
         if toggle.exists { toggle.tap() } else { filter.tap() }
-        XCTAssertTrue(element(app, "eraTile.Glass Coast Demos").waitForNonExistence(timeout: 10))
+        XCTAssertTrue(element(app, "eraTile.Harbor Sessions").waitForNonExistence(timeout: 10))
         let after = eraTiles(app).count
         XCTAssertGreaterThanOrEqual(after, 1)
         XCTAssertLessThan(after, before)

@@ -128,6 +128,9 @@ final class SkinsUITests: XCTestCase {
     func testContact() { checkLook("contact") }
     func testPocket() { checkLook("pocket") }
     func testStencil() { checkLook("stencil") }
+    func testTime() { checkLook("time") }
+    func testRoster() { checkLook("roster") }
+    func testXray() { checkLook("xray") }
 
     // Hold the Now Playing background: the swap screen opens; picking Chain applies at once.
     func testSwapScreen() {
