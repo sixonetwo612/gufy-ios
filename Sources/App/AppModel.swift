@@ -32,8 +32,11 @@ final class AppModel: ObservableObject {
         return LyricsLoader(
             store: LyricsStore(folder: LyricsStore.defaultFolder()),
             plex: client,
-            lrclib: LRCLibClient(session: URLSession(configuration: .ephemeral)))
+            lrclib: LRCLibClient(session: URLSession(configuration: .ephemeral)),
+            gufy: gufyLyrics)
     }()
+    // The Gufy server as a lyrics source: set by GufyApp (signed-in check happens at call time). nil in -FakePlex mode.
+    var gufyLyrics: ServerLyricsFetching?
     // Finds songs that sound like one song (a made-up neighbour list with -FakePlex).
     lazy var radio: PlexRadioFetching = {
         if isFake { return FakeRadio(tracks: { [unowned self] in self.index.tracks }) }

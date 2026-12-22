@@ -11,17 +11,44 @@ protocol LyricsProviding {
     func lyrics(for track: Track, server: PlexServer?, online: Bool) async -> LyricsOutcome
 }
 
-// Finds lyrics: the disk cache first, then Plex (a lyrics Stream on the song), then LRCLIB.
+// Why the Gufy server could not be asked (not signed in, or too slow).
+enum ServerLyricsError: Error { case notSignedIn, timedOut }
+
+// Finds lyrics: the disk cache, the Gufy server (word-timed), Plex (a lyrics Stream on the song), then LRCLIB.
 // It runs only when the lyrics view is opened for a song, never in the background.
 struct LyricsLoader: LyricsProviding {
     let store: LyricsStore
     let plex: PlexLyricsFetching
     let lrclib: LRCLibClient
     var now: () -> Date = { Date() }
+    // The Gufy server (nil in -FakePlex mode and in tests that do not use it).
+    var gufy: ServerLyricsFetching? = nil
+    // A cached song without word times asks the Gufy server again after this long.
+    var serverRecheck: TimeInterval = 24 * 3600
+    // The longest the Gufy server may take to answer; past that it counts as an error.
+    var serverTimeout: TimeInterval = 5
 
     func lyrics(for track: Track, server: PlexServer?, online: Bool) async -> LyricsOutcome {
         let lookedIn = online ? "plex+lrclib" : "plex"
-        if let saved = store.load(trackKey: track.key) {
+        var askedServer = false
+        if var saved = store.load(trackKey: track.key) {
+            // 1. Word times from the Gufy server are final: no network at all.
+            if saved.words == true { return .found(saved) }
+            // 2. Anything else: ask the server at most once per `serverRecheck`.
+            if let gufy = gufy, isDue(saved) {
+                askedServer = true
+                if case .success(let answer) = await ask(gufy, track.key) {
+                    if let answer = answer, answer.words, !LRC.parse(answer.lyrics).isEmpty {
+                        return save(serverDocument(answer), track)
+                    }
+                    // A "none" marker is replaced by any lyrics; other text is kept byte for byte.
+                    if saved.kind == .none, let answer = answer, let doc = usableDocument(answer) {
+                        return save(doc, track)
+                    }
+                    saved.checkedAt = now()
+                    store.save(saved, trackKey: track.key)
+                }
+            }
             // A "none found" written while the online lookup was off is stale once it is on.
             if saved.kind != .none { return .found(saved) }
             if saved.source == lookedIn || !online { return .none }
@@ -29,8 +56,20 @@ struct LyricsLoader: LyricsProviding {
 
         var failed = false
         var plexPlain: String?
+        // 3. The Gufy server first: timed lyrics are final, plain text is only a fallback.
+        var serverPlain: LyricsDocument?
+        var checked: Date?
+        if let gufy = gufy, !askedServer {
+            if case .success(let answer) = await ask(gufy, track.key) {
+                checked = now()
+                if let answer = answer, let doc = usableDocument(answer) {
+                    if doc.kind == .synced { return save(doc, track) }
+                    serverPlain = doc
+                }
+            }
+        }
 
-        // 1. Plex: timed lyrics win; a plain file is kept in case nothing better turns up.
+        // Plex: timed lyrics win; a plain file is kept in case nothing better turns up.
         if let server = server, !server.uri.isEmpty {
             do {
                 for stream in try await plex.lyricStreams(server: server, trackKey: track.key) {
@@ -39,7 +78,7 @@ struct LyricsLoader: LyricsProviding {
                         continue
                     }
                     if !LRC.parse(text).isEmpty {
-                        return save(LyricsDocument(kind: .synced, text: text, source: "plex", savedAt: now()), track)
+                        return save(LyricsDocument(kind: .synced, text: text, source: "plex", savedAt: now(), checkedAt: checked), track)
                     }
                     if plexPlain == nil, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         plexPlain = text
@@ -50,11 +89,12 @@ struct LyricsLoader: LyricsProviding {
             }
         }
 
-        // 2. LRCLIB, when allowed. A timed answer beats Plex's plain text.
+        // LRCLIB, when allowed. A timed answer beats Plex's plain text.
         var onlinePlain: LyricsDocument?
         if online {
             do {
-                if let found = try await lrclib.lyrics(for: track) {
+                if var found = try await lrclib.lyrics(for: track) {
+                    found.checkedAt = checked
                     if found.kind == .synced { return save(found, track) }
                     onlinePlain = found
                 }
@@ -63,13 +103,54 @@ struct LyricsLoader: LyricsProviding {
             }
         }
 
+        if var plain = serverPlain {
+            plain.checkedAt = checked
+            return save(plain, track)
+        }
         if let text = plexPlain {
-            return save(LyricsDocument(kind: .plain, text: text, source: "plex", savedAt: now()), track)
+            return save(LyricsDocument(kind: .plain, text: text, source: "plex", savedAt: now(), checkedAt: checked), track)
         }
         if let plain = onlinePlain { return save(plain, track) }
         if failed { return .failed }
-        store.save(LyricsDocument(kind: .none, text: "", source: lookedIn, savedAt: now()), trackKey: track.key)
+        store.save(LyricsDocument(kind: .none, text: "", source: lookedIn, savedAt: now(), checkedAt: checked), trackKey: track.key)
         return .none
+    }
+
+    // True when the server was never asked about this saved song, or not within `serverRecheck`.
+    private func isDue(_ saved: LyricsDocument) -> Bool {
+        guard let last = saved.checkedAt else { return true }
+        return now().timeIntervalSince(last) >= serverRecheck
+    }
+
+    // A server answer as a saved document; nil when it holds no lyrics at all.
+    private func usableDocument(_ answer: ServerSongLyrics) -> LyricsDocument? {
+        if answer.lyrics.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return nil }
+        if answer.synced, !LRC.parse(answer.lyrics).isEmpty { return serverDocument(answer) }
+        return LyricsDocument(kind: .plain, text: answer.lyrics, source: "gufy", savedAt: now(), words: false, checkedAt: now())
+    }
+
+    private func serverDocument(_ answer: ServerSongLyrics) -> LyricsDocument {
+        LyricsDocument(kind: .synced, text: answer.lyrics, source: "gufy", savedAt: now(), words: answer.words, checkedAt: now())
+    }
+
+    // Asks the Gufy server, giving up after `serverTimeout`.
+    private func ask(_ gufy: ServerLyricsFetching, _ key: String) async -> Result<ServerSongLyrics?, Error> {
+        let limit = serverTimeout
+        do {
+            let answer: ServerSongLyrics? = try await withThrowingTaskGroup(of: ServerSongLyrics?.self) { group in
+                group.addTask { try await gufy.songLyrics(key: key) }
+                group.addTask {
+                    try await Task.sleep(nanoseconds: UInt64(max(0, limit) * 1_000_000_000))
+                    throw ServerLyricsError.timedOut
+                }
+                defer { group.cancelAll() }
+                guard let first = try await group.next() else { return nil }
+                return first
+            }
+            return .success(answer)
+        } catch {
+            return .failure(error)
+        }
     }
 
     private func save(_ document: LyricsDocument, _ track: Track) -> LyricsOutcome {

@@ -59,6 +59,10 @@ struct GufyApp: App {
         AppServices.wake = alarms
         let signedIn = GufyAccountModel()
         _account = StateObject(wrappedValue: signedIn)
+        // Lyrics: the phone asks the Gufy server first (once signed in); the demo never does.
+        if !ProcessInfo.processInfo.arguments.contains("-FakePlex") {
+            app.gufyLyrics = AccountLyricsFetcher(client: signedIn.client, isSignedIn: { [weak signedIn] in signedIn?.username != nil })
+        }
         let eq = EqualizerModel()
         _equalizer = StateObject(wrappedValue: eq)
         AppServices.account = signedIn

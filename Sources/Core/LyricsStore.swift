@@ -5,8 +5,11 @@ struct LyricsDocument: Codable, Equatable {
     enum Kind: String, Codable { case synced, plain, none }
     var kind: Kind
     var text: String          // raw LRC text or plain text; empty for "none"
-    var source: String        // "plex", "lrclib", "fake"; for "none": where it looked ("plex" or "plex+lrclib")
+    var source: String        // "plex", "lrclib", "gufy", "fake"; for "none": where it looked ("plex" or "plex+lrclib")
     var savedAt: Date
+    // Both are optional so cache files written before word lyrics still load.
+    var words: Bool? = nil        // true only for a Gufy server answer that has word stamps
+    var checkedAt: Date? = nil    // when the Gufy server was last asked about this song
 
     // The lines to show.
     var lines: [LyricLine] {

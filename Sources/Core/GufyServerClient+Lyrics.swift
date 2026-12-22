@@ -57,4 +57,31 @@ extension GufyServerClient {
         guard let answer = try? JSONDecoder().decode(ServerLyricStatus.self, from: data) else { throw GufyError.server(status) }
         return answer
     }
+
+    // GET /api/lyrics/song?key= -> this song's lyrics (word-timed when the server could do it). 404 -> nil (no lyrics, or server too old).
+    func songLyrics(key: String) async throws -> ServerSongLyrics? {
+        let (status, data) = try await authorized("/api/lyrics/song?key=\(Self.percentEncoded(key))", body: nil, method: "GET")
+        if status == 404 { return nil }
+        guard status == 200 else { throw GufyError.from(status: status, body: data, signingIn: false) }
+        guard let answer = try? JSONDecoder().decode(ServerSongLyrics.self, from: data) else { throw GufyError.server(status) }
+        return answer
+    }
 }
+
+// The JSON of GET /api/lyrics/song. `lyrics` is LRC text (enhanced LRC when `words`) or plain text.
+struct ServerSongLyrics: Decodable, Equatable {
+    let key: String
+    let source: String      // "file", "tag" or "lrclib": where the server got it
+    let synced: Bool
+    let words: Bool
+    let verdict: String?    // null when `words` is false
+    let lyrics: String
+}
+
+// Something that can ask the Gufy server for a song's lyrics. A nil answer means the server has none (404).
+// Not signed in is an error (not nil), so the loader does not note the song as "checked".
+protocol ServerLyricsFetching: Sendable {
+    func songLyrics(key: String) async throws -> ServerSongLyrics?
+}
+
+extension GufyServerClient: ServerLyricsFetching {}

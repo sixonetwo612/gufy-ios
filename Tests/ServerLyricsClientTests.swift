@@ -101,4 +101,38 @@ final class ServerLyricsClientTests: XCTestCase {
         let none = try await Self.makeClient().lyricsStatus()
         XCTAssertNil(none)
     }
+
+    // P6: GET /api/lyrics/song?key=<percent-encoded>, 200 decodes, 404 is nil, 500 throws.
+    func testSongLyricsRequestAndAnswers() async throws {
+        Self.serve { _ in
+            (200, #"{"key":"a b/1","source":"file","synced":true,"words":true,"verdict":"good","lyrics":"[00:12.30]<00:12.30>hello <00:12.80>world"}"#)
+        }
+        let got = try await Self.makeClient().songLyrics(key: "a b/1")
+        XCTAssertEqual(got?.words, true)
+        XCTAssertEqual(got?.verdict, "good")
+        XCTAssertEqual(got?.lyrics, "[00:12.30]<00:12.30>hello <00:12.80>world")
+        let request = try XCTUnwrap(StubURLProtocol.requests.first { $0.url?.path == "/api/lyrics/song" })
+        XCTAssertEqual(request.httpMethod, "GET")
+        XCTAssertTrue(request.url?.absoluteString.hasSuffix("/api/lyrics/song?key=a%20b%2F1") ?? false)
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer a1")
+
+        Self.serve { _ in (404, "{}") }
+        let none = try await Self.makeClient().songLyrics(key: "5")
+        XCTAssertNil(none)
+
+        Self.serve { _ in (500, "") }
+        do {
+            _ = try await Self.makeClient().songLyrics(key: "5")
+            XCTFail("should throw")
+        } catch {
+            XCTAssertEqual(error as? GufyError, GufyError.server(500))
+        }
+    }
+
+    func testSongLyricsDecodesNullVerdict() async throws {
+        Self.serve { _ in (200, #"{"key":"5","source":"tag","synced":false,"words":false,"verdict":null,"lyrics":"plain"}"#) }
+        let got = try await Self.makeClient().songLyrics(key: "5")
+        XCTAssertNil(got?.verdict)
+        XCTAssertEqual(got?.synced, false)
+    }
 }
