@@ -6,6 +6,7 @@
 - Each natural song change (AutoMix on, or a crossfade/gapless join) sends one event to POST /api/automix/transitions, first as `pending`, again when the next song's fate is known (skipped during/within 10 s of the join, kept, played out, replayed; a like adds thumb 1). Offline queue `gufy-transitions.json`. Listens now carry `ended` (finished, skipped, mixed_out) and `end_position`.
 - Code: Sources/Core/AutoMixTransition.swift (event, rules, outcome decider, route), AutoMixTransitionQueue.swift, Sources/App/TransitionWatcher.swift, hooks in PlayerModel (currentItemChanged, loadCurrent `noteLeaving`, queueRanOut, stopEverything), GufyAccountModel (flush, strip-and-retry of listen endings for an old server).
 - Server: gufy_server `transition-log` is NOT installed yet. Until it is, transitions get 404 and wait in the queue (up to 30 days); listens fall back to the old fields after one refused send per app run. Install the server first (owner's OK + backup), then merge this branch.
+- CI: filtered run 50958502409 (app build + package green; 63 unit tests in AutoMixTransition*, GufyListen*, GufyServerClientTests pass).
 - Open: `context` is always "other" (the queue doesn't remember album/playlist/library); plan_id, bars, tempo, key, confidence are not known on the phone; a full CI run (UI tests) has not run on this branch.
 - Phone check after the server is installed: play 3 AutoMix changes, skip one within 10 s, like one; then GET /api/automix/transitions should show 3 events with outcomes skipped_early, played_out/kept and thumb 1.
 
