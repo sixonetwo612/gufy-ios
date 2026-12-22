@@ -126,7 +126,7 @@ final class StackedAlphaUIView: MTKView {
               let buffer = out.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) else { return }
         guard let drawable = currentDrawable, let cmd = queue.makeCommandBuffer() else { return }
 
-        Self.draw(StackedAlpha.composite(CIImage(cvPixelBuffer: buffer)), into: drawable.texture,
+        Self.draw(Self.picture(from: buffer), into: drawable.texture,
                   commandBuffer: cmd, fit: fit)
         cmd.present(drawable)
         cmd.commit()
@@ -135,6 +135,11 @@ final class StackedAlphaUIView: MTKView {
             UIView.animate(withDuration: 0.3) { self.alpha = 1 }
             onShowing?()
         }
+    }
+
+    // A video frame (stacked, from the player) turned into the see-through picture.
+    static func picture(from buffer: CVPixelBuffer) -> CIImage {
+        StackedAlpha.composite(CIImage(cvPixelBuffer: buffer))
     }
 
     // The per-frame drawing: place the picture in the texture and render it there.
