@@ -1,5 +1,12 @@
 import Foundation
 
+// How a listened song ended, for the server's own learning.
+enum ListenEnding: String, Codable, Equatable {
+    case finished                    // played to its end (plain or gapless change, or the queue ran out)
+    case skipped                     // the listener left it
+    case mixedOut = "mixed_out"      // handed over by a blend or crossfade
+}
+
 // One finished listen waiting to be sent to the user's Gufy server.
 // The id is made once, when the listen is queued, so sending it again is safe.
 struct GufyListen: Codable, Equatable {
@@ -9,27 +16,39 @@ struct GufyListen: Codable, Equatable {
     var album: String?
     var seconds: Int
     var playedAt: Int          // seconds since 1970
+    var ended: ListenEnding?   // how it ended (nil = not known)
+    var endPosition: Double?   // seconds into the song when it ended (0 to 21600, one decimal)
 
-    init(id: String = UUID().uuidString, title: String, artist: String, album: String?, seconds: Int, playedAt: Int) {
+    init(id: String = UUID().uuidString, title: String, artist: String, album: String?, seconds: Int, playedAt: Int,
+         ended: ListenEnding? = nil, endPosition: Double? = nil) {
         self.id = id
         self.title = title
         self.artist = artist
         self.album = album
         self.seconds = seconds
         self.playedAt = playedAt
+        self.ended = ended
+        self.endPosition = endPosition.flatMap { GufyListen.cleanPosition($0) }
+    }
+
+    // 0 to 21600 seconds, one decimal; nil when not a number.
+    static func cleanPosition(_ value: Double) -> Double? {
+        guard value.isFinite else { return nil }
+        return (min(max(value, 0), 21_600) * 10).rounded() / 10
     }
 
     // Tidies the text the way the server wants it (1 to 200 characters, no control
     // characters, no space at either end) and keeps the seconds in range (1 to 21600).
     // Returns nil when there is nothing sensible to send.
     static func make(title: String, artist: String, album: String?, seconds: Int, playedAt: Date,
-                     now: Date) -> GufyListen? {
+                     now: Date, ended: ListenEnding? = nil, endPosition: Double? = nil) -> GufyListen? {
         guard let title = clean(title), let artist = clean(artist) else { return nil }
         guard seconds >= 1 else { return nil }
         // A clock a little ahead is fine; the server refuses more than 5 minutes ahead.
         let time = min(Int(playedAt.timeIntervalSince1970), Int(now.timeIntervalSince1970))
         return GufyListen(title: title, artist: artist, album: album.flatMap(clean),
-                          seconds: min(seconds, 21_600), playedAt: time)
+                          seconds: min(seconds, 21_600), playedAt: time,
+                          ended: ended, endPosition: endPosition)
     }
 
     private static func clean(_ text: String) -> String? {
@@ -50,19 +69,25 @@ struct GufyListenWire: Encodable {
     let album: String?
     let seconds: Int
     let playedAt: Int
+    let ended: ListenEnding?
+    let endPosition: Double?
 
     enum CodingKeys: String, CodingKey {
-        case id, title, artist, album, seconds
+        case id, title, artist, album, seconds, ended
         case playedAt = "played_at"
+        case endPosition = "end_position"
     }
 
-    init(_ listen: GufyListen) {
+    // `withEndings` false leaves `ended` and `end_position` out (a server that does not know them yet).
+    init(_ listen: GufyListen, withEndings: Bool = true) {
         id = listen.id
         title = listen.title
         artist = listen.artist
         album = listen.album
         seconds = listen.seconds
         playedAt = listen.playedAt
+        ended = withEndings ? listen.ended : nil
+        endPosition = withEndings ? listen.endPosition : nil
     }
 }
 

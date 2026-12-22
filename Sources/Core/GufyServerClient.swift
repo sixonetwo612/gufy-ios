@@ -20,6 +20,12 @@ struct GufySession: Decodable, Equatable {
     }
 }
 
+// The answer to a transition batch: new rows and resent rows.
+struct TransitionsAccepted: Decodable, Equatable {
+    let accepted: Int
+    let updated: Int
+}
+
 // What the server says after taking listens.
 struct GufyAccepted: Decodable, Equatable {
     let accepted: Int
@@ -257,11 +263,24 @@ actor GufyServerClient {
 
     // MARK: listens
 
-    func sendListens(_ listens: [GufyListen]) async throws -> GufyAccepted {
-        let body = try JSONEncoder().encode(ListenBatch(events: listens.map(GufyListenWire.init)))
+    // `withEndings` false leaves out `ended` and `end_position` (an older server refuses them).
+    func sendListens(_ listens: [GufyListen], withEndings: Bool = true) async throws -> GufyAccepted {
+        let body = try JSONEncoder().encode(ListenBatch(events: listens.map { GufyListenWire($0, withEndings: withEndings) }))
         let (status, data) = try await authorized("/api/stats/listen", body: body)
         guard status == 200 else { throw GufyError.from(status: status, body: data, signingIn: false) }
         guard let done = try? JSONDecoder().decode(GufyAccepted.self, from: data) else {
+            throw GufyError.server(status)
+        }
+        return done
+    }
+
+    // POST /api/automix/transitions {"events":[...]} (1 to 200). Sending an event again is safe.
+    // A 404 (the server is not updated yet) throws like any other failure; the caller keeps its queue.
+    func sendTransitions(_ events: [AutoMixTransition]) async throws -> TransitionsAccepted {
+        let body = try JSONEncoder().encode(TransitionBatch(events: events))
+        let (status, data) = try await authorized("/api/automix/transitions", body: body)
+        guard status == 200 else { throw GufyError.from(status: status, body: data, signingIn: false) }
+        guard let done = try? JSONDecoder().decode(TransitionsAccepted.self, from: data) else {
             throw GufyError.server(status)
         }
         return done
@@ -646,6 +665,10 @@ actor GufyServerClient {
         let refreshToken: String
         let everywhere: Bool
         enum CodingKeys: String, CodingKey { case refreshToken = "refresh_token", everywhere }
+    }
+
+    private struct TransitionBatch: Encodable {
+        let events: [AutoMixTransition]
     }
 
     private struct ListenBatch: Encodable {
