@@ -13,9 +13,9 @@ runs:
     - name: Select Xcode 27
       shell: bash
       run: |
-        # List what the image has, pick the newest non-beta Xcode 27 (e.g. Xcode_27.2.app).
+        # List what the image has, pick the newest non-beta Xcode 27 (e.g. Xcode_27.2.app); not a beta or Release Candidate (the RC has no Metal toolchain).
         ls -d /Applications/Xcode*.app
-        XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -vi beta | sort -V | tail -n 1)
+        XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -viE "beta|candidate" | sort -V | tail -n 1)
         if [ -z "$XCODE" ]; then
           echo "No Xcode 27 on this image"
           exit 1
