@@ -24,7 +24,8 @@ final class StackedAlphaVideoPipeTests: XCTestCase {
 
     private func firstFrame(of url: URL) async throws -> CVPixelBuffer {
         let asset = AVURLAsset(url: url)
-        let track = try XCTUnwrap(try await asset.loadTracks(withMediaType: .video).first)
+        let tracks = try await asset.loadTracks(withMediaType: .video)
+        let track = try XCTUnwrap(tracks.first)
         let reader = try AVAssetReader(asset: asset)
         let out = AVAssetReaderTrackOutput(track: track, outputSettings: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
@@ -40,7 +41,8 @@ final class StackedAlphaVideoPipeTests: XCTestCase {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
             throw XCTSkip("No Metal device here")
         }
-        let buffer = try await firstFrame(of: try await makeVideo())
+        let video = try await makeVideo()
+        let buffer = try await firstFrame(of: video)
         let side = 64
         let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: side, height: side, mipmapped: false)
         desc.usage = [.renderTarget, .shaderWrite, .shaderRead]
