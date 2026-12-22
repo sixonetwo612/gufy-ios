@@ -18,7 +18,7 @@ runs:
         ls -d /Applications/Xcode*.app
         XCODE=""
         for candidate in $(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -viE "beta|candidate" | sort -V -r); do
-          if DEVELOPER_DIR="$candidate/Contents/Developer" xcrun -f metal >/dev/null 2>&1; then
+          if DEVELOPER_DIR="$candidate/Contents/Developer" xcrun metal --version >/dev/null 2>&1; then
             XCODE="$candidate"
             break
           fi
