@@ -1,81 +1,103 @@
 import XCTest
-import CoreImage
+import CoreVideo
 import Metal
 @testable import GufyPlayer
 
-// Pins which way up the see-through art video is drawn (it once came out upside down), and where
-// `place` puts the picture.
-final class StackedAlphaDrawTests: XCTestCase {
+// Helpers shared by the stacked-alpha GPU tests.
+enum StackedAlphaGPU {
+    struct Px { let r: Int, g: Int, b: Int, a: Int }
 
-    // A stacked picture 4 wide, 8 tall: the top half is colour (its top row red, the other rows blue),
-    // the bottom half is the mask (all white = fully opaque). Row 0 of the bytes is the top.
-    private func stackedFixture() -> CGImage {
-        let w = 4, h = 8
-        var bytes = [UInt8](repeating: 255, count: w * h * 4)
-        for y in 0..<4 {
-            for x in 0..<w {
-                let i = (y * w + x) * 4
-                bytes[i] = y == 0 ? 255 : 0        // red
-                bytes[i + 1] = 0
-                bytes[i + 2] = y == 0 ? 0 : 255    // blue
-                bytes[i + 3] = 255
-            }
-        }
-        let data = Data(bytes) as CFData
-        let provider = CGDataProvider(data: data)!
-        return CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4,
-                       space: CGColorSpaceCreateDeviceRGB(),
-                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
-                       provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
-    }
-
-    func testDrawKeepsPictureTheRightWayUp() throws {
+    // Draws a stacked frame into a fresh target and returns a pixel reader (column, row), row 0 = top.
+    static func render(_ buffer: CVPixelBuffer, shown: CGSize, width: Int, height: Int, fit: Bool) throws -> (Int, Int) -> Px {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
             throw XCTSkip("No Metal device here")
         }
-        let side = 4
-        let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: side, height: side, mipmapped: false)
-        desc.usage = [.renderTarget, .shaderWrite, .shaderRead]
+        let renderer = try XCTUnwrap(StackedAlphaRenderer(device: device, pixelFormat: .bgra8Unorm))
+        let frame = try XCTUnwrap(renderer.makeTexture(from: buffer))
+        let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
+        desc.usage = [.renderTarget, .shaderRead]
         desc.storageMode = .private
-        let texture = try XCTUnwrap(device.makeTexture(descriptor: desc))
-        let readBack = try XCTUnwrap(device.makeBuffer(length: side * side * 4, options: .storageModeShared))
+        let target = try XCTUnwrap(device.makeTexture(descriptor: desc))
+        let size = width * height * 4
+        let readBack = try XCTUnwrap(device.makeBuffer(length: size, options: .storageModeShared))
         let cmd = try XCTUnwrap(queue.makeCommandBuffer())
-
-        let picture = StackedAlpha.composite(CIImage(cgImage: stackedFixture()))
-        StackedAlphaUIView.draw(picture, into: texture, commandBuffer: cmd, fit: true)
+        renderer.draw(source: frame.texture, shown: shown, into: target, commandBuffer: cmd, fit: fit)
         let blit = try XCTUnwrap(cmd.makeBlitCommandEncoder())
-        blit.copy(from: texture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
-                  sourceSize: MTLSize(width: side, height: side, depth: 1),
-                  to: readBack, destinationOffset: 0, destinationBytesPerRow: side * 4,
-                  destinationBytesPerImage: side * side * 4)
+        blit.copy(from: target, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
+                  sourceSize: MTLSize(width: width, height: height, depth: 1),
+                  to: readBack, destinationOffset: 0, destinationBytesPerRow: width * 4,
+                  destinationBytesPerImage: size)
         blit.endEncoding()
         cmd.commit()
         cmd.waitUntilCompleted()
-
-        let p = readBack.contents().bindMemory(to: UInt8.self, capacity: side * side * 4)
-        // BGRA: byte 0 is blue, byte 2 is red. Check the middle pixel of the first and the last row.
-        func pixel(row: Int) -> (r: Int, b: Int) { let i = (row * side + 1) * 4; return (Int(p[i + 2]), Int(p[i])) }
-        let top = pixel(row: 0), bottom = pixel(row: side - 1)
-        XCTAssertGreaterThan(top.r, 200, "top row should be red: \(top)")
-        XCTAssertLessThan(top.b, 60, "top row should be red: \(top)")
-        XCTAssertGreaterThan(bottom.b, 200, "bottom row should be blue: \(bottom)")
-        XCTAssertLessThan(bottom.r, 60, "bottom row should be blue: \(bottom)")
+        let bytes = Array(UnsafeBufferPointer(start: readBack.contents().bindMemory(to: UInt8.self, capacity: size), count: size))
+        withExtendedLifetime(frame) {}
+        return { col, row in
+            let i = (row * width + col) * 4     // BGRA
+            return Px(r: Int(bytes[i + 2]), g: Int(bytes[i + 1]), b: Int(bytes[i]), a: Int(bytes[i + 3]))
+        }
     }
 
-    func testPlaceFitCentresWithoutFlipping() {
-        let picture = CIImage(color: CIColor(red: 1, green: 0, blue: 0, alpha: 1)).cropped(to: CGRect(x: 0, y: 0, width: 4, height: 4))
-        let placed = StackedAlphaUIView.place(picture, in: CGSize(width: 8, height: 4), fit: true)
-        // The result covers the whole target.
-        XCTAssertEqual(placed.extent, CGRect(x: 0, y: 0, width: 8, height: 4))
-        // A red 4x4 square in the middle of an 8x4 target: left band clear, middle red.
-        let ctx = CIContext()
-        var px = [UInt8](repeating: 0, count: 4)
-        ctx.render(placed, toBitmap: &px, rowBytes: 4, bounds: CGRect(x: 4, y: 2, width: 1, height: 1),
-                   format: .RGBA8, colorSpace: CGColorSpaceCreateDeviceRGB())
-        XCTAssertGreaterThan(px[0], 200)
-        XCTAssertGreaterThan(px[3], 200)
-        ctx.render(placed, toBitmap: &px, rowBytes: 4, bounds: CGRect(x: 0, y: 2, width: 1, height: 1),
-                   format: .RGBA8, colorSpace: CGColorSpaceCreateDeviceRGB())
-        XCTAssertEqual(px[3], 0)
+    // 64 x 128 stacked frame with known bytes. Row 0 of the buffer is the top.
+    static func makeBuffer() throws -> CVPixelBuffer {
+        let attrs: [String: Any] = [
+            kCVPixelBufferMetalCompatibilityKey as String: true,
+            kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
+        ]
+        var made: CVPixelBuffer?
+        CVPixelBufferCreate(nil, 64, 128, kCVPixelFormatType_32BGRA, attrs as CFDictionary, &made)
+        let buffer = try XCTUnwrap(made)
+        CVPixelBufferLockBaseAddress(buffer, [])
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+        let base = try XCTUnwrap(CVPixelBufferGetBaseAddress(buffer)).assumingMemoryBound(to: UInt8.self)
+        let stride = CVPixelBufferGetBytesPerRow(buffer)
+        for y in 0..<128 {
+            for x in 0..<64 {
+                let c: (UInt8, UInt8, UInt8)      // r, g, b
+                if y < 16 { c = (255, 0, 0) }
+                else if y < 64 { c = (0, 0, 255) }
+                else if y >= 112 { c = (0, 0, 0) }
+                else { c = (255, 255, 255) }
+                let i = y * stride + x * 4
+                base[i] = c.2; base[i + 1] = c.1; base[i + 2] = c.0; base[i + 3] = 255
+            }
+        }
+        return buffer
+    }
+}
+
+// Pins which way up the see-through art video is drawn (it once came out upside down on a phone)
+// and where the picture is placed, using our own Metal shader.
+final class StackedAlphaDrawTests: XCTestCase {
+    private let shown = CGSize(width: 64, height: 64)
+
+    private func near(_ v: Int, _ want: Int, _ tol: Int = 3) -> Bool { abs(v - want) <= tol }
+
+    func testDrawKeepsPictureTheRightWayUp() throws {
+        let px = try StackedAlphaGPU.render(try StackedAlphaGPU.makeBuffer(), shown: shown, width: 64, height: 64, fit: true)
+        let top = px(32, 8), mid = px(32, 32), bottom = px(32, 56)
+        print("STACKEDDRAW top=\(top) mid=\(mid) bottom=\(bottom)")
+        XCTAssertTrue(near(top.r, 255) && near(top.b, 0) && near(top.a, 255), "top should be red: \(top)")
+        XCTAssertTrue(near(mid.b, 255) && near(mid.r, 0) && near(mid.a, 255), "middle should be blue: \(mid)")
+        XCTAssertTrue(near(bottom.a, 0), "bottom should be clear: \(bottom)")
+    }
+
+    func testFitLeavesLetterboxBandsClear() throws {
+        let px = try StackedAlphaGPU.render(try StackedAlphaGPU.makeBuffer(), shown: shown, width: 128, height: 64, fit: true)
+        for col in [0, 10, 31, 96, 110, 127] {
+            XCTAssertEqual(px(col, 8).a, 0, "column \(col) should be letterbox")
+        }
+        let c = px(64, 8)
+        print("STACKEDDRAW fit col64 row8=\(c)")
+        XCTAssertTrue(near(c.r, 255) && near(c.b, 0) && near(c.a, 255), "should be red: \(c)")
+    }
+
+    func testFillCropsAndCentres() throws {
+        let px = try StackedAlphaGPU.render(try StackedAlphaGPU.makeBuffer(), shown: shown, width: 64, height: 128, fit: false)
+        let red = px(32, 16), blue = px(32, 64)
+        print("STACKEDDRAW fill col32 row16=\(red) row64=\(blue) row124=\(px(32, 124))")
+        XCTAssertTrue(near(red.r, 255) && near(red.b, 0) && near(red.a, 255), "should be red: \(red)")
+        XCTAssertTrue(near(blue.b, 255) && near(blue.a, 255), "should be blue: \(blue)")
+        XCTAssertTrue(near(px(32, 124).a, 0), "last rows should be clear")
     }
 }

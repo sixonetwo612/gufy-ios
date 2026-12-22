@@ -1,10 +1,9 @@
 import XCTest
 import AVFoundation
-import CoreImage
 import Metal
 @testable import GufyPlayer
 
-// The production path with a real video frame: mp4 -> AVAssetReader pixel buffer -> picture(from:) -> draw.
+// The production path with a real video frame: mp4 -> AVAssetReader pixel buffer -> StackedAlphaRenderer.
 final class StackedAlphaVideoPipeTests: XCTestCase {
 
     // 64 x 128 stacked. Colour half (rows 0-63): rows 0-15 red, the rest blue.
@@ -38,32 +37,13 @@ final class StackedAlphaVideoPipeTests: XCTestCase {
     }
 
     func testVideoFrameDrawsUprightWithRightHalfAsColour() async throws {
-        guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
-            throw XCTSkip("No Metal device here")
-        }
+        guard MTLCreateSystemDefaultDevice() != nil else { throw XCTSkip("No Metal device here") }
         let video = try await makeVideo()
         let buffer = try await firstFrame(of: video)
-        let side = 64
-        let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: side, height: side, mipmapped: false)
-        desc.usage = [.renderTarget, .shaderWrite, .shaderRead]
-        desc.storageMode = .private
-        let texture = try XCTUnwrap(device.makeTexture(descriptor: desc))
-        let readBack = try XCTUnwrap(device.makeBuffer(length: side * side * 4, options: .storageModeShared))
-        let cmd = try XCTUnwrap(queue.makeCommandBuffer())
-        StackedAlphaUIView.draw(StackedAlphaUIView.picture(from: buffer), into: texture, commandBuffer: cmd, fit: true)
-        let blit = try XCTUnwrap(cmd.makeBlitCommandEncoder())
-        blit.copy(from: texture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
-                  sourceSize: MTLSize(width: side, height: side, depth: 1),
-                  to: readBack, destinationOffset: 0, destinationBytesPerRow: side * 4,
-                  destinationBytesPerImage: side * side * 4)
-        blit.endEncoding()
-        cmd.commit()
-        cmd.waitUntilCompleted()
-
-        let p = readBack.contents().bindMemory(to: UInt8.self, capacity: side * side * 4)
+        let read = try StackedAlphaGPU.render(buffer, shown: CGSize(width: 64, height: 64), width: 64, height: 64, fit: true)
         func px(_ row: Int) -> (r: Int, g: Int, b: Int, a: Int) {
-            let i = (row * side + 32) * 4
-            return (Int(p[i + 2]), Int(p[i + 1]), Int(p[i]), Int(p[i + 3]))
+            let p = read(32, row)
+            return (p.r, p.g, p.b, p.a)
         }
         let top = px(8), middle = px(32), bottom = px(56)
         print("STACKEDPIPE top(row 8)=\(top) middle(row 32)=\(middle) bottom(row 56)=\(bottom)")
