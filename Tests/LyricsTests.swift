@@ -257,6 +257,7 @@ final class LyricsTests: XCTestCase {
         }
 
         // An error with Plex timed lyrics: Plex's document, with no checkedAt.
+        try? FileManager.default.removeItem(at: folder)          // forget the 404 case's saved copy
         let broken = StubServer()
         broken.failure = GufyError.server(500)
         guard case .found(let after) = await serverLoader(broken, plex: plexTimed).lyrics(for: track, server: server, online: true)
