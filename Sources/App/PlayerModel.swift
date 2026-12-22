@@ -1118,15 +1118,18 @@ final class PlayerModel: ObservableObject {
     private struct HandoverFade {
         let kind: String
         let seconds: Double
+        var endsAt: Double = 0     // seconds into the next song (its own time, as elapsed() shows it) where the join is over
         var mixed: Bool { kind == "blend" || kind == "crossfade" }
     }
 
     private func handoverFade(queued: AppliedBlend?) -> HandoverFade {
         guard let queued = queued else { return HandoverFade(kind: "cut", seconds: 0) }
         let length = max(0, queued.blendSeconds - queued.joinedAt)
-        if !queued.gapless { return HandoverFade(kind: "blend", seconds: length) }
-        if CrossfadeRules.chosenSeconds() > 0, length > 0.05 { return HandoverFade(kind: "crossfade", seconds: length) }
-        return HandoverFade(kind: "gapless", seconds: 0)
+        // The blend item's time plus `offset` is the incoming song's own time, so the join is over at offset + blendSeconds.
+        let endsAt = max(0, queued.offset + queued.blendSeconds)
+        if !queued.gapless { return HandoverFade(kind: "blend", seconds: length, endsAt: endsAt) }
+        if CrossfadeRules.chosenSeconds() > 0, length > 0.05 { return HandoverFade(kind: "crossfade", seconds: length, endsAt: endsAt) }
+        return HandoverFade(kind: "gapless", seconds: 0, endsAt: max(0, queued.offset))
     }
 
     // The player went on to the next queued song by itself: log one transition event for the Gufy server
@@ -1144,7 +1147,7 @@ final class PlayerModel: ObservableObject {
         let shuffle = queue.isShuffled
         let route = AutoMixTransition.route(for: AVAudioSession.sharedInstance().currentRoute.outputs.first?.portType)
         transitionWatcher.began(
-            nextKey: into.key, end: fade.seconds,
+            nextKey: into.key, end: fade.endsAt,
             songs: { [weak self] in
                 (self?.transitionSong(for: out) ?? TransitionSong(identity: out.key, file: nil, isOriginal: false),
                  self?.transitionSong(for: into) ?? TransitionSong(identity: into.key, file: nil, isOriginal: false))
@@ -1169,7 +1172,7 @@ final class PlayerModel: ObservableObject {
     // The song that plays now is being replaced by the user's choice (next, jump, play something else,
     // previous): tell the listen how it ended and the followed transition how the listener left.
     private func noteLeaving(reason: String) {
-        guard reason == "next" || reason == "tap" || reason == "previous" else { return }
+        guard ["next", "tap", "previous"].contains(reason) else { return }
         let at = elapsed()
         let key = listening?.playingTrackKey
         transitionWatcher.left(reason == "previous" ? .previous(at: at) : .skipped(at: at), playingKey: key)
