@@ -126,11 +126,8 @@ final class StackedAlphaUIView: MTKView {
               let buffer = out.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) else { return }
         guard let drawable = currentDrawable, let cmd = queue.makeCommandBuffer() else { return }
 
-        let picture = StackedAlpha.composite(CIImage(cvPixelBuffer: buffer))
-        let target = CGSize(width: drawable.texture.width, height: drawable.texture.height)
-        let placed = Self.place(picture, in: target, fit: fit)
-        StackedAlpha.context.render(placed, to: drawable.texture, commandBuffer: cmd,
-                                    bounds: CGRect(origin: .zero, size: target), colorSpace: CGColorSpaceCreateDeviceRGB())
+        Self.draw(Self.picture(from: buffer), into: drawable.texture,
+                  commandBuffer: cmd, fit: fit)
         cmd.present(drawable)
         cmd.commit()
         if !shownFirst {
@@ -138,6 +135,20 @@ final class StackedAlphaUIView: MTKView {
             UIView.animate(withDuration: 0.3) { self.alpha = 1 }
             onShowing?()
         }
+    }
+
+    // A video frame (stacked, from the player) turned into the see-through picture.
+    static func picture(from buffer: CVPixelBuffer) -> CIImage {
+        StackedAlpha.composite(CIImage(cvPixelBuffer: buffer))
+    }
+
+    // The per-frame drawing: place the picture in the texture and render it there.
+    // `place` flips the picture, because render-to-texture does not (pinned by StackedAlphaDrawTests).
+    static func draw(_ picture: CIImage, into texture: MTLTexture, commandBuffer: MTLCommandBuffer, fit: Bool) {
+        let target = CGSize(width: texture.width, height: texture.height)
+        let placed = place(picture, in: target, fit: fit)
+        StackedAlpha.context.render(placed, to: texture, commandBuffer: commandBuffer,
+                                    bounds: CGRect(origin: .zero, size: target), colorSpace: CGColorSpaceCreateDeviceRGB())
     }
 
     // Scales the picture (keeping its aspect) into the target, centred, and flips it for Metal

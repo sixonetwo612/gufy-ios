@@ -170,7 +170,7 @@ enum ArtFixtureMaker {
     }
 
     // Writes an H.264 MP4. `pixel(frame, x, y)` gives the RGB of each pixel (y from the top).
-    private static func writeVideo(to url: URL, width: Int, height: Int, frameCount: Int,
+    static func writeVideo(to url: URL, width: Int, height: Int, frameCount: Int,
                                    pixel: (Int, Int, Int) -> (UInt8, UInt8, UInt8)) async throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [

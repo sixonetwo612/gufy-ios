@@ -77,9 +77,10 @@ struct ChainSwing<Content: View>: View {
 
     var body: some View {
         content()
-            .rotationEffect(.degrees(angle), anchor: .top)
-            .animation(active ? .easeInOut(duration: sweep).repeatForever(autoreverses: true) : .easeOut(duration: 0.25),
-                       value: angle)
+            // The animation covers the rotation only, so a changing cover inside never gets the endless swing.
+            .animation(active ? .easeInOut(duration: sweep).repeatForever(autoreverses: true) : .easeOut(duration: 0.25)) {
+                $0.rotationEffect(.degrees(angle), anchor: .top)
+            }
             .fxMarker(.motion, active: active)
             .onAppear { rest = !active }
             .onChange(of: active) { _, now in rest = !now }
