@@ -211,7 +211,7 @@ final class StackedAlphaRenderer {
 
     init?(device: MTLDevice, pixelFormat: MTLPixelFormat) {
         self.device = device
-        guard let library = device.makeDefaultLibrary(bundle: Bundle(for: StackedAlphaRenderer.self)),
+        guard let library = try? device.makeDefaultLibrary(bundle: Bundle(for: StackedAlphaRenderer.self)),
               let vertex = library.makeFunction(name: "stackedAlphaVertex"),
               let fragment = library.makeFunction(name: "stackedAlphaFragment") else { return nil }
         let desc = MTLRenderPipelineDescriptor()
