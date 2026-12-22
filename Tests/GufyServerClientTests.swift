@@ -339,4 +339,65 @@ final class GufyServerClientTests: XCTestCase {
         let signedIn = await client.isSignedIn
         XCTAssertFalse(signedIn)
     }
+
+    // MARK: transitions
+
+    private func oneTransition() -> AutoMixTransition {
+        return AutoMixTransition(
+            id: "00000000-0000-4000-8000-000000000001", device: "gufy-ios-test", app: "ios", at: 1_799_999_000,
+            fromSong: "0123456789abcdef0123456789abcdef", toSong: "fedcba9876543210fedcba9876543210", planId: nil,
+            engine: "ios-1", preset: nil, kind: "cut", bars: nil, seconds: 0, tempoChange: nil, keyRelation: nil,
+            confidence: nil, fallback: false, source: "device", route: nil, context: "other", shuffle: false,
+            outcome: .pending, thumb: nil, skipAfter: nil, noLearn: false)
+    }
+
+    func testSendTransitionsPostsTheEventsWithTheBearer() async throws {
+        StubURLProtocol.reset { request in
+            request.url?.path == "/api/auth/login" ? (200, self.sessionJSON(access: "a1", refresh: "r1"))
+                                                    : (200, "{\"accepted\":1,\"updated\":2}")
+        }
+        let client = makeClient()
+        _ = try await client.signIn(username: "sam", password: "pw")
+        let done = try await client.sendTransitions([oneTransition()])
+        XCTAssertEqual(done, TransitionsAccepted(accepted: 1, updated: 2))
+        let request = try XCTUnwrap(StubURLProtocol.requests.last)
+        XCTAssertEqual(request.url?.path, "/api/automix/transitions")
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer a1")
+        let json = body(request)
+        XCTAssertEqual(Set(json.keys), ["events"])
+        let events = try XCTUnwrap(json["events"] as? [[String: Any]])
+        XCTAssertEqual(events.count, 1)
+        XCTAssertEqual(events[0]["id"] as? String, "00000000-0000-4000-8000-000000000001")
+        XCTAssertEqual(events[0]["from_song"] as? String, "0123456789abcdef0123456789abcdef")
+    }
+
+    func testSendTransitionsThrowsANotInvalidErrorOn404() async throws {
+        StubURLProtocol.reset { request in
+            request.url?.path == "/api/auth/login" ? (200, self.sessionJSON(access: "a1", refresh: "r1")) : (404, "")
+        }
+        let client = makeClient()
+        _ = try await client.signIn(username: "sam", password: "pw")
+        do {
+            _ = try await client.sendTransitions([oneTransition()])
+            XCTFail("should fail")
+        } catch let error as GufyError {
+            XCTAssertEqual(error, .server(404))
+        }
+    }
+
+    func testSendTransitionsMapsA400ToInvalid() async throws {
+        StubURLProtocol.reset { request in
+            request.url?.path == "/api/auth/login" ? (200, self.sessionJSON(access: "a1", refresh: "r1"))
+                                                    : (400, "{\"field\":\"events\",\"message\":\"bad\"}")
+        }
+        let client = makeClient()
+        _ = try await client.signIn(username: "sam", password: "pw")
+        do {
+            _ = try await client.sendTransitions([oneTransition()])
+            XCTFail("should fail")
+        } catch let error as GufyError {
+            guard case .invalid = error else { return XCTFail("expected invalid, got \(error)") }
+        }
+    }
 }

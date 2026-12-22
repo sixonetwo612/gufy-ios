@@ -148,7 +148,7 @@ final class GufyAccountModel: ObservableObject {
         }
     }
 
-    private func sendQueued() async {
+    func sendQueued() async {
         var sent = 0
         while true {
             let batch = queue.nextBatch()

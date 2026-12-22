@@ -100,4 +100,52 @@ final class GufyListenQueueTests: XCTestCase {
         let small = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(without)) as? [String: Any])
         XCTAssertEqual(Set(small.keys), ["id", "title", "artist", "seconds", "played_at"])
     }
+
+    // MARK: how a listen ended
+
+    private func wireKeys(_ listen: GufyListen, withEndings: Bool = true) throws -> [String: Any] {
+        let data = try JSONEncoder().encode(GufyListenWire(listen, withEndings: withEndings))
+        return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    }
+
+    func testWireHasEndedAndEndPositionOnlyWhenSet() throws {
+        let plain = try wireKeys(listen(1))
+        XCTAssertNil(plain["ended"])
+        XCTAssertNil(plain["end_position"])
+        let ended = GufyListen(id: "id-1", title: "T", artist: "A", album: nil, seconds: 60, playedAt: 5,
+                               ended: .mixedOut, endPosition: 187.26)
+        let json = try wireKeys(ended)
+        XCTAssertEqual(json["ended"] as? String, "mixed_out")
+        XCTAssertEqual(json["end_position"] as? Double, 187.3)
+        let stripped = try wireKeys(ended, withEndings: false)
+        XCTAssertNil(stripped["ended"])
+        XCTAssertNil(stripped["end_position"])
+    }
+
+    func testEndPositionIsClamped() {
+        let high = GufyListen(title: "T", artist: "A", album: nil, seconds: 60, playedAt: 5, ended: .finished, endPosition: 99_999)
+        XCTAssertEqual(high.endPosition, 21_600)
+        let low = GufyListen(title: "T", artist: "A", album: nil, seconds: 60, playedAt: 5, ended: .skipped, endPosition: -4)
+        XCTAssertEqual(low.endPosition, 0)
+    }
+
+    func testAnOldSavedFileWithoutTheNewFieldsStillLoads() throws {
+        let old = "[{\"id\":\"id-7\",\"title\":\"T\",\"artist\":\"A\",\"seconds\":90,\"playedAt\":1799999000}]"
+        try Data(old.utf8).write(to: file)
+        let q = queue()
+        XCTAssertEqual(q.count, 1)
+        let loaded = q.nextBatch().first
+        XCTAssertEqual(loaded?.id, "id-7")
+        XCTAssertNil(loaded?.ended)
+        XCTAssertNil(loaded?.endPosition)
+    }
+
+    func testEndingsSurviveARestart() {
+        let first = queue()
+        first.add(GufyListen(id: "id-1", title: "T", artist: "A", album: nil, seconds: 60,
+                             playedAt: Int(now.timeIntervalSince1970), ended: .skipped, endPosition: 41.5))
+        let again = queue().nextBatch().first
+        XCTAssertEqual(again?.ended, .skipped)
+        XCTAssertEqual(again?.endPosition, 41.5)
+    }
 }

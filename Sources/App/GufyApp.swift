@@ -96,6 +96,7 @@ struct GufyApp: App {
         mixer.isSignedIn = { [weak signedIn] in signedIn?.username != nil }
         _automix = StateObject(wrappedValue: mixer)
         playing.automix = mixer
+        playing.hashBook = hashes
         // Song info and Karaoke (Phase 7): what the server worked out about a song, and its voice.
         let info = SongInfoModel(client: signedIn.client, hashes: hashes, isFake: demo)
         info.isSignedIn = { [weak signedIn] in signedIn?.username != nil }

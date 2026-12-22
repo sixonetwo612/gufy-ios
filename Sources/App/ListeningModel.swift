@@ -37,6 +37,9 @@ final class ListeningModel: ObservableObject {
     private let sync: PlexSyncing
     private var session: PlaySession?
     private var pending: [PlayRecord] = []
+    // How the song that plays now will end (set by the player just before it changes), and who to tell about a like.
+    private var pendingEnding: (ListenEnding, Double?)?
+    var onLiked: ((String) -> Void)?
     private var plexCounts: [String: Int] = [:]    // plays counted since the library was read
     private var computedKey: String?
     // How much each song was played, kept in memory so shuffle and mixes never wait for the disk.
@@ -170,6 +173,15 @@ final class ListeningModel: ObservableObject {
                               playing: playing, at: now)
     }
 
+    // The key of the song being followed now (nil when none).
+    var playingTrackKey: String? { session?.track }
+
+    // Says how the song that plays now is about to end. The next trackStarted/trackFinished uses it
+    // for the listen, once. `position` is seconds into the song (nil for finished: the song's length).
+    func noteEnding(_ how: ListenEnding, position: Double?) {
+        pendingEnding = (how, position)
+    }
+
     func setPlaying(_ playing: Bool) {
         session?.setPlaying(playing, at: Date())
     }
@@ -183,8 +195,12 @@ final class ListeningModel: ObservableObject {
     private func finishSession(ended: Bool, at now: Date) {
         guard var current = session else { return }
         session = nil
+        let how = pendingEnding
+        pendingEnding = nil
         if let record = current.record(ended: ended, at: now) {
-            counted(record)
+            var position = how?.1
+            if position == nil, how?.0 == .finished { position = current.duration }
+            counted(record, ending: how?.0, endPosition: position)
         }
         if !pending.isEmpty { flushPending() }
     }
@@ -199,7 +215,7 @@ final class ListeningModel: ObservableObject {
         flushPending()
     }
 
-    private func counted(_ record: PlayRecord) {
+    private func counted(_ record: PlayRecord, ending: ListenEnding? = nil, endPosition: Double? = nil) {
         pending.append(record)
         MixMath.add(record.time, to: &usage[record.track, default: TrackUsage()],
                     now: Int(Date().timeIntervalSince1970))
@@ -210,7 +226,8 @@ final class ListeningModel: ObservableObject {
             AppServices.account?.recordListen(title: song.title,
                                               artist: song.trackArtist.isEmpty ? song.artist : song.trackArtist,
                                               album: song.album, seconds: record.seconds,
-                                              playedAt: Date(timeIntervalSince1970: Double(record.time)))
+                                              playedAt: Date(timeIntervalSince1970: Double(record.time)),
+                                              ended: ending, endPosition: endPosition)
         }
         guard !app.isFake, let server = app.server else { return }
         let queue = queue
@@ -261,6 +278,7 @@ final class ListeningModel: ObservableObject {
         let wasLiked = isLiked(track)
         likes[track.key] = !wasLiked
         likeMessage = nil
+        if !wasLiked { onLiked?(track.key) }     // a thumbs up for the transition into this song
         NotificationCenter.default.post(name: .gufyAutoKeepInputsChanged, object: nil)   // Batch 8: auto downloads
         WidgetSync.shared.likeChanged(key: track.key, liked: !wasLiked)
         guard !app.isFake, let server = app.server else { return }

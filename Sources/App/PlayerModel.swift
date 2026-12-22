@@ -191,9 +191,15 @@ final class PlayerModel: ObservableObject {
     // True for a few seconds after a song was started: background work waits for this to pass.
     var isStartingSong: Bool { Date().timeIntervalSince(lastLoad) < 4 }
 
+    // Follows each AutoMix transition and tells the Gufy server how it went (see TransitionWatcher).
+    private let transitionWatcher = TransitionWatcher()
+    // The book of song hashes (set once by GufyApp); transitions are only logged for songs it can name.
+    var hashBook: HashBook? { didSet { transitionWatcher.hashes = hashBook } }
+
     init(app: AppModel, listening: ListeningModel? = nil) {
         self.app = app
         self.listening = listening
+        listening?.onLiked = { [weak self] key in self?.transitionWatcher.liked(key: key) }
         PlayerModel.installRemoteCommands(for: self)
 
         // The sleep timer asks for "stop after this song" through these two.
@@ -641,6 +647,7 @@ final class PlayerModel: ObservableObject {
         // Offline mode (or no network): songs that are not on the phone are skipped at once.
         if shouldPlay, !skipToLocalSong() { return }
         guard let current = queue.current else { return }
+        noteLeaving(reason: reason)
         listening?.trackStarted(current.track, playing: shouldPlay, retry: reason == "retry" || reason == "unblend" || reason == "exact",
                                 repeatOne: queue.repeatMode == .one)
         lastLoad = Date()
@@ -1037,7 +1044,16 @@ final class PlayerModel: ObservableObject {
             return
         }
         // The queued song started because the last one really ended: the queue moves on too.
+        let leftKey = listening?.playingTrackKey
+        let outTrack = queue.current?.track
+        let inTrack = queue.itemAfterEnd()?.track
+        let fade = handoverFade(queued: wasBlend ? queuedBlend : nil)
+        transitionWatcher.left(.playedOut, playingKey: leftKey)       // the song we leave played out
+        listening?.noteEnding(fade.mixed ? .mixedOut : .finished, position: fade.mixed ? queuedBlend?.outgoingEnd : nil)
         listening?.trackFinished(ended: true)
+        if let outTrack = outTrack, let inTrack = inTrack {
+            beganTransition(from: outTrack, to: inTrack, fade: fade)
+        }
         queue.advanceAfterEnd()
         forgetQueued()
         cancelBlendWork()
@@ -1096,6 +1112,70 @@ final class PlayerModel: ObservableObject {
         scheduleAutoMix()
     }
 
+    // How a natural song change was joined: a blend, a crossfade, a gapless join or a plain change.
+    // `mixed` is true when the outgoing song was handed over (blend or crossfade); `seconds` is the length of
+    // the overlap, which is also where the next song's transition ends.
+    private struct HandoverFade {
+        let kind: String
+        let seconds: Double
+        var mixed: Bool { kind == "blend" || kind == "crossfade" }
+    }
+
+    private func handoverFade(queued: AppliedBlend?) -> HandoverFade {
+        guard let queued = queued else { return HandoverFade(kind: "cut", seconds: 0) }
+        let length = max(0, queued.blendSeconds - queued.joinedAt)
+        if !queued.gapless { return HandoverFade(kind: "blend", seconds: length) }
+        if CrossfadeRules.chosenSeconds() > 0, length > 0.05 { return HandoverFade(kind: "crossfade", seconds: length) }
+        return HandoverFade(kind: "gapless", seconds: 0)
+    }
+
+    // The player went on to the next queued song by itself: log one transition event for the Gufy server
+    // (when AutoMix is on, or the join was a blend, crossfade or gapless join) and start following the next song.
+    private func beganTransition(from out: Track, to into: Track, fade: HandoverFade) {
+        let automixOn = automix?.enabled == true
+        guard automixOn || fade.kind != "cut" else {
+            transitionWatcher.stopFollowing()
+            return
+        }
+        let blend = fade.kind == "blend"
+        let now = Int(Date().timeIntervalSince1970)
+        let device = app.plexClientID
+        let preset = automixOn ? automix?.style.rawValue : nil
+        let shuffle = queue.isShuffled
+        let route = AutoMixTransition.route(for: AVAudioSession.sharedInstance().currentRoute.outputs.first?.portType)
+        transitionWatcher.began(
+            nextKey: into.key, end: fade.seconds,
+            songs: { [weak self] in
+                (self?.transitionSong(for: out) ?? TransitionSong(identity: out.key, file: nil, isOriginal: false),
+                 self?.transitionSong(for: into) ?? TransitionSong(identity: into.key, file: nil, isOriginal: false))
+            },
+            make: { from, to, id in
+                AutoMixTransition.make(
+                    id: id, device: device, at: now, fromSong: from, toSong: to,
+                    engine: blend ? AutoMixEngine.version : "ios-1", preset: preset, kind: fade.kind,
+                    seconds: fade.seconds, fallback: automixOn && !blend, source: blend ? "server" : "device",
+                    route: route, context: "other", shuffle: shuffle, now: now)
+            })
+    }
+
+    private func transitionSong(for track: Track) -> TransitionSong {
+        if let song = blendSong(for: track) {
+            return TransitionSong(identity: song.identity, file: song.file, isOriginal: song.isOriginal)
+        }
+        return TransitionSong(identity: source(for: track, variant: .original)?.cacheKey ?? track.key,
+                              file: nil, isOriginal: false)
+    }
+
+    // The song that plays now is being replaced by the user's choice (next, jump, play something else,
+    // previous): tell the listen how it ended and the followed transition how the listener left.
+    private func noteLeaving(reason: String) {
+        guard reason == "next" || reason == "tap" || reason == "previous" else { return }
+        let at = elapsed()
+        let key = listening?.playingTrackKey
+        transitionWatcher.left(reason == "previous" ? .previous(at: at) : .skipped(at: at), playingKey: key)
+        listening?.noteEnding(.skipped, position: at)
+    }
+
     // The flat file of a finished gapless song is not needed any more: remove it a moment later (the old player
     // may still hold it for an instant), so at most the playing one and the next one stay on disk.
     private func removeFinishedGaplessFiles(_ files: [URL]) {
@@ -1122,6 +1202,8 @@ final class PlayerModel: ObservableObject {
             blendDropped: lastBlendDrop.map { Date().timeIntervalSince($0) < 120 } ?? false)
         let pendingMs = pendingPreload.map { Int(Date().timeIntervalSince($0.since) * 1000) } ?? 0
         Log.shared.write("queue ran out cause=\(cause) itemMs=\(Int(Date().timeIntervalSince(itemStartedAt) * 1000)) pendingMs=\(pendingMs)")
+        transitionWatcher.left(.playedOut, playingKey: listening?.playingTrackKey)
+        listening?.noteEnding(.finished, position: nil)
         listening?.trackFinished(ended: true)
         if let upcoming = queue.itemAfterEnd() {
             // "Stop after": the next song is made ready but stays paused.
@@ -1543,6 +1625,7 @@ final class PlayerModel: ObservableObject {
     }
 
     private func stopEverything(clearFiles: Bool) {
+        transitionWatcher.left(.stopped(at: elapsed()), playingKey: listening?.playingTrackKey)
         listening?.trackFinished(ended: false)
         cancelSoftFade()
         clearStopAfter()
