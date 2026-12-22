@@ -146,9 +146,10 @@ final class AutoMixTransitionQueueTests: XCTestCase {
         let q = queue()
         q.add(event(1, ageSeconds: 2 * 86_400))
         q.markSent(q.nextBatch().map { (id: $0.event.id, revision: $0.revision) })
+        XCTAssertEqual(q.count, 0, "sent, still pending and over a day old: forgotten")
+        q.add(event(2, ageSeconds: 2 * 86_400))
+        q.markSent([(id: id(2), revision: -1)])        // a stale revision: stays dirty, so it stays
         XCTAssertEqual(q.count, 1)
-        _ = q.nextBatch()
-        XCTAssertEqual(q.count, 0)
     }
 
     func testADirtyPendingEventOlderThanADayIsKept() {
