@@ -240,7 +240,10 @@ struct WithNowPlayingModel<Content: View>: View {
                 }
             },
             tracker: { SkinModelFactory.trackerFacts(albumTitle: track.album) },
-            prepareTracker: { await TrackerStore.shared.loadSavedEras() })
+            prepareTracker: { await TrackerStore.shared.loadSavedEras() },
+            queuePosition: SkinModelFactory.queuePosition(index: player.queue.index, count: player.queue.items.count),
+            qualityBadge: SkinModelFactory.qualityBadge(of: track),
+            trackTotal: library.index.albums.first { $0.id == SkinModelFactory.albumID(of: track) }?.tracks.count)
     }
 
     // The song-shape numbers, read the same way the classic bar reads them.
@@ -304,7 +307,9 @@ struct WithAlbumModel<Content: View>: View {
                                                  eraSongs: era?.songs ?? []))
             },
             prepareBooklet: { await TrackerStore.shared.loadSavedEras() },
-            tracker: { [album] in SkinModelFactory.trackerFacts(albumTitle: album.title) })
+            tracker: { [album] in SkinModelFactory.trackerFacts(albumTitle: album.title) },
+            elapsed: { [player] in player.elapsed() },
+            playingDuration: player.currentTrack == nil ? 0 : player.duration)
     }
 }
 
@@ -392,7 +397,9 @@ struct WithHomeModel<Content: View>: View {
                 }
                 return facts
             },
-            prepareTracker: { await TrackerStore.shared.loadSavedEras() })
+            prepareTracker: { await TrackerStore.shared.loadSavedEras() },
+            elapsed: { [player] in player.elapsed() },
+            playingDuration: current == nil ? 0 : player.duration)
     }
 }
 

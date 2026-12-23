@@ -118,6 +118,12 @@ struct NowPlayingScreenModel {
     /// Reads the trackers' saved copies from disk (no network), so `tracker()` has them even when no tracker page was
     /// opened since launch.
     var prepareTracker: () async -> Void = {}
+    /// "3 of 22" when the queue holds 2+ songs, else nil (hide it).
+    var queuePosition: String? = nil
+    /// "Lossless" / "Hi-Res Lossless", nil for other formats.
+    var qualityBadge: String? = nil
+    /// How many songs the playing song's album has, nil when the album is not known.
+    var trackTotal: Int? = nil
 }
 
 /// What the Case album's booklet holds.
@@ -176,6 +182,10 @@ struct AlbumScreenModel {
     /// The tracker's facts for this era (see NowPlayingScreenModel.tracker), nil when no tracker has it. Call it once
     /// when the page appears, after `prepareBooklet`, not in `body`. A track's row is `facts.song(matching: title)`.
     var tracker: () -> EraFacts? = { nil }
+    /// Seconds played of the playing song. Not published: read it inside SkinProgressReader.
+    var elapsed: () -> Double = { 0 }
+    /// The playing song's length in seconds (0 when nothing plays).
+    var playingDuration: Double = 0
 }
 
 /// One era on Home.
@@ -215,6 +225,10 @@ struct HomeScreenModel {
     var tracker: () -> [String: EraFacts] = { [:] }
     /// Reads the trackers' saved copies from disk (no network) before the first `tracker()`.
     var prepareTracker: () async -> Void = {}
+    /// Seconds played of the playing song. Not published: read it inside SkinProgressReader.
+    var elapsed: () -> Double = { 0 }
+    /// The playing song's length in seconds (0 when nothing plays).
+    var playingDuration: Double = 0
 }
 
 // MARK: samples (previews, thumbnails before anything plays, empty states)

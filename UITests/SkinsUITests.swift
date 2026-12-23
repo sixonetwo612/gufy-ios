@@ -93,6 +93,12 @@ final class SkinsUITests: XCTestCase {
         openNowPlaying(app, skin: skin)
         settle()
         attachScreenshot(named: "skin-\(skin)-nowplaying")
+        if skin == "pocket" {
+            // The fake album has several songs, so the queue line "N of M" shows.
+            let line = element(app, "pocketQueueLine")
+            XCTAssertTrue(line.waitForExistence(timeout: 10))
+            XCTAssertTrue(line.label.contains(" of "), "queue line was: \(line.label)")
+        }
 
         // Close Now Playing, then Home.
         closeNowPlaying(app, skin: skin)

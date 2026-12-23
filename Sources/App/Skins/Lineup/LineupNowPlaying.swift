@@ -107,7 +107,7 @@ struct LineupNowPlayingView: View {
     private var detail: String {
         guard let song = model.song else { return "Pick a song to see its facts" }
         var parts: [String] = []
-        if let n = song.number { parts.append("Track \(n)") }
+        if let pos = SkinModelFactory.trackPosition(number: song.number, total: model.trackTotal) { parts.append(pos) }
         if let bpm = song.bpm { parts.append("\(Int(bpm.rounded())) BPM") }
         if let q = song.quality { parts.append(q) }
         return parts.isEmpty ? song.album : parts.joined(separator: ", ")

@@ -13,6 +13,7 @@ struct StencilHomeView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 header
+                progressLine(shown: model.playing != nil, accent: StencilStyle.accent(model.playing?.tint)).padding(.bottom, 16)
                 ForEach(Array(model.eras.enumerated()), id: \.element.id) { i, item in
                     poster(item, index: i)
                 }
@@ -28,6 +29,27 @@ struct StencilHomeView: View {
     }
 
     // MARK: header
+
+    /// A thin line of how far the playing song is, laid out like the other facts. Hidden unless `shown`.
+    @ViewBuilder
+    private func progressLine(shown: Bool, accent: Color) -> some View {
+        if shown && model.playingDuration > 0 {
+            SkinProgressReader(elapsed: model.elapsed, playing: model.isPlaying) { t in
+                let f = min(1, max(0, t / model.playingDuration))
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Rectangle().fill(StencilStyle.hair)
+                        Rectangle().fill(accent).frame(width: geo.size.width * f)
+                    }
+                }
+                .frame(height: 2)
+            }
+            .padding(.horizontal, StencilStyle.edge)
+            .accessibilityElement().accessibilityLabel("Song progress")
+            .accessibilityIdentifier("stencilProgressLine")
+        }
+    }
+
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 0) {

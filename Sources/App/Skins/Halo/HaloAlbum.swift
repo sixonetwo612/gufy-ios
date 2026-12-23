@@ -4,7 +4,7 @@ import SwiftUI
 // Shuffle as clear-glass capsules and the song list with no panel. The edge light is the album: one part per
 // song, sized by its length; songs already heard are lit, the playing song shows its long bars. Tap a part to
 // jump to that song.
-// Not built: the playhead inside the playing song (the album model has no elapsed time).
+// The playhead inside the playing song follows the song (SkinProgressReader); other songs keep the fixed dot.
 struct HaloAlbumView: View {
     let model: AlbumScreenModel
     @Environment(\.skinThumbnail) private var thumbnail
@@ -30,10 +30,20 @@ struct HaloAlbumView: View {
                 }
                 .scrollIndicators(.hidden)
                 .ignoresSafeArea(edges: .top)
-                HaloFrame(weights: model.tracks.map { max(1, $0.duration) }, current: playingIndex,
-                          progress: HaloToken.headInPart, tint: model.era.tint,
-                          touch: .pick { model.play($0) })
-                    .ignoresSafeArea()
+                if playingIndex != nil && model.playingDuration > 0 {
+                    // The playing song is on this album: the playhead follows the song.
+                    SkinProgressReader(elapsed: model.elapsed, playing: model.isPlaying) { t in
+                        HaloFrame(weights: model.tracks.map { max(1, $0.duration) }, current: playingIndex,
+                                  progress: min(1, max(0, t / model.playingDuration)), tint: model.era.tint,
+                                  touch: .pick { model.play($0) })
+                            .ignoresSafeArea()
+                    }
+                } else {
+                    HaloFrame(weights: model.tracks.map { max(1, $0.duration) }, current: playingIndex,
+                              progress: HaloToken.headInPart, tint: model.era.tint,
+                              touch: .pick { model.play($0) })
+                        .ignoresSafeArea()
+                }
                 if let back = model.back {
                     HStack {
                         Button(action: back) {

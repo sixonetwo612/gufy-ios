@@ -74,6 +74,12 @@ struct PocketNowPlayingView: View {
                     }
                 }
                 Text(song.credit).font(pocketFont(14)).foregroundStyle(p.dim).lineLimit(1)
+                // "3 of 22 · Lossless": only the parts we know; no line when both are missing.
+                let extras = [model.queuePosition, model.qualityBadge].compactMap { $0 }
+                if !extras.isEmpty {
+                    Text(extras.joined(separator: " · ")).font(pocketFont(12, .medium)).foregroundStyle(p.dim)
+                        .lineLimit(1).accessibilityIdentifier("pocketQueueLine")
+                }
             }
         }
         .padding(.horizontal, 24)

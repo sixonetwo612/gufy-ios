@@ -20,6 +20,7 @@ struct StencilAlbumView: View {
                 facts
                     .padding(.horizontal, StencilStyle.edge)
                     .padding(.top, 8)
+                progressLine(shown: model.playingID != nil, accent: accent).padding(.top, 10)
                 buttons
                     .padding(.horizontal, StencilStyle.edge)
                     .padding(.top, 16)
@@ -84,6 +85,26 @@ struct StencilAlbumView: View {
     }
 
     // MARK: facts and buttons
+
+    /// A thin line of how far the playing song is, laid out like the other facts. Hidden unless `shown`.
+    @ViewBuilder
+    private func progressLine(shown: Bool, accent: Color) -> some View {
+        if shown && model.playingDuration > 0 {
+            SkinProgressReader(elapsed: model.elapsed, playing: model.isPlaying) { t in
+                let f = min(1, max(0, t / model.playingDuration))
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Rectangle().fill(StencilStyle.hair)
+                        Rectangle().fill(accent).frame(width: geo.size.width * f)
+                    }
+                }
+                .frame(height: 2)
+            }
+            .padding(.horizontal, StencilStyle.edge)
+            .accessibilityElement().accessibilityLabel("Song progress")
+            .accessibilityIdentifier("stencilProgressLine")
+        }
+    }
 
     private var facts: some View {
         VStack(alignment: .leading, spacing: 2) {

@@ -29,10 +29,20 @@ struct HaloHomeView: View {
                         .multilineTextAlignment(.center).padding(HaloToken.margin)
                 } else {
                     pages(safe: safe)
-                    HaloFrame(weights: model.eras.map { Double(max(1, $0.songCount)) }, current: currentIndex,
-                              progress: HaloToken.headInPart, tint: tint,
-                              touch: .pick { go(to: $0) })
-                        .ignoresSafeArea()
+                    if let i = currentIndex, model.eras[i].isPlaying, model.playingDuration > 0 {
+                        // The shown era is the playing one: the playhead follows the song.
+                        SkinProgressReader(elapsed: model.elapsed, playing: model.isPlaying) { t in
+                            HaloFrame(weights: model.eras.map { Double(max(1, $0.songCount)) }, current: currentIndex,
+                                      progress: min(1, max(0, t / model.playingDuration)), tint: tint,
+                                      touch: .pick { go(to: $0) })
+                                .ignoresSafeArea()
+                        }
+                    } else {
+                        HaloFrame(weights: model.eras.map { Double(max(1, $0.songCount)) }, current: currentIndex,
+                                  progress: HaloToken.headInPart, tint: tint,
+                                  touch: .pick { go(to: $0) })
+                            .ignoresSafeArea()
+                    }
                     pendants
                 }
                 dock()
