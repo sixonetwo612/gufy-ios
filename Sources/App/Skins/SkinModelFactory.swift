@@ -65,6 +65,32 @@ enum SkinModelFactory {
         return parts.isEmpty ? nil : parts.joined(separator: " ")
     }
 
+    /// A badge for the track's audio quality; nil for non-lossless formats.
+    static func qualityBadge(of track: Track) -> String? {
+        let format = (track.codec.isEmpty ? track.container : track.codec).lowercased()
+        let losslessFormats = ["flac", "alac", "wav", "aiff", "aif", "pcm"]
+        guard losslessFormats.contains(format) else { return nil }
+        if (track.bitDepth ?? 0) > 16 || (track.samplingRate ?? 0) > 48000 {
+            return "Hi-Res Lossless"
+        }
+        return "Lossless"
+    }
+
+    /// The position in a queue: "X of Y". Nil if the queue has fewer than 2 tracks or the index is out of range.
+    static func queuePosition(index: Int, count: Int) -> String? {
+        guard count >= 2, index >= 0, index < count else { return nil }
+        return "\(index + 1) of \(count)"
+    }
+
+    /// The track's position in the album: "Track X of Y" or "Track X" if total is unknown.
+    static func trackPosition(number: Int?, total: Int?) -> String? {
+        guard let n = number, n > 0 else { return nil }
+        if let m = total, m >= n {
+            return "Track \(n) of \(m)"
+        }
+        return "Track \(n)"
+    }
+
     /// One song as a skin sees it. The credit line is the song's artist (the library has no producer data).
     static func song(from track: Track, bpm: Double? = nil, quality: String? = nil) -> SkinSong {
         let split = SkinText.splitVersion(track.title)
