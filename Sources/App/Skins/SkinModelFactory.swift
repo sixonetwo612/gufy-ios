@@ -266,8 +266,6 @@ struct WithAlbumModel<Content: View>: View {
     @EnvironmentObject private var player: PlayerModel
     @ObservedObject private var artStore = ArtStore.shared
     @AppStorage(ArtSettings.enabledKey) private var artOn = ArtSettings.enabledDefault
-    @Environment(\.dismiss) private var dismiss
-    @State private var chromeID = UUID()     // this page's claim on the app's chrome
 
     init(album: Album, back: (() -> Void)? = nil, @ViewBuilder content: @escaping (AlbumScreenModel) -> Content) {
         self.album = album; self.back = back; self.content = content
@@ -323,6 +321,8 @@ struct SkinAlbumRoute<Classic: View>: View {
 
     @ObservedObject private var artStore = ArtStore.shared
     @AppStorage(ArtSettings.enabledKey) private var artOn = ArtSettings.enabledDefault
+    @Environment(\.dismiss) private var dismiss
+    @State private var chromeID = UUID()     // this page's claim on the app's chrome
 
     init(album: Album, back: (() -> Void)? = nil, @ViewBuilder classic: @escaping () -> Classic) {
         self.album = album; self.back = back; self.classic = classic
