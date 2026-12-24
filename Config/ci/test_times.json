@@ -233,6 +233,8 @@
  "GufyPlayerUITests/SidewaysUITests": 124.9,
  "GufyPlayerUITests/SingRecordUITests": 48.8,
  "GufyPlayerUITests/SkinChromeUITests": 200.0,
+ "GufyPlayerUITests/SkinsLargeTextUITests": 746.2,
+ "GufyPlayerUITests/SkinsRichArtUITests": 623.0,
  "GufyPlayerUITests/SongInfoUITests": 49.0,
  "GufyPlayerUITests/SpeedUITests": 78.3,
  "GufyPlayerUITests/StemMixerUITests": 49.7,

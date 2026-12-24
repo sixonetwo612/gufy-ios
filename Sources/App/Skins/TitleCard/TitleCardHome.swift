@@ -104,7 +104,7 @@ struct TitleCardHomeView: View {
                                 .frame(width: 42, height: 42)
                                 .clipShape(Circle())
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(song.title).font(TitleCardStyle.text(15, .semibold)).lineLimit(1)
+                                Text(song.title).font(TitleCardStyle.text(15, .semibold)).lineLimit(1).minimumScaleFactor(0.75)
                                 Text(era.albumTitle).font(TitleCardStyle.text(11))
                                     .foregroundStyle(TitleCardStyle.dim).lineLimit(1)
                             }

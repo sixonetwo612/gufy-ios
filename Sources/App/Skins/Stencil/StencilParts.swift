@@ -35,7 +35,7 @@ enum StencilStyle {
 
     /// Archivo: small text.
     static func text(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        let scaled = UIFontMetrics(forTextStyle: .body).scaledValue(for: size)
+        let scaled = SkinTextScale.scaled(size)
         guard let ct = SkinFontMaker.make(family: "Archivo", size: scaled, weight: weight) else {
             return .system(size: size, weight: weight)
         }

@@ -13,11 +13,27 @@ extension Font {
     static func skin(_ skin: LookSkin, size: CGFloat, weight: Font.Weight = .regular,
                      relativeTo style: Font.TextStyle = .body) -> Font {
         guard let family = skin.fontFamily else { return .system(size: size, weight: weight) }
-        let scaled = UIFontMetrics(forTextStyle: style.skinUIStyle).scaledValue(for: size)
+        let scaled = SkinTextScale.scaled(size, style: style.skinUIStyle)
         guard let ct = SkinFontMaker.make(family: family, size: scaled, weight: weight) else {
             return .system(size: size, weight: weight)
         }
         return Font(ct)
+    }
+}
+
+/// How the looks follow the iOS text size setting: up to the biggest ordinary size (XXXL). The five
+/// accessibility sizes above it stay at XXXL, because a look's layout is mostly artwork at fixed places:
+/// above XXXL its buttons left the screen and lines ran over each other (CI run 51669116855).
+/// Classic follows every size.
+enum SkinTextScale {
+    /// The same limit for text that uses SwiftUI's own styles; the looks' hosts set it (SkinScreens.swift).
+    static let limit: DynamicTypeSize = .xxxLarge
+
+    static func scaled(_ size: CGFloat, style: UIFont.TextStyle = .body,
+                       category: UIContentSizeCategory = UITraitCollection.current.preferredContentSizeCategory) -> CGFloat {
+        let used: UIContentSizeCategory = category.isAccessibilityCategory ? .extraExtraExtraLarge : category
+        return UIFontMetrics(forTextStyle: style)
+            .scaledValue(for: size, compatibleWith: UITraitCollection(preferredContentSizeCategory: used))
     }
 }
 

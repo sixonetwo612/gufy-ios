@@ -100,7 +100,7 @@ struct TimeHomeView: View {
         let size: CGFloat = item.isPlaying ? 112 : 84
         return HStack(alignment: .top, spacing: 0) {
             Text(showYear ? (year(of: item).map { String($0) } ?? "") : "")
-                .font(TimeStyle.year(30)).foregroundStyle(Color.white.opacity(0.55))
+                .font(TimeStyle.year(30)).lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(Color.white.opacity(0.55))
                 .frame(width: Self.yearWidth, alignment: .trailing)
             railCell(dot: item.isPlaying ? 18 : 9, filled: item.isPlaying, accent: accent, ground: ground)
             Button { model.openAlbum(item.id) } label: {

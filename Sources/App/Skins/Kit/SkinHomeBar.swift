@@ -30,7 +30,7 @@ struct SkinHomeTabRow: View {
             VStack(spacing: 1) {
                 // same height for every symbol, so the three labels sit on one line
                 Image(systemName: icon).font(.system(size: 18)).frame(height: 24)
-                Text(title).font(font)
+                Text(title).font(font).lineLimit(1).minimumScaleFactor(0.7)
             }
             .foregroundStyle(selected ? on : off)
             .frame(maxWidth: itemWidth == nil ? .infinity : nil)

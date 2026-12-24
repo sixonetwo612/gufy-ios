@@ -23,7 +23,7 @@ enum RosterStyle {
 
     /// Chakra Petch: numbers and stat labels, digits all the same width so columns line up.
     static func num(_ size: CGFloat) -> Font {
-        let scaled = UIFontMetrics(forTextStyle: .body).scaledValue(for: size)
+        let scaled = SkinTextScale.scaled(size)
         guard let ct = SkinFontMaker.make(family: "Chakra Petch", size: scaled, weight: .semibold) else {
             return .system(size: size, weight: .semibold).monospacedDigit()
         }

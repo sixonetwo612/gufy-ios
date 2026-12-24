@@ -29,7 +29,7 @@ enum TitleCardStyle {
 
     /// Geist: everything else.
     static func text(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        let scaled = UIFontMetrics(forTextStyle: .body).scaledValue(for: size)
+        let scaled = SkinTextScale.scaled(size)
         guard let ct = SkinFontMaker.make(family: "Geist", size: scaled, weight: weight) else {
             return .system(size: size, weight: weight)
         }

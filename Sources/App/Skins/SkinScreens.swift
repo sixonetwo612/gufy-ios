@@ -56,6 +56,7 @@ struct SkinNowPlayingHost: View {
             default: SkinClassicPlaceholder(skin: skin)
             }
         }
+        .dynamicTypeSize(...SkinTextScale.limit)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("skin.nowplaying.\(skin.drawn.rawValue)")
     }
@@ -89,6 +90,7 @@ struct SkinAlbumHost: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if skin.drawn != .pocket { SkinAlbumBar(skin: skin, era: model.era) }
         }
+        .dynamicTypeSize(...SkinTextScale.limit)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("skin.album.\(skin.drawn.rawValue)")
     }
@@ -118,6 +120,7 @@ struct SkinHomeHost: View {
             default: SkinClassicPlaceholder(skin: skin)
             }
         }
+        .dynamicTypeSize(...SkinTextScale.limit)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("skin.home.\(skin.drawn.rawValue)")
     }
