@@ -92,7 +92,7 @@ struct HaloHomeView: View {
                 .frame(maxWidth: 330, maxHeight: 140)
                 .shadow(color: HaloStyle.dark(item.era.tint, level: 0.04).opacity(saverLook ? 0 : 0.55), radius: 14)
                 .frame(maxWidth: .infinity)
-                .padding(.top, top + 112)
+                .padding(.top, top + 88)   // clear of the pendant column
                 .accessibilityLabel(item.era.albumTitle)
             VStack(alignment: .leading, spacing: 4) {
                 Spacer(minLength: 0)

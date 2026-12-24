@@ -43,9 +43,9 @@ struct SandwichAlbum: View {
                                startPoint: .top, endPoint: .bottom)
                     .frame(width: w, height: 230).allowsHitTesting(false)
             }
-            // the name logo
+            // the name logo: beside the figure, not behind it (its shoulder starts near the middle)
             SkinArtView(era: model.era, slot: .logo, skin: .sandwich, titleSize: 44)
-                .frame(width: w * 0.66, height: 130, alignment: .topLeading)
+                .frame(width: w * (hasFigure ? 0.46 : 0.66), height: 130, alignment: .topLeading)
                 .padding(.leading, 20).padding(.top, logoTop)
                 .allowsHitTesting(false)
             // facts and the two pills, to the left of the legs

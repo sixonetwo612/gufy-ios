@@ -34,7 +34,7 @@ enum LineupStyle {
     // Home bill
     static let billInset: CGFloat = 20
     static let billGap: CGFloat = 16
-    static let headSize = CGSize(width: 300, height: 60)
+    static let headSize = CGSize(width: 300, height: 86)   // clearly larger than a pair
     static let pairSize = CGSize(width: 165, height: 58)
     static let trioSize = CGSize(width: 105, height: 44)
 
