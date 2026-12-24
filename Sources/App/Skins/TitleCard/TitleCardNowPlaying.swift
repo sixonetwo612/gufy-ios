@@ -132,6 +132,7 @@ struct TitleCardNowPlayingView: View {
                     HStack {
                         SkinLikeButton(model: model, tint: accent)
                         Spacer()
+                        SkinAirPlay(accent: accent)
                     }
                 }
             }

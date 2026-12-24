@@ -231,6 +231,8 @@ struct MainTabView: View {
     // What the Home skin needs to be worked out (the same inputs SkinHomeRoute uses).
     @ObservedObject private var artStore = ArtStore.shared
     @AppStorage(ArtSettings.enabledKey) private var artOn = ArtSettings.enabledDefault
+    // Set while a skin draws an album page (it brings its own mini player).
+    @ObservedObject private var chrome = SkinChrome.shared
 
     // True while a skin (not classic) draws the Home root screen: it brings its own mini player and
     // Home / Library / Search row, so the app's tab bar, mini player and liquid edge step aside.
@@ -247,7 +249,7 @@ struct MainTabView: View {
 
     var body: some View {
         content
-            .overlay { EdgeLiquidLayer(hidden: showNowPlaying || skinOwnsChrome) }     // the liquid edge above the mini player
+            .overlay { EdgeLiquidLayer(hidden: showNowPlaying || skinOwnsChrome || chrome.albumOwnsChrome) }     // the liquid edge above the mini player
             .modifier(LookShuffleWatcher())                          // "Shuffle looks": a new look for each album
             .traitsSheets()                                          // Build a set and More like this
             .tint(Velvet.Color.primary)
@@ -405,13 +407,13 @@ struct MainTabView: View {
         let bar = tabs(floatingMiniPlayer: false).tabBarMinimizeBehavior(.onScrollDown)
         if #available(iOS 26.1, *) {
             // The accessory is switched off while nothing is loaded.
-            bar.tabViewBottomAccessory(isEnabled: player.currentTrack != nil && !skinOwnsChrome) {
+            bar.tabViewBottomAccessory(isEnabled: player.currentTrack != nil && !skinOwnsChrome && !chrome.albumOwnsChrome) {
                 MiniPlayerAccessory(zoom: zoom, open: { showNowPlaying = true })
             }
         } else {
             bar.tabViewBottomAccessory {
                 // iOS 26.0 cannot switch the accessory off, so it shows nothing while a skin owns the chrome.
-                if !skinOwnsChrome {
+                if !skinOwnsChrome && !chrome.albumOwnsChrome {
                     MiniPlayerAccessory(zoom: zoom, open: { showNowPlaying = true })
                 }
             }
@@ -423,23 +425,23 @@ struct MainTabView: View {
         return TabView(selection: $selection) {
             HomeView(path: $homePath)
                 .toolbar(skinOwnsChrome ? .hidden : .automatic, for: .tabBar)
-                .modifier(MiniPlayerInset(enabled: floatingMiniPlayer && !skinOwnsChrome, zoom: zoom, open: open))
+                .modifier(MiniPlayerInset(enabled: floatingMiniPlayer && !skinOwnsChrome && !chrome.albumOwnsChrome, zoom: zoom, open: open))
                 .tabItem { Label("Home", systemImage: "house") }
                 .tag(MainTab.home)
             AlbumsView(path: $albumsPath)
-                .modifier(MiniPlayerInset(enabled: floatingMiniPlayer, zoom: zoom, open: open))
+                .modifier(MiniPlayerInset(enabled: floatingMiniPlayer && !chrome.albumOwnsChrome, zoom: zoom, open: open))
                 .tabItem { Label("Albums", systemImage: "square.stack") }
                 .tag(MainTab.albums)
             ArtistsView(path: $artistsPath)
-                .modifier(MiniPlayerInset(enabled: floatingMiniPlayer, zoom: zoom, open: open))
+                .modifier(MiniPlayerInset(enabled: floatingMiniPlayer && !chrome.albumOwnsChrome, zoom: zoom, open: open))
                 .tabItem { Label("Artists", systemImage: "music.mic") }
                 .tag(MainTab.artists)
             PlaylistsView(path: $playlistsPath)
-                .modifier(MiniPlayerInset(enabled: floatingMiniPlayer, zoom: zoom, open: open))
+                .modifier(MiniPlayerInset(enabled: floatingMiniPlayer && !chrome.albumOwnsChrome, zoom: zoom, open: open))
                 .tabItem { Label("Playlists", systemImage: "music.note.list") }
                 .tag(MainTab.playlists)
             SearchView()
-                .modifier(MiniPlayerInset(enabled: floatingMiniPlayer, zoom: zoom, open: open))
+                .modifier(MiniPlayerInset(enabled: floatingMiniPlayer && !chrome.albumOwnsChrome, zoom: zoom, open: open))
                 .tabItem { Label("Search", systemImage: "magnifyingglass") }
                 .tag(MainTab.search)
         }

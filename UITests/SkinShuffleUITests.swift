@@ -155,6 +155,12 @@ final class SkinShuffleUITests: XCTestCase {
         guard let firstLook else { return }
         closeNowPlaying(app, skin: firstLook)
 
+        // The album page is now drawn by the look and has no tab bar: go back first.
+        let named = element(app, "skinBackButton")
+        let back = named.waitForExistence(timeout: 3) ? named : element(app, "skinBack")
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "the album page has a back button")
+        back.tap()
+
         // Start another album from the Albums tab.
         tapTab(app, "Albums")
         let cells = app.descendants(matching: .any).matching(identifier: "albumCell")

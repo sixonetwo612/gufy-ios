@@ -154,8 +154,7 @@ struct WheelNowPlayingView: View {
                 Image(systemName: "forward.end.fill").font(.system(size: 26)).frame(width: 52, height: 52)
             }
             .accessibilityLabel("Next").accessibilityIdentifier("nextButton")
-            // Empty slot opposite the heart so the play button stays centred.
-            Color.clear.frame(width: 44, height: 44).accessibilityHidden(true)
+            SkinAirPlay(accent: p.accent)
         }
         .buttonStyle(.plain)
         .padding(.top, 12)

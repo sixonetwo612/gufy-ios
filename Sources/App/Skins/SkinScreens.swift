@@ -85,6 +85,10 @@ struct SkinAlbumHost: View {
             default: SkinClassicPlaceholder(skin: skin)
             }
         }
+        // the slim mini player (Pocket places its own, above the wheel)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if skin.drawn != .pocket { SkinAlbumBar(skin: skin, era: model.era) }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("skin.album.\(skin.drawn.rawValue)")
     }

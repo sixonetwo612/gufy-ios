@@ -132,16 +132,20 @@ struct XrayAlbumView: View {
                     HStack(spacing: 6) {
                         if on { Image(systemName: "play.fill").font(.system(size: 10)).foregroundStyle(accent) }
                         Text(title).font(XrayStyle.text(16, on ? .semibold : .medium))
-                            .foregroundStyle(on ? accent : XrayStyle.ink).lineLimit(1)
+                            .foregroundStyle(on ? accent : XrayStyle.ink).lineLimit(2)
                     }
                     Text(song.credit).font(XrayStyle.text(12)).foregroundStyle(XrayStyle.faint).lineLimit(1)
                 }
+                .layoutPriority(1)      // the title gets the room first
                 Spacer(minLength: 6)
-                VStack(alignment: .trailing, spacing: 2) {
-                    if let quality { Text(quality).font(XrayStyle.mono(12, .medium)).lineLimit(1) }
-                    if let kind = found?.kind { Text(kind).font(XrayStyle.mono(11)).foregroundStyle(XrayStyle.dim).lineLimit(1) }
+                // no facts, no column, so the title has the whole row
+                if quality != nil || found?.kind != nil {
+                    VStack(alignment: .trailing, spacing: 2) {
+                        if let quality { Text(quality).font(XrayStyle.mono(12, .medium)).lineLimit(1) }
+                        if let kind = found?.kind { Text(kind).font(XrayStyle.mono(11)).foregroundStyle(XrayStyle.dim).lineLimit(1) }
+                    }
+                    .frame(minWidth: 56, maxWidth: 120, alignment: .trailing)
                 }
-                .frame(maxWidth: 120, alignment: .trailing)
                 if let leaked = found?.leaked {
                     Text(leaked.text).font(XrayStyle.mono(11)).foregroundStyle(XrayStyle.dim)
                         .lineLimit(2).multilineTextAlignment(.trailing)
@@ -149,7 +153,9 @@ struct XrayAlbumView: View {
                 }
             }
             .padding(.horizontal, XrayStyle.edge)
-            .frame(minHeight: 60)
+            .padding(.vertical, 8)
+            .frame(minHeight: 56)
+            .fixedSize(horizontal: false, vertical: true)
             .overlay(alignment: .top) {
                 Rectangle().fill(XrayStyle.hair).frame(height: 1).padding(.horizontal, XrayStyle.edge)
             }

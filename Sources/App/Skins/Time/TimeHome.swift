@@ -125,8 +125,11 @@ struct TimeHomeView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         SkinArtView(era: item.era, slot: .logo, skin: TimeStyle.look, titleSize: 22)
                             .frame(maxWidth: .infinity, maxHeight: 40, alignment: .leading)
-                        Text(releaseLine(item, facts: f)).font(TimeStyle.text(12))
-                            .foregroundStyle(TimeStyle.ink.opacity(0.92))
+                        // with no logo and no date this would only repeat the name above
+                        if f?.released != nil || item.era.source(.logo) == .logo {
+                            Text(releaseLine(item, facts: f)).font(TimeStyle.text(12))
+                                .foregroundStyle(TimeStyle.ink.opacity(0.92))
+                        }
                         Text(countsLine(item, facts: f)).font(TimeStyle.text(12)).foregroundStyle(TimeStyle.dim)
                     }
                     Spacer(minLength: 0)
@@ -227,8 +230,15 @@ struct TimeHomeView: View {
                 .padding(.horizontal, 8)
         }
         .padding(.vertical, 4)
-        .background(shape.fill(ground.opacity(0.96)))
+        .background(shape.fill(ground))
         .overlay(shape.strokeBorder(TimeStyle.hair, lineWidth: 1))
         .padding(.horizontal, 12).padding(.bottom, 6)
+        // the list fades out before the bar and never shows around or under it
+        .background {
+            LinearGradient(stops: [.init(color: ground.opacity(0), location: 0), .init(color: ground, location: 0.5)],
+                           startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea(edges: .bottom)
+                .allowsHitTesting(false)
+        }
     }
 }

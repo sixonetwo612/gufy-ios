@@ -85,10 +85,17 @@ final class SkinsUITests: XCTestCase {
         sleep(1)
     }
 
+    // The looks use one of two ids for the album page's back button.
+    private func goBack(_ app: XCUIApplication) {
+        let named = element(app, "skinBackButton")
+        let back = named.waitForExistence(timeout: 3) ? named : element(app, "skinBack")
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "the album page has a back button")
+        back.tap()
+    }
+
     private func checkLook(_ skin: String) {
         let app = launch(["-look.skin", skin, "-OpenPage", "album:album-1"])
         openAlbumAndPlay(app, skin: skin)
-        attachScreenshot(named: "skin-\(skin)-album")
 
         openNowPlaying(app, skin: skin)
         settle()
@@ -100,8 +107,25 @@ final class SkinsUITests: XCTestCase {
             XCTAssertTrue(line.label.contains(" of "), "queue line was: \(line.label)")
         }
 
-        // Close Now Playing, then Home.
+        if ["case", "titlecard", "wheel"].contains(skin) {
+            XCTAssertTrue(element(app, "airPlayButton").exists, "AirPlay sits opposite the heart")
+        }
+
+        // Close Now Playing: on the album page the look's slim mini player replaces the app's chrome.
         closeNowPlaying(app, skin: skin)
+        settle()
+        attachScreenshot(named: "skin-\(skin)-album")
+        XCTAssertFalse(app.tabBars.buttons["Albums"].isHittable, "the app's tab bar should be hidden on a skin's album page")
+        XCTAssertEqual(app.buttons.matching(identifier: "miniPlayerOpen").count, 1)
+        XCTAssertTrue(element(app, "skinAlbumPlayPause").isHittable)
+        if skin == "pocket" {
+            XCTAssertTrue(element(app, "pocketHub").isHittable, "the wheel should not be covered")
+        }
+
+        // Back out of the album: the app's tab bar returns. Then Home.
+        goBack(app)
+        XCTAssertTrue(app.tabBars.buttons["Albums"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.tabBars.buttons["Albums"].isHittable)
         tapTab(app, "Home")
         XCTAssertTrue(element(app, "skin.home.\(skin)").waitForExistence(timeout: 15))
         settle()

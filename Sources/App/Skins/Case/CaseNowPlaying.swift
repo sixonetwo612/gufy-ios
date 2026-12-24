@@ -120,12 +120,13 @@ struct CaseNowPlayingView: View {
                         .foregroundStyle(CaseStyle.ink.opacity(0.8))
                     }
                 }
-                // Transport stays centred; the heart sits at the left so the row never grows wider than the panel.
+                // Transport stays centred; heart left and AirPlay right, over it, so the row never grows wider than the panel.
                 ZStack {
                     SkinTransport(model: model, tint: .white, playSize: 72)
                     HStack {
                         SkinLikeButton(model: model, tint: accent)
                         Spacer()
+                        SkinAirPlay(accent: accent)
                     }
                 }
             }

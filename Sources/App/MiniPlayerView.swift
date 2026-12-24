@@ -153,12 +153,9 @@ struct MiniPlayerInset: ViewModifier {
     let open: () -> Void
 
     func body(content: Content) -> some View {
-        if enabled {
-            content.safeAreaInset(edge: .bottom, spacing: 0) {
-                MiniPlayerView(zoom: zoom, open: open)
-            }
-        } else {
-            content
+        // the `if` sits inside the inset, so switching it never rebuilds the page underneath
+        content.safeAreaInset(edge: .bottom, spacing: 0) {
+            if enabled { MiniPlayerView(zoom: zoom, open: open) }
         }
     }
 }

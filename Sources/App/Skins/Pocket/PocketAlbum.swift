@@ -9,11 +9,14 @@ struct PocketAlbumView: View {
     let model: AlbumScreenModel
     @Environment(\.skinThumbnail) private var thumbnail
     @Environment(\.saverLook) private var saverLook
+    @EnvironmentObject private var player: PlayerModel
     /// The row the wheel is on.
     @State private var selected: Int = 0
     @State private var started = false
 
     private let peek: CGFloat = 150
+
+    private var hasMini: Bool { player.currentTrack != nil && !thumbnail }
 
     private var playingIndex: Int? { model.tracks.firstIndex { $0.id == model.playingID } }
 
@@ -27,9 +30,17 @@ struct PocketAlbumView: View {
                     PocketWash(era: model.era, palette: p)
                     artWindow(p, width: geo.size.width - split + 12, height: geo.size.height - peek + 20, s: s)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    // a soft shade on the left, so titles and times read on any art
+                    LinearGradient(colors: [.black.opacity(0.6), .black.opacity(0.35), .clear],
+                                   startPoint: .leading, endPoint: .trailing)
+                        .frame(width: split + 24)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                     leftColumn(p, width: split)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    wheel(p, proxy: proxy, width: geo.size.width)
+                    dock(p, proxy: proxy, width: geo.size.width)
                 }
                 .foregroundStyle(p.ink)
             }
@@ -55,24 +66,25 @@ struct PocketAlbumView: View {
                 .overlay(shape.strokeBorder(.white.opacity(0.25), lineWidth: 1))
         }
         .frame(width: width, height: height)
-        .overlay(alignment: .bottomLeading) { figure(s: s) }
+        .overlay(alignment: .bottomLeading) { figure(s: s, width: width) }
         .accessibilityHidden(true)
     }
 
-    /// The cut-out figure stands on the window's lower part and steps left over the split line.
-    @ViewBuilder private func figure(s: CGFloat) -> some View {
+    /// The cut-out figure stands on the window's lower part. It stays inside the window, so it never
+    /// covers the song list's times.
+    @ViewBuilder private func figure(s: CGFloat, width: CGFloat) -> some View {
         if model.era.source(.figure) == .figure {
             ZStack(alignment: .bottom) {
                 if !saverLook {
                     Ellipse().fill(RadialGradient(colors: [.black.opacity(0.55), .clear], center: .center,
                                                   startRadius: 0, endRadius: 90 * s))
-                        .frame(width: 220 * s, height: 36 * s)
+                        .frame(width: min(220 * s, width), height: 36 * s)
                         .offset(y: 10 * s)
                 }
                 SkinArtView(era: model.era, slot: .figure, contentMode: .fit)
-                    .frame(width: 250 * s, height: 340 * s)
+                    .frame(width: min(250 * s, width), height: 340 * s)
             }
-            .offset(x: -70 * s, y: -6)
+            .offset(y: -6)
             .allowsHitTesting(false)
         }
     }
@@ -146,7 +158,7 @@ struct PocketAlbumView: View {
                 }
             }
             .padding(.leading, 8).padding(.trailing, 14)
-            .padding(.bottom, peek + 24)
+            .padding(.bottom, peek + 24 + (hasMini ? 72 : 0))
         }
         .scrollIndicators(.hidden)
         .overlay(alignment: .trailing) { scrollTick(p) }
@@ -197,7 +209,29 @@ struct PocketAlbumView: View {
         .accessibilityHidden(true)
     }
 
-    // MARK: bottom: the peeking wheel
+    // MARK: bottom: the mini player over the peeking wheel
+
+    private func dock(_ p: PocketPalette, proxy: ScrollViewProxy, width: CGFloat) -> some View {
+        let ground = saverLook ? Color.black : p.night
+        return VStack(spacing: 8) {
+            if hasMini {
+                SkinAlbumMini(style: .look(.pocket, era: model.era))
+                    .padding(.horizontal, 16)
+            }
+            wheel(p, proxy: proxy, width: width)
+        }
+        .background {
+            // solid behind the mini player, so the song list never shows through
+            if hasMini {
+                ground.overlay(alignment: .top) {
+                    LinearGradient(colors: [ground.opacity(0), ground], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 16).offset(y: -16)
+                }
+                .allowsHitTesting(false)
+            }
+        }
+        .ignoresSafeArea(edges: .bottom)
+    }
 
     private func wheel(_ p: PocketPalette, proxy: ScrollViewProxy, width: CGFloat) -> some View {
         let d = min(300 * width / 393, width * 0.78)
@@ -218,6 +252,5 @@ struct PocketAlbumView: View {
             .frame(height: peek, alignment: .top)
             .clipped()
             .contentShape(Rectangle())
-            .ignoresSafeArea(edges: .bottom)
     }
 }

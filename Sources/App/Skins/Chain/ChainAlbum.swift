@@ -32,7 +32,6 @@ struct ChainAlbumView: View {
 
             if let back = model.back {
                 HStack {
-                    Spacer()
                     Button(action: back) {
                         Image(systemName: "chevron.left")
                             .font(.system(size: 18, weight: .semibold))
@@ -44,8 +43,9 @@ struct ChainAlbumView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Back")
                     .accessibilityIdentifier("skinBackButton")
+                    Spacer()
                 }
-                .padding(.trailing, 16)
+                .padding(.leading, 16)
                 .frame(maxHeight: .infinity, alignment: .top)
             }
         }

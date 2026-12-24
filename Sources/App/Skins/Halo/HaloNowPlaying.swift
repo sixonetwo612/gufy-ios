@@ -73,7 +73,7 @@ struct HaloNowPlayingView: View {
                         elapsedLabel(t, fraction: fraction, size: size, safe: safe)
                         Text(SkinText.remaining(elapsed: t, duration: model.duration))
                             .font(HaloStyle.font(HaloToken.sizeSmall, .medium).monospacedDigit())
-                            .haloShadow(model.era.tint)
+                            .modifier(TimeBacking(tint: model.era.tint))
                             .position(x: size.width - HaloToken.margin - 18,
                                       y: size.height - safe.bottom - 4 - HaloToken.capsuleHeight - 22)
                     }
@@ -91,7 +91,7 @@ struct HaloNowPlayingView: View {
         let y = min(size.height - safe.bottom - 190, max(safe.top + 60, s.point.y + s.inward.dy * 38))
         return Text(SkinText.clock(t))
             .font(HaloStyle.font(HaloToken.sizeSmall, .medium).monospacedDigit())
-            .haloShadow(model.era.tint)
+            .modifier(TimeBacking(tint: model.era.tint))
             .position(x: x, y: y)
     }
 
@@ -167,5 +167,18 @@ struct HaloNowPlayingView: View {
             .accessibilityLabel("More").accessibilityIdentifier("skinMore")
             .padding(.trailing, HaloToken.margin - 14)
         }
+    }
+}
+
+/// A small dark pill behind a time label, so it reads on bright art too.
+private struct TimeBacking: ViewModifier {
+    let tint: RGBColor?
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 8)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(HaloStyle.dark(tint, level: 0.04).opacity(0.65)))
+            .haloShadow(tint)
     }
 }

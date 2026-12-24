@@ -266,6 +266,8 @@ struct WithAlbumModel<Content: View>: View {
     @EnvironmentObject private var player: PlayerModel
     @ObservedObject private var artStore = ArtStore.shared
     @AppStorage(ArtSettings.enabledKey) private var artOn = ArtSettings.enabledDefault
+    @Environment(\.dismiss) private var dismiss
+    @State private var chromeID = UUID()     // this page's claim on the app's chrome
 
     init(album: Album, back: (() -> Void)? = nil, @ViewBuilder content: @escaping (AlbumScreenModel) -> Content) {
         self.album = album; self.back = back; self.content = content
@@ -332,9 +334,14 @@ struct SkinAlbumRoute<Classic: View>: View {
         if skin == .classic {
             classic()
         } else {
-            WithAlbumModel(album: album, back: back) { SkinAlbumHost(skin: skin, model: $0) }
+            // the system back button is hidden, so there is always a back action
+            WithAlbumModel(album: album, back: back ?? { dismiss() }) { SkinAlbumHost(skin: skin, model: $0) }
                 .toolbar(.hidden, for: .navigationBar)
+                .toolbar(.hidden, for: .tabBar)
                 .navigationBarBackButtonHidden(true)
+                // leaving the page (pop, push, tab change, classic look) gives the app's chrome back
+                .onAppear { SkinChrome.shared.claim(chromeID) }
+                .onDisappear { SkinChrome.shared.release(chromeID) }
         }
     }
 }
