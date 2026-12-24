@@ -120,10 +120,13 @@ final class SkinChromeUITests: XCTestCase, SkinSteps {
     }
 
     private func pick(_ app: XCUIApplication, _ skin: String) {
-        if !element(app, "nowPlayingBackground").waitForExistence(timeout: 5) {
+        // Classic's Now Playing is "nowPlayingBackground"; a look's is "skin.nowplaying.<name>".
+        let now = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == 'nowPlayingBackground' OR identifier BEGINSWITH 'skin.nowplaying.'")).firstMatch
+        if !now.waitForExistence(timeout: 5) {
             app.buttons["miniPlayerOpen"].firstMatch.tap()
         }
-        XCTAssertTrue(element(app, "nowPlayingBackground").waitForExistence(timeout: 15))
+        XCTAssertTrue(now.waitForExistence(timeout: 15))
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.45)).press(forDuration: 1.0)
         XCTAssertTrue(element(app, "lookSwap").waitForExistence(timeout: 15))
         let tile = element(app, "swap.\(skin)")

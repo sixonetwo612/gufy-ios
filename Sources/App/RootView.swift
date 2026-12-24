@@ -424,7 +424,8 @@ struct MainTabView: View {
         let open = { showNowPlaying = true }
         return TabView(selection: $selection) {
             HomeView(path: $homePath)
-                .toolbar(skinOwnsChrome ? .hidden : .automatic, for: .tabBar)
+                // also for an album opened from Home: .automatic here would win over the album page's own .hidden
+                .toolbar(skinOwnsChrome || chrome.albumOwnsChrome ? .hidden : .automatic, for: .tabBar)
                 .modifier(MiniPlayerInset(enabled: floatingMiniPlayer && !skinOwnsChrome && !chrome.albumOwnsChrome, zoom: zoom, open: open))
                 .tabItem { Label("Home", systemImage: "house") }
                 .tag(MainTab.home)
