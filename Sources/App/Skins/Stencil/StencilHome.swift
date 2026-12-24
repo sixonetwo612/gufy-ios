@@ -147,5 +147,6 @@ struct StencilHomeView: View {
         .foregroundStyle(StencilStyle.ink)
         .padding(.horizontal, 12)
         .padding(.bottom, 6)
+        .modifier(SkinBarGround(ground: saverLook ? Color.black : StencilStyle.ground))
     }
 }

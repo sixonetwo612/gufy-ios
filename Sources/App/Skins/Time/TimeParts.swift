@@ -115,6 +115,7 @@ struct TimeRail: View {
     let marks: [FactDate]
     let lit: FactDate?
     let accent: Color
+    let ground: Color
 
     @Environment(\.stillLook) private var still
 
@@ -129,15 +130,16 @@ struct TimeRail: View {
                 let labels = max(2, Int(h / 56))
                 let step = max(1, Int((Double(count) / Double(labels)).rounded(.up)))
                 ZStack(alignment: .topLeading) {
-                    Capsule().fill(Color.white.opacity(0.07))
+                    Capsule().fill(ground.opacity(0.78))
                     Capsule().strokeBorder(TimeStyle.hair, lineWidth: 1)
                     ForEach(0..<count, id: \.self) { i in
                         if i % step == 0 {
                             Rectangle().fill(Color.white.opacity(0.4)).frame(height: 1)
                                 .offset(y: unit * CGFloat(i))
                             Text(String(lo + i))
-                                .font(TimeStyle.year(12, .semibold))
-                                .foregroundStyle(Color.white.opacity(0.9))
+                                .font(TimeStyle.year(13, .semibold))
+                                .foregroundStyle(Color.white)
+                                .lineLimit(1).fixedSize()   // all four digits, never cut
                                 .frame(maxWidth: .infinity)
                                 .offset(y: unit * CGFloat(i) + 2)
                         }

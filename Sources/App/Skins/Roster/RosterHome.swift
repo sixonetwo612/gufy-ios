@@ -37,7 +37,7 @@ struct RosterHomeView: View {
             bar
         }
         .foregroundStyle(.white)
-        .background { RosterBackdrop(era: current?.era ?? .sample, veil: 0.55).ignoresSafeArea() }
+        .background { RosterBackdrop(era: current?.era ?? .sample, veil: 0.55, darkBelow: true).ignoresSafeArea() }
         .allowsHitTesting(!thumbnail)
         .task {
             guard !thumbnail else { return }

@@ -39,7 +39,7 @@ struct RosterAlbumView: View {
                 RosterBackButton(action: back).padding(.leading, 12).padding(.top, 4)
             }
         }
-        .background { RosterBackdrop(era: model.era, veil: 0.6).ignoresSafeArea() }
+        .background { RosterBackdrop(era: model.era, veil: 0.6, darkBelow: true).ignoresSafeArea() }
         .allowsHitTesting(!thumbnail)
         // art arrives late, so load again when it does
         .task(id: "\(model.albumID)|\(model.era.art == nil)") {

@@ -76,10 +76,14 @@ struct WheelNowPlayingView: View {
         HStack {
             Text(SkinText.clock(t))
             Spacer()
-            Text(SkinText.remaining(elapsed: t, duration: model.duration)).foregroundStyle(p.dim)
+            Text(SkinText.remaining(elapsed: t, duration: model.duration))
         }
         .font(wheelFont(12).monospacedDigit())
+        .foregroundStyle(p.ink)
         .frame(width: 150)
+        // a dark backing so the times read on any art
+        .padding(.horizontal, 12).padding(.vertical, 6)
+        .background(Capsule().fill(saverLook ? Color.black : p.night.opacity(0.7)))
     }
 
     private func titleBlock(_ p: WheelPalette) -> some View {

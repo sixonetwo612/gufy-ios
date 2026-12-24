@@ -98,7 +98,7 @@ struct HaloAlbumView: View {
                 .shadow(color: HaloStyle.dark(model.era.tint, level: 0.04).opacity(saverLook ? 0 : 0.55), radius: 14)
                 .accessibilityLabel(model.era.albumTitle)
             if let line = model.facts.first {
-                Text(line).font(HaloStyle.font(HaloToken.sizeRow, .medium)).haloShadow(model.era.tint)
+                Text(line).font(HaloStyle.font(HaloToken.sizeRow, .medium)).modifier(HaloPill(tint: model.era.tint))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

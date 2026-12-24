@@ -14,8 +14,8 @@ struct TimeNowPlayingView: View {
         let ground = saverLook ? Color.black : TimeStyle.ground(model.era.tint)
         ZStack(alignment: .topLeading) {
             backdrop(ground)
-            TimeRail(marks: info.marks, lit: info.date, accent: accent)
-                .frame(width: 34)
+            TimeRail(marks: info.marks, lit: info.date, accent: accent, ground: ground)
+                .frame(width: 36)
                 .padding(.leading, 8).padding(.top, 76).padding(.bottom, 28)
             VStack(alignment: .leading, spacing: 0) {
                 GlassCircleButton(systemImage: "chevron.down", size: 44, label: "Close", id: "skinClose",

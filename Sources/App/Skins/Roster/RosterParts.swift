@@ -94,7 +94,7 @@ struct RosterStatBars: View {
                     if stacked {
                         VStack(spacing: 6) {
                             HStack(alignment: .firstTextBaseline) {
-                                Text(row.label).font(RosterStyle.num(11)).foregroundStyle(RosterStyle.dim)
+                                Text(row.label).font(RosterStyle.num(12)).foregroundStyle(.white.opacity(0.85))
                                 Spacer(minLength: 4)
                                 Text("\(row.count)").font(RosterStyle.num(13)).foregroundStyle(.white)
                             }
@@ -102,7 +102,8 @@ struct RosterStatBars: View {
                         }
                     } else {
                         HStack(spacing: 12) {
-                            Text(row.label).font(RosterStyle.num(11)).foregroundStyle(RosterStyle.dim)
+                            Text(row.label).font(RosterStyle.num(12)).foregroundStyle(.white.opacity(0.85))
+                                .lineLimit(1).minimumScaleFactor(0.8)
                                 .frame(width: 84, alignment: .leading)
                             bar(f)
                             Text("\(row.count)").font(RosterStyle.num(13)).foregroundStyle(.white)
@@ -143,6 +144,8 @@ struct RosterFigure: View {
 struct RosterBackdrop: View {
     let era: SkinEraArt
     var veil: Double = 0.5
+    /// Album and Home: the lower half goes calm and dark under the stat bars and the list.
+    var darkBelow = false
     @Environment(\.saverLook) private var saverLook
 
     var body: some View {
@@ -157,6 +160,13 @@ struct RosterBackdrop: View {
                     SkinBlurredCover(era: era, darken: 0.5)
                 }
                 RosterStyle.dark(era.tint).opacity(veil)
+                if darkBelow {
+                    let dark = RosterStyle.dark(era.tint)
+                    LinearGradient(stops: [.init(color: dark.opacity(0), location: 0),
+                                           .init(color: dark.opacity(0.88), location: 0.48),
+                                           .init(color: dark.opacity(0.88), location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                }
             }
         }
     }

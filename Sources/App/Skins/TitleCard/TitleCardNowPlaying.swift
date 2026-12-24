@@ -7,6 +7,8 @@ struct TitleCardNowPlayingView: View {
     let model: NowPlayingScreenModel
     @Environment(\.skinThumbnail) private var thumbnail
 
+    @Environment(\.saverLook) private var saverLook
+
     var body: some View {
         let accent = TitleCardStyle.accent(model.era.tint)
         VStack(spacing: 0) {
@@ -21,6 +23,10 @@ struct TitleCardNowPlayingView: View {
                 .foregroundStyle(.white)
                 .shadow(color: .black.opacity(0.9), radius: 3, y: 1)
                 .lineLimit(1)
+                // a tight box, like a film subtitle
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background(RoundedRectangle(cornerRadius: 4)
+                    .fill(saverLook ? Color.black : TitleCardStyle.ground.opacity(0.72)))
                 .padding(.top, 8)
                 .padding(.horizontal, TitleCardStyle.edge)
             Spacer(minLength: 8)

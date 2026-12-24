@@ -10,6 +10,7 @@ struct WheelHomeView: View {
     @Environment(\.skinThumbnail) private var thumbnail
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.stillLook) private var still
+    @Environment(\.saverLook) private var saverLook
     @Environment(\.scenePhase) private var scenePhase
     /// Which era is at the top of the ring, as a position that moves smoothly while dragging.
     @State private var turn: Double
@@ -198,8 +199,23 @@ struct WheelHomeView: View {
                 }
             }
             SkinHomeTabRow(model: model, font: wheelFont(12), on: p.accent, off: p.dim, itemWidth: 84)
+                .padding(.horizontal, 10).padding(.vertical, 2)
+                // the labels sit on their own solid panel, never on bare art
+                .modifier(WheelHomePanel(palette: p, still: true))
         }
         .padding(.bottom, 4)
+        .frame(maxWidth: .infinity)
+        .background { hubScrim(saverLook ? Color.black : p.night) }
+    }
+
+    /// Darkens the bottom of the screen behind the hub. It ends below the ring's pendants and takes no touches.
+    private func hubScrim(_ night: Color) -> some View {
+        LinearGradient(stops: [.init(color: night.opacity(0), location: 0),
+                               .init(color: night.opacity(0.7), location: 0.45),
+                               .init(color: night.opacity(0.92), location: 1)],
+                       startPoint: .top, endPoint: .bottom)
+            .ignoresSafeArea(edges: .bottom)
+            .allowsHitTesting(false)
     }
 
     /// Settings used to sit in the bottom row; it is a gear at the top right now.

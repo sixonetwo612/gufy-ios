@@ -35,6 +35,7 @@ struct SandwichHome: View {
                 tabRow(palette)
             }
             .padding(.horizontal, 16).padding(.bottom, 8)
+            .modifier(SkinBarGround(ground: saverLook ? Color.black : palette.dark))
         }
     }
 
@@ -100,6 +101,8 @@ private struct SandwichStrip: View {
     let width: CGFloat
     let action: () -> Void
 
+    @Environment(\.saverLook) private var saverLook
+
     private var facts: String {
         var s = "\(item.songCount) \(item.songCount == 1 ? "song" : "songs")"
         if let y = item.year { s += ", \(y)" }
@@ -125,8 +128,10 @@ private struct SandwichStrip: View {
                 SkinArtView(era: item.era, slot: .logo, skin: .sandwich, titleSize: 26)
                     .frame(width: width * 0.46, height: 72, alignment: .leading)
                     .padding(.leading, 18).padding(.top, 30)
-                Text(facts).font(.sandwich(12, .medium)).foregroundStyle(.white.opacity(0.82))
-                    .padding(.leading, 20).padding(.top, 110)
+                Text(facts).font(.sandwich(12, .medium)).foregroundStyle(.white)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(Capsule().fill(saverLook ? Color.black : palette.dark.opacity(0.72)))
+                    .padding(.leading, 18).padding(.top, 107)
                 if item.isPlaying {
                     Circle().fill(palette.accent).frame(width: 8, height: 8).padding(.leading, 20).padding(.top, 16)
                 }

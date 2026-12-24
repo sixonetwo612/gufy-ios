@@ -234,12 +234,6 @@ struct TimeHomeView: View {
         .background(shape.fill(ground))
         .overlay(shape.strokeBorder(TimeStyle.hair, lineWidth: 1))
         .padding(.horizontal, 12).padding(.bottom, 6)
-        // the list fades out before the bar and never shows around or under it
-        .background {
-            LinearGradient(stops: [.init(color: ground.opacity(0), location: 0), .init(color: ground, location: 0.5)],
-                           startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea(edges: .bottom)
-                .allowsHitTesting(false)
-        }
+        .modifier(SkinBarGround(ground: ground))
     }
 }
