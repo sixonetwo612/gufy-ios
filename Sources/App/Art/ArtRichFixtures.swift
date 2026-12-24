@@ -267,7 +267,8 @@ enum FakeRichArt {
             let box = path.boundingBox
             fade(ctx, [colour(top), colour(bottom)], from: CGPoint(x: box.minX, y: box.minY), to: CGPoint(x: box.midX, y: box.maxY))
             // Inner shading: folds of dark and light.
-            for i in 0..<26 {
+            // (Coat only: folds on the face look like scratches.)
+            for i in 0..<(path === head ? 0 : 26) {
                 ctx.setStrokeColor(colour(i % 2 == 0 ? 0x000000 : 0xFFFFFF, i % 2 == 0 ? 0.35 : 0.12))
                 ctx.setLineWidth(rnd.in(8, 30))
                 let p = CGPoint(x: box.minX + rnd.in(0, 1) * box.width, y: box.minY + rnd.in(0.2, 1) * box.height)
@@ -285,10 +286,19 @@ enum FakeRichArt {
             ctx.strokePath()
             ctx.restoreGState()
         }
-        // Hair, eyes' shadow, a coat opening and a neck chain.
+        // Hair, a simple face, a coat opening and a neck chain.
         ctx.setFillColor(colour(0x120D0B))
-        ctx.fillEllipse(in: CGRect(x: 244, y: 70, width: 212, height: 110))
-        ctx.fill(CGRect(x: 275, y: 186, width: 150, height: 24))
+        ctx.move(to: CGPoint(x: 250, y: 215))
+        ctx.addCurve(to: CGPoint(x: 450, y: 215), control1: CGPoint(x: 225, y: 30), control2: CGPoint(x: 475, y: 30))
+        ctx.addQuadCurve(to: CGPoint(x: 250, y: 215), control: CGPoint(x: 360, y: 90))
+        ctx.fillPath()
+        for x in [CGFloat(312), 388] {
+            ctx.fillEllipse(in: CGRect(x: x - 17, y: 188, width: 34, height: 13))
+            ctx.fill(CGRect(x: x - 26, y: 170, width: 52, height: 7))
+        }
+        ctx.setFillColor(colour(0x3A1C16, 0.8))
+        ctx.fillEllipse(in: CGRect(x: 320, y: 268, width: 60, height: 14))
+        ctx.fillEllipse(in: CGRect(x: 338, y: 232, width: 26, height: 12))
         ctx.setFillColor(colour(0xD9D4C8))
         ctx.addLines(between: [CGPoint(x: 305, y: 345), CGPoint(x: 395, y: 345), CGPoint(x: 350, y: 640)])
         ctx.fillPath()

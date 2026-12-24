@@ -9,8 +9,8 @@ final class FakeRichArtTests: XCTestCase {
         FileManager.default.temporaryDirectory.appendingPathComponent("rich-\(name)-\(UUID().uuidString)")
     }
 
-    // The alpha bytes of a picture file.
-    private func alphas(_ url: URL) throws -> (w: Int, h: Int, a: [UInt8]) {
+    // The RGBA bytes of a picture file.
+    private func pixels(_ url: URL) throws -> (w: Int, h: Int, bytes: [UInt8]) {
         let source = try XCTUnwrap(CGImageSourceCreateWithURL(url as CFURL, nil))
         let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
         let (w, h) = (image.width, image.height)
@@ -21,10 +21,25 @@ final class FakeRichArtTests: XCTestCase {
                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
             ctx?.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
         }
-        return (w, h, stride(from: 3, to: bytes.count, by: 4).map { bytes[$0] })
+        return (w, h, bytes)
     }
 
-    func testSameBytesTwiceAndCutOuts() async throws {
+    // Just the alpha bytes.
+    private func alphas(_ url: URL) throws -> (w: Int, h: Int, a: [UInt8]) {
+        let p = try pixels(url)
+        return (p.w, p.h, stride(from: 3, to: p.bytes.count, by: 4).map { p.bytes[$0] })
+    }
+
+    // The red, green and blue bytes of two pictures differ by less than 1 step on average.
+    private func assertSamePicture(_ a: URL?, _ b: URL?) throws {
+        let (one, two) = (try pixels(try XCTUnwrap(a)), try pixels(try XCTUnwrap(b)))
+        XCTAssertEqual(one.bytes.count, two.bytes.count)
+        let total = zip(one.bytes, two.bytes).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
+        let average = Double(total) / Double(one.bytes.count)
+        XCTAssertLessThan(average, 1, "the two pictures differ")
+    }
+
+    func testSamePicturesTwiceAndCutOuts() async throws {
         let (first, second) = (folder("a"), folder("b"))
         defer {
             try? FileManager.default.removeItem(at: first)
@@ -34,8 +49,18 @@ final class FakeRichArtTests: XCTestCase {
         let one = try await FakeRichArt.make(in: first)
         print("fake rich art: generated in \(Int(Date().timeIntervalSince(start) * 1000)) ms")
         let two = try await FakeRichArt.make(in: second)
-        XCTAssertEqual(one.manifest, two.manifest)          // the manifest holds every file's sha256
+        // Same pictures both times. Not always the same bytes: iOS may dither big soft glows a
+        // little differently, so the pixels are compared with a very small allowance.
         XCTAssertEqual(one.manifest.albums.count, 6)
+        for (a, b) in zip(one.manifest.albums, two.manifest.albums) {
+            XCTAssertEqual(a.pendant, b.pendant)            // see-through pictures match byte for byte
+            XCTAssertEqual(a.logo, b.logo)
+            XCTAssertEqual(a.banner?.art, b.banner?.art)
+            if let x = a.banner?.scene, let y = b.banner?.scene {
+                try assertSamePicture(one.files[x.sha256], two.files[y.sha256])
+            }
+        }
+        for (title, url) in one.covers { try assertSamePicture(url, two.covers[title]) }
         XCTAssertEqual(one.covers.count, 6)
 
         let album = try XCTUnwrap(one.manifest.albums.first { $0.album == FakeLibrary.albums[1].title })
