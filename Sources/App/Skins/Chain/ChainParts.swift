@@ -25,6 +25,8 @@ enum ChainStyle {
 struct ChainPendantArt: View {
     let era: SkinEraArt
     let height: CGFloat
+    /// Side of the cover that stands in for a missing pendant.
+    var coverSide: CGFloat? = nil
 
     var body: some View {
         let source = era.source(.pendant)
@@ -34,7 +36,7 @@ struct ChainPendantArt: View {
                 VStack(spacing: 0) {
                     Rectangle().fill(.white.opacity(0.4)).frame(width: 1, height: height * 0.28)
                     SkinArtView(era: era, slot: .pendant, contentMode: .fill)
-                        .frame(width: height * 0.56, height: height * 0.56)
+                        .frame(width: coverSide ?? height * 0.56, height: coverSide ?? height * 0.56)
                         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
                 .frame(maxWidth: .infinity, maxHeight: height, alignment: .top)

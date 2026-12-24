@@ -66,7 +66,7 @@ struct ChainAlbumView: View {
 
     private func header(accent: Color) -> some View {
         HStack(alignment: .top, spacing: 0) {
-            ChainPendantArt(era: model.era, height: 330)
+            ChainPendantArt(era: model.era, height: 330, coverSide: 152)   // clear of the facts beside it
                 .frame(width: 200, height: 330, alignment: .top)
                 .offset(x: 12, y: -16)     // clear of the back button, top left
             VStack(alignment: .leading, spacing: 8) {

@@ -5,6 +5,7 @@ import SwiftUI
 struct TitleCardAlbumView: View {
     let model: AlbumScreenModel
     @Environment(\.skinThumbnail) private var thumbnail
+    @Environment(\.saverLook) private var saverLook
 
     var body: some View {
         let accent = TitleCardStyle.accent(model.era.tint)
@@ -44,7 +45,7 @@ struct TitleCardAlbumView: View {
                 .padding(.leading, 12).padding(.top, 4)
             }
         }
-        .background { TitleCardStyle.ground.ignoresSafeArea() }
+        .background { (saverLook ? Color.black : TitleCardStyle.ground).ignoresSafeArea() }
         .allowsHitTesting(!thumbnail)
     }
 

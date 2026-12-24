@@ -486,12 +486,13 @@ struct HaloTrackRow: View {
 /// A small dark pill behind text that sits on the picture (song times, the album facts).
 struct HaloPill: ViewModifier {
     let tint: RGBColor?
+    @Environment(\.saverLook) private var saverLook
 
     func body(content: Content) -> some View {
         content
             .padding(.horizontal, 8)
             .padding(.vertical, 2)
-            .background(Capsule().fill(HaloStyle.dark(tint, level: 0.04).opacity(0.65)))
+            .background(Capsule().fill(saverLook ? Color.black : HaloStyle.dark(tint, level: 0.04).opacity(0.65)))
             .haloShadow(tint)
     }
 }

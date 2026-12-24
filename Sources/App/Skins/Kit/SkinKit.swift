@@ -243,6 +243,8 @@ struct GlassCapsuleButton: View {
     var systemImage: String? = nil
     var filled: Bool = false
     var tint: Color = .white
+    /// The label's colour; dark on a button filled with a full-strength accent.
+    var ink: Color = .white
     var font: Font = .headline
     var id: String? = nil
     let action: () -> Void
@@ -256,7 +258,7 @@ struct GlassCapsuleButton: View {
                 Text(title)
             }
             .font(font)
-            .foregroundStyle(.white)
+            .foregroundStyle(ink)
             .padding(.horizontal, 20)
             .frame(minHeight: 48)
             .modifier(SkinGlassSurface(shape: Capsule(), tint: filled ? tint : nil, strength: filled ? 0.6 : 1))

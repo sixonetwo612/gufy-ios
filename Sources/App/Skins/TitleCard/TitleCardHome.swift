@@ -5,6 +5,7 @@ import SwiftUI
 struct TitleCardHomeView: View {
     let model: HomeScreenModel
     @Environment(\.skinThumbnail) private var thumbnail
+    @Environment(\.saverLook) private var saverLook
 
     var body: some View {
         ScrollView {
@@ -21,7 +22,7 @@ struct TitleCardHomeView: View {
         .overlay(alignment: .top) { header }
         .overlay(alignment: .bottom) { bar }
         .foregroundStyle(TitleCardStyle.ink)
-        .background { TitleCardStyle.ground.ignoresSafeArea() }
+        .background { (saverLook ? Color.black : TitleCardStyle.ground).ignoresSafeArea() }
         .allowsHitTesting(!thumbnail)
     }
 
@@ -81,7 +82,7 @@ struct TitleCardHomeView: View {
         .foregroundStyle(TitleCardStyle.dim)
         .padding(.horizontal, TitleCardStyle.edge)
         .frame(height: TitleCardStyle.stripHeight)
-        .background(TitleCardStyle.dark(item.era.tint))
+        .background(saverLook ? Color.black : TitleCardStyle.dark(item.era.tint))
     }
 
     private var empty: some View {

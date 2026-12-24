@@ -98,7 +98,7 @@ struct XrayAlbumView: View {
 
     private func buttons(accent: Color) -> some View {
         HStack(spacing: 10) {
-            GlassCapsuleButton(title: "Play", systemImage: "play.fill", filled: true, tint: accent,
+            GlassCapsuleButton(title: "Play", systemImage: "play.fill", filled: true, tint: accent, ink: .black,
                                font: XrayStyle.text(16, .semibold), id: "albumPlay", action: model.playAll)
             GlassCapsuleButton(title: "Shuffle", systemImage: "shuffle", font: XrayStyle.text(16, .semibold),
                                id: "albumShuffle", action: model.shuffle)

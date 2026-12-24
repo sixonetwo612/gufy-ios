@@ -69,13 +69,14 @@ struct TimeAlbumView: View {
             }
             .padding(.horizontal, TimeStyle.edge).padding(.bottom, 12)
         }
-        .frame(height: 300, alignment: .bottom)
-        .frame(maxWidth: .infinity)
+        // no picture under Saver: just room for the back button above the logo
+        .frame(height: saverLook ? 188 : 300, alignment: .bottom)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func buttons(accent: Color) -> some View {
         HStack(spacing: 10) {
-            GlassCapsuleButton(title: "Play", systemImage: "play.fill", filled: true, tint: accent,
+            GlassCapsuleButton(title: "Play", systemImage: "play.fill", filled: true, tint: accent, ink: .black,
                                font: TimeStyle.text(15, .semibold), id: "albumPlay", action: model.playAll)
             GlassCapsuleButton(title: "Shuffle", systemImage: "shuffle", font: TimeStyle.text(15, .semibold),
                                id: "albumShuffle", action: model.shuffle)
