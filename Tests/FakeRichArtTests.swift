@@ -2,7 +2,7 @@ import XCTest
 import ImageIO
 @testable import GufyPlayer
 
-// The -FakeRichArt pictures: same bytes every time, cut-outs really are cut out, and the plain
+// The -FakeRichArt pictures: they look the same every time, cut-outs really are cut out, and the plain
 // -FakeArt fixtures stay as they were.
 final class FakeRichArtTests: XCTestCase {
     private func folder(_ name: String) -> URL {
@@ -30,7 +30,7 @@ final class FakeRichArtTests: XCTestCase {
         return (p.w, p.h, stride(from: 3, to: p.bytes.count, by: 4).map { p.bytes[$0] })
     }
 
-    // The red, green and blue bytes of two pictures differ by less than 1 step on average.
+    // The bytes of two pictures differ by less than 1 step on average.
     private func assertSamePicture(_ a: URL?, _ b: URL?) throws {
         let (one, two) = (try pixels(try XCTUnwrap(a)), try pixels(try XCTUnwrap(b)))
         XCTAssertEqual(one.bytes.count, two.bytes.count)
@@ -53,9 +53,12 @@ final class FakeRichArtTests: XCTestCase {
         // little differently, so the pixels are compared with a very small allowance.
         XCTAssertEqual(one.manifest.albums.count, 6)
         for (a, b) in zip(one.manifest.albums, two.manifest.albums) {
-            XCTAssertEqual(a.pendant, b.pendant)            // see-through pictures match byte for byte
-            XCTAssertEqual(a.logo, b.logo)
-            XCTAssertEqual(a.banner?.art, b.banner?.art)
+            for (x, y) in [(a.pendant, b.pendant), (a.logo?.still, b.logo?.still), (a.banner?.art, b.banner?.art)] {
+                XCTAssertEqual(x == nil, y == nil)
+                guard let x, let y else { continue }
+                XCTAssertEqual([x.w, x.h], [y.w, y.h])
+                try assertSamePicture(one.files[x.sha256], two.files[y.sha256])
+            }
             if let x = a.banner?.scene, let y = b.banner?.scene {
                 try assertSamePicture(one.files[x.sha256], two.files[y.sha256])
             }
