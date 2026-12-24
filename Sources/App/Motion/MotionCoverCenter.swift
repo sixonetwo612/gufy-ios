@@ -8,7 +8,7 @@ import Observation
 enum SaverWatch {
     // True in Low Power Mode or with the Saver look on (the same rule as StillRule.isStill).
     static var lowPowerOrSaver: Bool {
-        StillRule.isStill(saver: LookStore.shared.saver, lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
+        StillRule.isStill(saver: LookStore.shared.saver, lowPower: LowPowerNow.isOn)
     }
 
     // Calls `apply` each time the Saver look is switched. `apply` returns false to stop watching.
