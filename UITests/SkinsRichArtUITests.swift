@@ -6,24 +6,7 @@ final class SkinsRichArtUITests: XCTestCase, SkinSteps {
     override func setUp() { continueAfterFailure = true }
 
     private func shoot(_ skin: String) {
-        let app = XCUIApplication()
-        app.launchArguments = ["-FakePlex", "-FakeArt", "-FakeRichArt", "-look.skin", skin, "-OpenPage", "album:album-1"]
-        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries (TODO.md CI notes)
-        app.launch()
-
-        openAlbumAndPlay(app, skin: skin)
-        attachScreenshot(named: "rich-\(skin)-album")
-
-        openNowPlaying(app, skin: skin)
-        settle()
-        attachScreenshot(named: "rich-\(skin)-nowplaying")
-
-        closeNowPlaying(app, skin: skin)
-        goBack(app)     // a look's album page has no tab bar
-        tapTab(app, "Home")
-        XCTAssertTrue(element(app, "skin.home.\(skin)").waitForExistence(timeout: 15))
-        settle()
-        attachScreenshot(named: "rich-\(skin)-home")
+        shootLook(skin, prefix: "rich", extra: ["-FakeRichArt"])
     }
 
     func testSandwich() { shoot("sandwich") }

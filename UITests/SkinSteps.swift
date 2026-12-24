@@ -1,6 +1,6 @@
 import XCTest
 
-// Steps shared by the looks' screenshot tests (SkinsUITests and SkinsRichArtUITests).
+// Steps shared by the looks' screenshot tests (SkinsUITests, SkinsRichArtUITests, SkinsLargeTextUITests).
 protocol SkinSteps: XCTestCase {}
 
 extension SkinSteps {
@@ -65,5 +65,27 @@ extension SkinSteps {
         let back = named.waitForExistence(timeout: 3) ? named : element(app, "skinBack")
         XCTAssertTrue(back.waitForExistence(timeout: 5), "the album page has a back button")
         back.tap()
+    }
+
+    // One look's album page, Now Playing and Home, saved as <prefix>-<look>-album, -nowplaying and -home.
+    func shootLook(_ skin: String, prefix: String, extra: [String]) {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FakePlex", "-FakeArt", "-look.skin", skin, "-OpenPage", "album:album-1"] + extra
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"  // XCTest logging slowed queries (TODO.md CI notes)
+        app.launch()
+
+        openAlbumAndPlay(app, skin: skin)
+        attachScreenshot(named: "\(prefix)-\(skin)-album")
+
+        openNowPlaying(app, skin: skin)
+        settle()
+        attachScreenshot(named: "\(prefix)-\(skin)-nowplaying")
+
+        closeNowPlaying(app, skin: skin)
+        goBack(app)     // a look's album page has no tab bar
+        tapTab(app, "Home")
+        XCTAssertTrue(element(app, "skin.home.\(skin)").waitForExistence(timeout: 15))
+        settle()
+        attachScreenshot(named: "\(prefix)-\(skin)-home")
     }
 }
