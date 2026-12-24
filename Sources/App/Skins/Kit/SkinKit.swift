@@ -50,6 +50,7 @@ struct SkinArtView: View {
             case .logo:
                 if let logo = era.art?.logo {
                     ArtLogoView(logo: logo, title: era.albumTitle, source: artSource)
+                        .modifier(SkinLogoEdge(asset: logo.still ?? logo.motion))
                 } else {
                     Text(era.albumTitle).foregroundStyle(.white)
                 }

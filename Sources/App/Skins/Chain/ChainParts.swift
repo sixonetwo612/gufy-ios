@@ -8,14 +8,11 @@ enum ChainStyle {
     /// The cold veil over the blurred cover.
     static let veil = Color(red: 8 / 255, green: 20 / 255, blue: 36 / 255)
     /// The default accent (#a9cfe8) when the era has no known tint.
-    static let defaultAccent = Color(red: 0xa9 / 255, green: 0xcf / 255, blue: 0xe8 / 255)
+    static let defaultAccent = RGBColor(r: 0xa9 / 255, g: 0xcf / 255, b: 0xe8 / 255)
 
-    /// The accent: the era's tint lifted toward white so it reads on the dark ground.
+    /// The accent: the era's tint made bright and clear so it reads on the dark ground.
     static func accent(_ era: SkinEraArt) -> Color {
-        guard let t = era.tint else { return defaultAccent }
-        let lift = 0.55
-        func up(_ v: Double) -> Double { min(1, v * (1 - lift) + lift) }
-        return Color(red: up(t.r), green: up(t.g), blue: up(t.b))
+        Color(CoverColorMath.readableAccent(era.tint, fallback: defaultAccent))
     }
 
     static func font(_ size: CGFloat, _ weight: Font.Weight = .regular, relativeTo style: Font.TextStyle = .body) -> Font {

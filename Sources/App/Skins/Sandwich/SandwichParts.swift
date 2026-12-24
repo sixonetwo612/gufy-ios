@@ -10,7 +10,7 @@ struct SandwichPalette {
 
     init(_ era: SkinEraArt) {
         if let t = era.tint {
-            accent = Color(red: t.r * 0.6 + 0.38, green: t.g * 0.6 + 0.38, blue: t.b * 0.6 + 0.38)
+            accent = Color(CoverColorMath.readableAccent(t, fallback: RGBColor(r: 0.79, g: 0.96, b: 0.60)))
             dark = Color(red: t.r * 0.14 + 0.012, green: t.g * 0.14 + 0.012, blue: t.b * 0.14 + 0.012)
         } else {
             accent = Color(red: 0.79, green: 0.96, blue: 0.60)

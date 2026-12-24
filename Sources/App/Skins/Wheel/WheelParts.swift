@@ -17,8 +17,7 @@ struct WheelPalette {
     init(_ era: SkinEraArt) {
         // Fallback tint is AftërLyfe's #a9cfe8.
         let t = era.tint ?? RGBColor(r: 0.66, g: 0.81, b: 0.91)
-        func lift(_ v: Double) -> Double { 0.35 + 0.65 * min(1, max(0, v)) }
-        accent = Color(red: lift(t.r), green: lift(t.g), blue: lift(t.b))
+        accent = Color(CoverColorMath.readableAccent(t, fallback: RGBColor(r: 0.66, g: 0.81, b: 0.91)))
         ink = Color(red: 0.90 + 0.07 * t.r, green: 0.90 + 0.07 * t.g, blue: 0.90 + 0.07 * t.b)
         dim = Color(red: 0.90 + 0.07 * t.r, green: 0.90 + 0.07 * t.g, blue: 0.90 + 0.07 * t.b).opacity(0.68)
         night = Color(red: 0.02 + 0.07 * t.r, green: 0.03 + 0.07 * t.g, blue: 0.04 + 0.07 * t.b)
