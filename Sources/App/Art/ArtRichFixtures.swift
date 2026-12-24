@@ -247,12 +247,15 @@ enum FakeRichArt {
         let body = CGMutablePath()
         body.move(to: CGPoint(x: 300, y: 320))
         body.addCurve(to: CGPoint(x: 45, y: 530), control1: CGPoint(x: 250, y: 390), control2: CGPoint(x: 70, y: 370))
-        body.addLines(between: [CGPoint(x: 45, y: 530), CGPoint(x: 30, y: 940), CGPoint(x: 120, y: 960),
+        // (Line by line: addLines(between:) would start a new piece.)
+        for point in [CGPoint(x: 30, y: 940), CGPoint(x: 120, y: 960),
                                 CGPoint(x: 165, y: 640), CGPoint(x: 140, y: 1110), CGPoint(x: 220, y: 1110),
                                 CGPoint(x: 205, y: 1400), CGPoint(x: 320, y: 1400), CGPoint(x: 350, y: 1130),
                                 CGPoint(x: 385, y: 1400), CGPoint(x: 500, y: 1400), CGPoint(x: 480, y: 1110),
                                 CGPoint(x: 560, y: 1110), CGPoint(x: 535, y: 640), CGPoint(x: 580, y: 960),
-                                CGPoint(x: 670, y: 940), CGPoint(x: 655, y: 530)])
+                                CGPoint(x: 670, y: 940), CGPoint(x: 655, y: 530)] {
+            body.addLine(to: point)
+        }
         body.addCurve(to: CGPoint(x: 400, y: 320), control1: CGPoint(x: 630, y: 370), control2: CGPoint(x: 450, y: 390))
         body.closeSubpath()
         let head = CGPath(ellipseIn: CGRect(x: 248, y: 80, width: 204, height: 260), transform: nil)
@@ -343,7 +346,9 @@ enum FakeRichArt {
     // Copies a glyph outline with every point nudged, so the edge looks hand-cut.
     private static func rough(_ path: CGPath, into out: CGMutablePath, rnd: inout Seeded) {
         var last = CGPoint.zero
-        func nudge(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x + rnd.in(-5, 5), y: p.y + rnd.in(-5, 5)) }
+        var random = rnd        // a local copy, so the closure below may use it
+        defer { rnd = random }
+        func nudge(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x + random.in(-5, 5), y: p.y + random.in(-5, 5)) }
         // A straight edge is cut into short pieces so it can wobble.
         func line(to end: CGPoint) {
             for i in 1...4 {
