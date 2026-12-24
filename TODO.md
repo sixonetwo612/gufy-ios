@@ -53,6 +53,7 @@ Next, in order:
      f. Sandwich album: the back button covers the start of the logo.
      g. Stencil: the playing title filled with art is hard to read; Stencil and Sandwich Home bars let the list show through (as Time's did).
      h. Halo album: hard left edge where the mini player's strip meets the edge light.
+     i. Smaller, from the art builder's look-through: Chain pendant's chain runs under the status bar; Halo Home's small pendants get lost in the art; Title card Home header tight to a clipped top edge; Case spine logo cut off behind the cover; Halo and Sandwich Now Playing: the figure's head covers the logo and Lineup Now Playing has a big empty middle (compare with the approved mockups first, may be intended).
    - Not checked: Looks per era (screenshots era-looks, era-looks-picker, era-looks-paired); album mini player in Saver/Low Power; app chrome coming back after push, tab change or switch to classic (only Back is tested); iOS before 26; text size setting (fixed font sizes); Contact cover thumbs are 36x44.
    - Real art: waits on phone screenshots from the owner (asked 2026-12-24).
 3. Offered to the owner, no answer yet: measure the app's speed (start-up, scrolling, main-thread stalls) and fix the slow parts. Moving app code to Rust was asked about and not recommended (DESIGN.md: no Rust in the app).
