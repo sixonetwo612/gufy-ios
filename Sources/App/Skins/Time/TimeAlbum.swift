@@ -59,7 +59,8 @@ struct TimeAlbumView: View {
             }
             VStack(alignment: .leading, spacing: 6) {
                 SkinArtView(era: model.era, slot: .logo, skin: TimeStyle.look, titleSize: 40)
-                    .frame(maxWidth: 260, maxHeight: 64, alignment: .leading)
+                    .frame(maxWidth: 260, alignment: .leading)
+                    .frame(height: 64)
                     .accessibilityLabel(model.era.albumTitle)
                 ForEach(Array(model.facts.enumerated()), id: \.offset) { i, line in
                     Text(line).font(TimeStyle.text(13, i == 0 ? .medium : .regular))

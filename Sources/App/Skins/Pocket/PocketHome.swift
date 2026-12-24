@@ -111,7 +111,8 @@ struct PocketHomeView: View {
     private func titleBlock(_ p: PocketPalette) -> some View {
         VStack(spacing: 4) {
             SkinArtView(era: visualEra, slot: .logo, skin: PocketSkin.skin, titleSize: 30)
-                .frame(maxWidth: 230, maxHeight: 54)
+                .frame(maxWidth: 230)
+                .frame(height: 54)
                 .shadow(color: .black.opacity(0.6), radius: 6, y: 2)
             if let f = focused {
                 Text(facts(f)).font(pocketFont(13)).foregroundStyle(p.dim).lineLimit(1)

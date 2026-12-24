@@ -58,7 +58,8 @@ struct ContactSheetAlbumView: View {
     private var header: some View {
         VStack(spacing: 6) {
             SkinArtView(era: model.era, slot: .logo, skin: ContactStyle.look, titleSize: 30)
-                .frame(maxWidth: 240, maxHeight: 72)
+                .frame(maxWidth: 240)
+                .frame(height: 72)
                 .accessibilityLabel(model.era.albumTitle)
             if let line = model.facts.first {
                 Text(line).font(ContactStyle.font(ContactToken.sizeBody)).foregroundStyle(ContactStyle.ink.opacity(0.85))

@@ -42,7 +42,7 @@ struct HaloNowPlayingView: View {
             let h = geo.size.height
             if model.era.source(.logo) == .logo {
                 SkinArtView(era: model.era, slot: .logo, skin: HaloStyle.look)
-                    .frame(width: Self.artWidthLogo)
+                    .frame(width: Self.artWidthLogo, height: 90)
                     .shadow(color: HaloStyle.accent(model.era.tint).opacity(0.4), radius: 18)
                     .position(x: geo.size.width / 2, y: h * 0.36)
             }

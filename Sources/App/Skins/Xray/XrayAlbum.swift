@@ -15,7 +15,7 @@ struct XrayAlbumView: View {
             VStack(alignment: .leading, spacing: 0) {
                 topRow
                 SkinArtView(era: model.era, slot: .logo, contentMode: .fit, skin: XrayStyle.look, titleSize: 34)
-                    .frame(maxHeight: 80)
+                    .frame(height: 80)
                     .padding(.horizontal, XrayStyle.edge)
                     .accessibilityLabel(model.era.albumTitle)
                 intro

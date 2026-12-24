@@ -49,7 +49,8 @@ struct SkinArtView: View {
                     .lineLimit(2)
             case .logo:
                 if let logo = era.art?.logo {
-                    ArtLogoView(logo: logo, title: era.albumTitle, source: artSource)
+                    SkinLogoFit(logo: logo, title: era.albumTitle, source: artSource,
+                                skin: skin, titleSize: titleSize)
                         .modifier(SkinLogoEdge(asset: logo.still ?? logo.motion))
                 } else {
                     Text(era.albumTitle).foregroundStyle(.white)

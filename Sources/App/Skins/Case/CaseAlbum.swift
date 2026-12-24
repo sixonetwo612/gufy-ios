@@ -96,7 +96,8 @@ struct CaseAlbumView: View {
             }
             Spacer(minLength: 0)
             SkinArtView(era: model.era, slot: .logo, skin: CaseStyle.look, titleSize: 28)
-                .frame(maxWidth: 196, maxHeight: 110)
+                .frame(maxWidth: 196)
+                .frame(height: 90)
                 .accessibilityLabel(model.era.albumTitle)
         }
     }

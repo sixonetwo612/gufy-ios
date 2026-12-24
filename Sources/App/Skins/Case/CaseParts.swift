@@ -67,9 +67,9 @@ struct CaseOpenCase: View {
                 .offset(x: spine)
             ZStack {
                 CaseStyle.dark(era.tint, level: 0.13)
-                // the logo is turned so it reads top to bottom
+                // the logo is turned so it reads top to bottom; leading becomes the top end, 12 pt down
                 SkinArtView(era: era, slot: .logo, skin: CaseStyle.look, titleSize: 16)
-                    .frame(width: max(40, side - 24), height: 22)
+                    .frame(width: max(40, side - 24), height: 22, alignment: .leading)
                     .rotationEffect(.degrees(90))
             }
             .frame(width: spine, height: side)

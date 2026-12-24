@@ -124,7 +124,8 @@ struct TimeHomeView: View {
                         }
                     VStack(alignment: .leading, spacing: 3) {
                         SkinArtView(era: item.era, slot: .logo, skin: TimeStyle.look, titleSize: 22)
-                            .frame(maxWidth: .infinity, maxHeight: 40, alignment: .leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(height: 40)
                         // with no logo and no date this would only repeat the name above
                         if f?.released != nil || item.era.source(.logo) == .logo {
                             Text(releaseLine(item, facts: f)).font(TimeStyle.text(12))

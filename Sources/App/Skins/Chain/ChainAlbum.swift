@@ -71,7 +71,8 @@ struct ChainAlbumView: View {
                 .offset(x: 12, y: -16)     // clear of the back button, top left
             VStack(alignment: .leading, spacing: 8) {
                 SkinArtView(era: model.era, slot: .logo, skin: .chain, titleSize: 24)
-                    .frame(maxWidth: 160, maxHeight: 60, alignment: .leading)
+                    .frame(maxWidth: 160, alignment: .leading)
+                    .frame(height: 60)
                 ForEach(model.facts, id: \.self) { line in
                     Text(line)
                         .font(ChainStyle.font(13))

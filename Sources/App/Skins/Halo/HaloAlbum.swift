@@ -93,7 +93,8 @@ struct HaloAlbumView: View {
     private func header(top: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             SkinArtView(era: model.era, slot: .logo, skin: HaloStyle.look, titleSize: 36)
-                .frame(maxWidth: 240, maxHeight: 112, alignment: .leading)
+                .frame(maxWidth: 240, alignment: .leading)
+                .frame(height: 90)
                 .shadow(color: HaloStyle.dark(model.era.tint, level: 0.04).opacity(saverLook ? 0 : 0.55), radius: 14)
                 .accessibilityLabel(model.era.albumTitle)
             if let line = model.facts.first {
