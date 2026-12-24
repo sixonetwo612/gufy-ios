@@ -134,6 +134,11 @@ jobs:
           XCTESTRUN=$(ls build/DD/Build/Products/*.xctestrun | head -n 1)
           echo "Using $XCTESTRUN"
           set -o pipefail
+          # The simulator sometimes ignores "stop the app" and the next test then fails after 60 s
+          # ("Failed to terminate"); this follows the log and kills the stuck app after 15 s.
+          rm -f build/test.log
+          python3 Config/ci/unstick_terminate.py build/test.log > build/unstick.log 2>&1 &
+          UNSTICK=$!
           xcodebuild test-without-building $FILTER \
             -xctestrun "$XCTESTRUN" \
             -destination "platform=iOS Simulator,id=$SIM_UDID" \
@@ -169,6 +174,9 @@ jobs:
               sleep 30
             done
           fi
+          kill $UNSTICK 2>/dev/null
+          echo "---- stuck apps killed ----"
+          cat build/unstick.log
           echo "---- failure lines ----"
           grep -nE "error:|failed|XCTAssert" build/test.log | head -n 80 || true
           exit $STATUS
@@ -200,6 +208,7 @@ jobs:
             build/screenshots
             build/test.log
             build/retry.log
+            build/unstick.log
             build/gufy.log
             build/app-stderr.log
           if-no-files-found: warn
