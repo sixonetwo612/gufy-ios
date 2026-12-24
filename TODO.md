@@ -41,7 +41,20 @@ Next, in order:
    - Cover swapping: ChainSwing's repeatForever `.animation(_:value:)` wrapped the whole content, so a song change could fade old/new forever; now `.animation(_:body:)` on the rotation only. CoverView drops cancelled loads and clears on nil thumb. UI test ChainCoverUITests (not proven to fail on the old code).
    - Moving logo twice: still/poster now hidden under a stacked-alpha video once its first frame shows (ArtAssetView). The vertical flip in StackedAlphaUIView.place is CORRECT: StackedAlphaDrawTests (CGImage) and StackedAlphaVideoPipeTests (real H.264 frame via AVAssetReader, production path) both pin it on the simulator. The uploaded logo mp4s are upright (no display matrix). CLOSED 2026-12-24.
    - CI 50966652412 (skin-xray alone): green except 4 Roster/Time UI tests that only fail because skin-xray lacked the Roster/Time merges; merged into this branch 2026-12-21.
-2. Design review (/ui-design-review:ui-review + ui-polish) of each skin and of Looks per era with real art on the phone: the CI fixtures are flat colour blocks, so only layout was checked.
+2. Design review of the 13 skins (branch `skins-review`, off autopilot/2026-12-19; not merged back yet). Never merge to `skins`/main without the owner's OK.
+   - Round 1 DONE 2026-12-24 (f532510 = layout fixes + `-FakeRichArt`): album pages hide the app's tab bar and mini player and draw a slim one per look (SkinChrome, SkinAlbumMini); Pocket figure no longer covers times; AirPlay on Case/Title card/Wheel; Time Home dock solid, no double names; X-ray/Time/Roster/Stencil album rows tighter; Chain back on the left; Halo times on dark pills; Home row labels aligned.
+   - CI: the two branches passed their own classes separately; the MERGED branch needs a full 4-shard run (see the CI line below).
+   - Round 2 TO DO, seen on busy drawn art (`rich-<look>-*` screenshots from SkinsRichArtUITests, taken BEFORE the layout merge):
+     a. Playing song's title goes dim grey when the art's colour is dull, so it reads as disabled (Sandwich, Chain, Wheel album). Needs a minimum contrast for the accent.
+     b. Dark logos vanish on dark grounds (Slow Signals on Case, Chain and Lineup Home). Needs a light edge/glow or the plain name.
+     c. Wheel Now Playing: times unreadable on art; Wheel Home: tab row sits on bare art. Give both a dark backing.
+     d. Title card Now Playing: the small "Fake era" caption is lost on art; Sandwich Home: "6 songs, 2022" captions too.
+     e. Time Now Playing: year labels on the rail hard to read. Roster album/Home: stat labels and list over art. Halo album: "6 songs, 21 min" over art.
+     f. Sandwich album: the back button covers the start of the logo.
+     g. Stencil: the playing title filled with art is hard to read; Stencil and Sandwich Home bars let the list show through (as Time's did).
+     h. Halo album: hard left edge where the mini player's strip meets the edge light.
+   - Not checked: Looks per era (screenshots era-looks, era-looks-picker, era-looks-paired); album mini player in Saver/Low Power; app chrome coming back after push, tab change or switch to classic (only Back is tested); iOS before 26; text size setting (fixed font sizes); Contact cover thumbs are 36x44.
+   - Real art: waits on phone screenshots from the owner (asked 2026-12-24).
 3. Offered to the owner, no answer yet: measure the app's speed (start-up, scrolling, main-thread stalls) and fix the slow parts. Moving app code to Rust was asked about and not recommended (DESIGN.md: no Rust in the app).
 
 ## Owner ask 2026-12-19: an ultra-low-power OLED look (do right after the skins step-one merge)
