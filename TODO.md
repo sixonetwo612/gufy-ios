@@ -43,7 +43,7 @@ Next, in order:
    - CI 50966652412 (skin-xray alone): green except 4 Roster/Time UI tests that only fail because skin-xray lacked the Roster/Time merges; merged into this branch 2026-12-21.
 2. Design review of the 13 skins (branch `skins-review`, off autopilot/2026-12-19; not merged back yet). Never merge to `skins`/main without the owner's OK.
    - Round 1 DONE 2026-12-24 (f532510 = layout fixes + `-FakeRichArt`): album pages hide the app's tab bar and mini player and draw a slim one per look (SkinChrome, SkinAlbumMini); Pocket figure no longer covers times; AirPlay on Case/Title card/Wheel; Time Home dock solid, no double names; X-ray/Time/Roster/Stencil album rows tighter; Chain back on the left; Halo times on dark pills; Home row labels aligned.
-   - CI: the two branches passed their own classes separately; the MERGED branch needs a full 4-shard run (see the CI line below).
+   - CI: the two branches passed their own classes separately; the MERGED branch full run is 51502724748 (d98e721), started 2026-12-24, result not read yet: needs all 4 shards green.
    - Round 2 TO DO, seen on busy drawn art (`rich-<look>-*` screenshots from SkinsRichArtUITests, taken BEFORE the layout merge):
      a. Playing song's title goes dim grey when the art's colour is dull, so it reads as disabled (Sandwich, Chain, Wheel album). Needs a minimum contrast for the accent.
      b. Dark logos vanish on dark grounds (Slow Signals on Case, Chain and Lineup Home). Needs a light edge/glow or the plain name.
