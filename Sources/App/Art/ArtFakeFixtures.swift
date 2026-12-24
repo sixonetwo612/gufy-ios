@@ -16,6 +16,11 @@ enum ArtFakeFixtures {
     /// Call at launch. Does nothing without -FakeArt. The files are made off the main thread.
     static func installIfRequested() {
         guard ProcessInfo.processInfo.arguments.contains(ArtSettings.fakeArgument) else { return }
+        // -FakeRichArt: the same albums with busy, photo-like pictures instead (ArtRichFixtures.swift).
+        if FakeRichArt.isOn {
+            FakeRichArt.install()
+            return
+        }
         // The still pictures first: on a cold simulator the first video can take minutes to encode.
         Task.detached(priority: .userInitiated) {
             let start = Date()

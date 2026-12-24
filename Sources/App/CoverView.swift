@@ -90,7 +90,7 @@ struct CoverView: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: corner))
-            .task(id: thumb) {
+            .task(id: FakeRichArt.isOn ? title : thumb) {
                 await load()
             }
     }
@@ -113,6 +113,11 @@ struct CoverView: View {
     }
 
     private func load() async {
+        // Screenshot tests (-FakeRichArt): the made-up library's covers are drawn pictures.
+        if FakeRichArt.isOn {
+            image = await FakeRichArt.coverImage(title: title)
+            return
+        }
         // A cover saved with a download is used first: no network needed.
         if let thumb = thumb, let saved = DownloadStore.shared.coverFile(thumb: thumb),
            let data = try? Data(contentsOf: saved), let picture = UIImage(data: data) {

@@ -129,7 +129,7 @@ enum ArtFixtureMaker {
     }
 
     // Writes the bytes to <folder>/<sha256>.<type>.
-    private static func store(_ data: Data, type: ArtAsset.Kind, in folder: URL) throws -> (URL, String) {
+    static func store(_ data: Data, type: ArtAsset.Kind, in folder: URL) throws -> (URL, String) {
         let sha = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appendingPathComponent("\(sha).\(type.rawValue)")
