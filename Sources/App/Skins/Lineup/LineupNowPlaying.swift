@@ -28,6 +28,7 @@ struct LineupNowPlayingView: View {
                             LineupLogo(era: model.era, size: CGSize(width: S.npGhostWidth, height: S.npGhostWidth * 0.59),
                                        backing: false)
                                 .opacity(S.npGhostOpacity)
+                                .offset(y: S.npGhostDrop)
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
                         }

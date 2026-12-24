@@ -43,7 +43,8 @@ struct HaloHomeView: View {
                                   touch: .pick { go(to: $0) })
                             .ignoresSafeArea()
                     }
-                    pendants
+                    // short phones have room for three pendants only
+                    pendants(limit: geo.size.height < 700 ? 3 : 5)
                 }
                 dock()
             }
@@ -122,23 +123,24 @@ struct HaloHomeView: View {
         item.era.albumTitle.count <= 14 ? "Open \(item.era.albumTitle)" : "Open album"
     }
 
-    // MARK: page index: five pendants inside the right edge
+    // MARK: page index: up to five pendants inside the right edge
 
-    private var pendants: some View {
+    private func pendants(limit: Int) -> some View {
         let count = model.eras.count
         let cur = currentIndex ?? 0
-        let first = max(0, min(cur - 1, count - 5))
-        let shown = Array(first..<min(count, first + 5))
-        return VStack(spacing: 8) {
+        let first = max(0, min(cur - 1, count - limit))
+        let shown = Array(first..<min(count, first + limit))
+        return VStack(spacing: 4) {
             ForEach(shown, id: \.self) { i in
                 let item = model.eras[i]
                 let isCur = i == cur
+                let size: CGFloat = isCur ? 76 : 56   // chain included
                 Button { go(to: i) } label: {
                     pendant(item.era)
-                        .frame(width: isCur ? 64 : 40, height: isCur ? 64 : 40)
+                        .frame(width: size, height: size)
                         .shadow(color: isCur && !still ? HaloStyle.accent(item.era.tint).opacity(0.6) : .clear, radius: 8)
-                        .opacity(isCur ? 1 : 0.75)
-                        .frame(width: 64, height: max(44, isCur ? 64 : 40))
+                        .opacity(isCur ? 1 : 0.8)
+                        .frame(width: 76, height: size)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -146,8 +148,11 @@ struct HaloHomeView: View {
                 .accessibilityIdentifier("haloPage.\(item.id)")
             }
         }
+        .padding(.vertical, 8)
+        // one dark capsule behind the whole column, so every pendant reads on any picture
+        .background(Capsule().fill(saverLook ? Color.black : HaloStyle.dark(tint).opacity(0.6)))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-        .padding(.trailing, HaloToken.margin - 18)
+        .padding(.trailing, HaloToken.margin)   // clear of the edge light
     }
 
     /// The pendant when the era has one; else the picture in a small round crop.

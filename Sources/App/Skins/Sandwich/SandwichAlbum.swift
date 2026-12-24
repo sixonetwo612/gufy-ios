@@ -15,7 +15,8 @@ struct SandwichAlbum: View {
                 if !saverLook { SkinBlurredCover(era: model.era, darken: 0.6).ignoresSafeArea() }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        banner(width: w, palette: palette)
+                        // 8 pt under the back button (it sits at twice the top inset + 2, and is 44 tall)
+                        banner(width: w, logoTop: geo.safeAreaInsets.top * 2 + 54, palette: palette)
                         list(palette)
                     }
                 }
@@ -28,7 +29,7 @@ struct SandwichAlbum: View {
         }
     }
 
-    private func banner(width w: CGFloat, palette: SandwichPalette) -> some View {
+    private func banner(width w: CGFloat, logoTop: CGFloat, palette: SandwichPalette) -> some View {
         let hasFigure = model.era.source(.figure) == .figure
         return ZStack(alignment: .topLeading) {
             // the scene, fading into the page
@@ -44,8 +45,8 @@ struct SandwichAlbum: View {
             }
             // the name logo
             SkinArtView(era: model.era, slot: .logo, skin: .sandwich, titleSize: 44)
-                .frame(width: w * 0.66, height: 130)
-                .padding(.leading, 8).padding(.top, 112)
+                .frame(width: w * 0.66, height: 130, alignment: .topLeading)
+                .padding(.leading, 20).padding(.top, logoTop)
                 .allowsHitTesting(false)
             // facts and the two pills, to the left of the legs
             VStack(alignment: .leading, spacing: 10) {

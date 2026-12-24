@@ -183,6 +183,8 @@ struct StencilAlbumView: View {
                 .overlay {
                     StencilPicture(era: model.era, kind: .cover)
                         .brightness(0.2).saturation(1.2)
+                        // lifted so dark pictures still read on the near-black ground
+                        .overlay(Color.white.opacity(0.55))
                         .mask(alignment: .leading) {
                             Text(title).font(font).lineLimit(1).minimumScaleFactor(0.6)
                         }

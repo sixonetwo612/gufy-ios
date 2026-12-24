@@ -132,6 +132,20 @@ struct SkinAlbumBar: View {
     @Environment(\.saverLook) private var saverLook
     @Environment(\.skinThumbnail) private var thumbnail
 
+    /// Halo: the strip fades in from where the edge light's parts end and is solid where the text starts.
+    private var haloSides: some View {
+        let clear = HaloToken.edgeInset + HaloToken.partLength
+        let fade = HaloToken.margin - clear
+        return HStack(spacing: 0) {
+            LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
+                .frame(width: fade)
+            Color.black
+            LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                .frame(width: fade)
+        }
+        .padding(.horizontal, clear)
+    }
+
     var body: some View {
         if player.currentTrack != nil && !thumbnail {
             let style = SkinMiniStyle.look(skin, era: era)
@@ -141,12 +155,12 @@ struct SkinAlbumBar: View {
                 SkinAlbumMini(style: style)
                     .padding(.horizontal, HaloToken.margin)
                     .padding(.vertical, 8)
-                    .background { ground.padding(.horizontal, 30) }
+                    .background { ground.mask { haloSides } }
                     .overlay(alignment: .top) {
                         LinearGradient(colors: [ground.opacity(0), ground], startPoint: .top, endPoint: .bottom)
                             .frame(height: 16)
+                            .mask { haloSides }
                             .offset(y: -16)
-                            .padding(.horizontal, 30)
                             .allowsHitTesting(false)
                     }
             } else {

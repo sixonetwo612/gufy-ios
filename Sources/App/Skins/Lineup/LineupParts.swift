@@ -23,6 +23,7 @@ enum LineupStyle {
     static let npLogoHeight: CGFloat = 211
     static let npGhostWidth: CGFloat = 900
     static let npGhostOpacity: Double = 0.045
+    static let npGhostDrop: CGFloat = 236       // the faint copy sits this far below the logo, behind the controls
     static let npThumb: CGFloat = 64
     // Album
     static let alLogoWidth: CGFloat = 321
