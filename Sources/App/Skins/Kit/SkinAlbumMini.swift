@@ -142,6 +142,13 @@ struct SkinAlbumBar: View {
                     .padding(.horizontal, HaloToken.margin)
                     .padding(.vertical, 8)
                     .background { ground.padding(.horizontal, 30) }
+                    .overlay(alignment: .top) {
+                        LinearGradient(colors: [ground.opacity(0), ground], startPoint: .top, endPoint: .bottom)
+                            .frame(height: 16)
+                            .offset(y: -16)
+                            .padding(.horizontal, 30)
+                            .allowsHitTesting(false)
+                    }
             } else {
                 SkinAlbumMini(style: style)
                     .padding(.horizontal, 12)

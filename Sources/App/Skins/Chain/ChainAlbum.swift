@@ -68,7 +68,7 @@ struct ChainAlbumView: View {
         HStack(alignment: .top, spacing: 0) {
             ChainPendantArt(era: model.era, height: 330)
                 .frame(width: 200, height: 330, alignment: .top)
-                .offset(x: -8, y: -16)
+                .offset(x: 12, y: -16)     // clear of the back button, top left
             VStack(alignment: .leading, spacing: 8) {
                 SkinArtView(era: model.era, slot: .logo, skin: .chain, titleSize: 24)
                     .frame(maxWidth: 160, maxHeight: 60, alignment: .leading)

@@ -29,7 +29,8 @@ struct XrayAlbumView: View {
                 buttons(accent: accent)
                     .padding(.horizontal, XrayStyle.edge)
                     .padding(.top, 20)
-                songs(accent: accent)
+                // in its own stack, so the gap goes above the list once, not on every row
+                VStack(alignment: .leading, spacing: 0) { songs(accent: accent) }
                     .padding(.top, 16)
                 Color.clear.frame(height: 24)
             }

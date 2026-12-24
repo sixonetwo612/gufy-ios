@@ -19,7 +19,9 @@ struct TimeAlbumView: View {
                 story.padding(.horizontal, TimeStyle.edge).padding(.top, 20)
                 events(accent: accent).padding(.horizontal, TimeStyle.edge)
                 counts(accent: accent).padding(.horizontal, TimeStyle.edge)
-                songs(accent: accent).padding(.top, 16)
+                // in its own stack, so the gap goes above the list once, not on every row
+                VStack(alignment: .leading, spacing: 0) { songs(accent: accent) }
+                    .padding(.top, 16)
                 Color.clear.frame(height: 24)
             }
             .foregroundStyle(TimeStyle.ink)

@@ -26,7 +26,8 @@ struct RosterAlbumView: View {
                 buttons(accent: accent)
                     .padding(.horizontal, RosterStyle.edge)
                     .padding(.top, 16)
-                songs(accent: accent)
+                // in its own stack, so the gap goes above the list once, not on every row
+                VStack(alignment: .leading, spacing: 0) { songs(accent: accent) }
                     .padding(.top, 20)
                 Color.clear.frame(height: 24)
             }
