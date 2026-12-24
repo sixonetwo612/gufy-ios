@@ -31,7 +31,7 @@ final class SkinLogoFitTests: XCTestCase {
     }
 
     private func size(in box: CGSize) -> CGSize {
-        let still = ArtAsset(sha256: "logo", type: .png, w: 360, h: 100, alpha: true)
+        let still = ArtAsset(sha256: "logo", type: .png, w: 360, h: 100)
         let view = SkinLogoFit(logo: ArtLogo(still: still), title: "Album", source: NoFiles())
         return UIHostingController(rootView: view).sizeThatFits(in: box)
     }
