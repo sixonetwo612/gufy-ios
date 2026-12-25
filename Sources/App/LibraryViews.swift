@@ -1355,6 +1355,8 @@ struct SearchView: View {
             if let traits = TraitsStore.shared.traits(for: track) { details[track.key] = TraitFilter.detailLine(traits) }
         }
         filterDetails = details
+        SpeedProbe.shared?.searchShown(text, songs: worked.results.tracks.count, albums: worked.results.albums.count,
+                                       artists: worked.results.artists.count, lyrics: worked.lyricTracks.count)
     }
 
     // A rounded pill that opens a menu.
@@ -1562,6 +1564,7 @@ struct SearchView: View {
             .navigationTitle("Search")
             .onAppear { recents = RecentSearches.load() }
             .task(id: request) { await run(request) }
+            .modifier(SpeedTyping(query: $query))
             .task(id: query) {
                 await serverLyrics.search(query: query, shownKeys: Set(lyricTracks.map(\.key)), model: model, account: account)
             }

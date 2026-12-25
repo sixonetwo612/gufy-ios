@@ -8,7 +8,7 @@ final class CoverStore {
     static let shared = CoverStore()
 
     private let memory = NSCache<NSString, UIImage>()
-    private let folder: URL
+    let folder: URL
 
     private init() {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
@@ -30,16 +30,26 @@ final class CoverStore {
     // Lets go of the covers held in memory (they stay on disk and load again when needed).
     func trimMemory() { memory.removeAllObjects() }
 
+    // The file name is a hash of server + picture + size; no token in it.
+    nonisolated static func key(machine: String, thumb: String, side: Int) -> String {
+        Format.fnv1a64Hex("\(machine)|\(thumb)|\(side)")
+    }
+
     func image(thumb: String, side: Int, server: PlexServer) async -> UIImage? {
-        // The file name is a hash of server + picture + size; no token in it.
-        let key = Format.fnv1a64Hex("\(server.machine)|\(thumb)|\(side)")
+        let key = CoverStore.key(machine: server.machine, thumb: thumb, side: side)
         if let found = memory.object(forKey: key as NSString) {
             return found
         }
         let file = folder.appendingPathComponent(key + ".img")
         if let data = try? Data(contentsOf: file), let image = UIImage(data: data) {
             memory.setObject(image, forKey: key as NSString)
+            SpeedProbe.shared?.coverReads += 1
             return image
+        }
+        // A speed run never uses the network: count the cover that was not there.
+        if let probe = SpeedProbe.shared {
+            probe.coverMisses += 1
+            return nil
         }
         guard let request = PlexClient.coverRequest(server: server, thumb: thumb, side: side) else { return nil }
         guard let result = try? await URLSession.shared.data(for: request) else { return nil }
@@ -126,7 +136,8 @@ struct CoverView: View {
         }
         // No picture for this song: don't keep the previous song's one on screen.
         if thumb == nil { image = nil }
-        guard !model.isFake, let thumb = thumb, let server = model.server else { return }
+        // (A speed run reads its made-up covers the same way as real ones.)
+        guard !model.isFake || SpeedProbe.isOn, let thumb = thumb, let server = model.server else { return }
         let loaded = await CoverStore.shared.image(thumb: thumb, side: pixels, server: server)
         // A load that was replaced by a newer one must not overwrite the newer cover.
         guard !Task.isCancelled else { return }

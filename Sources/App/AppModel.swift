@@ -24,7 +24,9 @@ final class AppModel: ObservableObject {
     let isFake: Bool
     // True with -FakeLongLyrics (UI tests only): the demo lyrics get 60 long lines, one every 1 s.
     let fakeLongLyrics: Bool
-    private let cache = LibraryCache(folder: LibraryCache.defaultFolder())
+    private let cache: LibraryCache
+    // True for a speed measurement (-FakePlex with -SpeedRun): the big saved library, see SpeedProbe.
+    private let isSpeedRun: Bool
     private let client = PlexClient(clientID: AppModel.clientID())
     // Finds song lyrics (a built-in fake one with -FakePlex, so tests never use the network).
     lazy var lyrics: LyricsProviding = {
@@ -81,14 +83,21 @@ final class AppModel: ObservableObject {
         isFake = arguments.contains("-FakePlex")
         fakeLongLyrics = arguments.contains("-FakeLongLyrics")
         isFakeSignIn = arguments.contains("-FakeSignIn")
+        isSpeedRun = isFake && arguments.contains("-SpeedRun")
+        cache = LibraryCache(folder: isSpeedRun ? SpeedProbe.folder : LibraryCache.defaultFolder())
         if isFakeSignIn {
             pinCode = "fake7k2m9q4x8w3n5r6t1y0zab"
             authURL = client.authURL(code: "fake-code")
             showCodeHint = true
             phase = .signedOut
         } else if isFake {
-            index = LibraryIndex(library: FakeLibrary.make(shortSongs: arguments.contains("-FakeShortSongs"),
-                                                              quietEdges: arguments.contains("-FakeQuietEdges")))
+            if isSpeedRun {
+                // Read and sorted right here, as a real launch does with its saved library.
+                index = LibraryIndex(library: cache.loadLibrary() ?? .empty)
+            } else {
+                index = LibraryIndex(library: FakeLibrary.make(shortSongs: arguments.contains("-FakeShortSongs"),
+                                                                  quietEdges: arguments.contains("-FakeQuietEdges")))
+            }
             server = FakeLibrary.server
             phase = .ready
             Log.shared.write("fake library loaded")
@@ -413,15 +422,21 @@ final class AppModel: ObservableObject {
                 guard let self = self, self.index.tracks.isEmpty else { return }
                 self.message = "Loading songs: \(done) of \(total)"
             }
-            index = LibraryIndex(library: library)
-            LibraryChangeHook.libraryChanged(index)
-            try? cache.saveLibrary(library)
+            adopt(library)
             message = nil
             Log.shared.write("library loaded: \(library.tracks.count) songs, \(library.playlists.count) playlists")
         } catch {
             message = "Could not refresh the library: \(error.localizedDescription)"
             Log.shared.write("library refresh failed: \(error.localizedDescription)")
         }
+    }
+
+    // Shows a freshly loaded library and saves it (the speed measurement times exactly this).
+    func adopt(_ library: MusicLibrary) {
+        index = LibraryIndex(library: library)
+        // A speed run is demo mode, which never puts its made-up music into Spotlight.
+        if !isSpeedRun { LibraryChangeHook.libraryChanged(index) }
+        try? cache.saveLibrary(library)
     }
 
     // Asks plex.tv which address of the server answers best now, and switches to it.
