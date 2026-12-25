@@ -17,6 +17,11 @@ on:
         description: "Compile only (app and tests), no test run, no IPA"
         type: boolean
         default: false
+      config:
+        description: "Build settings for the test build (Release for speed measurements)"
+        type: choice
+        options: [Debug, Release]
+        default: Debug
       only:
         description: "Only run these test classes (comma separated, e.g. BlendHandoverSimTests; UI tests as GufyPlayerUITests/IntegrationUITests); empty runs all"
         type: string
@@ -48,7 +53,13 @@ jobs:
         run: |
           mkdir -p build
           set -o pipefail
+          # Release needs testability, or the unit tests cannot see inside the app.
+          EXTRA=""
+          if [ "${{ inputs.config }}" = "Release" ]; then
+            EXTRA="-configuration Release ENABLE_TESTABILITY=YES ONLY_ACTIVE_ARCH=YES"
+          fi
           xcodebuild build-for-testing \
+            $EXTRA \
             -project GufyPlayer.xcodeproj \
             -scheme GufyPlayer \
             -destination "platform=iOS Simulator,id=$SIM_UDID" \
@@ -84,6 +95,9 @@ jobs:
       fail-fast: false
       matrix:
         shard: [0, 1, 2, 3]
+    env:
+      # The folder name of the built app (push runs have no inputs).
+      CONFIG: ${{ inputs.config || 'Debug' }}
     steps:
       - name: Check out code
         uses: actions/checkout@v4
@@ -107,7 +121,7 @@ jobs:
 
       - name: Boot and warm up the simulator
         timeout-minutes: 10
-        run: bash Config/ci/warm_sim.sh "$SIM_UDID" build/DD/Build/Products/Debug-iphonesimulator/GufyPlayer.app
+        run: bash Config/ci/warm_sim.sh "$SIM_UDID" build/DD/Build/Products/$CONFIG-iphonesimulator/GufyPlayer.app
 
       - name: Run tests (shard ${{ matrix.shard }} of 4)
         run: |
@@ -149,7 +163,7 @@ jobs:
           if [ $STATUS -ne 0 ] && [ -n "$RETRY" ]; then
             echo "Retrying timed-out tests:"; echo "$RETRY"
             xcrun simctl shutdown "$SIM_UDID" || true
-            bash Config/ci/warm_sim.sh "$SIM_UDID" build/DD/Build/Products/Debug-iphonesimulator/GufyPlayer.app
+            bash Config/ci/warm_sim.sh "$SIM_UDID" build/DD/Build/Products/$CONFIG-iphonesimulator/GufyPlayer.app
             # Two goes: after the restart the test runner sometimes dies before any test starts
             # ("crashed while preparing to run tests", runs 48913161119 and 48918293074).
             for GO in 1 2; do
