@@ -63,7 +63,7 @@ enum MomentPlayback {
     }
 
     static func thumb(of moment: Moment, model: AppModel) -> String? {
-        model.index.albums.first(where: { $0.id == moment.albumKey })?.thumb ?? track(of: moment, model: model)?.thumb
+        model.index.album(id: moment.albumKey)?.thumb ?? track(of: moment, model: model)?.thumb
     }
 
     // Plays the song, jumping to where the moment starts.

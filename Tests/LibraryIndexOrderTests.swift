@@ -141,6 +141,8 @@ final class LibraryIndexOrderTests: XCTestCase {
 
     func testOtherPlaylistsKeepTheSongs() {
         let index = LibraryIndex(library: SpeedLibrary.make(albums: 5))
+        for album in index.albums { XCTAssertEqual(index.album(id: album.id), album) }
+        XCTAssertNil(index.album(id: "no such album"))
         let list = Playlist(key: "new", title: "New", tracks: [], itemIDs: [])
         let other = index.with(playlists: [list])
         XCTAssertEqual(other.playlists, [list])

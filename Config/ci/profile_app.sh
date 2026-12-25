@@ -12,6 +12,15 @@ sleep 90   # writes the made-up library and covers
 for S in "$@"; do
   xcrun simctl terminate "$SIM" $ID 2>/dev/null
   sleep 3
+  # Scrolling: record in the middle of it, not the launch (three runs of 10 to 30 s follow the launch).
+  case "$S" in scroll-*)
+    xcrun simctl launch "$SIM" $ID -FakePlex -ResetLook -SpeedRun "$S"
+    sleep 12
+    sudo sample GufyPlayer 12 2 -mayDie -file "$OUT/$S.txt" > /dev/null 2>&1
+    sudo chmod a+r "$OUT/$S.txt" 2>/dev/null
+    ls -l "$OUT/$S.txt"
+    continue ;;
+  esac
   # -wait: starts with the process, so the launch itself is recorded too
   sudo sample GufyPlayer 25 2 -wait -mayDie -file "$OUT/$S.txt" > /dev/null 2>&1 &
   WATCH=$!

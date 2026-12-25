@@ -43,6 +43,7 @@ struct LibraryIndex: Sendable {
     // Screens use it to remember what they worked out from them.
     let songsID = UUID()
     private let place: [String: Int]    // Track.key -> its place in `tracks` (the first one when a key repeats)
+    private let albumPlace: [String: Int]   // Album.id -> its place in `albums`
 
     var tracks: [Track] { library.tracks }
     var playlists: [Playlist] { library.playlists }
@@ -62,6 +63,7 @@ struct LibraryIndex: Sendable {
             .map { (title: LibraryIndex.fold($0.title), artist: LibraryIndex.fold($0.artist), album: $0) }
             .sorted { a, b in a.title != b.title ? a.title < b.title : a.artist < b.artist }
             .map { $0.album }
+        albumPlace = Dictionary(albums.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
         artists = LibraryIndex.groupArtists(grouped)
         recentlyAdded = Array(grouped.sorted { $0.addedAt > $1.addedAt }.prefix(20))
     }
@@ -75,6 +77,9 @@ struct LibraryIndex: Sendable {
 
     // One song by its key.
     func track(key: String) -> Track? { place[key].map { library.tracks[$0] } }
+
+    // One album by its id. (Asked once per album cell on screen, so it must not search the list.)
+    func album(id: String) -> Album? { albumPlace[id].map { albums[$0] } }
 
     // The songs with these keys, in this order; keys that are not in the library are left out.
     func tracks(keys: [String]) -> [Track] { keys.compactMap { track(key: $0) } }

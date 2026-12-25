@@ -46,7 +46,7 @@ private struct PinMenu: ViewModifier {
         content.sheet(item: $sharing) { AlbumShareSheet(album: $0) }
         .contextMenu {
             // Albums can also be shared (a picture plus a link that opens it in Gufy).
-            if kind == .album, let album = model.index.albums.first(where: { $0.id == itemID }) {
+            if kind == .album, let album = model.index.album(id: itemID) {
                 Button(action: { sharing = album }) {
                     Label("Share", systemImage: "square.and.arrow.up")
                 }

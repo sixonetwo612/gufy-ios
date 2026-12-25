@@ -474,7 +474,7 @@ struct PageDestination: View {
     var body: some View {
         switch route {
         case .album(let id):
-            if let album = model.index.albums.first(where: { $0.id == id }) { AlbumView(album: album) }
+            if let album = model.index.album(id: id) { AlbumView(album: album) }
         case .artist(let name):
             if let artist = model.index.artists.first(where: { $0.name == name }) { ArtistView(artist: artist) }
         case .playlist(let key):

@@ -471,7 +471,7 @@ private struct PinnedShelf: View {
     private func tile(_ item: PinnedItem) -> some View {
         switch item.kind {
         case .album:
-            if let album = model.index.albums.first(where: { $0.id == item.itemID }) {
+            if let album = model.index.album(id: item.itemID) {
                 NavigationLink {
                     AlbumView(album: album)
                 } label: {

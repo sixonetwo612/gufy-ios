@@ -65,7 +65,7 @@ final class MomentsModel: ObservableObject {
 
     // The cover picture of a moment's song: saved with a download first, else from the server.
     static func coverImage(for moment: Moment, model: AppModel) async -> UIImage? {
-        let thumb = model.index.albums.first(where: { $0.id == moment.albumKey })?.thumb
+        let thumb = model.index.album(id: moment.albumKey)?.thumb
             ?? model.index.tracks.first(where: { $0.key == moment.trackKey })?.thumb
         guard let thumb = thumb else { return nil }
         if let saved = DownloadStore.shared.coverFile(thumb: thumb),

@@ -61,7 +61,7 @@ struct AddAlbumToQueueIntent: AudioPlaybackIntent {
 
     @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
         let (app, player) = try models()
-        guard let found = app.index.albums.first(where: { $0.id == album.id }), !found.tracks.isEmpty else {
+        guard let found = app.index.album(id: album.id), !found.tracks.isEmpty else {
             throw IntegrationIntentError.notFound
         }
         if place == .next { player.playNext(found.tracks) } else { player.playLast(found.tracks) }

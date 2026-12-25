@@ -100,7 +100,7 @@ struct DownloadsView: View {
     private func destination(_ group: DownloadGroup) -> AnyView? {
         switch group.kind {
         case .album:
-            if let album = model.index.albums.first(where: { $0.id == group.key }) {
+            if let album = model.index.album(id: group.key) {
                 return AnyView(AlbumView(album: album))
             }
         case .playlist:
