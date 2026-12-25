@@ -101,4 +101,60 @@ final class GufySongClientTests: XCTestCase {
             XCTAssertEqual(error as? GufyError, .notAllowed)
         }
     }
+
+    // ---- stem masks ----
+
+    func testMasksAskForTheWholeSongWithFromAndTo() async throws {
+        stub { _ in (200, "GMB1") }
+        let data = try await makeClient().masks(hash: "abc123", rate: 48000)
+        XCTAssertEqual(data, Data("GMB1".utf8))
+        XCTAssertEqual(calls().map { $0.url?.absoluteString },
+                       [home + "/api/analysis/abc123/masks/48000?from=0&to=4294967295"])
+        XCTAssertEqual(calls().first?.httpMethod, "GET")
+    }
+
+    func testTheFakeServerRefusesMasksWithoutFromAndTo() {
+        func refuses(_ tail: String) -> Bool {
+            StubURLProtocol.realServerRefuses(URLRequest(url: URL(string: home + "/api/analysis/abc/" + tail)!))
+        }
+        XCTAssertTrue(refuses("masks/48000"))
+        XCTAssertTrue(refuses("masks/48000?from=0"))
+        XCTAssertTrue(refuses("masks/48000?from=0&to=4294967296"))
+        XCTAssertFalse(refuses("masks/48000?from=0&to=4294967295"))
+        XCTAssertFalse(refuses("map"))
+    }
+
+    func testSongMasksFallBackToThe48kOnes() async throws {
+        stub { $0.url?.path.hasSuffix("/48000") == true ? (200, "GMB1") : (404, "") }
+        let data = try await makeClient().songMasks(hash: "abc123", rate: 44100)
+        XCTAssertEqual(data, Data("GMB1".utf8))
+        XCTAssertEqual(calls().compactMap { $0.url?.lastPathComponent }, ["44100", "48000"])
+    }
+
+    private func masksError(_ status: Int) async -> Error? {
+        stub { _ in (status, "") }
+        do {
+            _ = try await makeClient().songMasks(hash: "abc123", rate: 44100)
+            return nil
+        } catch {
+            return error
+        }
+    }
+
+    func testMasksTroubleInWords() async throws {
+        let cases: [(Int, String, MaskPace.Outcome, Int)] = [
+            (400, "Your Gufy server refused the request", .refused, 1),
+            (403, "Your Gufy account can't use song analysis", .answered, 1),
+            (404, "Your Gufy server hasn't analysed this song yet", .answered, 2),
+            (429, "Your Gufy server is too busy. Try again in a minute", .busy, 1),
+            (500, "Your Gufy server had a problem. Try again later", .trouble, 1),
+        ]
+        for (status, words, outcome, requests) in cases {
+            let failure = await masksError(status)
+            let error = try XCTUnwrap(failure)
+            XCTAssertEqual(SongPartsTrouble.words(for: error), words)
+            XCTAssertEqual(MaskPace.outcome(of: error), outcome)
+            XCTAssertEqual(calls().count, requests, "requests after \(status)")
+        }
+    }
 }

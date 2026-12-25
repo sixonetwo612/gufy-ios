@@ -54,7 +54,15 @@ final class KaraokeModel: ObservableObject {
     private var voiceRate = 0
     private var voiceLag: Int?
     private var voiceIdentity: String?      // the song the buffer belongs to
-    private var loadedFor: String?          // the song the last pipeline run was started for
+    private var loadedFor: String?          // the song and file the last pipeline run was started for
+    // The file that plays when it is not the song's own: a blend or a gapless join with the song after it, and how
+    // its time relates to the song's.
+    private var playing: PlayingFile?
+    struct PlayingFile: Sendable {
+        let url: URL
+        let offset: Double       // song time = file time + this
+        let notBefore: Double    // file time from which the song plays alone
+    }
     private var fits = true                 // false when the tap's rate/format does not match the voice
 
     // The item playing now (PlayerModel's number), and what the taps told us about each item.
@@ -98,19 +106,26 @@ final class KaraokeModel: ObservableObject {
     // `token` is the playing item's number (nil: nothing plays). `offset`: the song's own time minus the
     // item's time (AutoMix blend items start earlier than the song). `notBefore`: item time before which the
     // item is not the song yet (the blend part, two songs), 0 for a normal item.
-    func itemChanged(token: Int?, offset: Double, notBefore: Double) {
+    // `playing`: the file of such a blend item, nil when the song's own file plays.
+    func itemChanged(token: Int?, offset: Double, notBefore: Double, playing url: URL? = nil) {
         currentToken = token
         VoiceShared.shared.setItem(token: token ?? 0, offsetSeconds: offset, notBeforeSeconds: notBefore)
         if isFake { return }
         let identity = token == nil ? nil : player?.currentSong?.identity
-        if identity != loadedFor {
-            // Another song: its voice is not this one's.
+        playing = url.map { PlayingFile(url: $0, offset: offset, notBefore: notBefore) }
+        let key = loadKey(identity)
+        if key != loadedFor {
+            // Another song: its voice is not this one's. (The same song from another file is lined up again.)
             cancelWork()
             dropVoice()
-            loadedFor = identity
+            loadedFor = key
             if wanted && token != nil { start() }
         }
         evaluateFit()
+    }
+
+    private func loadKey(_ identity: String?) -> String? {
+        identity.map { $0 + "|" + (playing?.url.lastPathComponent ?? "") }
     }
 
     // A tap told us the rate it processes this item at (called on the main thread from its prepare step).
@@ -220,7 +235,7 @@ final class KaraokeModel: ObservableObject {
             song = player?.currentSong
         }
         guard let song = song else { return }
-        loadedFor = song.identity
+        loadedFor = loadKey(song.identity)
         if song.duration > KaraokeModel.longestSong {
             status = "Too long for karaoke."
             return
@@ -264,8 +279,8 @@ final class KaraokeModel: ObservableObject {
                 if live(gen) { status = "Your Gufy account can't use song analysis." }
                 return
             } catch {
-                if live(gen) { status = "Couldn't get the voice. Try again later." }
-                Log.shared.write("karaoke voice fetch failed")
+                if live(gen) { status = SongPartsTrouble.words(for: error) + "." }
+                Log.shared.write("karaoke voice fetch failed: \(SongPartsTrouble.words(for: error))")
                 return
             }
             guard live(gen) else { return }
@@ -277,7 +292,7 @@ final class KaraokeModel: ObservableObject {
                 return
             case .notYet:
                 if attempt >= KaraokeModel.retryDelays.count {
-                    status = "Try again later."
+                    status = "Your Gufy server is still separating the voice. Try again later."
                     return
                 }
                 status = "Your Gufy server is separating the voice…"
@@ -323,7 +338,7 @@ final class KaraokeModel: ObservableObject {
             if live(gen) { status = "Your Gufy account can't use song analysis." }
             return false
         } catch {
-            if live(gen) { status = "Couldn't get the voice. Try again later." }
+            if live(gen) { status = SongPartsTrouble.words(for: error) + "." }
             return false
         }
     }
@@ -369,7 +384,7 @@ final class KaraokeModel: ObservableObject {
             voice.buffer.deallocate()
             return
         }
-        let result = await findLag(voice.file, song: song)
+        let result = await findLag(voice.file, song: song, playing: playing)
         guard live(gen) else {
             voice.buffer.deallocate()
             return
@@ -400,15 +415,28 @@ final class KaraokeModel: ObservableObject {
     }
 
     // Finds where the voice sits against the song as this phone decodes it: a stretch where the voice
-    // sings is read from the song file and matched (VoiceLineUp). Up to 3 stretches are tried.
-    private func findLag(_ file: VoiceFile, song: BlendSong) async -> LineUp {
+    // sings is read from the song file and matched (VoiceLineUp). Up to 3 stretches decide together.
+    // After a blend or a gapless join the joined file is read instead: that is what the taps hear.
+    private func findLag(_ file: VoiceFile, song: BlendSong, playing: PlayingFile?) async -> LineUp {
+        if let playing {
+            let shift = Int((playing.offset * Double(file.rate)).rounded())
+            let alone = Int(((playing.notBefore + playing.offset) * Double(file.rate)).rounded())
+            if case .lag(let lag) = await findLag(file, in: playing.url, shift: shift, from: alone) { return .lag(lag) }
+            Log.shared.write("karaoke lineup on the joined file failed, using the song's file")
+        }
+        return await findLag(file, in: song.file, shift: 0, from: 0)
+    }
+
+    // `shift`: song frame = file frame + shift. `from`: the first song frame that may be used.
+    private func findLag(_ file: VoiceFile, in url: URL, shift: Int, from: Int) async -> LineUp {
         let window = VoiceLineUp.window
         let maxLag = VoiceLineUp.maxLag
         let rate = file.rate
         var start = Int(Double(file.frames) * 0.3)
-        start = max(maxLag, min(start, file.frames - window - maxLag))
+        start = max(maxLag, min(start, file.frames - window - maxLag), from)
         let step = 3 * rate
         var sang = 0
+        var matches: [VoiceLineUp.Match] = []
         var k = 0
         while k < 10 && sang < 3 {
             let s = start + k * step
@@ -420,10 +448,15 @@ final class KaraokeModel: ObservableObject {
             if voiceFrames.count != window + 2 * maxLag { continue }
             if !VoiceLineUp.isSinging(Array(voiceFrames[maxLag ..< maxLag + window])) { continue }
             sang += 1
-            guard let piece = await SongReader.mono(file: song.file, start: s, frames: window) else { continue }
+            guard let piece = await SongReader.mono(file: url, start: s - shift, frames: window) else { continue }
             if piece.rate != rate { return .wrongRate }
-            if let lag = VoiceLineUp.lag(song: piece.samples, voice: voiceFrames) { return .lag(lag) }
+            let match = await Task.detached(priority: .utility) {
+                VoiceLineUp.match(song: piece.samples, voice: voiceFrames)
+            }.value
+            if let match { matches.append(match) }
         }
-        return .none
+        // All together first; if one odd stretch spoils that, the first stretch that fits by itself.
+        let lag = VoiceLineUp.lag(of: matches) ?? matches.compactMap { VoiceLineUp.lag(of: [$0]) }.first
+        return lag.map { LineUp.lag($0) } ?? LineUp.none
     }
 }

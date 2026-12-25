@@ -275,6 +275,21 @@ final class TrackerStore: ObservableObject {
         }
     }
 
+    // Fills in every tracker's era tab from the copy saved on the phone; no network. For pages that only want to
+    // read what is already there (the Case booklet). Tabs already in memory are left alone.
+    func loadSavedEras() async {
+        if isFake { return }
+        for source in sources {
+            let sheet = source.sheetID, gid = source.eraGid
+            let key = TrackerHelp.key(sheet, gid)
+            guard tabEras[key] == nil, let saved = await TrackerStore.readSaved(sheet: sheet, gid: gid),
+                  tabEras[key] == nil else { continue }   // a full read may have finished meanwhile
+            tabEras[key] = saved.eras
+            readAt[key] = saved.readAt
+            if let pictures = saved.images { images[key] = pictures }
+        }
+    }
+
     // MARK: news
 
     func feed(for source: TrackerSource) -> TrackerNewsFeed {

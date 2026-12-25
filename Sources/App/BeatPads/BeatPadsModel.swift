@@ -105,7 +105,8 @@ final class BeatPadsModel: ObservableObject {
         if !karaoke.isSignedIn() { return "Sign in to your server" }
         let status = karaoke.status ?? ""
         let hard = ["Karaoke needs", "Too long", "Your Gufy account", "Your Gufy server doesn't",
-                    "This song's voice doesn't fit", "Couldn't"]
+                    "This song's voice doesn't fit", "Couldn't", "Can't reach", "Your Gufy server refused",
+                    "Your Gufy server is too busy", "Your Gufy server had a problem"]
         if hard.contains(where: { status.hasPrefix($0) }) { return "Voice not ready" }
         return nil
     }

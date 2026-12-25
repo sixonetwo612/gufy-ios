@@ -24,6 +24,54 @@ struct MaskKeepGate: Equatable {
     var isOpen: Bool { settingOn && signedIn && !paused && !lowData && !notAllowed }
 }
 
+// When the next song's masks may be asked for. The server takes 20 requests a second from a phone and the rest of
+// the app needs them too, so this goes slowly, backs off when told to, and gives up on a refusal.
+struct MaskPace: Equatable {
+    enum Outcome: Equatable {
+        case answered   // the server gave the masks, or said it has none for this song
+        case busy       // 429
+        case trouble    // no connection, or the server had a problem
+        case refused    // 400: it does not understand this app's request, and asking again will not help
+    }
+
+    static let gap: TimeInterval = 2             // between two songs
+    static let firstRest: TimeInterval = 60      // after "busy" or trouble; doubles each time in a row
+    static let longestRest: TimeInterval = 1800
+
+    private(set) var notBefore = Date.distantPast
+    private(set) var stopped = false             // for the rest of this app run
+    private var badInARow = 0
+
+    mutating func finished(_ outcome: Outcome, now: Date) {
+        switch outcome {
+        case .answered:
+            badInARow = 0
+            notBefore = now.addingTimeInterval(MaskPace.gap)
+        case .busy, .trouble:
+            let rest = MaskPace.firstRest * pow(2, Double(min(badInARow, 10)))
+            badInARow += 1
+            notBefore = now.addingTimeInterval(min(rest, MaskPace.longestRest))
+        case .refused:
+            stopped = true
+        }
+    }
+
+    // Seconds until the next request may go (0 = now), or nil when there must be none.
+    func wait(now: Date) -> TimeInterval? {
+        stopped ? nil : max(0, notBefore.timeIntervalSince(now))
+    }
+
+    // What a failed request means for the pace.
+    static func outcome(of error: Error) -> Outcome {
+        switch error {
+        case MasksFetchError.notReady, MasksFetchError.notAllowed, GufyError.notAllowed: return .answered
+        case GufyError.tooManyTries: return .busy
+        case GufyError.invalid: return .refused
+        default: return .trouble
+        }
+    }
+}
+
 enum DownloadMaskPlan {
     // How long a "not ready" note counts.
     static let notReadyLifetime: TimeInterval = 24 * 3600

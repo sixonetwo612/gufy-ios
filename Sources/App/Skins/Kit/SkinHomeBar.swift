@@ -28,8 +28,9 @@ struct SkinHomeTabRow: View {
                       action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 1) {
-                Image(systemName: icon).font(.system(size: 18))
-                Text(title).font(font)
+                // same height for every symbol, so the three labels sit on one line
+                Image(systemName: icon).font(.system(size: 18)).frame(height: 24)
+                Text(title).font(font).lineLimit(1).minimumScaleFactor(0.7)
             }
             .foregroundStyle(selected ? on : off)
             .frame(maxWidth: itemWidth == nil ? .infinity : nil)

@@ -1,3 +1,4 @@
+import Accelerate
 import Foundation
 
 // A song's voice as the Gufy server keeps it (`vocals.gvox`, made by the server's
@@ -231,55 +232,72 @@ struct VoiceFile {
 // The same rule as the desktop's `line_up` (secret_player src/karaoke_stem.rs).
 enum VoiceLineUp {
     static let window = 16_384          // frames compared
-    static let maxLag = 48              // how far either way the voice may sit
+    // How far either way the voice may sit. An MP3 without a Xing/LAME header is decoded 529 frames later by the
+    // server (ffmpeg) than by the phone, other MP3 cases reach 1105, and AAC's lead-in is 2112.
+    static let maxLag = 2400
     static let singingRMS: Float = 0.004 // a stretch needs this much voice (RMS of the mono voice) to be tried
+
+    // One stretch of the song against the voice, for every place (slot) the voice could sit.
+    struct Match: Sendable {
+        let removed: [Double]   // per slot: how much sound goes away when the voice is taken off the song there
+        let power: [Double]     // per slot: how much voice there is
+    }
 
     // `song`: n mono frames of the song starting at song frame S.
     // `voice`: n + 2 * maxLag mono frames of the voice starting at voice frame S - maxLag.
     // For each slot s in 0...2*maxLag: together = sum over i < n of song[i] * voice[i + s],
     // power = sum over i < n of voice[i + s]^2, removed = 2 * together - power.
-    // Takes the slot with the largest `removed` (the first one on a tie). Returns slot - maxLag when
-    // power > 0 and removed >= 0.6 * power at that slot, else nil.
+    // Nil when voice.count != song.count + 2 * maxLag or song is empty.
+    static func match(song: [Float], voice: [Float], maxLag: Int = VoiceLineUp.maxLag) -> Match? {
+        let n = song.count
+        if n == 0 || maxLag < 0 || voice.count != n + 2 * maxLag { return nil }
+        // In doubles, as a float sum over a whole stretch would lose the small differences between slots.
+        let s = vDSP.floatToDouble(song)
+        let v = vDSP.floatToDouble(voice)
+        var removed = [Double](repeating: 0, count: 2 * maxLag + 1)
+        var power = removed
+        s.withUnsafeBufferPointer { sp in
+            v.withUnsafeBufferPointer { vp in
+                guard let a = sp.baseAddress, let b = vp.baseAddress else { return }
+                for slot in 0...(2 * maxLag) {
+                    var together = 0.0
+                    var own = 0.0
+                    vDSP_dotprD(a, 1, b + slot, 1, &together, vDSP_Length(n))
+                    vDSP_svesqD(b + slot, 1, &own, vDSP_Length(n))
+                    removed[slot] = 2 * together - own
+                    power[slot] = own
+                }
+            }
+        }
+        return Match(removed: removed, power: power)
+    }
+
+    // The place that fits all the stretches together best: the slot with the largest summed `removed` (the first
+    // one on a tie). Returns slot - maxLag when its power > 0 and removed >= 0.6 * power, else nil.
+    // Several stretches matter because a held note looks almost the same one wave later; another note does not.
     // The answer `lag` means: the voice for song frame f is voice frame f + lag.
-    // Examples (maxLag 48):
+    static func lag(of matches: [Match]) -> Int? {
+        guard let slots = matches.first?.removed.count, slots % 2 == 1,
+              matches.allSatisfy({ $0.removed.count == slots && $0.power.count == slots }) else { return nil }
+        var best = 0
+        var bestRemoved = -Double.infinity
+        for slot in 0..<slots {
+            let removed = matches.reduce(0) { $0 + $1.removed[slot] }
+            if removed > bestRemoved { best = slot; bestRemoved = removed }
+        }
+        let power = matches.reduce(0) { $0 + $1.power[best] }
+        return power > 0 && bestRemoved >= 0.6 * power ? best - slots / 2 : nil
+    }
+
+    // The same for one stretch. Examples (maxLag 48):
     //   song == voice[48 ..< 48 + n]                   -> 0
     //   song[i] == voice[i + 48 + 5] for every i       -> 5
     //   song[i] == voice[i + 48 - 7] for every i       -> -7
     //   voice all zeros                                -> nil
     //   song all zeros, voice not                      -> nil (removed = -power < 0.6 * power)
-    //   song == 0.5 * voice[48 ..< 48 + n] + music where music is unrelated and quiet -> 0
-    // Returns nil when voice.count != song.count + 2 * maxLag or song is empty.
+    //   song == 0.5 * voice[48 ..< 48 + n] + music where music is unrelated and quiet -> nil
     static func lag(song: [Float], voice: [Float], maxLag: Int = VoiceLineUp.maxLag) -> Int? {
-        let n = song.count
-        if n == 0 || maxLag < 0 || voice.count != n + 2 * maxLag { return nil }
-        var bestSlot = -1
-        var bestRemoved = 0.0
-        var bestPower = 0.0
-        song.withUnsafeBufferPointer { s in
-            voice.withUnsafeBufferPointer { v in
-                for slot in 0...(2 * maxLag) {
-                    var together = 0.0
-                    var power = 0.0
-                    for i in 0..<n {
-                        let a = Double(s[i])
-                        let b = Double(v[i + slot])
-                        together += a * b
-                        power += b * b
-                    }
-                    let removed = 2.0 * together - power
-                    // Strictly larger only, so the first slot wins a tie.
-                    if bestSlot < 0 || removed > bestRemoved {
-                        bestSlot = slot
-                        bestRemoved = removed
-                        bestPower = power
-                    }
-                }
-            }
-        }
-        if bestSlot >= 0 && bestPower > 0 && bestRemoved >= 0.6 * bestPower {
-            return bestSlot - maxLag
-        }
-        return nil
+        match(song: song, voice: voice, maxLag: maxLag).flatMap { lag(of: [$0]) }
     }
 
     // True when the RMS of `voice` is at least `singingRMS`. Empty -> false.

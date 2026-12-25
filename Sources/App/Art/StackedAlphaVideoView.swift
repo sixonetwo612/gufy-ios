@@ -2,7 +2,8 @@ import SwiftUI
 import UIKit
 import AVFoundation
 import MetalKit
-import CoreImage
+import CoreVideo
+import Metal
 
 // A transparent art video (stacked alpha, see StackedAlpha). The player decodes the frames, a
 // display link draws each new frame through StackedAlpha into a see-through Metal view.
@@ -18,6 +19,7 @@ final class StackedAlphaUIView: MTKView {
     private var output: AVPlayerItemVideoOutput?
     private var link: CADisplayLink?
     private var commands: MTLCommandQueue?
+    private var renderer: StackedAlphaRenderer?
     private var noteTokens: [NSObjectProtocol] = []
     private var endObserver: NSObjectProtocol?
     private var started = false
@@ -30,13 +32,14 @@ final class StackedAlphaUIView: MTKView {
         isOpaque = false
         backgroundColor = .clear
         isUserInteractionEnabled = false
-        framebufferOnly = false           // Core Image writes into the drawable
+        framebufferOnly = true
         colorPixelFormat = .bgra8Unorm
         clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
         isPaused = true                   // we draw ourselves, only when a new frame came
         enableSetNeedsDisplay = false
         alpha = 0
         commands = device?.makeCommandQueue()
+        if let device { renderer = StackedAlphaRenderer(device: device, pixelFormat: colorPixelFormat) }
     }
 
     required init(coder: NSCoder) { fatalError("not used") }
@@ -46,7 +49,7 @@ final class StackedAlphaUIView: MTKView {
         started = true
         shownSize = CGSize(width: asset.w, height: asset.h)
         frameMs = max(10, asset.frameMs ?? 40)
-        guard commands != nil else { DispatchQueue.main.async { self.onFailed?() }; return }
+        guard commands != nil, renderer != nil else { DispatchQueue.main.async { self.onFailed?() }; return }
 
         let item = AVPlayerItem(url: url)
         let out = AVPlayerItemVideoOutput(pixelBufferAttributes: [
@@ -120,17 +123,17 @@ final class StackedAlphaUIView: MTKView {
 
     // Called by the display link: draw a frame if the video has a new one.
     fileprivate func tick() {
-        guard let out = output, let queue = commands else { return }
+        guard let out = output, let queue = commands, let renderer else { return }
         let time = out.itemTime(forHostTime: CACurrentMediaTime())
         guard out.hasNewPixelBuffer(forItemTime: time),
               let buffer = out.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) else { return }
-        guard let drawable = currentDrawable, let cmd = queue.makeCommandBuffer() else { return }
+        guard let drawable = currentDrawable, let cmd = queue.makeCommandBuffer(),
+              let frame = renderer.makeTexture(from: buffer) else { return }
 
-        let picture = StackedAlpha.composite(CIImage(cvPixelBuffer: buffer))
-        let target = CGSize(width: drawable.texture.width, height: drawable.texture.height)
-        let placed = Self.place(picture, in: target, fit: fit)
-        StackedAlpha.context.render(placed, to: drawable.texture, commandBuffer: cmd,
-                                    bounds: CGRect(origin: .zero, size: target), colorSpace: CGColorSpaceCreateDeviceRGB())
+        renderer.draw(source: frame.texture, shown: shownSize, into: drawable.texture,
+                      commandBuffer: cmd, fit: fit)
+        // Keep the video texture alive until the GPU is done with it.
+        cmd.addCompletedHandler { _ in _ = frame.keepAlive }
         cmd.present(drawable)
         cmd.commit()
         if !shownFirst {
@@ -138,27 +141,6 @@ final class StackedAlphaUIView: MTKView {
             UIView.animate(withDuration: 0.3) { self.alpha = 1 }
             onShowing?()
         }
-    }
-
-    // Scales the picture (keeping its aspect) into the target, centred, and flips it for Metal
-    // (Core Image's y goes up, a texture's y goes down). Never stretches.
-    static func place(_ picture: CIImage, in target: CGSize, fit: Bool) -> CIImage {
-        let e = picture.extent
-        guard e.width > 0, e.height > 0 else { return picture }
-        let sx = target.width / e.width
-        let sy = target.height / e.height
-        let s = fit ? min(sx, sy) : max(sx, sy)
-        let w = e.width * s, h = e.height * s
-        let tx = (target.width - w) / 2, ty = (target.height - h) / 2
-        let placed = picture
-            .transformed(by: CGAffineTransform(scaleX: s, y: s))
-            .transformed(by: CGAffineTransform(translationX: tx, y: ty))
-        // Over clear across the whole target, so letterbox bands are cleared every frame.
-        let clear = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: 0))
-            .cropped(to: CGRect(origin: .zero, size: target))
-        // Flip vertically inside the target.
-        return placed.composited(over: clear)
-            .transformed(by: CGAffineTransform(scaleX: 1, y: -1).translatedBy(x: 0, y: -target.height))
     }
 
     func stop() {
@@ -212,5 +194,69 @@ struct StackedAlphaVideoView: UIViewRepresentable {
 
     static func dismantleUIView(_ uiView: StackedAlphaUIView, coordinator: ()) {
         uiView.stop()
+    }
+}
+
+// Owns the Metal pieces for drawing stacked-alpha frames: the pipeline and the texture cache.
+final class StackedAlphaRenderer {
+    let device: MTLDevice
+    private let pipeline: MTLRenderPipelineState
+    private var cache: CVMetalTextureCache?
+
+    // A video frame as a texture; keepAlive must live until the command buffer completes.
+    struct Frame {
+        let texture: MTLTexture
+        let keepAlive: CVMetalTexture
+    }
+
+    init?(device: MTLDevice, pixelFormat: MTLPixelFormat) {
+        self.device = device
+        guard let library = try? device.makeDefaultLibrary(bundle: Bundle(for: StackedAlphaRenderer.self)),
+              let vertex = library.makeFunction(name: "stackedAlphaVertex"),
+              let fragment = library.makeFunction(name: "stackedAlphaFragment") else { return nil }
+        let desc = MTLRenderPipelineDescriptor()
+        desc.vertexFunction = vertex
+        desc.fragmentFunction = fragment
+        desc.colorAttachments[0].pixelFormat = pixelFormat       // blending stays off
+        guard let state = try? device.makeRenderPipelineState(descriptor: desc) else { return nil }
+        pipeline = state
+        var made: CVMetalTextureCache?
+        guard CVMetalTextureCacheCreate(nil, nil, device, nil, &made) == kCVReturnSuccess else { return nil }
+        cache = made
+    }
+
+    // Wraps a BGRA pixel buffer (the stacked frame, W x 2H) as a Metal texture without copying.
+    func makeTexture(from buffer: CVPixelBuffer) -> Frame? {
+        guard let cache else { return nil }
+        var cvTexture: CVMetalTexture?
+        let status = CVMetalTextureCacheCreateTextureFromImage(
+            nil, cache, buffer, nil, .bgra8Unorm,
+            CVPixelBufferGetWidth(buffer), CVPixelBufferGetHeight(buffer), 0, &cvTexture)
+        guard status == kCVReturnSuccess, let cvTexture, let texture = CVMetalTextureGetTexture(cvTexture) else { return nil }
+        return Frame(texture: texture, keepAlive: cvTexture)
+    }
+
+    // Draws the picture into the target, centred and never stretched. Letterbox bands are cleared.
+    // fit = whole picture visible; otherwise it fills the target and the overflow is cropped.
+    func draw(source: MTLTexture, shown: CGSize, into target: MTLTexture,
+              commandBuffer: MTLCommandBuffer, fit: Bool) {
+        let tw = Float(target.width), th = Float(target.height)
+        let w = Float(shown.width), h = Float(shown.height)
+        guard w > 0, h > 0, tw > 0, th > 0 else { return }
+        let s = fit ? min(tw / w, th / h) : max(tw / w, th / h)
+        let pw = w * s, ph = h * s
+        var map = SIMD4<Float>((tw - pw) / 2 / tw, (th - ph) / 2 / th, pw / tw, ph / th)
+
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = target
+        pass.colorAttachments[0].loadAction = .clear
+        pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+        pass.colorAttachments[0].storeAction = .store
+        guard let enc = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { return }
+        enc.setRenderPipelineState(pipeline)
+        enc.setFragmentTexture(source, index: 0)
+        enc.setFragmentBytes(&map, length: MemoryLayout<SIMD4<Float>>.size, index: 0)
+        enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+        enc.endEncoding()
     }
 }

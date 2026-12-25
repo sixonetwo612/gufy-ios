@@ -230,6 +230,12 @@ final class EqualizerTests: XCTestCase {
         XCTAssertLessThanOrEqual(largestJump(out[...]), steadyJump * 1.5)
     }
 
+    // The models below write to the app's one shared equalizer: leave it flat for the tests that follow.
+    override func tearDown() {
+        EQShared.shared.publish(filters: [], preampDB: 0)
+        super.tearDown()
+    }
+
     @MainActor
     private func freshModel(_ name: String = #function) -> (EqualizerModel, UserDefaults) {
         let defaults = UserDefaults(suiteName: "eq-test-\(name)")!

@@ -23,6 +23,17 @@ enum SkinModelFactory {
     }
 
     /// The era's title: the art's era title when it has a non-empty one, else the album title.
+    /// The tracker era named like the album, from the trackers' copies in memory (TrackerStore.loadSavedEras fills
+    /// them from disk), as facts for the looks; nil when no tracker has it. Same match as StoryModel.findEra.
+    @MainActor static func trackerFacts(albumTitle: String) -> EraFacts? {
+        let store = TrackerStore.shared
+        for source in store.sources {
+            let eras = store.eras(sheet: source.sheetID, gid: source.eraGid)
+            if let era = AlbumStory.matchEra(albumTitle: albumTitle, eras: eras) { return TrackerFacts.era(era) }
+        }
+        return nil
+    }
+
     static func eraTitle(album: String, art: ArtAlbum?) -> String {
         let named = art?.era?.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return named.isEmpty ? album : named
@@ -52,6 +63,32 @@ enum SkinModelFactory {
             parts.append((khz == khz.rounded() ? "\(Int(khz))" : String(format: "%.1f", khz)) + " kHz")
         }
         return parts.isEmpty ? nil : parts.joined(separator: " ")
+    }
+
+    /// A badge for the track's audio quality; nil for non-lossless formats.
+    static func qualityBadge(of track: Track) -> String? {
+        let format = (track.codec.isEmpty ? track.container : track.codec).lowercased()
+        let losslessFormats = ["flac", "alac", "wav", "aiff", "aif", "pcm"]
+        guard losslessFormats.contains(format) else { return nil }
+        if (track.bitDepth ?? 0) > 16 || (track.samplingRate ?? 0) > 48000 {
+            return "Hi-Res Lossless"
+        }
+        return "Lossless"
+    }
+
+    /// The position in a queue: "X of Y". Nil if the queue has fewer than 2 tracks or the index is out of range.
+    static func queuePosition(index: Int, count: Int) -> String? {
+        guard count >= 2, index >= 0, index < count else { return nil }
+        return "\(index + 1) of \(count)"
+    }
+
+    /// The track's position in the album: "Track X of Y" or "Track X" if total is unknown.
+    static func trackPosition(number: Int?, total: Int?) -> String? {
+        guard let n = number, n > 0 else { return nil }
+        if let m = total, m >= n {
+            return "Track \(n) of \(m)"
+        }
+        return "Track \(n)"
     }
 
     /// One song as a skin sees it. The credit line is the song's artist (the library has no producer data).
@@ -90,6 +127,33 @@ enum SkinModelFactory {
         }
     }
 
+    /// The albums around one album in Home's order (newestFirst), for Now Playing's ribbons: the next older ones
+    /// first, topped up with the next newer ones when there are too few. Returned farthest first, nearest last.
+    /// Examples with newest-first [A, B, C, D] and count 2: A -> [C, B]; B -> [D, C]; C -> [B, D]; D -> [B, C];
+    /// an unknown or nil id -> []; [A] alone -> [].
+    static func neighbourAlbums(of id: String?, in albums: [Album], count: Int = 2) -> [Album] {
+        let sorted = newestFirst(albums)
+        guard let at = sorted.firstIndex(where: { $0.id == id }) else { return [] }
+        let older = sorted[(at + 1)...].prefix(count)
+        let newer = sorted[..<at].reversed().prefix(count - older.count)
+        return (Array(older) + Array(newer)).reversed()
+    }
+
+    /// The booklet's covers, in page order (see SkinBooklet.covers). `art` is nil when "Your art" is off.
+    static func bookletCovers(art: ArtAlbum?, own: [URL]) -> [SkinBookletCover] {
+        var pages = [SkinBookletCover(id: "main", caption: "Cover", picture: .main)]
+        if let era = art?.era?.image {
+            pages.append(SkinBookletCover(id: "era", caption: "Era picture", picture: .art(era)))
+        }
+        for (i, alt) in (art?.altCovers ?? []).enumerated() {
+            pages.append(SkinBookletCover(id: "alt-\(i)", caption: "Alternate cover \(i + 1)", picture: .art(alt)))
+        }
+        for (i, url) in own.enumerated() {
+            pages.append(SkinBookletCover(id: "own-\(i)", caption: "Your picture \(i + 1)", picture: .file(url)))
+        }
+        return pages
+    }
+
     /// The id of the playing song when it is one of the album's songs.
     static func playingID(current: Track?, in album: Album) -> String? {
         guard let current = current, album.tracks.contains(where: { $0.key == current.key }) else { return nil }
@@ -110,10 +174,12 @@ struct WithNowPlayingModel<Content: View>: View {
     var openSwap: () -> Void = {}
     var openQueue: () -> Void = {}
     var openMore: () -> Void = {}
+    var openAlbum: (String) -> Void = { _ in }
     let content: (NowPlayingScreenModel) -> Content
 
     @EnvironmentObject private var player: PlayerModel
     @EnvironmentObject private var listening: ListeningModel
+    @EnvironmentObject private var library: AppModel
     @EnvironmentObject private var songInfo: SongInfoModel
     // Art arriving, or "Your art" switched, redraws the skin.
     @ObservedObject private var artStore = ArtStore.shared
@@ -121,8 +187,10 @@ struct WithNowPlayingModel<Content: View>: View {
 
     init(close: @escaping () -> Void = {}, openSwap: @escaping () -> Void = {},
          openQueue: @escaping () -> Void = {}, openMore: @escaping () -> Void = {},
+         openAlbum: @escaping (String) -> Void = { _ in },
          @ViewBuilder content: @escaping (NowPlayingScreenModel) -> Content) {
         self.close = close; self.openSwap = openSwap; self.openQueue = openQueue; self.openMore = openMore
+        self.openAlbum = openAlbum
         self.content = content
     }
 
@@ -144,6 +212,7 @@ struct WithNowPlayingModel<Content: View>: View {
         actions.openSwap = openSwap
         actions.openQueue = openQueue
         actions.openMore = openMore
+        actions.openAlbum = openAlbum
 
         guard let track = track else {
             return NowPlayingScreenModel(song: nil, era: .sample, isPlaying: false, isLiked: false, levels: nil,
@@ -158,7 +227,23 @@ struct WithNowPlayingModel<Content: View>: View {
                                         quality: SkinModelFactory.qualityLabel(of: track)),
             era: era, isPlaying: player.isPlaying, isLiked: listening.isLiked(track), levels: shapeLevels(),
             elapsed: { [player] in player.elapsed() }, duration: player.duration,
-            next: upcoming.map { SkinModelFactory.song(from: $0) }, actions: actions)
+            next: upcoming.map { SkinModelFactory.song(from: $0) }, actions: actions,
+            neighbours: { [library, artStore, artOn] in
+                let around = SkinModelFactory.neighbourAlbums(of: SkinModelFactory.albumID(of: track),
+                                                              in: library.index.albums)
+                return around.map { album in
+                    HomeEra(id: album.id,
+                            era: SkinModelFactory.era(album: album.title, artist: album.artist, thumb: album.thumb,
+                                                      art: artStore.album(album: album.title, artist: album.artist),
+                                                      artOn: artOn),
+                            songCount: album.tracks.count, year: album.year, isPlaying: false)
+                }
+            },
+            tracker: { SkinModelFactory.trackerFacts(albumTitle: track.album) },
+            prepareTracker: { await TrackerStore.shared.loadSavedEras() },
+            queuePosition: SkinModelFactory.queuePosition(index: player.queue.index, count: player.queue.items.count),
+            qualityBadge: SkinModelFactory.qualityBadge(of: track),
+            trackTotal: library.index.albums.first { $0.id == SkinModelFactory.albumID(of: track) }?.tracks.count)
     }
 
     // The song-shape numbers, read the same way the classic bar reads them.
@@ -207,7 +292,24 @@ struct WithAlbumModel<Content: View>: View {
             play: { [player] in player.play(tracks: tracks, from: $0) },
             playAll: { [player] in player.play(tracks: tracks, from: 0, shuffle: false) },
             shuffle: { [player] in player.playShuffled(tracks: tracks) },
-            back: back)
+            back: back,
+            booklet: { [album, artStore, artOn] in
+                let covers = AltCoverStore.shared
+                let era = StoryModel.findEra(album: album).era
+                let timeline = era?.timeline.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                return SkinBooklet(
+                    covers: SkinModelFactory.bookletCovers(
+                        art: artOn ? artStore.album(album: album.title, artist: album.artist) : nil,
+                        own: covers.names(for: album.id).map { covers.url(for: $0) }),
+                    story: BookletText.paragraphs(era?.story ?? ""),
+                    timeline: timeline.isEmpty ? nil : timeline,
+                    credits: BookletText.credits(tracks: album.tracks, albumArtist: album.artist,
+                                                 eraSongs: era?.songs ?? []))
+            },
+            prepareBooklet: { await TrackerStore.shared.loadSavedEras() },
+            tracker: { [album] in SkinModelFactory.trackerFacts(albumTitle: album.title) },
+            elapsed: { [player] in player.elapsed() },
+            playingDuration: player.currentTrack == nil ? 0 : player.duration)
     }
 }
 
@@ -219,6 +321,8 @@ struct SkinAlbumRoute<Classic: View>: View {
 
     @ObservedObject private var artStore = ArtStore.shared
     @AppStorage(ArtSettings.enabledKey) private var artOn = ArtSettings.enabledDefault
+    @Environment(\.dismiss) private var dismiss
+    @State private var chromeID = UUID()     // this page's claim on the app's chrome
 
     init(album: Album, back: (() -> Void)? = nil, @ViewBuilder classic: @escaping () -> Classic) {
         self.album = album; self.back = back; self.classic = classic
@@ -230,9 +334,14 @@ struct SkinAlbumRoute<Classic: View>: View {
         if skin == .classic {
             classic()
         } else {
-            WithAlbumModel(album: album, back: back) { SkinAlbumHost(skin: skin, model: $0) }
+            // the system back button is hidden, so there is always a back action
+            WithAlbumModel(album: album, back: back ?? { dismiss() }) { SkinAlbumHost(skin: skin, model: $0) }
                 .toolbar(.hidden, for: .navigationBar)
+                .toolbar(.hidden, for: .tabBar)
                 .navigationBarBackButtonHidden(true)
+                // leaving the page (pop, push, tab change, classic look) gives the app's chrome back
+                .onAppear { SkinChrome.shared.claim(chromeID) }
+                .onDisappear { SkinChrome.shared.release(chromeID) }
         }
     }
 }
@@ -283,7 +392,21 @@ struct WithHomeModel<Content: View>: View {
             artistName: SkinModelFactory.mainArtist(model.index.artists),
             openAlbum: openAlbum, openSearch: openSearch, openSettings: openSettings,
             playPause: { [player] in player.togglePlayPause() },
-            openNowPlaying: openNowPlaying, openLibrary: openLibrary)
+            openNowPlaying: openNowPlaying, openLibrary: openLibrary,
+            playEra: { [player, albums = model.index.albums] id in
+                guard let album = albums.first(where: { $0.id == id }), !album.tracks.isEmpty else { return }
+                player.play(tracks: album.tracks, from: 0, shuffle: false)
+            },
+            tracker: { [albums = model.index.albums] in
+                var facts: [String: EraFacts] = [:]
+                for album in albums {
+                    if let era = SkinModelFactory.trackerFacts(albumTitle: album.title) { facts[album.id] = era }
+                }
+                return facts
+            },
+            prepareTracker: { await TrackerStore.shared.loadSavedEras() },
+            elapsed: { [player] in player.elapsed() },
+            playingDuration: current == nil ? 0 : player.duration)
     }
 }
 

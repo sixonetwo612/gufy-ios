@@ -76,6 +76,35 @@ final class SkinModelFactoryTests: XCTestCase {
         XCTAssertNil(SkinModelFactory.qualityLabel(of: track("1")))
     }
 
+    func testQualityBadge() {
+        XCTAssertEqual(SkinModelFactory.qualityBadge(of: track("1", codec: "flac", bitDepth: 16, samplingRate: 44100)), "Lossless")
+        XCTAssertEqual(SkinModelFactory.qualityBadge(of: track("1", codec: "flac", bitDepth: 24, samplingRate: 96000)), "Hi-Res Lossless")
+        XCTAssertEqual(SkinModelFactory.qualityBadge(of: track("1", codec: "flac", bitDepth: 16, samplingRate: 88200)), "Hi-Res Lossless")
+        XCTAssertEqual(SkinModelFactory.qualityBadge(of: track("1", container: "flac")), "Lossless")
+        XCTAssertEqual(SkinModelFactory.qualityBadge(of: track("1", codec: "FLAC", bitDepth: 16, samplingRate: 48000)), "Lossless")
+        XCTAssertEqual(SkinModelFactory.qualityBadge(of: track("1", codec: "alac", container: "m4a", bitDepth: 24, samplingRate: 48000)), "Hi-Res Lossless")
+        XCTAssertNil(SkinModelFactory.qualityBadge(of: track("1", codec: "aac", container: "m4a")))
+        XCTAssertNil(SkinModelFactory.qualityBadge(of: track("1", codec: "mp3", samplingRate: 48000)))
+        XCTAssertNil(SkinModelFactory.qualityBadge(of: track("1")))
+    }
+
+    func testQueuePosition() {
+        XCTAssertEqual(SkinModelFactory.queuePosition(index: 2, count: 22), "3 of 22")
+        XCTAssertEqual(SkinModelFactory.queuePosition(index: 0, count: 2), "1 of 2")
+        XCTAssertNil(SkinModelFactory.queuePosition(index: 0, count: 1))
+        XCTAssertNil(SkinModelFactory.queuePosition(index: 0, count: 0))
+        XCTAssertNil(SkinModelFactory.queuePosition(index: 22, count: 22))
+        XCTAssertNil(SkinModelFactory.queuePosition(index: -1, count: 5))
+    }
+
+    func testTrackPosition() {
+        XCTAssertEqual(SkinModelFactory.trackPosition(number: 3, total: 21), "Track 3 of 21")
+        XCTAssertEqual(SkinModelFactory.trackPosition(number: 3, total: nil), "Track 3")
+        XCTAssertEqual(SkinModelFactory.trackPosition(number: 22, total: 21), "Track 22")
+        XCTAssertNil(SkinModelFactory.trackPosition(number: nil, total: 21))
+        XCTAssertNil(SkinModelFactory.trackPosition(number: 0, total: 21))
+    }
+
     func testAlbumFactsAddTheYear() {
         XCTAssertEqual(SkinModelFactory.albumFacts(songs: 21, totalSeconds: 3720, year: 2026),
                        ["21 songs, 1 hr 2 min", "Released 2026"])

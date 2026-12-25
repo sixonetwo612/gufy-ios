@@ -58,6 +58,31 @@ struct PlayQueue {
         return PlayQueue.start(tracks: tracks, from: start, shuffle: shuffle, smart: smart, using: &generator)
     }
 
+    // A shuffled queue that plays `tracks` in the order given: `order` holds indices into `tracks`. Places
+    // missing from `order` (or repeated) are dropped from it, and tracks it leaves out follow at the end, so
+    // every song plays. Turning shuffle off later goes back to the order of `tracks`.
+    static func start(tracks: [Track], order: [Int]) -> PlayQueue {
+        var queue = PlayQueue()
+        guard !tracks.isEmpty else { return queue }
+        var plain: [QueueItem] = []
+        for track in tracks {
+            plain.append(QueueItem(id: queue.nextID, track: track))
+            queue.nextID += 1
+        }
+        var used = Set<Int>()
+        var played: [QueueItem] = []
+        for place in order where plain.indices.contains(place) && !used.contains(place) {
+            used.insert(place)
+            played.append(plain[place])
+        }
+        for place in plain.indices where !used.contains(place) { played.append(plain[place]) }
+        queue.plainOrder = plain
+        queue.items = played
+        queue.index = 0
+        queue.isShuffled = true
+        return queue
+    }
+
     // A queue brought back from a saved copy (after the app was closed). Shuffled queues keep
     // their order; turning shuffle off later puts the songs back in the order they have now.
     static func restored(tracks: [Track], index: Int, shuffled: Bool, repeatMode: RepeatMode) -> PlayQueue {

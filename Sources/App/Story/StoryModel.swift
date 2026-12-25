@@ -101,7 +101,7 @@ final class StoryModel: ObservableObject {
     }
 
     // The tracker era with the album's name, and its picture, from the trackers already read.
-    private static func findEra(album: Album) -> (era: TrackerEra?, picture: String?) {
+    static func findEra(album: Album) -> (era: TrackerEra?, picture: String?) {
         let store = TrackerStore.shared
         for source in store.sources {
             let eras = store.eras(sheet: source.sheetID, gid: source.eraGid)

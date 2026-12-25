@@ -50,6 +50,8 @@ final class DownloadsModel: ObservableObject {
     private var motionTask: Task<Void, Never>? // the one moving cover being fetched now
     private var maskTried = Set<String>()      // songs whose masks were attempted in this app run
     private var maskTask: Task<Void, Never>?   // the one song's masks being fetched now
+    private var maskPace = MaskPace()          // when the next masks may be asked for
+    private var maskWait: Task<Void, Never>?   // sleeping until then (song downloads go on meanwhile)
     private var masksNotAllowed = false        // the Gufy server said 403 in this app run: stop asking
     private var fakeTask: Task<Void, Never>?
     private var autoKeepTask: Task<Void, Never>?   // the waiting (debounced) auto-keep refresh
@@ -490,32 +492,53 @@ final class DownloadsModel: ObservableObject {
         }
         guard let key = DownloadMaskPlan.nextJob(candidates: candidates, gate: gate,
                                                  state: { store.maskState(trackKey: $0) }, tried: maskTried) else { return }
+        guard let wait = maskPace.wait(now: Date()) else { return }
+        if wait > 0 {
+            guard maskWait == nil else { return }
+            maskWait = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                guard let self = self else { return }
+                self.maskWait = nil
+                self.kick()
+            }
+            return
+        }
         maskTried.insert(key)
         maskTask = Task { [weak self] in
-            await self?.keepMasks(trackKey: key, client: client, hashes: hashes, server: server)
+            let outcome = await self?.keepMasks(trackKey: key, client: client, hashes: hashes, server: server)
             guard let self = self else { return }
+            if let outcome = outcome {
+                self.maskPace.finished(outcome, now: Date())
+                // Busy is not this song's fault: it is asked for again after the rest time. After trouble the next song
+                // goes first, so one song the server chokes on cannot hold up all the others.
+                if outcome == .busy { self.maskTried.remove(key) }
+                if outcome != .answered { Log.shared.write("dl masks \(outcome)") }
+            }
             self.maskTask = nil
             self.kick()
         }
     }
 
     // Works out the song's rate and hash, fetches its masks and keeps them. Logs only the key, hash, rate and size.
-    private func keepMasks(trackKey key: String, client: GufyServerClient, hashes: HashBook, server: PlexServer) async {
-        guard let file = store.file(forTrack: key) else { return }
+    // Returns how the server took it, for the pace; nil when it was not asked.
+    private func keepMasks(trackKey key: String, client: GufyServerClient, hashes: HashBook,
+                           server: PlexServer) async -> MaskPace.Outcome? {
+        guard let file = store.file(forTrack: key) else { return nil }
         // The rate the stem mixer will ask for is the file's own.
         let sampleRate: Double? = await Task.detached(priority: .utility) {
             (try? AVAudioFile(forReading: file))?.fileFormat.sampleRate
         }.value
-        guard let rawRate = sampleRate else { return }   // unreadable file: try again next run
+        guard let rawRate = sampleRate else { return nil }   // unreadable file: try again next run
         let rate = Int(rawRate.rounded())
         guard StemRates.supported.contains(rate) else {
             skipMasks(key, reason: "rate")
-            return
+            return nil
         }
         // The same song name the player uses, so the remembered hash is found again later without the server.
         let track = app.index.tracks.first(where: { $0.key == key })
         var identity = key
         var lookup: ServerHashLookup?
+        let lookupTrouble = MaskLookupTrouble()
         if let track = track {
             if let original = PlaybackSource.make(server: server, track: track, variant: .original,
                                                   clientID: app.plexClientID) {
@@ -532,6 +555,7 @@ final class DownloadsModel: ObservableObject {
                     } catch GufyError.notAllowed {
                         return .unknown
                     } catch {
+                        lookupTrouble.note(MaskPace.outcome(of: error))
                         return .failed
                     }
                 })
@@ -540,32 +564,35 @@ final class DownloadsModel: ObservableObject {
         let hash = await hashes.hash(identity: identity, file: file, isOriginal: store.isOriginal(forTrack: key),
                                      server: lookup)
         guard let found = hash else {
+            // The server could not be asked: that says nothing about the song, so no day-long note.
+            if let outcome = lookupTrouble.outcome { return outcome }
             skipMasks(key, reason: "noHash")
-            return
+            return .answered
         }
         let data: Data
         do {
-            data = try await client.masks(hash: found, rate: rate)
+            data = try await client.songMasks(hash: found, rate: rate)
         } catch MasksFetchError.notReady {
             skipMasks(key, reason: "notReady")
-            return
+            return .answered
         } catch MasksFetchError.notAllowed {
             masksNotAllowed = true
             Log.shared.write("dl masks skipped track=\(key) reason=notAllowed")
-            return
+            return .answered
         } catch {
-            return   // network or server trouble: tried again after the next change
+            return MaskPace.outcome(of: error)
         }
         // Only a file that parses is kept.
-        let parsed = await Task.detached(priority: .utility) { (try? MaskFile(data: data)) != nil }.value
-        guard parsed else { return }
+        let parsed = await Task.detached(priority: .utility) { StemRates.masks(data, rate: rate) != nil }.value
+        guard parsed else { return .answered }
         let store = self.store
         let saved = await Task.detached(priority: .utility) {
             store.keepMask(trackKey: key, hash: found, rate: rate, data: data)
         }.value
-        guard saved else { return }
+        guard saved else { return .answered }
         revision += 1
         Log.shared.write("dl masks kept track=\(key) hash=\(found) rate=\(rate) bytes=\(data.count)")
+        return .answered
     }
 
     // Remembers "no masks for this song for now" and logs why.
@@ -610,5 +637,23 @@ final class DownloadsModel: ObservableObject {
     private func stopFake() {
         fakeTask?.cancel()
         fakeTask = nil
+    }
+}
+
+// What went wrong while asking the server for a song's hash (written on the asking task, read after it).
+private final class MaskLookupTrouble: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: MaskPace.Outcome?
+
+    var outcome: MaskPace.Outcome? {
+        lock.lock()
+        defer { lock.unlock() }
+        return value
+    }
+
+    func note(_ outcome: MaskPace.Outcome) {
+        lock.lock()
+        value = outcome
+        lock.unlock()
     }
 }

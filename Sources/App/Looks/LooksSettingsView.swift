@@ -7,6 +7,8 @@ struct LooksSettingsView: View {
     @AppStorage(NowPlayingSideways.key) private var sideways = true
     @AppStorage(ArtSettings.enabledKey) private var artOn = ArtSettings.enabledDefault
     @AppStorage(ArtSettings.cellularKey) private var artCellular = ArtSettings.cellularDefault
+    @EnvironmentObject private var model: AppModel
+    @ObservedObject private var artStore = ArtStore.shared
     @State private var icon = AppIconChoice.standard
     @State private var iconFailed = false
 
@@ -19,15 +21,23 @@ struct LooksSettingsView: View {
         let tint = Binding(get: { store.coverTint }, set: { store.setCoverTint($0) })
 
         let followEra = Binding(get: { store.skinFollowsEra }, set: { store.setSkinFollowsEra($0) })
+        let shuffle = Binding(get: { store.skinShuffle }, set: { store.setSkinShuffle($0) })
         let saver = Binding(get: { store.saver }, set: { store.setSaver($0) })
 
         List {
-            Section("Look") {
+            Section {
                 Toggle("Look follows the era", isOn: followEra)
                     .accessibilityIdentifier("skinFollowEraToggle")
+                eraLooksLink(store)
+                Toggle("Shuffle looks", isOn: shuffle)
+                    .accessibilityIdentifier("skinShuffleToggle")
                 WithNowPlayingModel { model in
                     LookSkinGrid(model: model, chosen: store.skin) { store.setSkin($0) }
                 }
+            } header: {
+                Text("Look")
+            } footer: {
+                Text("Shuffle picks a new look each time another album starts. Eras paired to a look keep it.")
             }
             .id("looks.skin")
 
@@ -111,6 +121,26 @@ struct LooksSettingsView: View {
         }
         .navigationTitle("Looks")
         .task { icon = AppIconSwitcher.current }
+    }
+
+    // "Looks per era": opens the pairing screen; shows how many of the library's eras are paired.
+    private func eraLooksLink(_ store: LookStore) -> some View {
+        let entries = EraLooksData.entries(albums: model.index.albums, artOn: artOn, byEra: store.skinByEra) {
+            artStore.album(album: $0.title, artist: $0.artist)
+        }
+        let summary = EraPairing.summary(pairedCount: entries.filter { $0.row.paired != nil }.count)
+        return NavigationLink {
+            EraLooksView()
+        } label: {
+            HStack {
+                Text("Looks per era")
+                Spacer()
+                Text(summary).foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(EraPairingIDs.link)
+        .accessibilityValue(summary)
     }
 
     // A small rounded square in the theme's ground colour, with a dot in its accent colour.

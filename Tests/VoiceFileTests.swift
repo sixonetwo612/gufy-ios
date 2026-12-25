@@ -282,6 +282,27 @@ final class VoiceFileTests: XCTestCase {
         XCTAssertNil(VoiceLineUp.lag(song: [], voice: [Float](repeating: 0.1, count: 2 * lag)))
     }
 
+    // An MP3 without a Xing/LAME header: the server's decode is 529 frames later than the phone's.
+    func testLineUpFindsAHeaderlessMP3() {
+        let n = 2000
+        let voice = voiceSignal(n)
+        let at = VoiceLineUp.maxLag + 529
+        XCTAssertEqual(VoiceLineUp.lag(song: Array(voice[at..<(at + n)]), voice: voice), 529)
+    }
+
+    // A held note fits nearly as well one wave later; a second note settles it.
+    func testLineUpOfSeveralStretchesSettlesAHeldNote() throws {
+        let n = 4000, lag = VoiceLineUp.maxLag
+        func stretch(wave: Double) throws -> VoiceLineUp.Match {
+            let voice = (0..<(n + 2 * lag)).map { Float(0.1 * sin(2 * Double.pi * Double($0) / wave)) }
+            return try XCTUnwrap(VoiceLineUp.match(song: Array(voice[(lag + 529)..<(lag + 529 + n)]), voice: voice))
+        }
+        let low = try stretch(wave: 300), high = try stretch(wave: 211)
+        XCTAssertGreaterThan(low.removed[lag + 829], 0.99 * low.power[lag + 829])   // one wave off fits too
+        XCTAssertEqual(VoiceLineUp.lag(of: [low, high]), 529)
+        XCTAssertNil(VoiceLineUp.lag(of: []))
+    }
+
     func testLineUpWithAnotherMaxLag() {
         let n = 500
         var state: UInt32 = 3

@@ -1,11 +1,14 @@
 import SwiftUI
 
 // Case: the album page. The open case with booklet pages behind it, logo, facts, Play and Shuffle, song list.
-// Not built: the "Booklet: 7 covers, the era story, credits" row (no booklet data in the model).
+// Between the header and Play: the "Booklet: 7 covers, the era story, credits" row, which opens the booklet sheet.
 struct CaseAlbumView: View {
     let model: AlbumScreenModel
     @Environment(\.skinThumbnail) private var thumbnail
     @Environment(\.saverLook) private var saverLook
+    // The booklet reads the tracker, so it is loaded once here, never in body.
+    @State private var booklet: SkinBooklet?
+    @State private var showBooklet = false
 
     var body: some View {
         let accent = CaseStyle.accent(model.era.tint)
@@ -19,6 +22,14 @@ struct CaseAlbumView: View {
                     header
                         .padding(.horizontal, 24)
                         .padding(.top, 12)
+                    if let line = booklet?.line {
+                        CaseBookletRow(line: line) {
+                            booklet = model.booklet()
+                            showBooklet = true
+                        }
+                        .padding(.horizontal, 24)
+                        .padding(.top, 12)
+                    }
                     buttons(accent: accent)
                         .padding(.horizontal, 24)
                         .padding(.top, 18)
@@ -60,6 +71,17 @@ struct CaseAlbumView: View {
             .ignoresSafeArea()
         }
         .allowsHitTesting(!thumbnail)
+        // art arrives late, so load again when it does
+        .task(id: "\(model.albumID)|\(model.era.art == nil)") {
+            guard !thumbnail else { return }  // a swap thumbnail has no use for it
+            booklet = model.booklet()
+            await model.prepareBooklet()      // the era story may still be on disk only
+            guard !Task.isCancelled else { return }
+            booklet = model.booklet()
+        }
+        .sheet(isPresented: $showBooklet) {
+            if let booklet { CaseBookletView(era: model.era, booklet: booklet) }
+        }
     }
 
     /// Facts on the left, the flat name logo on the right.
@@ -74,7 +96,8 @@ struct CaseAlbumView: View {
             }
             Spacer(minLength: 0)
             SkinArtView(era: model.era, slot: .logo, skin: CaseStyle.look, titleSize: 28)
-                .frame(maxWidth: 196, maxHeight: 110)
+                .frame(maxWidth: 196)
+                .frame(height: 90)
                 .accessibilityLabel(model.era.albumTitle)
         }
     }

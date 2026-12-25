@@ -8,14 +8,11 @@ enum ChainStyle {
     /// The cold veil over the blurred cover.
     static let veil = Color(red: 8 / 255, green: 20 / 255, blue: 36 / 255)
     /// The default accent (#a9cfe8) when the era has no known tint.
-    static let defaultAccent = Color(red: 0xa9 / 255, green: 0xcf / 255, blue: 0xe8 / 255)
+    static let defaultAccent = RGBColor(r: 0xa9 / 255, g: 0xcf / 255, b: 0xe8 / 255)
 
-    /// The accent: the era's tint lifted toward white so it reads on the dark ground.
+    /// The accent: the era's tint made bright and clear so it reads on the dark ground.
     static func accent(_ era: SkinEraArt) -> Color {
-        guard let t = era.tint else { return defaultAccent }
-        let lift = 0.55
-        func up(_ v: Double) -> Double { min(1, v * (1 - lift) + lift) }
-        return Color(red: up(t.r), green: up(t.g), blue: up(t.b))
+        Color(CoverColorMath.readableAccent(era.tint, fallback: defaultAccent))
     }
 
     static func font(_ size: CGFloat, _ weight: Font.Weight = .regular, relativeTo style: Font.TextStyle = .body) -> Font {
@@ -28,6 +25,8 @@ enum ChainStyle {
 struct ChainPendantArt: View {
     let era: SkinEraArt
     let height: CGFloat
+    /// Side of the cover that stands in for a missing pendant.
+    var coverSide: CGFloat? = nil
 
     var body: some View {
         let source = era.source(.pendant)
@@ -37,7 +36,7 @@ struct ChainPendantArt: View {
                 VStack(spacing: 0) {
                     Rectangle().fill(.white.opacity(0.4)).frame(width: 1, height: height * 0.28)
                     SkinArtView(era: era, slot: .pendant, contentMode: .fill)
-                        .frame(width: height * 0.56, height: height * 0.56)
+                        .frame(width: coverSide ?? height * 0.56, height: coverSide ?? height * 0.56)
                         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
                 .frame(maxWidth: .infinity, maxHeight: height, alignment: .top)
@@ -77,9 +76,10 @@ struct ChainSwing<Content: View>: View {
 
     var body: some View {
         content()
-            .rotationEffect(.degrees(angle), anchor: .top)
-            .animation(active ? .easeInOut(duration: sweep).repeatForever(autoreverses: true) : .easeOut(duration: 0.25),
-                       value: angle)
+            // The animation covers the rotation only, so a changing cover inside never gets the endless swing.
+            .animation(active ? .easeInOut(duration: sweep).repeatForever(autoreverses: true) : .easeOut(duration: 0.25)) {
+                $0.rotationEffect(.degrees(angle), anchor: .top)
+            }
             .fxMarker(.motion, active: active)
             .onAppear { rest = !active }
             .onChange(of: active) { _, now in rest = !now }

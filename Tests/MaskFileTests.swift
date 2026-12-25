@@ -119,4 +119,76 @@ final class MaskFileTests: XCTestCase {
         }
         XCTAssertNoThrow(try f.decodeBlock(0))
     }
+
+    // ---- masks made for another rate ----
+
+    // A 48 kHz song of 18000 frames: 40 slices in blocks of 10. Drums grow with time (4 a slice), bass with pitch
+    // (1 every 8 bins), the voice is 7 everywhere, and every bus's power is the slice number.
+    private func build48k(firstBlock: Int = 0) -> Data {
+        let bins = 1025
+        var table: [UInt8] = []
+        var packed: [UInt8] = []
+        for block in firstBlock..<4 {
+            let slices = (block * 10)..<(block * 10 + 10)
+            var out: [UInt8] = []
+            for s in slices { out += [UInt8](repeating: UInt8(4 * s), count: bins) }
+            for _ in slices { out += (0..<bins).map { UInt8($0 / 8) } }
+            for _ in slices { out += [UInt8](repeating: 7, count: bins) }
+            for _ in 0..<4 { for s in slices { out += le32(Int(Float(s).bitPattern)) } }
+            let frame = rawFrame(out)
+            table += le32(slices.lowerBound) + le32(10) + le32(frame.count)
+            packed += frame
+        }
+        var d: [UInt8] = [0x47, 0x4D, 0x42, 0x31]
+        for v in [1, 48000, 2048, 512, bins] { d += le32(v) }
+        d += le64(18000) + le32(40) + le32(10) + le32(4 - firstBlock)
+        return Data(d + table + packed)
+    }
+
+    func testFittedTo44100ReadsTheSameMomentAndPitch() throws {
+        let f = try XCTUnwrap(StemRates.masks(build48k(), rate: 44100))
+        XCTAssertEqual(f.rate, 44100)
+        XCTAssertEqual(f.size, 2048)
+        XCTAssertEqual(f.hop, 512)
+        XCTAssertEqual(f.bins, 1025)
+        XCTAssertEqual(f.frames, 16538)          // 18000 * 44100 / 48000 = 16537.5
+        XCTAssertEqual(f.totalSlices, 37)
+        XCTAssertEqual(f.blocks.map { $0.firstSlice }, [0, 10, 20, 30])
+        XCTAssertEqual(f.blocks.map { $0.sliceCount }, [10, 10, 10, 7])
+        XCTAssertEqual(f.blockIndex(forSlice: 36), 3)
+
+        let b = try f.decodeBlock(2)
+        XCTAssertEqual(b.firstSlice, 20)
+        XCTAssertEqual(b.rows.count, 10 * 1025 * 3)
+        // Slice 20 is centred on frame 9216 = 0.20898 s, which is 48 kHz slice 21.592: drums 86.4.
+        // Bin 800 is the pitch of 48 kHz bin 735: bass 91.
+        XCTAssertEqual(Array(b.rows[(800 * 3)..<(800 * 3 + 3)]), [86, 91, 7])
+        XCTAssertEqual(b.power[0][0], 21.592, accuracy: 0.01)
+
+        // Before the first and after the last source slice: the nearest one. Top bin 1024 is 48 kHz bin 940.8.
+        let first = try f.decodeBlock(0), last = try f.decodeBlock(3)
+        XCTAssertEqual(Array(first.rows[0..<3]), [0, 0, 7])
+        XCTAssertEqual(Array(last.rows.suffix(3)), [156, 117, 7])
+    }
+
+    func testFittedTo96000KeepsTheGridAndHoldsTheTop() throws {
+        let f = try XCTUnwrap(StemRates.masks(build48k(), rate: 96000))
+        XCTAssertEqual(f.bins, 2049)
+        XCTAssertEqual(f.totalSlices, 40)
+        let b = try f.decodeBlock(1)
+        XCTAssertEqual(Array(b.rows[(800 * 3)..<(800 * 3 + 3)]), [40, 100, 7])
+        XCTAssertEqual(Array(b.rows[(2000 * 3)..<(2000 * 3 + 3)]), [40, 128, 7])   // above 24 kHz: the top bin
+    }
+
+    func testFittedToItsOwnRateChangesNothing() throws {
+        let f = try XCTUnwrap(StemRates.masks(build48k(), rate: 48000))
+        XCTAssertEqual(f.totalSlices, 40)
+        XCTAssertEqual(try f.decodeBlock(3).rows, try MaskFile(data: build48k()).decodeBlock(3).rows)
+    }
+
+    func testAPartOfASongIsNotFittedToAnotherRate() {
+        XCTAssertNil(StemRates.masks(build48k(firstBlock: 1), rate: 44100))
+        XCTAssertNil(StemRates.masks(build48k(), rate: 22050))
+        XCTAssertNil(StemRates.masks(build(), rate: 44100))   // not the mixer's transform size
+    }
 }

@@ -49,7 +49,9 @@ struct SkinArtView: View {
                     .lineLimit(2)
             case .logo:
                 if let logo = era.art?.logo {
-                    ArtLogoView(logo: logo, title: era.albumTitle, source: artSource)
+                    SkinLogoFit(logo: logo, title: era.albumTitle, source: artSource,
+                                skin: skin, titleSize: titleSize)
+                        .modifier(SkinLogoEdge(asset: logo.still ?? logo.motion))
                 } else {
                     Text(era.albumTitle).foregroundStyle(.white)
                 }
@@ -241,6 +243,8 @@ struct GlassCapsuleButton: View {
     var systemImage: String? = nil
     var filled: Bool = false
     var tint: Color = .white
+    /// The label's colour; dark on a button filled with a full-strength accent.
+    var ink: Color = .white
     var font: Font = .headline
     var id: String? = nil
     let action: () -> Void
@@ -254,7 +258,7 @@ struct GlassCapsuleButton: View {
                 Text(title)
             }
             .font(font)
-            .foregroundStyle(.white)
+            .foregroundStyle(ink)
             .padding(.horizontal, 20)
             .frame(minHeight: 48)
             .modifier(SkinGlassSurface(shape: Capsule(), tint: filled ? tint : nil, strength: filled ? 0.6 : 1))
@@ -428,6 +432,7 @@ private struct SkinSwapHold: ViewModifier {
         content
             .contentShape(Rectangle())
             .onLongPressGesture(minimumDuration: 0.5) { if !thumbnail { open() } }
+            .accessibilityElement(children: .contain)  // without this the id below replaces every child's own id
             .accessibilityIdentifier("nowPlayingBackground")
             .accessibilityAction(named: "Change look") { if !thumbnail { open() } }
     }

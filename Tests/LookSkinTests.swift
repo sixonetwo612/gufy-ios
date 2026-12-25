@@ -32,9 +32,13 @@ final class LookSkinTests: XCTestCase {
     }
 
     func testUnbuiltLooksDrawClassic() {
-        XCTAssertEqual(LookSkin.built, [.classic, .sandwich, .chain, .jewelCase, .wheel])
+        XCTAssertEqual(LookSkin.built, Set(LookSkin.allCases))
+        XCTAssertEqual(LookSkin.time.drawn, .time)
+        XCTAssertEqual(LookSkin.roster.drawn, .roster)
+        XCTAssertEqual(LookSkin.stencil.drawn, .stencil)
         XCTAssertEqual(LookSkin.wheel.drawn, .wheel)
-        XCTAssertEqual(LookSkin.halo.drawn, .classic)
+        XCTAssertEqual(LookSkin.halo.drawn, .halo)
+        XCTAssertEqual(LookSkin.xray.drawn, .xray)
         for skin in LookSkin.allCases {
             XCTAssertTrue(skin.drawn.isBuilt, "\(skin) draws an unbuilt skin")
         }
@@ -109,14 +113,14 @@ final class LookSkinTests: XCTestCase {
     }
 
     func testChoiceFollowsTheEraOnlyWhenAsked() {
-        let byEra = ["2093": "chain", "afterlyfe": "halo", "lyfestyle": "disco"]
+        let byEra = ["2093": "chain", "afterlyfe": "xray", "lyfestyle": "disco"]
         XCTAssertEqual(SkinChoice.skin(chosen: .wheel, followEra: false, byEra: byEra, era: "2093"), .wheel)
         XCTAssertEqual(SkinChoice.skin(chosen: .wheel, followEra: true, byEra: byEra, era: "2093"), .chain)
         XCTAssertEqual(SkinChoice.skin(chosen: .wheel, followEra: true, byEra: byEra, era: "Up 2 Më"), .wheel)
         XCTAssertEqual(SkinChoice.skin(chosen: .wheel, followEra: true, byEra: byEra, era: nil), .wheel)
         XCTAssertEqual(SkinChoice.skin(chosen: .wheel, followEra: true, byEra: byEra, era: "LYFESTYLE"), .wheel)
-        XCTAssertEqual(SkinChoice.skin(chosen: .wheel, followEra: true, byEra: byEra, era: "AftërLyfe"), .classic)
-        XCTAssertEqual(SkinChoice.skin(chosen: .pocket, followEra: false, byEra: [:], era: nil), .classic)
+        XCTAssertEqual(SkinChoice.skin(chosen: .wheel, followEra: true, byEra: byEra, era: "AftërLyfe"), .xray)
+        XCTAssertEqual(SkinChoice.skin(chosen: .time, followEra: false, byEra: [:], era: nil), .time)
     }
 
     // MARK: text

@@ -128,7 +128,7 @@ enum GaplessJoinMaker {
 
     // Reads `count` frames from `from`, one array of samples per channel. One read can return fewer
     // frames than asked, so it reads again until it has them all (or the file ends).
-    private static func read(_ file: AVAudioFile, from: Int, count: Int) throws -> [[Float]] {
+    static func read(_ file: AVAudioFile, from: Int, count: Int) throws -> [[Float]] {
         guard count > 0, from >= 0 else { throw Failure.badRead }
         let channels = Int(file.processingFormat.channelCount)
         guard channels > 0 else { throw Failure.badRead }
@@ -164,7 +164,7 @@ enum GaplessJoinMaker {
     }
 
     // Changes the sample rate of a stereo stretch with AVAudioConverter (no delay, like FlatBlendFile).
-    private static func resample(left: [Float], right: [Float], from: Double, to: Double) throws -> ([Float], [Float]) {
+    static func resample(left: [Float], right: [Float], from: Double, to: Double) throws -> ([Float], [Float]) {
         guard let inFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: from, channels: 2, interleaved: false),
               let outFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: to, channels: 2, interleaved: false),
               let converter = AVAudioConverter(from: inFormat, to: outFormat),

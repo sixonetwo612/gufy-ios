@@ -56,7 +56,7 @@ enum ArtFixtureMaker {
 
     // A pendant: a transparent PNG (w x 1.5w) with a silver ring at the top, a short stem and a teal diamond
     // charm hanging from it. Clearly jewellery, not a cover; everything else is see-through.
-    static func pendant(in folder: URL, w: Int) throws -> Made {
+    static func pendant(in folder: URL, w: Int, charm: RGB = RGB(r: 30, g: 190, b: 200)) throws -> Made {
         let h = w * 3 / 2
         let cx = Double(w) / 2
         let ringY = Double(w) * 0.32, outer = Double(w) * 0.22, inner = Double(w) * 0.15
@@ -67,7 +67,7 @@ enum ArtFixtureMaker {
             let dist = ((px - cx) * (px - cx) + (py - ringY) * (py - ringY)).squareRoot()
             if dist <= outer && dist >= inner { return (200, 205, 215, 255) }               // the ring: silver
             if abs(px - cx) <= 2 && py >= stemTop && py <= stemBottom { return (200, 205, 215, 255) }   // the stem
-            if abs(px - cx) + abs(py - charmY) <= charmHalf { return (30, 190, 200, 255) }  // the charm: a diamond
+            if abs(px - cx) + abs(py - charmY) <= charmHalf { return (charm.r, charm.g, charm.b, 255) }  // the charm: a diamond
             return (0, 0, 0, 0)
         }
         let (url, sha) = try store(png, type: .png, in: folder)
@@ -129,7 +129,7 @@ enum ArtFixtureMaker {
     }
 
     // Writes the bytes to <folder>/<sha256>.<type>.
-    private static func store(_ data: Data, type: ArtAsset.Kind, in folder: URL) throws -> (URL, String) {
+    static func store(_ data: Data, type: ArtAsset.Kind, in folder: URL) throws -> (URL, String) {
         let sha = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appendingPathComponent("\(sha).\(type.rawValue)")
@@ -170,7 +170,7 @@ enum ArtFixtureMaker {
     }
 
     // Writes an H.264 MP4. `pixel(frame, x, y)` gives the RGB of each pixel (y from the top).
-    private static func writeVideo(to url: URL, width: Int, height: Int, frameCount: Int,
+    static func writeVideo(to url: URL, width: Int, height: Int, frameCount: Int,
                                    pixel: (Int, Int, Int) -> (UInt8, UInt8, UInt8)) async throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [

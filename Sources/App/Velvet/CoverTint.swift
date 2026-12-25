@@ -88,6 +88,10 @@ enum CoverTint {
 
     // The cover's colour: from the memory/disk cache, else worked out once from the small cover picture.
     static func tint(thumb: String?, title: String, model: AppModel) async -> RGBColor? {
+        // Screenshot tests (-FakeRichArt): take the colour from the drawn cover, as with a real one.
+        if FakeRichArt.isOn, let cover = await FakeRichArt.coverImage(title: title) {
+            return CoverColorSampler.mainColour(of: cover)
+        }
         if let thumb = thumb, let known = memory[thumb] { return known }
         guard let thumb = thumb, !model.isFake else {
             // The fake library and covers without a picture use the placeholder's colour.

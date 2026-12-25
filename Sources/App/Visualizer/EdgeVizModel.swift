@@ -58,16 +58,22 @@ final class EdgeVizModel: ObservableObject {
     }
 }
 
+// Low Power Mode right now. The simulator has no such switch, so UI tests launch with -FakeLowPower.
+enum LowPowerNow {
+    private static let faked = ProcessInfo.processInfo.arguments.contains("-FakeLowPower")
+    static var isOn: Bool { faked || ProcessInfo.processInfo.isLowPowerModeEnabled }
+}
+
 // Whether Low Power Mode is on. Changes arrive as an event; nothing polls.
 @MainActor
 final class LowPowerWatcher: ObservableObject {
     static let shared = LowPowerWatcher()
-    @Published private(set) var isOn = ProcessInfo.processInfo.isLowPowerModeEnabled
+    @Published private(set) var isOn = LowPowerNow.isOn
     private var token: NSObjectProtocol?
 
     private init() {
         token = NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.isOn = ProcessInfo.processInfo.isLowPowerModeEnabled }
+            MainActor.assumeIsolated { self?.isOn = LowPowerNow.isOn }
         }
     }
 }

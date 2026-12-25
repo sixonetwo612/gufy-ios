@@ -27,6 +27,7 @@ enum SettingsIndex {
         SettingsEntry(id: "playback.keepPitch", title: "Keep pitch", section: "Playback", words: "pitch tempo speed chipmunk time stretch"),
         SettingsEntry(id: "playback.songsAhead", title: "Songs kept ready", section: "Playback", words: "download ahead cache buffer preload storage songs"),
         SettingsEntry(id: "playback.evenVolume", title: "Even volume", section: "Playback", words: "loudness normalize normalise replaygain same level quiet loud"),
+        SettingsEntry(id: "playback.autoplay", title: "Autoplay", section: "Playback", words: "autoplay keep playing queue ends radio continue next song"),
         // Downloads
         SettingsEntry(id: "downloads.quality", title: "Download quality", section: "Downloads", words: "bitrate size offline"),
         SettingsEntry(id: "downloads.mobileData", title: "Use mobile data", section: "Downloads", words: "cellular 4g 5g wifi"),
@@ -76,7 +77,7 @@ enum SettingsIndex {
         SettingsEntry(id: "friends.blends", title: "Blends on Home", section: "Friends", words: "blend mix together weekly taste match"),
         SettingsEntry(id: "friends.beatReactions", title: "Reactions on the beat", section: "Friends", words: "listen along emoji react beat sync together"),
         // Looks
-        SettingsEntry(id: "looks.open", title: "Looks", section: "Looks", words: "theme colour color dark black oled font text flat plain icon app icon tint cover sideways landscape rotate turn saver battery pure black"),
+        SettingsEntry(id: "looks.open", title: "Looks", section: "Looks", words: "theme colour color dark black oled font text flat plain icon app icon tint cover sideways landscape rotate turn saver battery pure black shuffle skin era"),
         SettingsEntry(id: "looks.art", title: "Your art", section: "Looks", words: "banner logo era server"),
         SettingsEntry(id: "looks.artCellular", title: "Use cellular for art", section: "Looks", words: "videos wifi banner"),
         // Shuffle
@@ -95,6 +96,7 @@ enum SettingsIndex {
         SettingsEntry(id: "np.coverPulse", title: "Cover pulses on the beat", section: "Now Playing", words: "beat bounce pulse cover animation"),
         SettingsEntry(id: "np.upNextStrip", title: "Up next strip", section: "Now Playing", words: "queue next songs strip"),
         SettingsEntry(id: "np.controlHaptics", title: "Haptics on buttons", section: "Now Playing", words: "vibration vibrate tap feel buttons"),
+        SettingsEntry(id: "np.headGestures", title: "Nod to like, shake to skip", section: "Now Playing", words: "airpods head nod shake like skip gesture motion"),
         // Lyrics
         SettingsEntry(id: "lyrics.online", title: "Find lyrics online", section: "Lyrics", words: "words songs lrclib internet"),
         SettingsEntry(id: "lyrics.line", title: "Lyric line under the song", section: "Lyrics", words: "words now playing karaoke"),

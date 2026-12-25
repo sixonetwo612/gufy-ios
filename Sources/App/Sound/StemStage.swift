@@ -12,7 +12,12 @@ struct StemSharedState {
     var token: Int = 0                    // the item that gets the mixer (0 = none)
     var ready: Bool = false               // true once masks for that item are in `window`
     var rate: Int = 0                     // the sample rate the masks are for
+    var offsetSeconds: Double = 0         // song time = item time + this (after a blend or a gapless join)
     var levels = StemLevels()
+    var stageOn: Bool = false             // Stage (the band around the head) is on
+    var stageLayout = StageLayout()
+    var stageLean: Bool = false           // Lean in to solo: the part you face gets louder
+    var headYaw: Float = 0                // degrees, positive = head turned right (already smoothed)
     var window = StemMaskWindow()
 }
 
@@ -38,10 +43,11 @@ final class StemShared {
     }
 
     // Main thread: which item gets the mixer. Always forgets the old masks (they were another song's).
-    func setItem(token: Int) {
+    func setItem(token: Int, offsetSeconds: Double = 0) {
         let p = pointers
         os_unfair_lock_lock(p.lock)
         p.state.pointee.token = token
+        p.state.pointee.offsetSeconds = offsetSeconds
         p.state.pointee.ready = false
         p.state.pointee.rate = 0
         p.state.pointee.window = StemMaskWindow()
@@ -53,6 +59,24 @@ final class StemShared {
         let p = pointers
         os_unfair_lock_lock(p.lock)
         p.state.pointee.levels = levels
+        os_unfair_lock_unlock(p.lock)
+    }
+
+    // Main thread: Stage on or off, and where each part stands.
+    func setStage(on: Bool, layout: StageLayout, lean: Bool) {
+        let p = pointers
+        os_unfair_lock_lock(p.lock)
+        p.state.pointee.stageOn = on
+        p.state.pointee.stageLayout = layout
+        p.state.pointee.stageLean = lean
+        os_unfair_lock_unlock(p.lock)
+    }
+
+    // Any thread (the head tracker's): the smoothed head yaw in degrees. A few words under the lock.
+    func setHeadYaw(_ yaw: Float) {
+        let p = pointers
+        os_unfair_lock_lock(p.lock)
+        p.state.pointee.headYaw = yaw
         os_unfair_lock_unlock(p.lock)
     }
 
@@ -78,6 +102,14 @@ final class StemShared {
     }
 }
 
+// The two stage looks the sheet offers.
+enum StagePreset: String, CaseIterable {
+    case around = "Around"
+    case wide = "Wide"
+
+    var layout: StageLayout { self == .wide ? .wide : .around }
+}
+
 // MARK: rates
 
 enum StemRates {
@@ -91,6 +123,13 @@ enum StemRates {
         case 88200, 96000: return (4096, 1024)
         default: return nil
         }
+    }
+
+    // Reads a server answer as masks for a song at `rate` (worked out from another rate's masks when it holds
+    // those). Nil when it cannot be read or does not fit.
+    static func masks(_ data: Data, rate: Int) -> MaskFile? {
+        guard let layout = layout(rate: rate) else { return nil }
+        return (try? MaskFile(data: data))?.fitted(to: rate, size: layout.size, hop: layout.hop)
     }
 
     // The mask slice for a song time: Int(t * rate) / hop.
@@ -130,6 +169,9 @@ enum StemFetchRule {
 struct StemSettingsStore {
     static let levelsKey = "stems.levels.v1"
     static let mobileDataKey = "stems.mobileData"
+    static let stageOnKey = "stems.stage.on"
+    static let stageWideKey = "stems.stage.wide"
+    static let stageLeanKey = "stems.stage.lean"
 
     let defaults: UserDefaults
 
@@ -154,6 +196,30 @@ struct StemSettingsStore {
 
     func save(mobileData: Bool) {
         defaults.set(mobileData, forKey: Self.mobileDataKey)
+    }
+
+    func loadStageOn() -> Bool {
+        return defaults.object(forKey: Self.stageOnKey) as? Bool ?? false
+    }
+
+    func save(stageOn: Bool) {
+        defaults.set(stageOn, forKey: Self.stageOnKey)
+    }
+
+    func loadStageLean() -> Bool {
+        return defaults.object(forKey: Self.stageLeanKey) as? Bool ?? false
+    }
+
+    func save(stageLean: Bool) {
+        defaults.set(stageLean, forKey: Self.stageLeanKey)
+    }
+
+    func loadStagePreset() -> StagePreset {
+        return (defaults.object(forKey: Self.stageWideKey) as? Bool ?? false) ? .wide : .around
+    }
+
+    func save(stagePreset: StagePreset) {
+        defaults.set(stagePreset == .wide, forKey: Self.stageWideKey)
     }
 
     static func clamped(_ l: StemLevels) -> StemLevels {

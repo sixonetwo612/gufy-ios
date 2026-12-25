@@ -18,6 +18,7 @@ struct GufyApp: App {
     @StateObject private var songInfo: SongInfoModel
     @StateObject private var karaoke: KaraokeModel
     @StateObject private var stemMixer: StemMixerModel
+    @StateObject private var headGestures: HeadGestureController   // nod to like, shake to skip
     @StateObject private var downloads: DownloadsModel
     @StateObject private var settingsBackup: SettingsBackupModel
     @StateObject private var party: PartyModel
@@ -30,9 +31,14 @@ struct GufyApp: App {
     init() {
         // UI tests: -ResetLook puts the saved look back to Classic (a test that picked one must not leak it).
         if ProcessInfo.processInfo.arguments.contains("-ResetLook") {
-            for key in [LookKeys.skin, LookKeys.skinFollowsEra, LookKeys.skinByEra, LookKeys.saver] {
+            for key in [LookKeys.skin, LookKeys.skinFollowsEra, LookKeys.skinByEra,
+                        LookKeys.skinShuffle, LookKeys.saver] {
                 UserDefaults.standard.removeObject(forKey: key)
             }
+        }
+        // UI tests: -ResetHeadGestures puts "Nod to like, shake to skip" back to its default (off).
+        if ProcessInfo.processInfo.arguments.contains("-ResetHeadGestures") {
+            UserDefaults.standard.removeObject(forKey: HeadGestureRules.settingKey)
         }
         let build = Bundle.main.object(forInfoDictionaryKey: "GufyCommit") as? String ?? ""
         RunMarker.appLaunched(build: build)
@@ -109,6 +115,8 @@ struct GufyApp: App {
         saving.isGufySignedIn = { [weak signedIn] in signedIn?.username != nil }
         _stemMixer = StateObject(wrappedValue: stems)
         AppServices.stem = stems
+        // Nod to like, shake to skip: listens only with its Settings switch on and music playing.
+        _headGestures = StateObject(wrappedValue: HeadGestureController(player: playing, listening: heard))
         // Crossfeed for headphones (Batch 9b): follows its settings and the audio output, at events only.
         CrossfeedAudio.start()
         // -FakeArt: a made-up art manifest with tiny pictures (no server).

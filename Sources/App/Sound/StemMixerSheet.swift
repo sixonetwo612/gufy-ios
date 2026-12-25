@@ -36,6 +36,8 @@ struct StemMixerSheet: View {
                         .accessibilityIdentifier("stemReset")
                 }
 
+                stageSection
+
                 Toggle("Use on mobile data", isOn: $stem.mobileData)
                     .font(Velvet.Font.semibold(15, relativeTo: .subheadline))
                     .foregroundColor(Velvet.Color.text)
@@ -52,6 +54,56 @@ struct StemMixerSheet: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .velvetBackground(nil)
         .onAppear { stem.sheetOpened() }
+    }
+
+    // Stage: put the parts around you. Plain controls only: no moving head picture, so Saver needs no special case.
+    private var stageSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Toggle("Stage", isOn: $stem.stageOn)
+                .font(Velvet.Font.semibold(15, relativeTo: .subheadline))
+                .foregroundColor(Velvet.Color.text)
+                .tint(Velvet.Color.primary)
+                .accessibilityIdentifier("stemStage")
+            if stem.stageOn {
+                HStack(spacing: 8) {
+                    ForEach(StagePreset.allCases, id: \.self) { preset in
+                        stageChip(preset)
+                    }
+                    Spacer()
+                    Button("Recenter") { stem.recenter() }
+                        .font(Velvet.Font.semibold(14, relativeTo: .subheadline))
+                        .foregroundColor(Velvet.Color.text)
+                        .frame(minHeight: 40)
+                        .accessibilityIdentifier("stemRecenter")
+                }
+                Toggle("Lean in to solo", isOn: $stem.leanOn)
+                    .font(Velvet.Font.semibold(15, relativeTo: .subheadline))
+                    .foregroundColor(Velvet.Color.text)
+                    .tint(Velvet.Color.primary)
+                    .accessibilityIdentifier("stemLean")
+                Text("With AirPods, turn toward a part and it gets louder while the rest steps back. Facing forward plays the whole band. Wide needs the smallest turn.")
+                    .font(Velvet.Font.medium(12, relativeTo: .footnote))
+                    .foregroundColor(Velvet.Color.faint)
+            }
+            Text("Places voice in front, drums behind, bass and other around you. With AirPods the band stays in place when you turn your head; Recenter sets where front is.")
+                .font(Velvet.Font.medium(12, relativeTo: .footnote))
+                .foregroundColor(Velvet.Color.faint)
+        }
+    }
+
+    private func stageChip(_ preset: StagePreset) -> some View {
+        let chosen = stem.stagePreset == preset
+        return Button(action: { stem.stagePreset = preset }) {
+            Text(preset.rawValue)
+                .font(Velvet.Font.semibold(14, relativeTo: .subheadline))
+                .foregroundColor(chosen ? Velvet.Color.ink : Velvet.Color.text)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 40)
+                .background(Capsule().fill(chosen ? Velvet.Color.text : Velvet.Color.cardRaised))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+        .accessibilityIdentifier("stemStage\(preset.rawValue)")
     }
 
     private var presets: some View {

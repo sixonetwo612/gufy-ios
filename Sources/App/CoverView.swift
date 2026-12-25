@@ -90,7 +90,7 @@ struct CoverView: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: corner))
-            .task(id: thumb) {
+            .task(id: FakeRichArt.isOn ? title : thumb) {
                 await load()
             }
     }
@@ -113,13 +113,23 @@ struct CoverView: View {
     }
 
     private func load() async {
+        // Screenshot tests (-FakeRichArt): the made-up library's covers are drawn pictures.
+        if FakeRichArt.isOn {
+            image = await FakeRichArt.coverImage(title: title)
+            return
+        }
         // A cover saved with a download is used first: no network needed.
         if let thumb = thumb, let saved = DownloadStore.shared.coverFile(thumb: thumb),
            let data = try? Data(contentsOf: saved), let picture = UIImage(data: data) {
             image = picture
             return
         }
+        // No picture for this song: don't keep the previous song's one on screen.
+        if thumb == nil { image = nil }
         guard !model.isFake, let thumb = thumb, let server = model.server else { return }
-        image = await CoverStore.shared.image(thumb: thumb, side: pixels, server: server)
+        let loaded = await CoverStore.shared.image(thumb: thumb, side: pixels, server: server)
+        // A load that was replaced by a newer one must not overwrite the newer cover.
+        guard !Task.isCancelled else { return }
+        image = loaded
     }
 }

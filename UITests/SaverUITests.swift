@@ -100,6 +100,15 @@ final class SaverUITests: XCTestCase {
     func testSaverChainIsStill() { checkStill(skin: "chain", shot: "saver-chain-nowplaying") }
     func testSaverCaseIsStill() { checkStill(skin: "case", shot: "saver-case-nowplaying") }
     func testSaverWheelIsStill() { checkStill(skin: "wheel", shot: "saver-wheel-nowplaying") }
+    func testSaverTitleCardIsStill() { checkStill(skin: "titlecard", shot: "saver-titlecard-nowplaying") }
+    func testSaverLineupIsStill() { checkStill(skin: "lineup", shot: "saver-lineup-nowplaying") }
+    func testSaverHaloIsStill() { checkStill(skin: "halo", shot: "saver-halo-nowplaying") }
+    func testSaverContactIsStill() { checkStill(skin: "contact", shot: "saver-contact-nowplaying") }
+    func testSaverPocketIsStill() { checkStill(skin: "pocket", shot: "saver-pocket-nowplaying") }
+    func testSaverStencilIsStill() { checkStill(skin: "stencil", shot: "saver-stencil-nowplaying") }
+    func testSaverTimeIsStill() { checkStill(skin: "time", shot: "saver-time-nowplaying") }
+    func testSaverRosterIsStill() { checkStill(skin: "roster", shot: "saver-roster-nowplaying") }
+    func testSaverXrayIsStill() { checkStill(skin: "xray", shot: "saver-xray-nowplaying") }
 
     // The control: without Saver the probe sees the blurred cover on Now Playing, so a 0 above means something.
     func testWithoutSaverProbeSeesEffects() {

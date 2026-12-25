@@ -1,19 +1,27 @@
 import SwiftUI
 
 // Case: Now Playing. The open case (cover with its turned-logo spine), title, song-shape bar, transport, next peek.
-// Not built: the two dim neighbour spines above the case (the model carries no neighbouring eras).
+// Above the case: up to two neighbour ribbons (the eras next to this one on Home), tap one to open that album.
 struct CaseNowPlayingView: View {
     let model: NowPlayingScreenModel
     @Environment(\.skinThumbnail) private var thumbnail
 
     var body: some View {
         let accent = CaseStyle.accent(model.era.tint)
+        let around = model.neighbours()
         GeometryReader { geo in
+            // the ribbons take height from the cover; show fewer of them rather than shrink the cover under 170
+            let shown = ribbons(around, room: geo.size.height - 420)
+            let used = shown.enumerated().reduce(CGFloat(0)) { $0 + ribbonHeight($1.offset, of: shown.count) }
             // the cover shrinks on short phones so everything fits
-            let side = min(300, max(170, geo.size.height - 420), geo.size.width - CaseOpenCase.spine - 48)
+            let side = min(300, max(170, geo.size.height - (shown.isEmpty ? 420 : 400) - used), geo.size.width - CaseOpenCase.spine - 48)
             VStack(spacing: 0) {
                 topBar
-                Spacer(minLength: 8)
+                // ribbons hang right under the buttons; without them the case is centred in the free room
+                Spacer(minLength: 8).frame(maxHeight: shown.isEmpty ? .infinity : 8)
+                ForEach(Array(shown.enumerated()), id: \.element.id) { i, item in
+                    CaseRibbon(item: item, height: ribbonHeight(i, of: shown.count), openAlbum: model.actions.openAlbum)
+                }
                 CaseOpenCase(era: model.era, side: side)
                 Spacer(minLength: 8)
                 meta
@@ -36,6 +44,22 @@ struct CaseNowPlayingView: View {
         .background(CaseBackdrop(era: model.era))
         .skinSwapHold(model.actions.openSwap)
         .allowsHitTesting(!thumbnail)
+    }
+
+    /// The nearest is always the last one; the farther one is the first.
+    private func ribbonHeight(_ index: Int, of count: Int) -> CGFloat {
+        index == count - 1 ? CaseRibbon.nearHeight : CaseRibbon.farHeight
+    }
+
+    /// As many ribbons as leave the cover at least 170 pt (the nearest ones win).
+    private func ribbons(_ around: [HomeEra], room: CGFloat) -> [HomeEra] {
+        var list = around
+        while !list.isEmpty {
+            let total = list.enumerated().reduce(CGFloat(0)) { $0 + ribbonHeight($1.offset, of: list.count) }
+            if room - total >= 170 { return list }
+            list.removeFirst()
+        }
+        return []
     }
 
     private var topBar: some View {
@@ -96,12 +120,13 @@ struct CaseNowPlayingView: View {
                         .foregroundStyle(CaseStyle.ink.opacity(0.8))
                     }
                 }
-                // Transport stays centred; the heart sits at the left so the row never grows wider than the panel.
+                // Transport stays centred; heart left and AirPlay right, over it, so the row never grows wider than the panel.
                 ZStack {
                     SkinTransport(model: model, tint: .white, playSize: 72)
                     HStack {
                         SkinLikeButton(model: model, tint: accent)
                         Spacer()
+                        SkinAirPlay(accent: accent)
                     }
                 }
             }

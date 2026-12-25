@@ -151,6 +151,10 @@ struct PlaylistView: View {
     var body: some View {
         let list = live
         List {
+            PlaylistHeader(title: list.title, tracks: list.tracks)
+                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                .listRowBackground(SwiftUI.Color.clear)
+                .listRowSeparator(.hidden)
             ForEach(Array(list.tracks.indices), id: \.self) { index in
                 PlayableRow(queue: list.tracks, index: index)
             }

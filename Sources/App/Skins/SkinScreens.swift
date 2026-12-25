@@ -44,9 +44,19 @@ struct SkinNowPlayingHost: View {
             case .chain: ChainSkin().nowPlaying(model)
             case .jewelCase: CaseSkin().nowPlaying(model)
             case .wheel: WheelSkin().nowPlaying(model)
+            case .titleCard: TitleCardSkin().nowPlaying(model)
+            case .lineup: LineupSkin().nowPlaying(model)
+            case .halo: HaloSkin().nowPlaying(model)
+            case .contactSheet: ContactSheetSkin().nowPlaying(model)
+            case .pocket: PocketSkin().nowPlaying(model)
+            case .stencil: StencilSkin().nowPlaying(model)
+            case .time: TimeSkin().nowPlaying(model)
+            case .roster: RosterSkin().nowPlaying(model)
+            case .xray: XraySkin().nowPlaying(model)
             default: SkinClassicPlaceholder(skin: skin)
             }
         }
+        .dynamicTypeSize(...SkinTextScale.limit)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("skin.nowplaying.\(skin.drawn.rawValue)")
     }
@@ -64,9 +74,23 @@ struct SkinAlbumHost: View {
             case .chain: ChainSkin().album(model)
             case .jewelCase: CaseSkin().album(model)
             case .wheel: WheelSkin().album(model)
+            case .titleCard: TitleCardSkin().album(model)
+            case .lineup: LineupSkin().album(model)
+            case .halo: HaloSkin().album(model)
+            case .contactSheet: ContactSheetSkin().album(model)
+            case .pocket: PocketSkin().album(model)
+            case .stencil: StencilSkin().album(model)
+            case .time: TimeSkin().album(model)
+            case .roster: RosterSkin().album(model)
+            case .xray: XraySkin().album(model)
             default: SkinClassicPlaceholder(skin: skin)
             }
         }
+        // the slim mini player (Pocket places its own, above the wheel)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if skin.drawn != .pocket { SkinAlbumBar(skin: skin, era: model.era) }
+        }
+        .dynamicTypeSize(...SkinTextScale.limit)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("skin.album.\(skin.drawn.rawValue)")
     }
@@ -84,9 +108,19 @@ struct SkinHomeHost: View {
             case .chain: ChainSkin().home(model)
             case .jewelCase: CaseSkin().home(model)
             case .wheel: WheelSkin().home(model)
+            case .titleCard: TitleCardSkin().home(model)
+            case .lineup: LineupSkin().home(model)
+            case .halo: HaloSkin().home(model)
+            case .contactSheet: ContactSheetSkin().home(model)
+            case .pocket: PocketSkin().home(model)
+            case .stencil: StencilSkin().home(model)
+            case .time: TimeSkin().home(model)
+            case .roster: RosterSkin().home(model)
+            case .xray: XraySkin().home(model)
             default: SkinClassicPlaceholder(skin: skin)
             }
         }
+        .dynamicTypeSize(...SkinTextScale.limit)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("skin.home.\(skin.drawn.rawValue)")
     }

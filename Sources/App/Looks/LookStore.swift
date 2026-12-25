@@ -27,6 +27,8 @@ final class LookStore {
     private(set) var skin: LookSkin
     private(set) var skinFollowsEra: Bool
     private(set) var skinByEra: [String: String]
+    // "Shuffle looks": a new look each time another album starts (LookShuffleWatcher rolls it; rules in LookShuffle).
+    private(set) var skinShuffle: Bool
     // The Saver look (LookKeys.saver): pure black palette and every screen still (StillRule). Views read the
     // combined flag `@Environment(\.stillLook)` (Sources/App/Looks/StillLook.swift), not this property.
     private(set) var saver: Bool
@@ -48,6 +50,7 @@ final class LookStore {
         skin = LookSkin.resolve(defaults.string(forKey: LookKeys.skin))
         skinFollowsEra = defaults.bool(forKey: LookKeys.skinFollowsEra)
         skinByEra = SkinChoice.decodeByEra(defaults.string(forKey: LookKeys.skinByEra))
+        skinShuffle = defaults.bool(forKey: LookKeys.skinShuffle)
         saver = defaults.bool(forKey: LookKeys.saver)
         sizeObserver = NotificationCenter.default.addObserver(
             forName: UIContentSizeCategory.didChangeNotification, object: nil, queue: .main
@@ -75,6 +78,8 @@ final class LookStore {
         if skinFollowsEra != newFollow { skinFollowsEra = newFollow }
         let newByEra = SkinChoice.decodeByEra(defaults.string(forKey: LookKeys.skinByEra))
         if skinByEra != newByEra { skinByEra = newByEra }
+        let newShuffle = defaults.bool(forKey: LookKeys.skinShuffle)
+        if skinShuffle != newShuffle { skinShuffle = newShuffle }
         let newSaver = defaults.bool(forKey: LookKeys.saver)
         if saver != newSaver { saver = newSaver }
         refreshAppTint()
@@ -88,6 +93,19 @@ final class LookStore {
     func setSkin(_ value: LookSkin) {
         defaults.set(value.rawValue, forKey: LookKeys.skin)
         if skin != value { skin = value }
+    }
+
+    // Switching "Shuffle looks" on picks a new look at once, so the switch visibly does something.
+    func setSkinShuffle(_ value: Bool) {
+        defaults.set(value, forKey: LookKeys.skinShuffle)
+        guard skinShuffle != value else { return }
+        skinShuffle = value
+        if value { rollSkin() }
+    }
+
+    // Another look than the one now (LookShuffle.next). `roll` is 0..<1; tests pass a fixed one.
+    func rollSkin(roll: Double = .random(in: 0..<1)) {
+        setSkin(LookShuffle.next(after: skin, roll: roll))
     }
 
     func setSkinFollowsEra(_ value: Bool) {

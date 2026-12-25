@@ -43,53 +43,77 @@ final class FlatBlendFileTests: XCTestCase {
         return Array(UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength)))
     }
 
-    // Blend 4 s at 48 kHz, song 16 s at `songRate`, the song continues from its second 10.
+    // Blend 4 s at 48 kHz, song 16 s at `songRate`, the song continues from its second 10. The file keeps the
+    // song's rate and its own frames (karaoke subtracts the voice frame by frame); only the blend is converted.
     private func check(songRate: Double, mono: Bool = false, file: StaticString = #filePath, line: UInt = #line) throws {
-        let rate = 48000
-        let splice = BlendSplice(outgoingEnd: 100, fromFrame: 0, toFrame: 4 * rate, incomingFrom: 10, rate: rate)
+        let blendRate = 48000
+        let splice = BlendSplice(outgoingEnd: 100, fromFrame: 0, toFrame: 4 * blendRate, incomingFrom: 10, rate: blendRate)
         XCTAssertEqual(splice.blendSeconds, 4, accuracy: 1e-9, file: file, line: line)
         // The blend covers song time 6...10 (incomingOffset = incomingFrom - blendSeconds = 6).
-        let blend = try writeTone(name: "blend.wav", rate: 48000, start: splice.incomingOffset, frames: 4 * rate)
+        let blend = try writeTone(name: "blend.wav", rate: 48000, start: splice.incomingOffset, frames: 4 * blendRate)
         let song = try writeTone(name: "song.wav", rate: songRate, start: 0, frames: Int(16 * songRate), channels: mono ? 1 : 2)
         let out = folder.appendingPathComponent("out.wav")
         let result = try FlatBlendFile.write(blend: blend, incoming: song, splice: splice, to: out)
         let samples = try readAll(out)
+        let rate = Int(songRate)
 
-        // Length: the blend plus the 6 s of song that are left, at 48 kHz.
+        XCTAssertEqual(result.rate, songRate, file: file, line: line)
+        XCTAssertEqual(try AVAudioFile(forReading: out).processingFormat.sampleRate, songRate, file: file, line: line)
         XCTAssertEqual(result.blendFrames, 4 * rate, file: file, line: line)
-        XCTAssertTrue(abs(samples.count - 10 * rate) <= 200, "length \(samples.count)", file: file, line: line)
+        XCTAssertEqual(result.songOffset, 6, accuracy: 1e-9, file: file, line: line)
+        // The blend plus the 6 s of song that are left, to the frame.
+        XCTAssertEqual(samples.count, 10 * rate, file: file, line: line)
+        guard samples.count == 10 * rate else { return }
 
-        // The blend part matches the expected tone exactly. The song part may sit a frame or two off when it was
-        // resampled. The search stays under half a tone period (109 frames), or a shift could not be told apart.
-        func expected(_ n: Int, shift: Int) -> Float { tone(splice.incomingOffset + Double(n + shift) / Double(rate)) }
-        var worstBlend: Float = 0
-        for n in 0..<(4 * rate - 100) { worstBlend = max(worstBlend, abs(samples[n] - expected(n, shift: 0))) }
-        XCTAssertLessThan(worstBlend, 0.02, "the blend part differs from the expected tone", file: file, line: line)
-        let from = 4 * rate + 2400
-        let to = min(samples.count, 10 * rate) - 2400   // leave the last 50 ms (the resampler's tail)
-        var bestShift = 0
-        var bestError = Float.greatestFiniteMagnitude
-        for shift in -50...50 {
-            var worst: Float = 0
-            for n in stride(from: from, to: to, by: 7) { worst = max(worst, abs(samples[n] - expected(n, shift: shift))) }
-            if worst < bestError { bestError = worst; bestShift = shift }
+        // The song part is the song itself, bit for bit, from its frame 10 * rate.
+        for n in (4 * rate)..<samples.count where samples[n] != tone(Double(n + 6 * rate) / songRate) {
+            XCTFail("the song part differs from the song at frame \(n)", file: file, line: line)
+            break
         }
-        if songRate == 48000 { XCTAssertEqual(bestShift, 0, file: file, line: line) }
-        XCTAssertLessThan(bestError, 0.02, "the song part differs from the expected tone (shift \(bestShift))", file: file, line: line)
-        // The first 50 ms of the song part (where a resampler without a run-up would fade in) are right too.
-        var worstJoin: Float = 0
-        for n in (4 * rate)..<from { worstJoin = max(worstJoin, abs(samples[n] - expected(n, shift: bestShift))) }
-        XCTAssertLessThan(worstJoin, 0.03, "the start of the song part is not at full strength", file: file, line: line)
-        XCTAssertLessThanOrEqual(abs(bestShift), 2, "the song part is shifted", file: file, line: line)
+        // The blend part sits at the right place too, right up to the song (the first 20 ms are the converter's start).
+        var worstBlend: Float = 0
+        for n in (rate / 50)..<(4 * rate) {
+            worstBlend = max(worstBlend, abs(samples[n] - tone(splice.incomingOffset + Double(n) / songRate)))
+        }
+        XCTAssertLessThan(worstBlend, 0.01, "the blend part differs from the expected tone", file: file, line: line)
         var worstStep: Float = 0
-        for n in 1..<to { worstStep = max(worstStep, abs(samples[n] - samples[n - 1])) }
-        // A 440 Hz tone at 0.5 moves at most about 0.03 a frame at 48 kHz; a click would be far bigger.
+        for n in 1..<samples.count { worstStep = max(worstStep, abs(samples[n] - samples[n - 1])) }
+        // A 440 Hz tone at 0.5 moves at most about 0.03 a frame; a click would be far bigger.
         XCTAssertLessThan(worstStep, 0.05, "a jump in the sound", file: file, line: line)
     }
 
     func testSongAtSameRate() throws { try check(songRate: 48000) }
-    func testSongAt44100IsResampledWithoutAJump() throws { try check(songRate: 44100) }
+    func testSongAt44100KeepsItsOwnFrames() throws { try check(songRate: 44100) }
+    func testSongAt96000KeepsItsOwnFrames() throws { try check(songRate: 96000) }
     func testMonoSongIsOpenedUpToStereo() throws { try check(songRate: 44100, mono: true) }
+
+    // The place where the song goes on rarely falls on a whole frame: `songOffset` then says exactly which one it was.
+    func testOffsetIsAWholeNumberOfFrames() throws {
+        let splice = BlendSplice(outgoingEnd: 100, fromFrame: 0, toFrame: 100_003, incomingFrom: 3.14159, rate: 48000)
+        let blend = try writeTone(name: "blend.wav", rate: 48000, start: splice.incomingOffset, frames: 100_003)
+        let song = try writeTone(name: "song.wav", rate: 44100, start: 0, frames: 10 * 44100)
+        let out = folder.appendingPathComponent("out.wav")
+        let result = try FlatBlendFile.write(blend: blend, incoming: song, splice: splice, to: out)
+        let frames = result.songOffset * 44100
+        XCTAssertEqual(frames, frames.rounded(), accuracy: 1e-6)
+        XCTAssertEqual(result.songOffset, splice.incomingOffset, accuracy: 1.0 / 44100)
+        let samples = try readAll(out)
+        for n in [result.blendFrames, result.blendFrames + 1, samples.count - 1] {
+            XCTAssertEqual(samples[n], tone(Double(n + Int(frames.rounded())) / 44100), "frame \(n)")
+        }
+    }
+
+    // A very high rate is still brought down to the blend's rate.
+    func testVeryHighRateGoesToTheBlendsRate() throws {
+        let splice = BlendSplice(outgoingEnd: 100, fromFrame: 0, toFrame: 4 * 48000, incomingFrom: 2, rate: 48000)
+        let blend = try writeTone(name: "blend.wav", rate: 48000, start: -2, frames: 4 * 48000)
+        let song = try writeTone(name: "song.wav", rate: 192_000, start: 0, frames: 5 * 192_000)
+        let out = folder.appendingPathComponent("out.wav")
+        let result = try FlatBlendFile.write(blend: blend, incoming: song, splice: splice, to: out)
+        XCTAssertEqual(result.rate, 48000)
+        XCTAssertEqual(result.songOffset, -2, accuracy: 1e-9)
+        XCTAssertEqual(Double(try readAll(out).count), 7 * 48000, accuracy: 200)
+    }
 
     func testShortBlendFileIsPaddedWithSilence() throws {
         let rate = 48000

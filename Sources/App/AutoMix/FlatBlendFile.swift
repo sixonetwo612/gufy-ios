@@ -2,8 +2,10 @@ import Foundation
 import AVFoundation
 
 // Writes the blend plus the rest of the incoming song into ONE plain WAV file (32-bit float stereo)
-// at the blend's sample rate. Played as an ordinary item it has no seam to stitch and no second
+// at the incoming song's own sample rate. Played as an ordinary item it has no seam to stitch and no second
 // track to decode, which is what made the composition pause the sound.
+// The song's frames are copied untouched, and it is the short blend that is converted when the rates differ:
+// karaoke takes the voice out frame for frame and the stem mixer counts frames, so both need the real song.
 // Item time is the same as the composition's: 0 is the blend's first sample, `blendSeconds` is
 // where the incoming song continues from `incomingFrom`.
 enum FlatBlendFile {
@@ -11,7 +13,13 @@ enum FlatBlendFile {
         let url: URL
         let frames: Int          // frames written in all
         let blendFrames: Int     // frames of the blend part (zero padded to the blend's length)
+        let rate: Double         // the file's sample rate
+        // Add to an item time to get the song's own time. A whole number of frames, so no rounding moves the voice.
+        let songOffset: Double
     }
+
+    // Songs above this rate are brought down to the blend's rate instead (a whole song at 192 kHz is half a gigabyte).
+    static let highestRate = 96000.0
 
     // What the converter's callback can change: the frames left, and why reading stopped early.
     private final class Counter {
@@ -35,7 +43,8 @@ enum FlatBlendFile {
         do {
             let result = try write(blend: blend, incoming: incoming, splice: splice, to: temp)
             try FileManager.default.moveItem(at: temp, to: final)
-            return Result(url: final, frames: result.frames, blendFrames: result.blendFrames)
+            return Result(url: final, frames: result.frames, blendFrames: result.blendFrames, rate: result.rate,
+                          songOffset: result.songOffset)
         } catch {
             try? FileManager.default.removeItem(at: temp)
             throw error
@@ -45,12 +54,20 @@ enum FlatBlendFile {
     // The same, to an exact address (the tests use this).
     static func write(blend: URL, incoming: URL, splice: BlendSplice, to out: URL) throws -> Result {
         let blendFile = try AVAudioFile(forReading: blend)
-        let rate = blendFile.processingFormat.sampleRate
+        let blendRate = blendFile.processingFormat.sampleRate
+        let wantedBlend = Int((splice.blendSeconds * blendRate).rounded())
+        guard blendFile.length > Int64(blendRate / 2), wantedBlend > Int(blendRate / 2) else { throw Failure.blendTooShort }
+        let song = try AVAudioFile(forReading: incoming)
+        let inFormat = song.processingFormat
+        let startFrame = AVAudioFramePosition((splice.incomingFrom * inFormat.sampleRate).rounded())
+        guard startFrame >= 0, song.length - startFrame > Int64(inFormat.sampleRate) else { throw Failure.songTooShort }
+
+        let keepsSong = inFormat.sampleRate <= highestRate && inFormat.channelCount <= 2
+        let rate = keepsSong ? inFormat.sampleRate : blendRate
         let outFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 2, interleaved: false)!
-        // How much of the blend plays, in frames: what the file holds, at most what the numbers say.
-        let wanted = Int((splice.blendSeconds * rate).rounded())
-        let blendFrames = wanted
-        guard blendFile.length > Int64(rate / 2), wanted > Int(rate / 2) else { throw Failure.blendTooShort }
+        // How much of the blend plays, in the file's frames.
+        let blendFrames = Int((splice.blendSeconds * rate).rounded())
+        let songOffset = (Double(startFrame) * rate / inFormat.sampleRate - Double(blendFrames)) / rate
 
         let settings: [String: Any] = [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate,
                                        AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 32,
@@ -59,50 +76,58 @@ enum FlatBlendFile {
         var written = 0
 
         // 1. The blend, then silence if the file is shorter than the numbers say (keeps the song's place exact).
-        let blendBuffer = try buffer(blendFile.processingFormat)
-        var left = blendFrames
-        while left > 0 {
-            let want = AVAudioFrameCount(min(Int(chunk), left))
-            blendBuffer.frameLength = 0
-            if blendFile.framePosition < blendFile.length {
-                try blendFile.read(into: blendBuffer, frameCount: want)
-            }
-            if blendBuffer.frameLength == 0 {
-                // Nothing more to read: pad with zeros.
-                let pad = try buffer(outFormat)
-                pad.frameLength = want
-                zero(pad)
-                try file.write(from: pad)
-                written += Int(want)
-                left -= Int(want)
-            } else {
+        if rate == blendRate {
+            let blendBuffer = try buffer(blendFile.processingFormat)
+            while written < blendFrames {
+                let want = AVAudioFrameCount(min(Int(chunk), blendFrames - written))
+                blendBuffer.frameLength = 0
+                if blendFile.framePosition < blendFile.length {
+                    try blendFile.read(into: blendBuffer, frameCount: want)
+                }
+                if blendBuffer.frameLength == 0 { break }
                 try file.write(from: try stereo(blendBuffer, as: outFormat))
                 written += Int(blendBuffer.frameLength)
-                left -= Int(blendBuffer.frameLength)
+            }
+        } else {
+            let sound = try convertedBlend(blendFile, frames: wantedBlend, song: song, from: startFrame, to: rate)
+            let count = min(sound.left.count, sound.right.count, blendFrames)
+            while written < count {
+                let piece = try buffer(outFormat)
+                let n = min(Int(chunk), count - written)
+                piece.frameLength = AVAudioFrameCount(n)
+                guard let data = piece.floatChannelData else { throw Failure.noBuffer }
+                for i in 0..<n {
+                    data[0][i] = sound.left[written + i]
+                    data[1][i] = sound.right[written + i]
+                }
+                try file.write(from: piece)
+                written += n
             }
         }
+        while written < blendFrames {
+            let pad = try buffer(outFormat)
+            pad.frameLength = AVAudioFrameCount(min(Int(chunk), blendFrames - written))
+            zero(pad)
+            try file.write(from: pad)
+            written += Int(pad.frameLength)
+        }
 
-        // 2. The rest of the incoming song from `incomingFrom`, at the blend's rate.
-        let song = try AVAudioFile(forReading: incoming)
-        let inFormat = song.processingFormat
-        let startFrame = AVAudioFramePosition((splice.incomingFrom * inFormat.sampleRate).rounded())
-        guard startFrame >= 0, song.length - startFrame > Int64(inFormat.sampleRate) else { throw Failure.songTooShort }
+        // 2. The rest of the incoming song from `incomingFrom`.
         song.framePosition = startFrame
         var remaining = song.length - startFrame
         let inBuffer = try buffer(inFormat)
 
-        if inFormat.sampleRate == rate && inFormat.channelCount == 2 {
-            // Same rate: copy straight across.
+        if keepsSong {
             while remaining > 0 {
                 guard try readSong(song, into: inBuffer, left: remaining) else { break }
-                try file.write(from: inBuffer)
+                try file.write(from: try stereo(inBuffer, as: outFormat))
                 written += Int(inBuffer.frameLength)
                 remaining -= Int64(inBuffer.frameLength)
             }
-            return Result(url: out, frames: written, blendFrames: blendFrames)
+            return Result(url: out, frames: written, blendFrames: blendFrames, rate: rate, songOffset: songOffset)
         }
 
-        // Another rate (or mono): convert in chunks. The input callback never reads at or past the
+        // A very high rate (or more than two channels): convert in chunks. The input callback never reads at or past the
         // end of the file (that is what failed with OSStatus -39 in the first try).
         guard let converter = AVAudioConverter(from: inFormat, to: outFormat) else { throw Failure.noConverter }
         // .normal = no delay: the first frame out belongs to the first frame in. (.none shifts everything by the
@@ -154,7 +179,24 @@ enum FlatBlendFile {
             }
             if status == .endOfStream { ended = true }
         }
-        return Result(url: out, frames: written, blendFrames: blendFrames)
+        return Result(url: out, frames: written, blendFrames: blendFrames, rate: rate, songOffset: songOffset)
+    }
+
+    // The whole blend at the song's rate. A converter lets go of the sound over its last few frames, right where the
+    // song takes over, so a moment of the song itself is put behind the blend first and cut off again by the caller.
+    private static func convertedBlend(_ blend: AVAudioFile, frames: Int, song: AVAudioFile, from start: AVAudioFramePosition,
+                                       to rate: Double) throws -> (left: [Float], right: [Float]) {
+        let blendRate = blend.processingFormat.sampleRate
+        var sound = try GaplessJoinMaker.read(blend, from: 0, count: min(frames, Int(blend.length)))
+        for c in 0..<sound.count where sound[c].count < frames {
+            sound[c] += [Float](repeating: 0, count: frames - sound[c].count)
+        }
+        let after = try GaplessJoinMaker.read(song, from: Int(start), count: Int(rate * 0.1))
+        let (moreLeft, moreRight) = try GaplessJoinMaker.resample(left: after[0], right: after.count > 1 ? after[1] : after[0],
+                                                                  from: rate, to: blendRate)
+        let left = sound[0] + moreLeft
+        let right = (sound.count > 1 ? sound[1] : sound[0]) + moreRight
+        return try GaplessJoinMaker.resample(left: left, right: right, from: blendRate, to: rate)
     }
 
     // Reads the next piece of the song. False at its end. A file's stated length can be a little too long, so

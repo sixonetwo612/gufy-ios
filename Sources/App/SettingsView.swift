@@ -76,9 +76,11 @@ struct SettingsView: View {
     @AppStorage(Batch8Keys.coverPulse) private var coverPulse = Batch8Keys.coverPulseDefault
     @AppStorage(Batch8Keys.upNextStrip) private var upNextStrip = Batch8Keys.upNextStripDefault
     @AppStorage(Batch8Keys.evenVolume) private var evenVolume = Batch8Keys.evenVolumeDefault
+    @AppStorage(AutoplaySetting.key) private var autoplay = true
     @AppStorage(Batch8Keys.autoFavourites) private var autoFavourites = Batch8Keys.autoFavouritesDefault
     @AppStorage(Batch8Keys.keepRecent) private var keepRecent = Batch8Keys.keepRecentDefault
     @AppStorage(Batch8Keys.controlHaptics) private var controlHaptics = Batch8Keys.controlHapticsDefault
+    @AppStorage(HeadGestureRules.settingKey) private var headGestures = HeadGestureRules.defaultOn
     @Environment(\.dismiss) private var dismiss
     @State private var showSearch = false
 
@@ -230,10 +232,14 @@ struct SettingsView: View {
                         .accessibilityIdentifier("evenVolumeToggle")
                         .accessibilityHint("Makes loud and quiet songs play at about the same volume.")
                         .id("playback.evenVolume")
+                    Toggle("Autoplay", isOn: $autoplay)
+                        .accessibilityIdentifier("autoplayToggle")
+                        .accessibilityHint("When the queue ends, keep going with songs that fit.")
+                        .id("playback.autoplay")
                 } header: {
                     Text("Playback")
                 } footer: {
-                    Text("Automatic plays the original on Wi-Fi, high quality (320 kbps) on mobile data, and a smaller version in Low Data Mode.\n\nGapless playback starts the next song the moment this one ends. Skip silence cuts the quiet at the end and start of songs, but never between neighbouring album tracks. Songs kept ready are downloaded ahead of time: more songs use more storage and, away from Wi-Fi, more mobile data. In Low Data Mode only 2 are kept.\n\nCrossfade blends the end of a song into the next one when AutoMix has no mix for the change; neighbouring album tracks are never crossfaded. Speed plays everything slower or faster; the pitch follows the speed unless Keep pitch is on.\n\nEven volume turns loud songs down and quiet songs up a little, so every song plays about as loud.")
+                    Text("Automatic plays the original on Wi-Fi, high quality (320 kbps) on mobile data, and a smaller version in Low Data Mode.\n\nGapless playback starts the next song the moment this one ends. Skip silence cuts the quiet at the end and start of songs, but never between neighbouring album tracks. Songs kept ready are downloaded ahead of time: more songs use more storage and, away from Wi-Fi, more mobile data. In Low Data Mode only 2 are kept.\n\nCrossfade blends the end of a song into the next one when AutoMix has no mix for the change; neighbouring album tracks are never crossfaded. Speed plays everything slower or faster; the pitch follows the speed unless Keep pitch is on.\n\nEven volume turns loud songs down and quiet songs up a little, so every song plays about as loud.\n\nAutoplay: when the queue ends, keep going with songs that fit.")
                 }
 
                 Section {
@@ -572,10 +578,14 @@ struct SettingsView: View {
                         .accessibilityIdentifier("controlHapticsToggle")
                         .accessibilityHint("Gives a light tap when you press the player buttons.")
                         .id("np.controlHaptics")
+                    Toggle("Nod to like, shake to skip", isOn: $headGestures)
+                        .accessibilityIdentifier("headGesturesSwitch")
+                        .accessibilityHint("With AirPods: nod to like the song, shake your head to skip it.")
+                        .id("np.headGestures")
                 } header: {
                     Text("Now Playing")
                 } footer: {
-                    Text("The cover pulse follows the song's beat. The up next strip shows the next songs under the controls. Haptics on buttons gives a light tap when you press play, skip and the other player buttons.")
+                    Text("With AirPods: nod to like the song, shake your head to skip it. The cover pulse follows the song's beat. The up next strip shows the next songs under the controls. Haptics on buttons gives a light tap when you press play, skip and the other player buttons.")
                 }
 
                 Section {

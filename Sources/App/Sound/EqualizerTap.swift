@@ -88,6 +88,7 @@ struct EQTapContext {
     var token: Int                           // the item's number (PlayerModel's per-item token)
     var voice: VoiceSharedPointers
     var ramp: VoiceRamp
+    var nudge = VoiceNudge()                 // a frame more or less, found by listening
     var expected: Int                        // where the next buffer should start (song frames)
     var hasExpected: Bool
     var channelPointers: UnsafeMutablePointer<UnsafeMutablePointer<Float>>   // maxChannels entries
@@ -97,6 +98,10 @@ struct EQTapContext {
     var stemEngaged: Bool = false            // the processor has run on this stretch (until a seek or the next song)
     var stemExpected: Int = 0                // where the next buffer should start (song frames)
     var stemHasExpected: Bool = false
+    var stemLevels = StemLevels()            // the last settings read, for a buffer where the lock is taken
+    var stemStageOn: Bool = false
+    var stemOffset: Int = 0                  // song frame = item frame + this
+    var stemLeaning: Bool = false            // the last answer of the stem stage: a part is lifted, so the limiter must run
     // The edge visualizer's meter (EdgeViz.swift): measures the final audio, only while the edge is on screen.
     var meter: BandMeter
     var meterLevels: UnsafeMutablePointer<Float>   // the 8 levels of the last finished window
@@ -313,8 +318,13 @@ private func voiceStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList:
     let resolved = VoiceStage.resolveStart(reported: reported, expected: ctx.pointee.hasExpected ? ctx.pointee.expected : nil)
     ctx.pointee.expected = resolved.start + frameCount
     ctx.pointee.hasExpected = true
+    if !resolved.continuous { ctx.pointee.nudge.reset() }
     let p = ctx.pointee.voice
-    if !os_unfair_lock_trylock(p.lock) { return }
+    // The main thread holds it for a few words only: look again a few times, or the voice would be back for a moment.
+    var locked = os_unfair_lock_trylock(p.lock)
+    var tries = 0
+    while !locked && tries < 20 { locked = os_unfair_lock_trylock(p.lock); tries += 1 }
+    if !locked { return }
     defer { os_unfair_lock_unlock(p.lock) }
     let shared = p.state
     guard shared.pointee.token == ctx.pointee.token, let voice = shared.pointee.voice,
@@ -335,45 +345,89 @@ private func voiceStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList:
     if !resolved.continuous { ctx.pointee.ramp.restart() }
     let offset = Int((shared.pointee.offsetSeconds * rate).rounded())
     let notBefore = Int(((shared.pointee.notBeforeSeconds + shared.pointee.offsetSeconds) * rate).rounded())
+    let startFrame = resolved.start + offset
+    let lag = shared.pointee.lag
+    // Listen only while the voice is in use and the song plays alone.
+    if ctx.pointee.ramp.targetB != 0, startFrame >= notBefore {
+        ctx.pointee.nudge.listen(song: ctx.pointee.channelPointers[0], songChannels: channels, count: count,
+                                 voice: UnsafePointer(voice), voiceFrames: shared.pointee.frames,
+                                 voiceChannels: shared.pointee.channels, at: startFrame + lag)
+    }
     VoiceStage.process(song: UnsafePointer(ctx.pointee.channelPointers), songChannels: channels, frames: count,
                        voice: UnsafePointer(voice), voiceFrames: shared.pointee.frames,
-                       voiceChannels: shared.pointee.channels, startFrame: resolved.start + offset,
-                       notBefore: notBefore, lag: shared.pointee.lag, ramp: &ctx.pointee.ramp)
+                       voiceChannels: shared.pointee.channels, startFrame: startFrame,
+                       notBefore: notBefore, lag: lag + ctx.pointee.nudge.frames, ramp: &ctx.pointee.ramp)
 }
 
 // The stem mixer's part of the audio thread: scales the song's parts (voice, drums, bass, other) with the
-// server's masks. Runs only when this item's masks are ready AND (the levels are not flat OR it already ran
-// since the last seek), so a slider going back to flat does not make a second 46 ms jump; otherwise the
-// audio passes untouched at no cost. The shared lock is held for the whole stage, so the mask memory cannot
-// be freed under us; when the main thread holds it we skip this buffer (the processor then restarts itself).
+// server's masks. The mixer's sound comes out one window (46 ms) late, so every change between "in use" and "not in
+// use" is a jump. Two rules keep those jumps out of the music:
+// - While the mixer is wanted EVERY item runs through it from its first buffer, also before its masks are here and
+//   while it waits for its turn (no masks = the plain sound, equally late). All songs are then late by the same amount.
+// - While it is not wanted the processor only remembers the last moment, so it can fade in when a slider moves.
+// The shared lock is held for the whole stage, so the mask memory cannot be freed under us; when somebody else holds
+// it this buffer plays without masks (skipping it would be a jump).
 private func stemStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList: UnsafeMutablePointer<AudioBufferList>,
-                       frameCount: Int, range: CMTimeRange) {
-    guard let processor = ctx.pointee.stem, frameCount > 0, range.start.isValid else { return }
+                       frameCount: Int, range: CMTimeRange) -> Bool {
+    guard let processor = ctx.pointee.stem, frameCount > 0, range.start.isValid else { ctx.pointee.stemLeaning = false; return false }
+    let list = UnsafeMutableAudioBufferListPointer(bufferList)
+    guard list.count == 2, let leftData = list[0].mData, let rightData = list[1].mData else { ctx.pointee.stemLeaning = false; return false }
+    let count = min(frameCount, Int(list[0].mDataByteSize) / MemoryLayout<Float>.size,
+                    Int(list[1].mDataByteSize) / MemoryLayout<Float>.size)
+    if count < 1 { ctx.pointee.stemLeaning = false; return false }
+    let left = leftData.assumingMemoryBound(to: Float.self)
+    let right = rightData.assumingMemoryBound(to: Float.self)
     let rate = ctx.pointee.sampleRate
     let reported = Int((range.start.seconds * rate).rounded())
     let resolved = VoiceStage.resolveStart(reported: reported, expected: ctx.pointee.stemHasExpected ? ctx.pointee.stemExpected : nil)
+    let first = !ctx.pointee.stemHasExpected
     ctx.pointee.stemExpected = resolved.start + frameCount
     ctx.pointee.stemHasExpected = true
-    // A seek or a first buffer: not engaged until the levels ask for it again.
-    if !resolved.continuous { ctx.pointee.stemEngaged = false }
+
     let p = ctx.pointee.stemShared
-    if !os_unfair_lock_trylock(p.lock) { return }
-    defer { os_unfair_lock_unlock(p.lock) }
-    let shared = p.state
-    guard shared.pointee.token == ctx.pointee.token, shared.pointee.ready,
-          shared.pointee.rate == Int(rate) else { return }
-    let levels = shared.pointee.levels
-    if levels.isFlat && !ctx.pointee.stemEngaged { return }
-    let list = UnsafeMutableAudioBufferListPointer(bufferList)
-    if list.count != 2 { return }
-    guard let leftData = list[0].mData, let rightData = list[1].mData else { return }
-    let count = min(frameCount, Int(list[0].mDataByteSize) / MemoryLayout<Float>.size,
-                    Int(list[1].mDataByteSize) / MemoryLayout<Float>.size)
-    if count < 1 { return }
-    ctx.pointee.stemEngaged = true
-    processor.process(left: leftData.assumingMemoryBound(to: Float.self),
-                      right: rightData.assumingMemoryBound(to: Float.self),
-                      frames: count, songFrame: resolved.start, levels: levels, window: shared.pointee.window)
+    var locked = os_unfair_lock_trylock(p.lock)
+    var tries = 0
+    while !locked && tries < 20 { locked = os_unfair_lock_trylock(p.lock); tries += 1 }
+    defer { if locked { os_unfair_lock_unlock(p.lock) } }
+    var window = StemMaskWindow()
+    var stage = StageInput.off
+    if locked {
+        let shared = p.state
+        ctx.pointee.stemLevels = shared.pointee.levels
+        ctx.pointee.stemStageOn = shared.pointee.stageOn
+        // Song time: item time plus the offset. Only the item that plays has one; the others have no masks yet.
+        ctx.pointee.stemOffset = shared.pointee.token == ctx.pointee.token ? Int((shared.pointee.offsetSeconds * rate).rounded()) : 0
+        if shared.pointee.token == ctx.pointee.token, shared.pointee.ready, shared.pointee.rate == Int(rate) {
+            window = shared.pointee.window
+            if shared.pointee.stageOn {
+                stage = shared.pointee.stageLayout.input(headYaw: shared.pointee.headYaw, sampleRate: rate,
+                                                         lean: shared.pointee.stageLean)
+            }
+        }
+    }
+    let levels = ctx.pointee.stemLevels
+    let wanted = !levels.isFlat || ctx.pointee.stemStageOn
+    // A seek with the mixer back at flat: the plain sound again.
+    if !resolved.continuous && !wanted { ctx.pointee.stemEngaged = false }
+    if !ctx.pointee.stemEngaged {
+        if wanted && first {
+            // The item's first buffer, wherever it starts (also a late join or a song loaded at a spot): as late as
+            // every other song, so a hand-over that waits for the mixer lines the two players up.
+            ctx.pointee.stemEngaged = true
+        } else if wanted && processor.filled && resolved.continuous {
+            processor.fadeFromDirect()              // in the middle of a song
+            ctx.pointee.stemEngaged = true
+        } else {
+            processor.feed(left: left, right: right, frames: count, songFrame: resolved.start)
+            ctx.pointee.stemLeaning = false
+            return false
+        }
+    }
+    processor.process(left: left, right: right, frames: count, songFrame: resolved.start, maskOffset: ctx.pointee.stemOffset,
+                      levels: levels, window: window, stage: stage)
+    let leaning = ctx.pointee.stemStageOn && processor.leaning
+    ctx.pointee.stemLeaning = leaning
+    return leaning
 }
 
 // The edge visualizer's part of the audio thread: measures the 8 bands of the final audio, but only while
@@ -492,13 +546,13 @@ private let eqTapProcess: MTAudioProcessingTapProcessCallback = { tap, frames, _
     let ctx = MTAudioProcessingTapGetStorage(tap).assumingMemoryBound(to: EQTapContext.self)
     if !ctx.pointee.active { return }
     voiceStage(ctx, bufferList, frameCount: Int(framesOut.pointee), range: range)
-    stemStage(ctx, bufferList, frameCount: Int(framesOut.pointee), range: range)
+    let leaning = stemStage(ctx, bufferList, frameCount: Int(framesOut.pointee), range: range)
     crossfeedStage(ctx, bufferList, frameCount: Int(framesOut.pointee))
     eqRefresh(ctx, wait: false)
     let slots = EQMath.maxSections
     let frameCount = Int(framesOut.pointee)
     let flat = EQMath.isFlat(current: ctx.pointee.current, slots: slots, rampLeft: ctx.pointee.rampLeft)
-    if flat && ctx.pointee.even.isUnity {
+    if flat && ctx.pointee.even.isUnity && !leaning {
         // Flat settings and no even-volume change: the audio passes untouched (and the filter memory is cleared).
         ctx.pointee.state.update(repeating: 0, count: eqMaxChannels * slots * 2)
         ctx.pointee.limiterGain.pointee = 1

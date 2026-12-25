@@ -32,6 +32,16 @@ final class StubURLProtocol: URLProtocol {
         return URLSession(configuration: config)
     }
 
+    // The real server's rule for stem masks (gufy_server src/analysis.rs `masks`): both slice numbers, each a
+    // 32-bit number, or 400. Kept here so no test can pass with a request the real server turns down.
+    static func realServerRefuses(_ request: URLRequest) -> Bool {
+        guard let url = request.url, url.path.hasPrefix("/api/analysis/"), url.path.contains("/masks/") else { return false }
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        return !["from", "to"].allSatisfy { name in
+            items.first(where: { $0.name == name })?.value.flatMap { UInt32($0) } != nil
+        }
+    }
+
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
@@ -42,7 +52,8 @@ final class StubURLProtocol: URLProtocol {
         StubURLProtocol.seen.append(request)
         StubURLProtocol.lock.unlock()
 
-        let (status, body) = current?(request) ?? (404, "")
+        let refused = StubURLProtocol.realServerRefuses(request)
+        let (status, body) = refused ? (400, #"{"message":"missing field `from`"}"#) : current?(request) ?? (404, "")
         if status < 0 {
             client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
             return

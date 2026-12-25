@@ -35,6 +35,13 @@ final class StemMixerModelTests: XCTestCase {
         XCTAssertTrue(store.loadMobileData())
     }
 
+    func testStageLeanDefaultsOffAndSaves() {
+        let store = StemSettingsStore(defaults: freshDefaults())
+        XCTAssertFalse(store.loadStageLean())
+        store.save(stageLean: true)
+        XCTAssertTrue(store.loadStageLean())
+    }
+
     func testFlatNeverFetches() {
         XCTAssertEqual(StemFetchRule.decide(levelsFlat: true, cached: false, network: wifi, mobileData: true), .nothing)
         XCTAssertEqual(StemFetchRule.decide(levelsFlat: true, cached: true, network: wifi, mobileData: false), .nothing)

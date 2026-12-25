@@ -49,18 +49,22 @@ public struct ArtAlbum: Codable, Equatable, Sendable {
     /// The era's piece of jewellery (pendant on its chain), transparent. Optional extension of the v1
     /// manifest (added 2026-12-18 for the Chain and Wheel looks); older manifests simply lack it.
     public var pendant: ArtAsset?
+    /// More pieces of jewellery from the era, for the Chain album page's "Pieces from this era" strip.
+    /// Optional extension of the v1 manifest (added 2026-12-20); older manifests simply lack it.
+    public var pieces: [ArtPiece]
 
     enum CodingKeys: String, CodingKey {
-        case artist, album, keys, base, covers, banner, logo, era, pendant
+        case artist, album, keys, base, covers, banner, logo, era, pendant, pieces
         case altCovers = "alt_covers"
     }
 
     public init(artist: String, album: String, keys: [String], base: String,
                 covers: [ArtAsset] = [], altCovers: [ArtAsset] = [],
-                banner: ArtBanner? = nil, logo: ArtLogo? = nil, era: ArtEra? = nil, pendant: ArtAsset? = nil) {
+                banner: ArtBanner? = nil, logo: ArtLogo? = nil, era: ArtEra? = nil, pendant: ArtAsset? = nil,
+                pieces: [ArtPiece] = []) {
         self.artist = artist; self.album = album; self.keys = keys; self.base = base
         self.covers = covers; self.altCovers = altCovers; self.banner = banner; self.logo = logo; self.era = era
-        self.pendant = pendant
+        self.pendant = pendant; self.pieces = pieces
     }
 
     public init(from decoder: Decoder) throws {
@@ -75,10 +79,43 @@ public struct ArtAlbum: Codable, Equatable, Sendable {
         logo = try? c.decodeIfPresent(ArtLogo.self, forKey: .logo)
         era = try? c.decodeIfPresent(ArtEra.self, forKey: .era)
         pendant = try? c.decodeIfPresent(ArtAsset.self, forKey: .pendant)
+        pieces = (try? c.decodeIfPresent(Lossy<ArtPiece>.self, forKey: .pieces))?.items ?? []
+    }
+
+    /// The pieces the strip shows: the main pendant first (under its own name when `pieces` lists it too, else
+    /// no name), then the others in manifest order, each picture once (by sha256).
+    /// Empty when there are fewer than two: one piece already hangs in the page's header.
+    /// Examples: pendant P, pieces [Q, R] -> [P, Q, R]; pendant P, pieces ["Bell" P, Q] -> ["Bell" P, Q];
+    /// pendant P alone -> []; no pendant, pieces [Q, R] -> [Q, R]; pieces [Q, Q] -> [].
+    public var strip: [ArtPiece] {
+        var all = pieces
+        if let main = pendant {
+            let named = pieces.first { $0.image.sha256 == main.sha256 }
+            all = [named ?? ArtPiece(name: nil, image: main)] + pieces
+        }
+        var seen = Set<String>()
+        let unique = all.filter { seen.insert($0.image.sha256).inserted }
+        return unique.count >= 2 ? unique : []
     }
 
     var allAssets: [ArtAsset] {
-        covers + altCovers + [banner?.scene, banner?.art, logo?.still, logo?.motion, era?.image, pendant].compactMap { $0 }
+        let single = [banner?.scene, banner?.art, logo?.still, logo?.motion, era?.image, pendant].compactMap { $0 }
+        return covers + altCovers + single + pieces.map { $0.image }
+    }
+}
+
+/// One named piece of jewellery from an era ("pieces" in the manifest). Dropped when its picture is bad.
+public struct ArtPiece: Codable, Equatable, Sendable {
+    /// "Bell chain, 2021"; nil when the owner gave no name.
+    public var name: String?
+    public var image: ArtAsset
+
+    public init(name: String?, image: ArtAsset) { self.name = name; self.image = image }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try? c.decodeIfPresent(String.self, forKey: .name)
+        image = try c.decode(ArtAsset.self, forKey: .image)
     }
 }
 
