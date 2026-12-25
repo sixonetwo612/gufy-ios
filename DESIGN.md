@@ -49,6 +49,36 @@ The user wants this app as fast and as easy on the battery as possible, always. 
 - **Network changes are events:** use NWPathMonitor to re-pick the server address (home vs internet) when the network changes, never a timer.
 - **Measure:** CI runs XCTest performance tests (`XCTCPUMetric`, `XCTMemoryMetric`, `XCTClockMetric`) for library load, grouping, search and scrolling with a large fake library (20,000 songs), and the numbers are written to the log so they can be compared between builds.
 
+## Speed measurements
+Made-up library: 5000 albums, 50,000 songs (`SpeedLibrary`), covers from disk, no network. `SpeedProbe` runs inside the app (`-FakePlex -SpeedRun <scenario>`), `SpeedMeasureUITests` starts it. Repeat with `gh workflow run build.yml --ref <branch> -f config=Release -f only=GufyPlayerUITests/SpeedMeasureUITests`; add `-f profile="launch scroll-artists"` to record what the main thread does (artifact `profile/`).
+- Simulator numbers: compare them only with other simulator runs. Main-thread CPU is the steadiest; wall times and longest frames swing with how busy the runner is.
+- Scrolling = 600 display ticks of 40 pt. Pocket, Roster and Wheel have no scrolling Home, and X-ray's is barely taller than the screen, so they are not in the table.
+
+### Before (Release, 2026-12-25, run 51774092726, median of 3)
+| Start-up and freezes | ms |
+|---|---|
+| App's own start-up (first line of our code to first picture) | 4513 |
+| of that: until the library is loaded and sorted | 860 |
+| Longest freeze during start-up | 4766 |
+| Library refresh: longest freeze | 1088 |
+| Library refresh: `adopt` | 849 |
+| Search "midnight": last key to results / longest freeze | 1564 / 52 |
+
+| Scrolling | main CPU ms | hitch ms per s | longest frame ms | ticks done in time |
+|---|---|---|---|---|
+| Albums | 3372 | 52 | 42 | 600 |
+| Artists | 8108 | 129 | 50 | 600 |
+| Home, Classic | 2743 | 13 | 52 | 600 |
+| Contact sheet | 26581 | 793 | 156 | 374 (30 s cap) |
+| Lineup | 26711 | 788 | 118 | about 380 (30 s cap) |
+| Stencil | 4855 | 281 | 61 | 600 |
+| Chain | 4608 | 258 | 83 | 600 |
+| Sandwich | 4346 | 253 | 62 | 600 |
+| Time | 3668 | 226 | 59 | 600 |
+| Title card | 3320 | 131 | 47 | 600 |
+| Halo | 2715 | 101 | 62 | 600 |
+| Case | 6208 | 32 | 39 | 600 |
+
 ## Lock screen artwork
 Goal: the lock screen looks like Apple Music on iOS 26: tap the cover and it fills the screen, and moves when Apple has a motion cover for the album. Everything new is behind `if #available(iOS 26.0, *)`; iOS 18 still gets the normal cover.
 - **Still picture:** about 1400 px (`LockScreenStill.side`), fetched from Plex's photo transcoder, decoded with ImageIO downsampling off the main thread. Only the current album's picture is held in memory (songs of one album share it, so changing song within an album loads nothing).
