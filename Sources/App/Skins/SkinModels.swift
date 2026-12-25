@@ -202,6 +202,9 @@ struct HomeEra: Identifiable {
 struct HomeScreenModel {
     /// Newest first (year, then addedAt).
     var eras: [HomeEra]
+    /// The same id means exactly the same `eras`, so a look can remember what it worked out from them (Kit/Memo.swift).
+    /// The default is new for every model: then nothing is ever remembered wrongly.
+    var erasID = UUID()
     /// The playing era and song, nil when nothing plays.
     var playing: SkinEraArt?
     var playingSong: SkinSong?

@@ -21,8 +21,12 @@ struct LibraryCache {
     }
 
     func saveLibrary(_ library: MusicLibrary) throws {
-        try write(try JSONEncoder().encode(library), to: libraryFile)
+        try writeLibrary(try LibraryCache.encoded(library))
     }
+
+    // The two halves of saveLibrary, for LibrarySaver: the slow part, then the write.
+    static func encoded(_ library: MusicLibrary) throws -> Data { try JSONEncoder().encode(library) }
+    func writeLibrary(_ data: Data) throws { try write(data, to: libraryFile) }
 
     func loadLibrary() -> MusicLibrary? {
         guard let data = try? Data(contentsOf: libraryFile) else { return nil }

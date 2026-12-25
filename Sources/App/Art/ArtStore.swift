@@ -12,7 +12,9 @@ final class ArtStore: ObservableObject, ArtFileSource {
     static let shared = ArtStore()
 
     /// The art the server has, nil when there is none (yet).
-    @Published private(set) var manifest: ArtManifest?
+    @Published private(set) var manifest: ArtManifest? { didSet { revision += 1 } }
+    /// Goes up each time the manifest is replaced: what a screen worked out from the art is still right while it is the same.
+    private(set) var revision = 0
 
     private var client: GufyServerClient?
     private var isSignedIn: () -> Bool

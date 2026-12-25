@@ -31,13 +31,18 @@ struct SearchResults {
 }
 
 // The library ready for the screens: albums, artists, recently added and search.
-struct LibraryIndex {
-    let library: MusicLibrary
+// Plain values only, so it can be built on any thread and handed to the main one.
+struct LibraryIndex: Sendable {
+    private(set) var library: MusicLibrary
     let albums: [Album]           // A to Z by title
     let artists: [Artist]         // A to Z by name
     let recentlyAdded: [Album]    // newest first, at most 20
     // Changes whenever any song's play count changes (made once here, so a screen can compare it cheaply).
     let playsStamp: Int
+    // New for every build, kept by `with(playlists:)`: the same id means the same songs, albums and artists.
+    // Screens use it to remember what they worked out from them.
+    let songsID = UUID()
+    private let place: [String: Int]    // Track.key -> its place in `tracks` (the first one when a key repeats)
 
     var tracks: [Track] { library.tracks }
     var playlists: [Playlist] { library.playlists }
@@ -47,19 +52,40 @@ struct LibraryIndex {
         var hasher = Hasher()
         for track in library.tracks { hasher.combine(track.viewCount ?? 0) }
         playsStamp = hasher.finalize()
+        var place: [String: Int] = [:]
+        place.reserveCapacity(library.tracks.count)
+        for (i, track) in library.tracks.enumerated() where place[track.key] == nil { place[track.key] = i }
+        self.place = place
         let grouped = LibraryIndex.groupAlbums(library.tracks)
-        albums = grouped.sorted { a, b in
-            let (x, y) = (LibraryIndex.fold(a.title), LibraryIndex.fold(b.title))
-            if x != y { return x < y }
-            return LibraryIndex.fold(a.artist) < LibraryIndex.fold(b.artist)
-        }
+        // Every name is folded once, before the sort: folding is the slow part.
+        albums = grouped
+            .map { (title: LibraryIndex.fold($0.title), artist: LibraryIndex.fold($0.artist), album: $0) }
+            .sorted { a, b in a.title != b.title ? a.title < b.title : a.artist < b.artist }
+            .map { $0.album }
         artists = LibraryIndex.groupArtists(grouped)
         recentlyAdded = Array(grouped.sorted { $0.addedAt > $1.addedAt }.prefix(20))
     }
 
+    // The same songs with other playlists. Nothing is sorted again, so it is instant.
+    func with(playlists: [Playlist]) -> LibraryIndex {
+        var copy = self
+        copy.library.playlists = playlists
+        return copy
+    }
+
+    // One song by its key.
+    func track(key: String) -> Track? { place[key].map { library.tracks[$0] } }
+
+    // The songs with these keys, in this order; keys that are not in the library are left out.
+    func tracks(keys: [String]) -> [Track] { keys.compactMap { track(key: $0) } }
+
     // Lower-case without accents, so "Beyoncé" sorts and matches like "beyonce".
     static func fold(_ text: String) -> String {
-        return text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        // Plain English letters need no accent work: the same answer, many times faster.
+        if text.utf8.allSatisfy({ $0 < 0x80 }) { return text.lowercased() }
+        var folded = text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        folded.makeContiguousUTF8()
+        return folded
     }
 
     // Groups songs by album (Plex's album key, else artist + title), keeping first-seen order.
@@ -75,13 +101,7 @@ struct LibraryIndex {
             groups[key]?.append(track)
         }
         return order.map { key in
-            let songs = (groups[key] ?? []).sorted { a, b in
-                let (da, db) = (a.disc ?? 1, b.disc ?? 1)
-                if da != db { return da < db }
-                let (na, nb) = (a.number ?? Int.max, b.number ?? Int.max)
-                if na != nb { return na < nb }
-                return fold(a.title) < fold(b.title)
-            }
+            let songs = inAlbumOrder(groups[key] ?? [])
             let first = songs[0]
             return Album(
                 id: key,
@@ -95,11 +115,24 @@ struct LibraryIndex {
         }
     }
 
+    // Disc, then track number, then title. Titles are only needed (and folded) when two songs share a number.
+    private static func inAlbumOrder(_ songs: [Track]) -> [Track] {
+        struct Slot: Hashable { let disc: Int; let number: Int }
+        let slots = songs.map { Slot(disc: $0.disc ?? 1, number: $0.number ?? Int.max) }
+        let titles = Set(slots).count == slots.count ? nil : songs.map { fold($0.title) }
+        return songs.indices.sorted { a, b in
+            if slots[a].disc != slots[b].disc { return slots[a].disc < slots[b].disc }
+            if slots[a].number != slots[b].number { return slots[a].number < slots[b].number }
+            guard let titles else { return false }
+            return titles[a] < titles[b]
+        }.map { songs[$0] }
+    }
+
     // Groups albums by artist name (ignoring case and accents).
     static func groupArtists(_ albums: [Album]) -> [Artist] {
         var order: [String] = []
         var names: [String: String] = [:]
-        var groups: [String: [Album]] = [:]
+        var groups: [String: [(title: String, album: Album)]] = [:]
         for album in albums {
             let key = fold(album.artist)
             if groups[key] == nil {
@@ -107,17 +140,16 @@ struct LibraryIndex {
                 names[key] = album.artist
                 groups[key] = []
             }
-            groups[key]?.append(album)
+            groups[key]?.append((title: fold(album.title), album: album))
         }
-        let artists = order.map { key -> Artist in
+        // `key` is the folded name, so the artists sort by it directly.
+        return order.sorted().map { key -> Artist in
             let list = (groups[key] ?? []).sorted { a, b in
-                let (ya, yb) = (a.year ?? Int.max, b.year ?? Int.max)
-                if ya != yb { return ya < yb }
-                return fold(a.title) < fold(b.title)
+                let (ya, yb) = (a.album.year ?? Int.max, b.album.year ?? Int.max)
+                return ya != yb ? ya < yb : a.title < b.title
             }
-            return Artist(name: names[key] ?? key, albums: list)
+            return Artist(name: names[key] ?? key, albums: list.map { $0.album })
         }
-        return artists.sorted { fold($0.name) < fold($1.name) }
     }
 
     // Finds artists, albums and songs whose names hold the query (ignoring case and accents).
