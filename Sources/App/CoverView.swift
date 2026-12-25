@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import ImageIO
 
 // Loads album covers through Plex's photo transcoder and keeps them
 // in memory and on disk (Caches/covers), so each is fetched once.
@@ -10,11 +11,16 @@ final class CoverStore {
     private let memory = NSCache<NSString, UIImage>()
     let folder: URL
 
-    private init() {
+    // Decoded covers held in memory, in bytes (about 270 covers of 300 x 300).
+    static let memoryLimit = 100 * 1024 * 1024
+
+    // Tests pass their own folder.
+    init(folder: URL? = nil) {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        folder = caches.appendingPathComponent("covers", isDirectory: true)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        memory.countLimit = 300
+        self.folder = folder ?? caches.appendingPathComponent("covers", isDirectory: true)
+        try? FileManager.default.createDirectory(at: self.folder, withIntermediateDirectories: true)
+        memory.countLimit = 600
+        memory.totalCostLimit = CoverStore.memoryLimit
     }
 
     // Clears the Covers cache: the memory and the files on disk. Covers on screen just load again.
@@ -35,17 +41,22 @@ final class CoverStore {
         Format.fnv1a64Hex("\(machine)|\(thumb)|\(side)")
     }
 
+    // Rules that must always hold (CoverStoreTests):
+    // - Reading, decoding and shrinking never happen on the main thread; a cover in memory comes back without waiting.
+    // - The picture always belongs to `thumb`. A caller that was cancelled gets nil or that same picture, and must
+    //   check Task.isCancelled before showing it.
     func image(thumb: String, side: Int, server: PlexServer) async -> UIImage? {
         let key = CoverStore.key(machine: server.machine, thumb: thumb, side: side)
         if let found = memory.object(forKey: key as NSString) {
             return found
         }
         let file = folder.appendingPathComponent(key + ".img")
-        if let data = try? Data(contentsOf: file), let image = UIImage(data: data) {
-            memory.setObject(image, forKey: key as NSString)
+        if let image = await CoverStore.offMain({ CoverStore.decode(file: file, side: side) }) {
+            remember(image, key: key)
             SpeedProbe.shared?.coverReads += 1
             return image
         }
+        if Task.isCancelled { return nil }
         // A speed run never uses the network: count the cover that was not there.
         if let probe = SpeedProbe.shared {
             probe.coverMisses += 1
@@ -57,10 +68,59 @@ final class CoverStore {
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             return nil
         }
-        guard let image = UIImage(data: data) else { return nil }
-        try? data.write(to: file, options: .atomic)
-        memory.setObject(image, forKey: key as NSString)
+        guard let image = await CoverStore.offMain({ () -> UIImage? in
+            guard let image = CoverStore.decode(data: data, side: side) else { return nil }
+            try? data.write(to: file, options: .atomic)
+            return image
+        }) else { return nil }
+        remember(image, key: key)
         return image
+    }
+
+    // A cover kept somewhere else on the phone (saved with a download), read the same way.
+    func image(file: URL, side: Int) async -> UIImage? {
+        let key = "\(file.path)|\(side)"
+        if let found = memory.object(forKey: key as NSString) { return found }
+        guard let image = await CoverStore.offMain({ CoverStore.decode(file: file, side: side) }) else { return nil }
+        remember(image, key: key)
+        return image
+    }
+
+    private func remember(_ image: UIImage, key: String) {
+        let bytes = image.cgImage.map { $0.bytesPerRow * $0.height } ?? 0
+        memory.setObject(image, forKey: key as NSString, cost: bytes)
+    }
+
+    // Runs `work` off the main thread. Work whose caller is already gone (a row that scrolled away) is skipped.
+    private nonisolated static func offMain(_ work: @escaping @Sendable () -> UIImage?) async -> UIImage? {
+        let task = Task.detached(priority: .userInitiated) { Task.isCancelled ? nil : work() }
+        return await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+    }
+
+    nonisolated static func decode(file: URL, side: Int) -> UIImage? {
+        let plain = [kCGImageSourceShouldCache: false] as CFDictionary
+        return CGImageSourceCreateWithURL(file as CFURL, plain).flatMap { decode($0, side: side) }
+    }
+
+    nonisolated static func decode(data: Data, side: Int) -> UIImage? {
+        let plain = [kCGImageSourceShouldCache: false] as CFDictionary
+        return CGImageSourceCreateWithData(data as CFData, plain).flatMap { decode($0, side: side) }
+    }
+
+    // Ready-to-draw pixels, no bigger than needed: the SHORT side becomes `side` (covers fill a square), never larger
+    // than the picture itself.
+    private nonisolated static func decode(_ source: CGImageSource, side: Int) -> UIImage? {
+        let facts = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let width = (facts?[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue ?? 1
+        let height = (facts?[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue ?? 1
+        let stretch = min(4, max(width, height) / max(1, min(width, height)))
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: max(16, Int((Double(side) * stretch).rounded(.up))),
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).map { UIImage(cgImage: $0) }
     }
 }
 
@@ -125,15 +185,19 @@ struct CoverView: View {
     private func load() async {
         // Screenshot tests (-FakeRichArt): the made-up library's covers are drawn pictures.
         if FakeRichArt.isOn {
-            image = await FakeRichArt.coverImage(title: title)
+            let drawn = await FakeRichArt.coverImage(title: title)
+            guard !Task.isCancelled else { return }
+            image = drawn
             return
         }
         // A cover saved with a download is used first: no network needed.
         if let thumb = thumb, let saved = DownloadStore.shared.coverFile(thumb: thumb),
-           let data = try? Data(contentsOf: saved), let picture = UIImage(data: data) {
+           let picture = await CoverStore.shared.image(file: saved, side: pixels) {
+            guard !Task.isCancelled else { return }
             image = picture
             return
         }
+        guard !Task.isCancelled else { return }
         // No picture for this song: don't keep the previous song's one on screen.
         if thumb == nil { image = nil }
         // (A speed run reads its made-up covers the same way as real ones.)

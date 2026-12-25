@@ -234,7 +234,7 @@ final class SpeedProbe: NSObject, ObservableObject {
                 begin()
                 let from = SpeedProbe.now()
                 let cpu = SpeedProbe.threadCPU()
-                model?.adopt(library)
+                await model?.adopt(library).value     // until the new library is on its way to the screen
                 let adopt = SpeedProbe.now() - from
                 let adoptCPU = SpeedProbe.threadCPU() - cpu
                 await settle()      // the screens redraw after adopt returns
