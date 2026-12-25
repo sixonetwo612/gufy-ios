@@ -65,7 +65,7 @@ Next, in order:
    - Seen, left alone: Classic's Search tab has a black band behind the field and filters (Classic stays unchanged; ask the owner).
    - Not checked: iOS before 26; Contact cover thumbs are 36x44.
    - Real art: waits on phone screenshots from the owner (asked 2026-12-24).
-3. Offered to the owner, no answer yet: measure the app's speed (start-up, scrolling, main-thread stalls) and fix the slow parts. Moving app code to Rust was asked about and not recommended (DESIGN.md: no Rust in the app).
+3. App speed (owner said yes 2026-12-25), branch `speed` off `skins`, NOT merged: ask the owner first. Measurements and "before" numbers DONE (DESIGN.md "Speed measurements"), slow parts found. NEXT: the fixes, in the order and under the rules in PLAN-speed.md, then after numbers, a budget test for each, and a full CI run (none on this branch yet). Phone checks are listed there too. No Rust in the app (DESIGN.md).
 
 ## Owner ask 2026-12-19: an ultra-low-power OLED look (do right after the skins step-one merge)
 Built 2026-12-19 as the Saver look (see "step two" above); only the battery measurement on the phone is left.
