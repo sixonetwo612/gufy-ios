@@ -50,8 +50,7 @@ final class MixesModel: ObservableObject {
     }
 
     func tracks(of mix: Mix) -> [Track] {
-        let byKey = Dictionary(app.index.tracks.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
-        return mix.trackKeys.compactMap { byKey[$0] }
+        app.index.tracks(keys: mix.trackKeys)
     }
 
     // Tells the widgets which mix is first (only does anything when it really changed).
@@ -210,8 +209,7 @@ extension MixesModel {
     func startRadio(from seed: Track, player: PlayerModel) async {
         guard let server = app.server else { return }
         let found = (try? await app.radio.nearest(server: server, trackKey: seed.key, limit: 60)) ?? []
-        let byKey = Dictionary(app.index.tracks.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
-        let similar = found.compactMap { byKey[$0.key] }.filter { $0.key != seed.key }
+        let similar = app.index.tracks(keys: found.map { $0.key }).filter { $0.key != seed.key }
         guard !similar.isEmpty else { return }
         player.play(tracks: [seed] + similar, from: 0, shuffle: false)
     }

@@ -78,7 +78,7 @@ struct WeatherNow: Codable, Equatable, Sendable {
 }
 
 // What a weather and time mix looks for. weights: how much each mood is wanted (a mood not listed = 0, never picked).
-struct MixTarget: Equatable {
+struct MixTarget: Equatable, Sendable {
     var title: String        // "Rainy evening", "Evening mix"
     var weights: [Mood: Double]
 }
