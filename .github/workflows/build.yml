@@ -22,6 +22,10 @@ on:
         type: choice
         options: [Debug, Release]
         default: Debug
+      profile:
+        description: "Also record the main thread during these speed scenarios (space separated, e.g. launch scroll-artists)"
+        type: string
+        default: ""
       only:
         description: "Only run these test classes (comma separated, e.g. BlendHandoverSimTests; UI tests as GufyPlayerUITests/IntegrationUITests); empty runs all"
         type: string
@@ -187,6 +191,13 @@ jobs:
           grep -nE "error:|failed|XCTAssert" build/test.log | head -n 80 || true
           exit $STATUS
 
+      - name: Record the main thread
+        if: ${{ inputs.profile != '' && matrix.shard == 0 && !cancelled() }}
+        timeout-minutes: 20
+        env:
+          SCENARIOS: ${{ inputs.profile }}
+        run: bash Config/ci/profile_app.sh "$SIM_UDID" build/DD/Build/Products/$CONFIG-iphonesimulator/GufyPlayer.app build/profile $SCENARIOS
+
       - name: Copy app log
         if: ${{ always() }}
         continue-on-error: true
@@ -212,6 +223,7 @@ jobs:
           name: tests-shard-${{ matrix.shard }}
           path: |
             build/screenshots
+            build/profile
             build/test.log
             build/retry.log
             build/gufy.log
