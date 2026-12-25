@@ -7,13 +7,22 @@ import SwiftUI
 
 /// Where each era's frame sits on the four-column sheet: first free spot that fits (so short rows fill in).
 struct ContactMosaic {
-    struct Cell { var column: Int; var row: Int; var span: Int }
+    struct Cell: Equatable { var column: Int; var row: Int; var span: Int }
+    /// A few whole rows that no frame sticks out of, so the sheet can be built one band at a time.
+    struct Band: Identifiable {
+        var firstRow: Int
+        var rowCount: Int
+        var items: [Int]        // places in `cells`, in era order
+        var id: Int { firstRow }
+    }
     let cells: [Cell]
     let rows: Int
+    let bands: [Band]
 
     init(spans: [Int]) {
         var taken: [[Bool]] = []
         var out: [Cell] = []
+        var firstOpen = 0       // every row above this one is full, so the search starts here
         func free(_ c: Int, _ r: Int, _ s: Int) -> Bool {
             for rr in r..<(r + s) {
                 for cc in c..<(c + s) where rr < taken.count && taken[rr][cc] { return false }
@@ -21,7 +30,7 @@ struct ContactMosaic {
             return true
         }
         for span in spans {
-            var r = 0
+            var r = firstOpen
             var placed = false
             while !placed {
                 while taken.count < r + span { taken.append([false, false, false, false]) }
@@ -33,9 +42,29 @@ struct ContactMosaic {
                 }
                 r += 1
             }
+            while firstOpen < taken.count && !taken[firstOpen].contains(false) { firstOpen += 1 }
         }
         cells = out
         rows = taken.count
+        bands = ContactMosaic.cut(cells: out, rows: taken.count)
+    }
+
+    /// Cuts the sheet at every row that no double frame crosses.
+    private static func cut(cells: [Cell], rows: Int) -> [Band] {
+        var crossed = [Bool](repeating: false, count: rows)     // a frame reaches into this row from above
+        for cell in cells where cell.span == 2 { crossed[cell.row + 1] = true }
+        var bands: [Band] = []
+        var bandOfRow: [Int] = []
+        for row in 0..<rows {
+            if crossed[row] {
+                bands[bands.count - 1].rowCount += 1
+            } else {
+                bands.append(Band(firstRow: row, rowCount: 1, items: []))
+            }
+            bandOfRow.append(bands.count - 1)
+        }
+        for (i, cell) in cells.enumerated() { bands[bandOfRow[cell.row]].items.append(i) }
+        return bands
     }
 
     /// Every fourth era is a double frame, and so is the playing one.
@@ -49,6 +78,7 @@ struct ContactSheetHomeView: View {
     @Environment(\.skinThumbnail) private var thumbnail
     @Environment(\.saverLook) private var saverLook
     @Environment(\.stillLook) private var still
+    @State private var mosaicMemo = Memo<UUID, ContactMosaic>()
 
     private var scene: SkinEraArt { model.playing ?? model.eras.first?.era ?? .sample }
     private var accent: Color { ContactStyle.accent(scene.tint) }
@@ -78,16 +108,25 @@ struct ContactSheetHomeView: View {
     private func sheet(width: CGFloat) -> some View {
         let gap = ContactToken.homeGap
         let unit = (width - gap * 3) / 4
-        let mosaic = ContactMosaic(spans: ContactMosaic.spans(for: model.eras))
-        return ZStack(alignment: .topLeading) {
-            ForEach(Array(model.eras.enumerated()), id: \.element.id) { i, item in
-                let cell = mosaic.cells[i]
-                let size = unit * CGFloat(cell.span) + gap * CGFloat(cell.span - 1)
-                tile(item, number: i + 1, size: size, big: cell.span == 2)
-                    .offset(x: CGFloat(cell.column) * (unit + gap), y: CGFloat(cell.row) * (unit + gap))
+        let mosaic = mosaicMemo.value(for: model.erasID) {
+            ContactMosaic(spans: ContactMosaic.spans(for: model.eras))
+        }
+        // Only the bands near the screen are built. Each frame sits where it did on one big sheet.
+        return LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(mosaic.bands) { band in
+                ZStack(alignment: .topLeading) {
+                    // told apart by era, not by place, so a cover never shows on another era's frame
+                    ForEach(band.items.map { (place: $0, item: model.eras[$0]) }, id: \.item.id) { entry in
+                        let cell = mosaic.cells[entry.place]
+                        let size = unit * CGFloat(cell.span) + gap * CGFloat(cell.span - 1)
+                        tile(entry.item, number: entry.place + 1, size: size, big: cell.span == 2)
+                            .offset(x: CGFloat(cell.column) * (unit + gap),
+                                    y: CGFloat(cell.row - band.firstRow) * (unit + gap))
+                    }
+                }
+                .frame(width: width, height: CGFloat(band.rowCount) * (unit + gap), alignment: .topLeading)
             }
         }
-        .frame(width: width, height: CGFloat(mosaic.rows) * (unit + gap), alignment: .topLeading)
         .padding(.bottom, 8)
     }
 

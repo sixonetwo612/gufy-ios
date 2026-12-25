@@ -9,6 +9,7 @@ struct LineupHomeView: View {
     @Environment(\.skinThumbnail) private var thumbnail
     @Environment(\.stillLook) private var still
     @Environment(\.saverLook) private var saverLook
+    @State private var linesMemo = Memo<UUID, [Line]>()
 
     private typealias S = LineupStyle
 
@@ -22,7 +23,9 @@ struct LineupHomeView: View {
     }
 
     /// 3 headliners (one per line), then pairs, then trios, repeating pairs and trios for the rest.
-    private var lines: [Line] {
+    private var lines: [Line] { linesMemo.value(for: model.erasID) { makeLines() } }
+
+    private func makeLines() -> [Line] {
         var out: [Line] = []
         var rest = model.eras[...]
         func take(_ n: Int, _ size: CGSize) {
@@ -41,7 +44,7 @@ struct LineupHomeView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 0) {
+            LazyVStack(spacing: 0) {       // only the lines near the screen are built
                 Text(model.artistName)
                     .font(S.font(S.title, .bold)).tracking(-0.4)
                     .lineLimit(1).minimumScaleFactor(0.6)

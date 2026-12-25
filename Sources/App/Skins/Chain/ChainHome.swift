@@ -6,13 +6,16 @@ struct ChainHomeView: View {
     let model: HomeScreenModel
     @Environment(\.stillLook) private var still
     @Environment(\.saverLook) private var saverLook
+    @State private var rowsMemo = Memo<UUID, [[HomeEra]]>()
 
     private let columns = 3
 
     // The eras with a pendant come first (the library holds thousands of covers), then the rest.
     private var rows: [[HomeEra]] {
-        let eras = ChainOrder.pendantsFirst(model.eras)
-        return stride(from: 0, to: eras.count, by: columns).map { Array(eras[$0..<min($0 + columns, eras.count)]) }
+        rowsMemo.value(for: model.erasID) {
+            let eras = ChainOrder.pendantsFirst(model.eras)
+            return stride(from: 0, to: eras.count, by: columns).map { Array(eras[$0..<min($0 + columns, eras.count)]) }
+        }
     }
 
     var body: some View {

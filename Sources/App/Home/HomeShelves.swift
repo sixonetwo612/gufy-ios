@@ -11,6 +11,7 @@ struct HomeShelves: View {
     @State private var moodTiles: [MoodTile] = []
     @State private var unfinished: [Album] = []
     @State private var onThisDay: [(track: Track, yearsAgo: Int)] = []
+    @State private var weatherTracks: [Track] = []
 
     // Changes whenever something the shelves depend on changes, so the task below reruns.
     private var stamp: String {
@@ -31,7 +32,7 @@ struct HomeShelves: View {
             ListenAlongEntry()          // Batch 9c: listen along with a friend
             BlendsShelf()               // Batch 9c: blends with friends
             TrackerLinks(artist: nil)   // Batch 9a: leak trackers shelf
-            WeatherMixShelf()           // Batch 9d: weather and time mix
+            WeatherMixShelf(tracks: weatherTracks)   // Batch 9d: weather and time mix
             StepTempoShelf()            // Batch 9e: songs that fit your steps
             if !moodTiles.isEmpty {
                 moodShelf
@@ -45,6 +46,7 @@ struct HomeShelves: View {
             MomentsShelf()              // Batch 9d: saved song moments
         }
         .task(id: stamp) { await reload() }
+        .modifier(WeatherMixSongs(tracks: $weatherTracks))
     }
 
     // MARK: shelves
