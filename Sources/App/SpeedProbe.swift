@@ -290,7 +290,7 @@ final class SpeedProbe: NSObject, ObservableObject {
     }
 
     // 600 display ticks of 40 pt each, turning round at the ends (fixed work, not fixed time).
-    // Gives up after 30 s; "ticks" then shows how far it got.
+    // Gives up after 20 s, so a slow look still fits one test; "ticks" then shows how far it got.
     private func scrollRun(_ scroll: UIScrollView?) async -> [String: Double] {
         var ticks = 0
         var moved = 0.0
@@ -299,7 +299,7 @@ final class SpeedProbe: NSObject, ObservableObject {
         begin()
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
             onFrame = { [weak self] in
-                if ticks >= 600 || SpeedProbe.now() - from > 30_000 {
+                if ticks >= 600 || SpeedProbe.now() - from > 20_000 {
                     self?.onFrame = nil
                     done.resume()
                     return
