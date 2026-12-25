@@ -1,9 +1,10 @@
 import XCTest
 
 // Speed measurements on a made-up 5000-album library (Sources/App/SpeedProbe.swift does the measuring).
-// Each result is printed as "SPEED <scenario> <json>". For now the tests only check that the run made
-// sense; time budgets come later. While the app measures, the test only waits: a UI query would run on
-// the app's main thread and spoil the numbers.
+// Each result is printed as "SPEED <scenario> <json>" and checked against a budget. The budgets are about
+// twice the Debug numbers of 2026-12-25 (DESIGN.md "Speed measurements"), because the full CI run is a
+// Debug build on a shared Mac: they catch a big step back, not a small one. While the app measures, the
+// test only waits: a UI query would run on the app's main thread and spoil the numbers.
 final class SpeedMeasureUITests: XCTestCase {
     private static var prepared = false
 
@@ -67,9 +68,24 @@ final class SpeedMeasureUITests: XCTestCase {
         return (json["median"] as? [String: Any])?[key] as? Double ?? 0
     }
 
-    private func checkScroll(_ scenario: String) {
+    // The middle run has to stay under the budget; a missing number fails too.
+    private func budget(_ numbers: [String: Any], _ key: String, under limit: Double, _ scenario: String) {
+        guard let value = numbers[key] as? Double else {
+            XCTFail("\(scenario): no \(key)")
+            return
+        }
+        XCTAssertLessThan(value, limit, "\(scenario): \(key) is over its budget")
+    }
+
+    private func medians(_ json: [String: Any]) -> [String: Any] {
+        return json["median"] as? [String: Any] ?? [:]
+    }
+
+    // cpu: main-thread CPU in ms for the whole scroll.
+    private func checkScroll(_ scenario: String, cpu: Double) {
         let json = checked(scenario)
         XCTAssertGreaterThan(median(json, "movedPt"), 0, scenario)
+        budget(medians(json), "mainCpuMs", under: cpu, scenario)
     }
 
     func testLaunch() {
@@ -83,31 +99,40 @@ final class SpeedMeasureUITests: XCTestCase {
         let data = (try? JSONSerialization.data(withJSONObject: ["median": middle, "runs": medians],
                                                 options: [.sortedKeys])) ?? Data()
         print("SPEED launch-median \(String(decoding: data, as: UTF8.self))")
+        budget(middle, "longestWallMs", under: 11_000, "launch")
     }
 
-    func testScrollAlbums() { checkScroll("scroll-albums") }
-    func testScrollArtists() { checkScroll("scroll-artists") }
-    func testScrollHome() { checkScroll("scroll-home") }
-    func testRefresh() { checked("refresh") }
-    func testSearch() { checked("search") }
+    func testScrollAlbums() { checkScroll("scroll-albums", cpu: 9_500) }
+    func testScrollArtists() { checkScroll("scroll-artists", cpu: 20_000) }
+    func testScrollHome() { checkScroll("scroll-home", cpu: 8_500) }
 
-    // A look's Home may scroll very little or not at all, so only the result is recorded.
-    private func look(_ skin: String) {
+    // Before the speed fixes the longest freeze here was 2109 ms in Debug.
+    func testRefresh() {
+        budget(medians(checked("refresh")), "longestWallMs", under: 600, "refresh")
+    }
+
+    func testSearch() {
+        budget(medians(checked("search")), "mainCpuMs", under: 1_500, "search")
+    }
+
+    // A look's Home may scroll very little or not at all, so the distance is not checked.
+    private func look(_ skin: String, cpu: Double) {
         let json = checked("scroll-look-\(skin)", extra: ["-look.skin", skin])
         XCTAssertEqual(json["skin"] as? String, skin)
+        budget(medians(json), "mainCpuMs", under: cpu, "scroll-look-\(skin)")
     }
 
-    func testScrollLookSandwich() { look("sandwich") }
-    func testScrollLookChain() { look("chain") }
-    func testScrollLookCase() { look("case") }
-    func testScrollLookWheel() { look("wheel") }
-    func testScrollLookTitleCard() { look("titlecard") }
-    func testScrollLookContactSheet() { look("contact") }
-    func testScrollLookLineup() { look("lineup") }
-    func testScrollLookTime() { look("time") }
-    func testScrollLookRoster() { look("roster") }
-    func testScrollLookXray() { look("xray") }
-    func testScrollLookPocket() { look("pocket") }
-    func testScrollLookStencil() { look("stencil") }
-    func testScrollLookHalo() { look("halo") }
+    func testScrollLookSandwich() { look("sandwich", cpu: 10_000) }
+    func testScrollLookChain() { look("chain", cpu: 10_500) }
+    func testScrollLookCase() { look("case", cpu: 15_000) }
+    func testScrollLookWheel() { look("wheel", cpu: 600) }
+    func testScrollLookTitleCard() { look("titlecard", cpu: 7_500) }
+    func testScrollLookContactSheet() { look("contact", cpu: 15_000) }
+    func testScrollLookLineup() { look("lineup", cpu: 13_500) }
+    func testScrollLookTime() { look("time", cpu: 10_000) }
+    func testScrollLookRoster() { look("roster", cpu: 600) }
+    func testScrollLookXray() { look("xray", cpu: 3_000) }
+    func testScrollLookPocket() { look("pocket", cpu: 600) }
+    func testScrollLookStencil() { look("stencil", cpu: 12_000) }
+    func testScrollLookHalo() { look("halo", cpu: 6_000) }
 }
