@@ -62,7 +62,7 @@ Before: 2026-12-25, run 51774092726. After: 2026-12-26, run 51891054869 (a11740b
 | Longest freeze during start-up | 4766 | 4983 |
 | Library refresh: longest freeze | 1088 | 58 |
 | Library refresh: `adopt` | 849 | 263 |
-| Search "midnight": last key to results / longest freeze | 1564 / 52 | 4727 / 157 (two earlier after runs: 1234 / 76 and 1298 / 75) |
+| Search "midnight": last key to results / longest freeze | 1564 / 52 | 1468 / 104 and 1444 / 56 (re-checks on the same code; the full run gave a one-off 4727 / 157) |
 
 | Scrolling, before -> after | main CPU ms | hitch ms per s | longest frame ms | ticks done in time |
 |---|---|---|---|---|
