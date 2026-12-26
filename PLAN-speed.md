@@ -4,7 +4,7 @@ Before and after numbers: DESIGN.md "Speed measurements".
 
 ## Status (2026-12-26)
 - Fixes 1 to 5: done.
-- Fix 6 (start-up library load off the main thread): left out for now. The simulator shows no clear start-up gain or loss, and its largest entry may not exist on a phone. Decide after timing start-up on the phone.
+- Fix 6 (start-up library load off the main thread): skipped. The owner says start-up on the phone is fine (2026-12-26, build 884, not timed), and the simulator showed no clear gain or loss.
 - Fix 7: `PinMenu` finds its album by id without a search. Artists is still the heaviest list and the reason is unknown: the recordings kept missing the scrolling. Next idea: overlapping background samples instead of 6 s pieces.
 - Fix 4: done, the new cover loading stays. It stutters more in the simulator (numbers in DESIGN.md), but the owner tried it on the phone on 2026-12-26 (build 884): "New is good". The trial branch `speed-try-c` (6dcc5ff, old covers) is deleted.
 
