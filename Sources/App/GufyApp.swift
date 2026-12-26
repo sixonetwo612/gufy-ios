@@ -29,6 +29,7 @@ struct GufyApp: App {
 
     // The player needs the app model, so both are made together.
     init() {
+        SpeedProbe.startIfAsked()   // only with -SpeedRun (speed measurements)
         // UI tests: -ResetLook puts the saved look back to Classic (a test that picked one must not leak it).
         if ProcessInfo.processInfo.arguments.contains("-ResetLook") {
             for key in [LookKeys.skin, LookKeys.skinFollowsEra, LookKeys.skinByEra,
@@ -44,9 +45,12 @@ struct GufyApp: App {
         RunMarker.appLaunched(build: build)
         DiagnosticsWatcher.shared.start()
         StderrToFile.startForUITests()       // Debug + -FakePlex only: stderr goes to Documents/stderr.log
-        MainThreadWatchdog.shared.start()  // Debug builds only: logs main-thread stalls to gufy.log
+        // Debug builds only: logs main-thread stalls to gufy.log. Off in a speed run, which it would slow.
+        if !SpeedProbe.isOn { MainThreadWatchdog.shared.start() }
         Self.setUpNavigationBarFonts()
         let app = AppModel()
+        SpeedProbe.shared?.mark("appModel")
+        SpeedProbe.shared?.model = app
         _model = StateObject(wrappedValue: app)
         let tonePlayer = TonePlayer()
         _tone = StateObject(wrappedValue: tonePlayer)
@@ -212,6 +216,7 @@ struct GufyApp: App {
         watchdog.watch(EdgeBarFrame.shared, as: "EdgeBarFrame")
         watchdog.watch(LowPowerWatcher.shared, as: "LowPowerWatcher")
         Log.shared.write(SharedContainer.launchLogLine())
+        SpeedProbe.shared?.mark("initEnd")
     }
 
     var body: some Scene {
@@ -221,6 +226,7 @@ struct GufyApp: App {
             RootView()
                 .providesStillLook()
                 .overlay(alignment: .topLeading) { FxProbeLabel() }
+                .overlay(alignment: .bottomTrailing) { SpeedResultLabel() }
                 .preferredColorScheme(.dark)
                 .environmentObject(model)
                 .environmentObject(player)

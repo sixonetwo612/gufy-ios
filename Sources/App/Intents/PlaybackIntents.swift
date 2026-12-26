@@ -36,7 +36,7 @@ struct PlayAlbumIntent: AudioPlaybackIntent {
 
     @MainActor func perform() async throws -> some IntentResult {
         let (app, player) = try readyModels()
-        guard let found = app.index.albums.first(where: { $0.id == album.id }), !found.tracks.isEmpty else {
+        guard let found = app.index.album(id: album.id), !found.tracks.isEmpty else {
             Log.shared.write("intent: play album not found")
             throw GufyIntentError.notFound
         }

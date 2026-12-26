@@ -24,7 +24,17 @@ final class AppModel: ObservableObject {
     let isFake: Bool
     // True with -FakeLongLyrics (UI tests only): the demo lyrics get 60 long lines, one every 1 s.
     let fakeLongLyrics: Bool
-    private let cache = LibraryCache(folder: LibraryCache.defaultFolder())
+    private let cache: LibraryCache
+    // Every library save and the clean-up at sign-out go through this (in order, off the main thread).
+    let saver: LibrarySaver
+    // Which library may be shown: a build that finishes with an older turn than this is thrown away.
+    private var newestTurn = 0
+    // Goes up with every playlist change made in the app or read from Plex.
+    private var playlistEdits = 0
+    // Goes up at sign-out, so answers asked for before it are dropped.
+    private var session = 0
+    // True for a speed measurement (-FakePlex with -SpeedRun): the big saved library, see SpeedProbe.
+    private let isSpeedRun: Bool
     private let client = PlexClient(clientID: AppModel.clientID())
     // Finds song lyrics (a built-in fake one with -FakePlex, so tests never use the network).
     lazy var lyrics: LyricsProviding = {
@@ -77,18 +87,27 @@ final class AppModel: ObservableObject {
 
     // The real setup. Tests pass their own list (for example ["-FakePlex"]) so they do not
     // depend on how the test app was launched.
-    init(arguments: [String]) {
+    // `cacheFolder`: where tests keep the saved library.
+    init(arguments: [String], cacheFolder: URL? = nil) {
         isFake = arguments.contains("-FakePlex")
         fakeLongLyrics = arguments.contains("-FakeLongLyrics")
         isFakeSignIn = arguments.contains("-FakeSignIn")
+        isSpeedRun = isFake && arguments.contains("-SpeedRun")
+        cache = LibraryCache(folder: cacheFolder ?? (isSpeedRun ? SpeedProbe.folder : LibraryCache.defaultFolder()))
+        saver = LibrarySaver(cache: cache)
         if isFakeSignIn {
             pinCode = "fake7k2m9q4x8w3n5r6t1y0zab"
             authURL = client.authURL(code: "fake-code")
             showCodeHint = true
             phase = .signedOut
         } else if isFake {
-            index = LibraryIndex(library: FakeLibrary.make(shortSongs: arguments.contains("-FakeShortSongs"),
-                                                              quietEdges: arguments.contains("-FakeQuietEdges")))
+            if isSpeedRun {
+                // Read and sorted right here, as a real launch does with its saved library.
+                index = LibraryIndex(library: cache.loadLibrary() ?? .empty)
+            } else {
+                index = LibraryIndex(library: FakeLibrary.make(shortSongs: arguments.contains("-FakeShortSongs"),
+                                                                  quietEdges: arguments.contains("-FakeQuietEdges")))
+            }
             server = FakeLibrary.server
             phase = .ready
             Log.shared.write("fake library loaded")
@@ -400,37 +419,66 @@ final class AppModel: ObservableObject {
     func refreshNow() async {
         if isFake || isRefreshing { return }
         guard var current = server else { return }
+        let session = self.session
         isRefreshing = true
-        defer { isRefreshing = false }
+        // (After a sign-out the flag belongs to the next account's refresh.)
+        defer { if session == self.session { isRefreshing = false } }
 
         // Find the best address again (home Wi-Fi or away), keeping the same server.
         await repickServer()
+        guard session == self.session else { return }
         current = server ?? current
+        // A playlist change made from here on is newer than what Plex is about to answer.
+        let edits = playlistEdits
 
         do {
             message = index.tracks.isEmpty ? "Loading your library…" : nil
             let library = try await client.library(server: current) { [weak self] done, total in
-                guard let self = self, self.index.tracks.isEmpty else { return }
+                guard let self = self, session == self.session, self.index.tracks.isEmpty else { return }
                 self.message = "Loading songs: \(done) of \(total)"
             }
-            index = LibraryIndex(library: library)
-            LibraryChangeHook.libraryChanged(index)
-            try? cache.saveLibrary(library)
+            guard session == self.session else { return }
+            await adopt(library, editsSeen: edits).value
+            guard session == self.session else { return }
             message = nil
             Log.shared.write("library loaded: \(library.tracks.count) songs, \(library.playlists.count) playlists")
         } catch {
+            guard session == self.session else { return }
             message = "Could not refresh the library: \(error.localizedDescription)"
             Log.shared.write("library refresh failed: \(error.localizedDescription)")
         }
     }
 
+    // Shows a freshly loaded library and saves it (the speed measurement times exactly this). The sorting runs off
+    // the main thread; the task ends when the library is on screen, or was dropped.
+    //
+    // Rules that must always hold (AppModelLibraryTests):
+    // - The library handed in last wins, whichever build finishes first.
+    // - A playlist change made after `editsSeen` (default: this call) is kept over the library's own playlists.
+    // - After a sign-out nothing handed in before it is shown or saved.
+    @discardableResult
+    func adopt(_ library: MusicLibrary, editsSeen: Int? = nil) -> Task<Void, Never> {
+        newestTurn += 1
+        let turn = newestTurn
+        let seen = editsSeen ?? playlistEdits
+        return Task {
+            let built = await Task.detached(priority: .userInitiated) { LibraryIndex(library: library) }.value
+            guard turn == newestTurn else { return }
+            index = seen == playlistEdits ? built : built.with(playlists: index.playlists)
+            // Demo mode never puts its made-up music into Spotlight.
+            if !isFake { LibraryChangeHook.libraryChanged(index) }
+            saver.save(index.library)
+        }
+    }
+
     // Asks plex.tv which address of the server answers best now, and switches to it.
     private func repickServer() async {
+        let session = self.session
         guard !isFake, let current = server, !current.machine.isEmpty,
               let account = Keychain.get(Keychain.accountToken),
               let found = try? await client.servers(accountToken: account),
               let same = found.first(where: { $0.machine == current.machine }),
-              same != current else { return }
+              same != current, session == self.session else { return }
         server = same
         Keychain.set(same.token, for: Keychain.serverToken)
         try? cache.saveServer(same)
@@ -455,7 +503,11 @@ final class AppModel: ObservableObject {
         cancelSignIn()
         Keychain.delete(Keychain.accountToken)
         Keychain.delete(Keychain.serverToken)
-        cache.clear()
+        // Anything still being loaded, sorted or saved for this account is dropped.
+        session += 1
+        newestTurn += 1
+        isRefreshing = false
+        saver.clear()
         index = LibraryIndex(library: MusicLibrary.empty)
         SpotlightIndexer.shared.clear()
         server = nil
@@ -571,14 +623,16 @@ extension AppModel {
     }
 
     private func setPlaylists(_ lists: [Playlist]) {
-        let library = MusicLibrary(tracks: index.tracks, playlists: lists, fetchedAt: index.library.fetchedAt)
-        index = LibraryIndex(library: library)
-        if !isFake { try? cache.saveLibrary(library) }
+        playlistEdits += 1
+        index = index.with(playlists: lists)
+        if !isFake { saver.save(index.library) }
     }
 
     // Reads the playlists from Plex again.
     func reloadPlaylists() async {
-        guard !isFake, let server = server, let lists = try? await client.playlists(server: server) else { return }
+        let session = self.session
+        guard !isFake, let server = server, let lists = try? await client.playlists(server: server),
+              session == self.session else { return }
         setPlaylists(lists)
     }
 

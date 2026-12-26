@@ -221,7 +221,7 @@ struct MainTabView: View {
     @ObservedObject private var quick = QuickActions.shared
     @State private var showNowPlaying = false
     @State private var showSwap = false   // Looks as themes: the quick-swap screen
-    @State private var selection: MainTab = .home
+    @State private var selection: MainTab = SpeedProbe.startTab ?? .home   // another one only in a speed run
     // The pages opened from outside (Spotlight), one list per tab that can show them.
     @State private var homePath: [PageRoute] = []
     @State private var albumsPath: [PageRoute] = []
@@ -474,7 +474,7 @@ struct PageDestination: View {
     var body: some View {
         switch route {
         case .album(let id):
-            if let album = model.index.albums.first(where: { $0.id == id }) { AlbumView(album: album) }
+            if let album = model.index.album(id: id) { AlbumView(album: album) }
         case .artist(let name):
             if let artist = model.index.artists.first(where: { $0.name == name }) { ArtistView(artist: artist) }
         case .playlist(let key):

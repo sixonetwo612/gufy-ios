@@ -17,6 +17,15 @@ on:
         description: "Compile only (app and tests), no test run, no IPA"
         type: boolean
         default: false
+      config:
+        description: "Build settings for the test build (Release for speed measurements)"
+        type: choice
+        options: [Debug, Release]
+        default: Debug
+      profile:
+        description: "Also record the main thread during these speed scenarios (space separated, e.g. launch scroll-artists)"
+        type: string
+        default: ""
       only:
         description: "Only run these test classes (comma separated, e.g. BlendHandoverSimTests; UI tests as GufyPlayerUITests/IntegrationUITests); empty runs all"
         type: string
@@ -48,7 +57,13 @@ jobs:
         run: |
           mkdir -p build
           set -o pipefail
+          # Release needs testability, or the unit tests cannot see inside the app.
+          EXTRA=""
+          if [ "${{ inputs.config }}" = "Release" ]; then
+            EXTRA="-configuration Release ENABLE_TESTABILITY=YES ONLY_ACTIVE_ARCH=YES"
+          fi
           xcodebuild build-for-testing \
+            $EXTRA \
             -project GufyPlayer.xcodeproj \
             -scheme GufyPlayer \
             -destination "platform=iOS Simulator,id=$SIM_UDID" \
@@ -84,6 +99,9 @@ jobs:
       fail-fast: false
       matrix:
         shard: [0, 1, 2, 3]
+    env:
+      # The folder name of the built app (push runs have no inputs).
+      CONFIG: ${{ inputs.config || 'Debug' }}
     steps:
       - name: Check out code
         uses: actions/checkout@v4
@@ -107,7 +125,7 @@ jobs:
 
       - name: Boot and warm up the simulator
         timeout-minutes: 10
-        run: bash Config/ci/warm_sim.sh "$SIM_UDID" build/DD/Build/Products/Debug-iphonesimulator/GufyPlayer.app
+        run: bash Config/ci/warm_sim.sh "$SIM_UDID" build/DD/Build/Products/$CONFIG-iphonesimulator/GufyPlayer.app
 
       - name: Run tests (shard ${{ matrix.shard }} of 4)
         run: |
@@ -149,7 +167,7 @@ jobs:
           if [ $STATUS -ne 0 ] && [ -n "$RETRY" ]; then
             echo "Retrying timed-out tests:"; echo "$RETRY"
             xcrun simctl shutdown "$SIM_UDID" || true
-            bash Config/ci/warm_sim.sh "$SIM_UDID" build/DD/Build/Products/Debug-iphonesimulator/GufyPlayer.app
+            bash Config/ci/warm_sim.sh "$SIM_UDID" build/DD/Build/Products/$CONFIG-iphonesimulator/GufyPlayer.app
             # Two goes: after the restart the test runner sometimes dies before any test starts
             # ("crashed while preparing to run tests", runs 48913161119 and 48918293074).
             for GO in 1 2; do
@@ -173,6 +191,13 @@ jobs:
           grep -nE "error:|failed|XCTAssert" build/test.log | head -n 80 || true
           exit $STATUS
 
+      - name: Record the main thread
+        if: ${{ inputs.profile != '' && matrix.shard == 0 && !cancelled() }}
+        timeout-minutes: 20
+        env:
+          SCENARIOS: ${{ inputs.profile }}
+        run: bash Config/ci/profile_app.sh "$SIM_UDID" build/DD/Build/Products/$CONFIG-iphonesimulator/GufyPlayer.app build/profile $SCENARIOS
+
       - name: Copy app log
         if: ${{ always() }}
         continue-on-error: true
@@ -180,6 +205,10 @@ jobs:
           mkdir -p build
           C=$(xcrun simctl get_app_container "$SIM_UDID" xyz.gufy.player data 2>/dev/null) && cp "$C/Documents/gufy.log" build/gufy.log || echo "no gufy.log found"
           [ -n "$C" ] && cp "$C/Documents/stderr.log" build/app-stderr.log 2>/dev/null || echo "no app stderr.log found"
+          # Crash reports: a simulator app's crash is written on the Mac itself, sometimes a little later.
+          mkdir -p build/crashes
+          find ~/Library/Logs/DiagnosticReports -name "GufyPlayer*.ips" -exec cp {} build/crashes/ \; 2>/dev/null
+          ls -l build/crashes
 
       - name: Export screenshots
         if: ${{ always() }}
@@ -198,6 +227,8 @@ jobs:
           name: tests-shard-${{ matrix.shard }}
           path: |
             build/screenshots
+            build/profile
+            build/crashes
             build/test.log
             build/retry.log
             build/gufy.log

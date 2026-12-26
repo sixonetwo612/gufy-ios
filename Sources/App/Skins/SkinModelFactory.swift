@@ -361,6 +361,7 @@ struct WithHomeModel<Content: View>: View {
     @EnvironmentObject private var player: PlayerModel
     @ObservedObject private var artStore = ArtStore.shared
     @AppStorage(ArtSettings.enabledKey) private var artOn = ArtSettings.enabledDefault
+    @State private var erasCache = HomeErasCache()
 
     init(openAlbum: @escaping (String) -> Void = { _ in }, openSearch: @escaping () -> Void = {},
          openSettings: @escaping () -> Void = {}, openNowPlaying: @escaping () -> Void = {},
@@ -380,16 +381,17 @@ struct WithHomeModel<Content: View>: View {
             SkinModelFactory.era(album: $0.album, artist: $0.artist, thumb: $0.thumb,
                                  art: artStore.album(album: $0.album, artist: $0.artist), artOn: artOn)
         }
-        let eras = SkinModelFactory.homeEras(albums: model.index.albums,
-                                             playingAlbumID: current.map { SkinModelFactory.albumID(of: $0) },
-                                             artOn: artOn) { artStore.album(album: $0.title, artist: $0.artist) }
+        let home = erasCache.eras(index: model.index, artRevision: artStore.revision,
+                                  playingAlbumID: current.map { SkinModelFactory.albumID(of: $0) },
+                                  artOn: artOn) { artStore.album(album: $0.title, artist: $0.artist) }
         return HomeScreenModel(
-            eras: eras,
+            eras: home.eras,
+            erasID: home.erasID,
             playing: playing,
             playingSong: current.map { SkinModelFactory.song(from: $0) },
             isPlaying: player.isPlaying,
             totalSongs: model.index.tracks.count,
-            artistName: SkinModelFactory.mainArtist(model.index.artists),
+            artistName: home.artistName,
             openAlbum: openAlbum, openSearch: openSearch, openSettings: openSettings,
             playPause: { [player] in player.togglePlayPause() },
             openNowPlaying: openNowPlaying, openLibrary: openLibrary,
