@@ -144,6 +144,7 @@ final class StemMixerModel: ObservableObject {
         if stageOn { head.start() } else { head.stop() }
         if isFake { return }
         StemShared.shared.setStage(on: stageOn, layout: stagePreset.layout, lean: leanOn)
+        player?.mixerSwitched()
         if stageOn { engaged = true }
         updateTapWanted()
         evaluate()
@@ -175,6 +176,7 @@ final class StemMixerModel: ObservableObject {
             return
         }
         StemShared.shared.setLevels(levels)
+        player?.mixerSwitched()
         if !flat { engaged = true }
         updateTapWanted()
         evaluate()
@@ -222,14 +224,6 @@ final class StemMixerModel: ObservableObject {
     func positionChanged() {
         if isFake || file == nil { return }
         refreshWindow()
-    }
-
-    // How late (in seconds of the song) this item's sound comes out because it runs through the mixer, 0 when it
-    // does not. The hand-over into a blend waits this long with its fade: both players are late by it.
-    func delay(ofItem token: Int) -> Double {
-        guard !isFake, !flat, let info = tapInfo[token], info.active, info.channels == 2,
-              let layout = StemRates.layout(rate: info.rate) else { return 0 }
-        return Double(layout.size) / Double(info.rate)
     }
 
     // MARK: deciding what to do

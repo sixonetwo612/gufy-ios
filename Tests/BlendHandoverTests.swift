@@ -144,4 +144,26 @@ final class BlendHandoverTests: XCTestCase {
         XCTAssertFalse(BlendHandover.hasRoom(joinAt: 100.5, position: 100.4))
         XCTAssertFalse(BlendHandover.hasRoom(joinAt: 100.5, position: .nan))
     }
+
+    // The stem mixer makes sound come out late: the two songs must meet where they are HEARD.
+    func testStartAndFadeTimesWithTheMixer() {
+        let d = 2048.0 / 44100
+        // (old song late, new song late, speed) -> (start, fade), after the splice at 100
+        let cases: [(out: Double, new: Double, speed: Double, start: Double, fade: Double)] = [
+            (0, 0, 1, 0, 0),
+            (d, d, 1, 0, d),              // both late: start on time, fade when it is heard
+            (d, 0, 1, d, d),              // switched off mid-song: the new song waits for the old one's last sound
+            (0, d, 1, -d, 0),             // only the new one: it starts earlier
+            (d, 0, 2, d / 2, d / 2),      // on the wall clock, so half as long at double speed
+            (0, d, 0.5, -2 * d, 0),
+            (d, 4096.0 / 88200, 1, 0, d), // another sample rate, the same time
+        ]
+        for c in cases {
+            let t = BlendHandover.times(spliceHost: 100, outLate: c.out, inLate: c.new, speed: c.speed)
+            XCTAssertEqual(t.start, 100 + c.start, accuracy: 1e-9, "\(c)")
+            XCTAssertEqual(t.fade, 100 + c.fade, accuracy: 1e-9, "\(c)")
+            // Heard: the new song's first sound comes out exactly when the fade begins.
+            XCTAssertEqual(t.start + c.new / c.speed, t.fade, accuracy: 1e-9)
+        }
+    }
 }

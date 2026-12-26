@@ -2168,8 +2168,17 @@ final class PlayerModel: ObservableObject {
         let spare: AVQueuePlayer
         let item: AVPlayerItem
         var plannedHost: Double?          // set once the spare has been told when to start
+        var plan: Plan?                   // what that start was worked out from
         var needsPreroll = false          // its start was called off: get its first audio ready again
         var task: Task<Void, Never>?      // the wait for the splice
+
+        struct Plan {
+            let spliceHost: Double        // when the old player passes the splice
+            let target: Double            // the splice in the old song's time
+            let join: Double              // and in the blend's
+            let outLate: Double           // how late the mixer makes each of them there (StemShared.delay)
+            let inLate: Double
+        }
     }
     private var armed: Armed?
     private var preparingSpare: AVQueuePlayer?   // a spare that is still being got ready
@@ -2183,6 +2192,8 @@ final class PlayerModel: ObservableObject {
         var gapless = false           // a gapless join, not an AutoMix blend
         var cutOutMs = 0              // silence cut from the outgoing song's end (gapless only)
         var cutInMs = 0               // silence cut from the incoming song's start (gapless only)
+        var outLate = 0.0             // how late the mixer made the old song and the new one (seconds of song)
+        var inLate = 0.0
         let at = ProcessInfo.processInfo.systemUptime   // when the swap happened (for tests)
     }
     private(set) var handoverReports: [HandoverReport] = []
@@ -2211,8 +2222,9 @@ final class PlayerModel: ObservableObject {
 
     // After a start was called off: back to the blend's first sample, with its audio ready.
     // `at` is where in the blend it should start (0 = the first sample; later for a late join).
-    private func prerollAgain(_ spare: AVQueuePlayer, at: Double = 0) async {
-        if abs(spare.currentTime().seconds - at) > 0.001 {
+    // `force`: jump there even when it is there already, so its sound is made again.
+    private func prerollAgain(_ spare: AVQueuePlayer, at: Double = 0, force: Bool = false) async {
+        if force || abs(spare.currentTime().seconds - at) > 0.001 {
             let target = WholeFrameTime.time(at)
             _ = await spare.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
         }
@@ -2221,6 +2233,35 @@ final class PlayerModel: ObservableObject {
             spare.preroll(atRate: 1.0) { ok in if once.take() { cont.resume(returning: ok) } }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { if once.take() { cont.resume(returning: false) } }
         }
+    }
+
+    // Gets the spare's first audio ready at `at`, as late as the mixer makes everything now. Sound that was made before
+    // the mixer was switched on is made again. False when it still would fall back (then it is played as it is).
+    // (Not private: MixerDelayTests checks it with a real player.)
+    func primeSpare(_ spare: AVQueuePlayer, token: Int, at: Double) async -> Bool {
+        let stems = StemShared.shared
+        await prerollAgain(spare, at: at, force: stems.wouldFallBack(item: token, at: at))
+        if Task.isCancelled || !stems.wouldFallBack(item: token, at: at) { return true }
+        // The player kept what it had: go somewhere else first.
+        _ = await spare.seek(to: WholeFrameTime.time(at + 0.5), toleranceBefore: .zero, toleranceAfter: .zero)
+        if Task.isCancelled { return true }
+        await prerollAgain(spare, at: at, force: true)
+        let ready = !stems.wouldFallBack(item: token, at: at)
+        if !ready { Log.shared.write("handover spare not made again for the mixer") }
+        return ready
+    }
+
+    // The stem mixer or Stage was changed (StemMixerModel, right after the taps were told). A start that is already
+    // planned was worked out from how late the two songs were: when that is no longer right, plan again if there is time.
+    func mixerSwitched() {
+        guard let queued = queuedBlend, let state = armed, state.plannedHost != nil, let plan = state.plan,
+              let out = tokens[ObjectIdentifier(queued.outgoing)],
+              plan.spliceHost - hostNow() > BlendHandover.replanRoom else { return }
+        let stems = StemShared.shared
+        if stems.delay(ofItem: out, at: plan.target) == plan.outLate, !stems.wouldFallBack(item: queued.token, at: plan.join) { return }
+        Log.shared.write("handover planned again: mixer switched")
+        disarm()
+        scheduleHandover()
     }
 
     private func discardSpare(_ spare: AVQueuePlayer) {
@@ -2256,6 +2297,7 @@ final class PlayerModel: ObservableObject {
         if state.plannedHost != nil {
             state.spare.pause()
             state.plannedHost = nil
+            state.plan = nil
             state.needsPreroll = true
         }
         player.volume = 1
@@ -2289,9 +2331,11 @@ final class PlayerModel: ObservableObject {
                 try? await Task.sleep(for: .milliseconds(20), tolerance: .zero)
             }
         }
+        var primed = true         // false: the spare could not be made ready for the mixer; do not keep trying
         for attempt in 1...3 {
-            if let state = armed, state.needsPreroll {
-                await prerollAgain(state.spare)
+            if let state = armed, state.needsPreroll || (primed && StemShared.shared.wouldFallBack(item: token, at: 0)) {
+                armed?.needsPreroll = true       // stays set when this is cancelled half way
+                primed = await primeSpare(state.spare, token: token, at: 0)
                 guard alive() else { return }
                 armed?.needsPreroll = false
             }
@@ -2335,7 +2379,7 @@ final class PlayerModel: ObservableObject {
                 join = WholeFrameTime.seconds(x)     // between two frames karaoke would be one off
                 // The spare goes to that spot in the blend and gets its first audio ready (it is back at 0 if called off).
                 armed?.needsPreroll = true
-                await prerollAgain(state.spare, at: join)
+                primed = await primeSpare(state.spare, token: token, at: join)
                 guard alive() else { return }
                 position = out.currentTime().seconds
                 now = hostNow()
@@ -2345,6 +2389,11 @@ final class PlayerModel: ObservableObject {
                     continue
                 }
             }
+            // The mixer was switched on since the spare got ready: make its first sound again.
+            if primed, attempt < 3, StemShared.shared.wouldFallBack(item: token, at: join) {
+                armed?.needsPreroll = true
+                continue
+            }
             let target = queued.stopAt + join      // the old song's own time at the join
             var converted: Double?
             if let timebase = out.timebase {
@@ -2352,26 +2401,31 @@ final class PlayerModel: ObservableObject {
                                           from: timebase, to: CMClockGetHostTimeClock())
                 if t.isValid, !t.isIndefinite { converted = t.seconds }
             }
-            let planned = BlendHandover.plannedHost(converted: converted, now: now, stopAt: target, position: position,
+            let splice = BlendHandover.plannedHost(converted: converted, now: now, stopAt: target, position: position,
                                                    speed: PlaybackSpeed.chosen())
+            // The stem mixer can make either song's sound come out late, and not always both.
+            let outLate = tokens[ObjectIdentifier(out)].map { StemShared.shared.delay(ofItem: $0, at: target) } ?? 0
+            let inLate = StemShared.shared.delay(ofItem: token, at: join)
+            let times = BlendHandover.times(spliceHost: splice, outLate: outLate, inLate: inLate, speed: PlaybackSpeed.chosen())
             // 2. Tell the spare when to start.
             // It starts silent: the crossfade below brings it up as the old song goes down.
             state.spare.volume = 0
             state.spare.setRate(Float(PlaybackSpeed.chosen()), time: WholeFrameTime.time(join),
-                                atHostTime: CMTime(seconds: planned, preferredTimescale: 1_000_000_000))
-            armed?.plannedHost = planned
-            let plannedInMs = (planned - now) * 1000
-            Log.shared.write("\(queued.gapless ? "gapless" : "automix") handover planned inMs=\(Int(plannedInMs)) oversleptMs=\(Int(overslept * 1000))")
+                                atHostTime: CMTime(seconds: times.start, preferredTimescale: 1_000_000_000))
+            armed?.plannedHost = times.start
+            armed?.plan = Armed.Plan(spliceHost: splice, target: target, join: join, outLate: outLate, inLate: inLate)
+            let plannedInMs = (splice - now) * 1000
+            Log.shared.write("\(queued.gapless ? "gapless" : "automix") handover planned inMs=\(Int(plannedInMs)) oversleptMs=\(Int(overslept * 1000)) mixerLateMs=\(Int(outLate * 1000))/\(Int(inLate * 1000))")
             if join > 0 { Log.shared.write("\(queued.gapless ? "gapless" : "automix") handover joined late byMs=\(Int(join * 1000))") }
             // 3. Wait until just before the splice.
-            try? await Task.sleep(for: .seconds(BlendHandover.fadeWait(plannedHost: planned, now: hostNow())), tolerance: .zero)
+            try? await Task.sleep(for: .seconds(BlendHandover.fadeWait(plannedHost: splice, now: hostNow())), tolerance: .zero)
             guard alive() else { return }
             // 4. Still where the plan expects it, and the blend still fine?
             let still = player.currentItem === out && isPlaying && state.item.status == .readyToPlay
             let woke = out.currentTime().seconds
             var onPlan = still && BlendHandover.onPlan(stopAt: target, position: woke)
             if still, !onPlan, BlendHandover.lateFadeOK(stopAt: target, position: woke,
-                                                         spareSeconds: state.spare.currentTime().seconds - join,
+                                                         spareSeconds: state.spare.currentTime().seconds - join + outLate - inLate,
                                                          sparePlaying: state.spare.rate != 0) {
                 // Woke late, but the spare started on time and is in step: fade now (same music on both).
                 Log.shared.write("\(queued.gapless ? "gapless" : "automix") handover woke late byMs=\(Int((woke - target) * 1000))")
@@ -2381,6 +2435,7 @@ final class PlayerModel: ObservableObject {
                 // Call the start off and plan again from where the old song really is.
                 state.spare.pause()
                 armed?.plannedHost = nil
+                armed?.plan = nil
                 Log.shared.write("\(queued.gapless ? "gapless" : "automix") handover replanned attempt=\(attempt)")
                 if attempt == 3 || state.item.status != .readyToPlay {
                     dropQueuedBlend(reason: "off plan")
@@ -2389,12 +2444,9 @@ final class PlayerModel: ObservableObject {
                 armed?.needsPreroll = true
                 continue
             }
-            // With the stem mixer in use both players' sound comes out a moment late: the old one still has the last
-            // of its part to play, and the new one is silent until then.
-            let mixerDelay = AppServices.stem?.delay(ofItem: queued.token) ?? 0
-            if mixerDelay > 0 {
-                let until = planned + PlaybackSpeed.wallSeconds(mixerDelay, speed: PlaybackSpeed.chosen())
-                try? await Task.sleep(for: .seconds(max(0, until - hostNow())), tolerance: .zero)
+            // An old song that comes out late still has the last of its part to play.
+            if outLate > 0 {
+                try? await Task.sleep(for: .seconds(max(0, times.fade - hostNow())), tolerance: .zero)
                 guard alive() else { return }
             }
             // 5. Crossfade from the old song to the spare. The volumes follow the clock, so a late step
@@ -2453,7 +2505,8 @@ final class PlayerModel: ObservableObject {
         old.volume = 1
         tidyTokens()
         handoverReports.append(HandoverReport(startErrorMs: startError, plannedInMs: plannedInMs, fadeMs: fadeMs, joinedAt: joinedAt,
-                                               gapless: queued.gapless, cutOutMs: queued.cutOutMs, cutInMs: queued.cutInMs))
+                                               gapless: queued.gapless, cutOutMs: queued.cutOutMs, cutInMs: queued.cutInMs,
+                                               outLate: state.plan?.outLate ?? 0, inLate: state.plan?.inLate ?? 0))
         Log.shared.write("\(queued.gapless ? "gapless" : "automix") handover done startErrMs=\(Int(startError)) fadeMs=\(Int(fadeMs))")
         // Safety net: the new player must really be playing a moment from now.
         Task { [weak self] in

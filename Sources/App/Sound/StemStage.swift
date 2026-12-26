@@ -21,9 +21,53 @@ struct StemSharedState {
     var window = StemMaskWindow()
 }
 
+// How late one item's sound REALLY comes out of its tap because of the mixer, written down by the tap itself.
+// Plain numbers in frames of the item. A song the mixer ran on stays one window late after the mixer is switched
+// off, so the settings alone do not tell (PlayerModel.runHandover needs the truth for both songs).
+struct StemDelayNote {
+    static let slots = 64                 // slot = token % slots; items alive together have tokens close together
+    var token: Int = 0                    // the item (0 = nothing written here)
+    var rate: Int = 0
+    var window: Int = 0                   // how late the mixer makes this item when it runs; 0 = it cannot run on it
+    var rendered: Bool = false            // the tap has made sound for this item
+    var renderedTo: Int = 0               // the frame after the last one made
+    var lateNow: Int = 0                  // how late the sound is from `changedAt` on
+    var lateBefore: Int = 0               // and before it (on the same stretch: a jump starts a new one)
+    var changedAt: Int = 0
+
+    // Audio thread: one buffer was made, `late` frames late.
+    mutating func add(start: Int, frames: Int, late: Int, continuous: Bool) {
+        if !continuous || !rendered {
+            lateBefore = late
+            lateNow = late
+            changedAt = start
+        } else if late != lateNow {
+            lateBefore = lateNow
+            lateNow = late
+            changedAt = start
+        }
+        rendered = true
+        renderedTo = start + frames
+    }
+
+    // How late the sound of `frame` is. Sound that is not made yet will be a window late when the mixer is in use
+    // (`wanted`), else as late as the last sound made: switching the mixer off does not bring a song back in time.
+    func late(at frame: Int, wanted: Bool) -> Int {
+        if window == 0 { return 0 }
+        if !rendered || frame >= renderedTo { return wanted ? window : lateNow }
+        return frame < changedAt ? lateBefore : lateNow
+    }
+}
+
 struct StemSharedPointers {
     var lock: UnsafeMutablePointer<os_unfair_lock>
     var state: UnsafeMutablePointer<StemSharedState>
+    var notes: UnsafeMutablePointer<StemDelayNote>    // StemDelayNote.slots of them, under the same lock
+
+    // Call with the lock held. No allocation: the audio thread uses it.
+    func write(_ note: StemDelayNote) {
+        if note.token > 0 { notes[note.token % StemDelayNote.slots] = note }
+    }
 }
 
 // One for the whole app. The main thread changes it under the lock (a few words, so the lock is
@@ -39,7 +83,35 @@ final class StemShared {
         lock.initialize(to: os_unfair_lock())
         let state = UnsafeMutablePointer<StemSharedState>.allocate(capacity: 1)
         state.initialize(to: StemSharedState())
-        pointers = StemSharedPointers(lock: lock, state: state)
+        let notes = UnsafeMutablePointer<StemDelayNote>.allocate(capacity: StemDelayNote.slots)
+        notes.initialize(repeating: StemDelayNote(), count: StemDelayNote.slots)
+        pointers = StemSharedPointers(lock: lock, state: state, notes: notes)
+    }
+
+    // Main thread: the item's note, and whether the mixer is in use now. Nil for an item whose tap never told anything.
+    private func look(atItem token: Int) -> (note: StemDelayNote, wanted: Bool)? {
+        guard token > 0 else { return nil }
+        let p = pointers
+        os_unfair_lock_lock(p.lock)
+        let note = p.notes[token % StemDelayNote.slots]
+        let wanted = !p.state.pointee.levels.isFlat || p.state.pointee.stageOn
+        os_unfair_lock_unlock(p.lock)
+        return note.token == token && note.rate > 0 ? (note, wanted) : nil
+    }
+
+    // Main thread: how late (in seconds of the song) this item's sound at `seconds` (item time) comes out because of
+    // the mixer. 0 when the mixer does not touch it, or when nothing is known about it.
+    func delay(ofItem token: Int, at seconds: Double) -> Double {
+        guard seconds.isFinite, let (note, wanted) = look(atItem: token) else { return 0 }
+        let late = note.late(at: Int((seconds * Double(note.rate)).rounded()), wanted: wanted)
+        return Double(late) / Double(note.rate)
+    }
+
+    // Main thread: true when the item's sound at `seconds` was made on time, but the mixer is in use now. Played like
+    // that it would fall one window back in its first moments (the same sound twice), so it must be made again first.
+    func wouldFallBack(item token: Int, at seconds: Double) -> Bool {
+        guard seconds.isFinite, let (note, wanted) = look(atItem: token) else { return false }
+        return wanted && note.window > 0 && note.late(at: Int((seconds * Double(note.rate)).rounded()), wanted: wanted) == 0
     }
 
     // Main thread: which item gets the mixer. Always forgets the old masks (they were another song's).

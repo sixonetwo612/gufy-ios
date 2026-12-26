@@ -454,6 +454,14 @@ struct StemProcessor {
         state[6] = 0
     }
 
+    // A reset that also clears the remembered sound: the next `latency` frames come out silent instead of as the old
+    // sound. For starting on a jump, where the old sound has already been heard. No allocation.
+    func forget() {
+        reset()
+        ringL.update(repeating: 0, count: size)
+        ringR.update(repeating: 0, count: size)
+    }
+
     // True once the last `size` frames of the song are in memory, so `process` can start without a hole.
     var filled: Bool { state[2] >= size }
     private var entryFrames: Int { size / 2 }

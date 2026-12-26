@@ -111,6 +111,18 @@ enum BlendHandover {
         return fallback
     }
 
+    // When the spare starts and when the fade begins, both on the host clock. The stem mixer makes a song's sound come
+    // out late: `outLate` for the old song at the splice, `inLate` for the blend at its start (seconds of song). The
+    // splice is HEARD `outLate` after the old player passes it, so the fade begins then, and the spare starts so much
+    // earlier or later that its first sound comes out at that same moment.
+    static func times(spliceHost: Double, outLate: Double, inLate: Double, speed: Double) -> (start: Double, fade: Double) {
+        let fade = spliceHost + PlaybackSpeed.wallSeconds(outLate, speed: speed)
+        return (fade - PlaybackSpeed.wallSeconds(inLate, speed: speed), fade)
+    }
+
+    // The mixer was switched with a start already planned: is there time to call it off and plan again?
+    static let replanRoom = 0.6
+
     // How late the spare really started, in ms (negative = early): the time since the plan, minus how far it has played.
     static func startErrorMs(hostNow: Double, plannedHost: Double, spareSeconds: Double) -> Double {
         return ((hostNow - plannedHost) - spareSeconds) * 1000

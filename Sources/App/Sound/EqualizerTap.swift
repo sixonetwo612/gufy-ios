@@ -101,6 +101,7 @@ struct EQTapContext {
     var stemLevels = StemLevels()            // the last settings read, for a buffer where the lock is taken
     var stemStageOn: Bool = false
     var stemOffset: Int = 0                  // song frame = item frame + this
+    var stemNote = StemDelayNote()           // how late this item's sound is; copied to StemShared when the lock is ours
     var stemLeaning: Bool = false            // the last answer of the stem stage: a part is lifted, so the limiter must run
     // The edge visualizer's meter (EdgeViz.swift): measures the final audio, only while the edge is on screen.
     var meter: BandMeter
@@ -248,6 +249,11 @@ private let eqTapPrepare: MTAudioProcessingTapPrepareCallback = { tap, _, format
     if ctx.pointee.active, channels == 2, let layout = StemRates.layout(rate: Int(f.mSampleRate)) {
         ctx.pointee.stem = StemProcessor(size: layout.size, hop: layout.hop)
     }
+    // A new note for the hand-over: what the mixer can do to this item, nothing played yet.
+    ctx.pointee.stemNote = StemDelayNote(token: ctx.pointee.token, rate: Int(f.mSampleRate), window: ctx.pointee.stem?.latency ?? 0)
+    os_unfair_lock_lock(ctx.pointee.stemShared.lock)
+    ctx.pointee.stemShared.write(ctx.pointee.stemNote)
+    os_unfair_lock_unlock(ctx.pointee.stemShared.lock)
     // Crossfeed: cold filters, the amount wanted right now (no glide at a song start).
     ctx.pointee.crossfeed.reset(sampleRate: f.mSampleRate,
                                 amount: Float(bitPattern: crossfeedAmountBits.load(ordering: .relaxed)))
@@ -361,9 +367,11 @@ private func voiceStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList:
 
 // The stem mixer's part of the audio thread: scales the song's parts (voice, drums, bass, other) with the
 // server's masks. The mixer's sound comes out one window (46 ms) late, so every change between "in use" and "not in
-// use" is a jump. Two rules keep those jumps out of the music:
-// - While the mixer is wanted EVERY item runs through it from its first buffer, also before its masks are here and
+// use" is a jump. These rules keep those jumps out of the music:
+// - While the mixer is wanted EVERY item runs through it from its first buffer (and from the first one after a jump), also before its masks are here and
 //   while it waits for its turn (no masks = the plain sound, equally late). All songs are then late by the same amount.
+// - A song the mixer ran on stays late when it is switched off, until a jump. How late each item really is goes into
+//   its StemDelayNote; the hand-over lines the two players up with that.
 // - While it is not wanted the processor only remembers the last moment, so it can fade in when a slider moves.
 // The shared lock is held for the whole stage, so the mask memory cannot be freed under us; when somebody else holds
 // it this buffer plays without masks (skipping it would be a jump).
@@ -380,7 +388,6 @@ private func stemStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList: 
     let rate = ctx.pointee.sampleRate
     let reported = Int((range.start.seconds * rate).rounded())
     let resolved = VoiceStage.resolveStart(reported: reported, expected: ctx.pointee.stemHasExpected ? ctx.pointee.stemExpected : nil)
-    let first = !ctx.pointee.stemHasExpected
     ctx.pointee.stemExpected = resolved.start + frameCount
     ctx.pointee.stemHasExpected = true
 
@@ -410,21 +417,27 @@ private func stemStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList: 
     // A seek with the mixer back at flat: the plain sound again.
     if !resolved.continuous && !wanted { ctx.pointee.stemEngaged = false }
     if !ctx.pointee.stemEngaged {
-        if wanted && first {
-            // The item's first buffer, wherever it starts (also a late join or a song loaded at a spot): as late as
-            // every other song, so a hand-over that waits for the mixer lines the two players up.
+        if wanted && !resolved.continuous {
+            // The item's first buffer, wherever it starts (also a late join or a song loaded at a spot), or the first
+            // after a jump: as late as every other song. A next song that was made ready before the mixer was switched
+            // on is made late by jumping it to its start again (PlayerModel.primeSpare).
+            processor.forget()                      // what came before the jump must not be heard after it
             ctx.pointee.stemEngaged = true
-        } else if wanted && processor.filled && resolved.continuous {
+        } else if wanted && processor.filled {
             processor.fadeFromDirect()              // in the middle of a song
             ctx.pointee.stemEngaged = true
         } else {
             processor.feed(left: left, right: right, frames: count, songFrame: resolved.start)
+            ctx.pointee.stemNote.add(start: resolved.start, frames: count, late: 0, continuous: resolved.continuous)
+            if locked { p.write(ctx.pointee.stemNote) }
             ctx.pointee.stemLeaning = false
             return false
         }
     }
     processor.process(left: left, right: right, frames: count, songFrame: resolved.start, maskOffset: ctx.pointee.stemOffset,
                       levels: levels, window: window, stage: stage)
+    ctx.pointee.stemNote.add(start: resolved.start, frames: count, late: processor.latency, continuous: resolved.continuous)
+    if locked { p.write(ctx.pointee.stemNote) }
     let leaning = ctx.pointee.stemStageOn && processor.leaning
     ctx.pointee.stemLeaning = leaning
     return leaning

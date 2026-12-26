@@ -6,7 +6,7 @@ import Synchronization
 // The stem mixer makes a song come out one window late (2048 frames, 46 ms at 44.1 kHz), and a song it ran on stays
 // late after the mixer is switched off. The hand-over to the next song has to know how late each of the two songs
 // REALLY is. These tests listen to what comes out of the app's own tap and compare that with what the hand-over
-// is told (`StemMixerModel.delay(ofItem:)`).
+// is told (`StemShared.delay(ofItem:at:)`, from the note the tap writes).
 @MainActor
 final class MixerDelayTests: XCTestCase {
     private let rate = 44100
@@ -82,8 +82,6 @@ final class MixerDelayTests: XCTestCase {
             if let at = flipAt, !flipped, Double(all.count) >= at * Double(rate) { flipped = true; flip() }
         }
         XCTAssertEqual(reader.status, .completed, "\(String(describing: reader.error))")
-        // The tap tells the app's own model its rate, not this test's one.
-        model.tapPrepared(token: token, rate: rate, channels: 2, active: true)
         return all
     }
 
@@ -99,8 +97,11 @@ final class MixerDelayTests: XCTestCase {
         return nil
     }
 
-    // What the hand-over is told, in frames.
-    private var toldDelay: Int { Int((model.delay(ofItem: token) * Double(rate)).rounded()) }
+    // What the hand-over is told, in frames, for the sound at `seconds`.
+    private func told(at seconds: Double) -> Int {
+        Int((StemShared.shared.delay(ofItem: token, at: seconds) * Double(rate)).rounded())
+    }
+    private var toldDelay: Int { told(at: 11) }
 
     func testMixerNeverUsed() async throws {
         let out = try await render()
@@ -120,6 +121,60 @@ final class MixerDelayTests: XCTestCase {
         XCTAssertEqual(heardDelay(out, at: 2), 0, "the switch must land in the middle of the song")
         XCTAssertEqual(heardDelay(out, at: 11), window)
         XCTAssertEqual(toldDelay, window)
+        XCTAssertEqual(told(at: 2), 0)
+    }
+
+    // A next song that was made ready while the mixer was off, and then the mixer is switched on: its first sound must
+    // be made again, late from its first frame on, or it falls back in its first moments.
+    func testNextSongReadyBeforeTheMixerIsSwitchedOn() async throws {
+        let app = AppModel(arguments: ["-FakePlex"], cacheFolder: folder)
+        let player = PlayerModel(app: app, listening: ListeningModel(app: app))
+        for start in [0.0, 0.5] {          // 0.5: a late join
+            model.levels = .flat
+            let asset = AVURLAsset(url: url)
+            let track = try await asset.loadTracks(withMediaType: .audio)[0]
+            let item = AVPlayerItem(asset: asset)
+            item.audioMix = try XCTUnwrap(EQTap.makeMix(for: track, token: token, continuesPreviousAudio: true))
+            let spare = AVQueuePlayer(playerItem: item)
+            spare.volume = 0
+            for _ in 0..<200 where item.status != .readyToPlay { try await Task.sleep(for: .milliseconds(20)) }
+            XCTAssertEqual(item.status, .readyToPlay)
+            _ = await player.primeSpare(spare, token: token, at: start)
+            XCTAssertEqual(told(at: start), 0)
+            XCTAssertFalse(StemShared.shared.wouldFallBack(item: token, at: start))
+            model.levels = .noVoice
+            XCTAssertTrue(StemShared.shared.wouldFallBack(item: token, at: start), "no sound was ready before the switch")
+            let made = await player.primeSpare(spare, token: token, at: start)
+            print("MIXERDELAY lined up before the switch, start=\(start): made again=\(made) told=\(told(at: start))")
+            XCTAssertTrue(made)
+            XCTAssertEqual(told(at: start), window)
+            XCTAssertEqual(spare.currentTime().seconds, start, accuracy: 0.001)
+            // Played on, it stays that late: no second change.
+            spare.play()
+            for _ in 0..<200 where spare.currentTime().seconds < start + 1 { try await Task.sleep(for: .milliseconds(20)) }
+            XCTAssertEqual(told(at: start), window)
+            XCTAssertEqual(told(at: start + 0.9), window)
+            spare.pause()
+            spare.removeAllItems()
+        }
+    }
+
+    // The note's own rules.
+    func testDelayNote() {
+        var note = StemDelayNote(token: 1, rate: rate, window: window)
+        XCTAssertEqual(note.late(at: 0, wanted: true), window, "nothing made yet: it will run through the mixer")
+        XCTAssertEqual(note.late(at: 0, wanted: false), 0)
+        note.add(start: 0, frames: 1000, late: 0, continuous: false)
+        note.add(start: 1000, frames: 1000, late: window, continuous: true)
+        XCTAssertEqual(note.late(at: 999, wanted: true), 0)
+        XCTAssertEqual(note.late(at: 1000, wanted: false), window)
+        XCTAssertEqual(note.late(at: 90_000, wanted: false), window, "switched off: it stays late")
+        note.add(start: 500, frames: 1000, late: 0, continuous: false)          // a jump
+        XCTAssertEqual(note.late(at: 500, wanted: true), 0)
+        XCTAssertEqual(note.late(at: 1500, wanted: true), window)
+        XCTAssertEqual(note.late(at: 1500, wanted: false), 0)
+        note.window = 0
+        XCTAssertEqual(note.late(at: 90_000, wanted: true), 0, "the mixer cannot run on this item")
     }
 
     // Suspect (a): the song stays late after the mixer is switched off, and the hand-over must know that.

@@ -100,6 +100,8 @@ extension FakeLibrary {
 enum FakeTone {
     // Set by FakeLibrary.make (-FakeQuietEdges).
     nonisolated(unsafe) static var quietEdges = false
+    // For tests: songs in 44.1 kHz stereo like real ones (the stem mixer runs on nothing smaller).
+    nonisolated(unsafe) static var fullQuality = false
     // The file for `track` inside `folder`, written the first time it is asked for.
     static func file(for track: Track, in folder: URL) -> URL? {
         let manager = FileManager.default
@@ -110,12 +112,36 @@ enum FakeTone {
         // and a file left by an earlier run must not be reused for the wrong length.
         let name = "\(track.key)-\(Int(seconds))"
         let url = folder.appendingPathComponent(quietEdges ? "fake-q-\(name).wav" : "fake-\(name).wav")
+        if fullQuality { return fullQualityFile(for: track, seconds: seconds, name: name, in: folder) }
         if manager.fileExists(atPath: url.path) { return url }
         let pitch = 220.0 + Double(Int(Format.fnv1a64(track.key) % 8)) * 40.0
         let data = ToneMaker.wavData(frequency: pitch, seconds: seconds, sampleRate: 8000,
                                     leadSilence: quietEdges ? 1.0 : 0, trailSilence: quietEdges ? 1.5 : 0)
         do {
             try data.write(to: url, options: .atomic)
+            return url
+        } catch {
+            return nil
+        }
+    }
+
+    private static func fullQualityFile(for track: Track, seconds: Double, name: String, in folder: URL) -> URL? {
+        let url = folder.appendingPathComponent("fake-s-\(name).wav")
+        if FileManager.default.fileExists(atPath: url.path) { return url }
+        let rate = 44100
+        let frames = Int(seconds * Double(rate))
+        let step = 2 * Double.pi * (220.0 + Double(Int(Format.fnv1a64(track.key) % 8)) * 40.0) / Double(rate)
+        let samples = [Float](unsafeUninitializedCapacity: frames * 2) { buffer, count in
+            for i in 0..<frames {
+                let value = Float(0.2 * sin(step * Double(i)))
+                buffer[2 * i] = value
+                buffer[2 * i + 1] = value
+            }
+            count = frames * 2
+        }
+        let pcm = samples.withUnsafeBufferPointer { Data(buffer: $0) }
+        do {
+            try BlendWAV.make(pcm: pcm, rate: rate, fromFrame: 0, toFrame: frames).write(to: url, options: .atomic)
             return url
         } catch {
             return nil
