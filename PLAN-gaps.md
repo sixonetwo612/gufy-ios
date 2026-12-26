@@ -67,7 +67,7 @@ measure: the silence after a dropped GAPLESS join against a real join and a plai
   was off (`mixerLateMs=0/0`). Run 47462588144, long before this branch, failed the same way (0.37 s played, wanted over 0.5).
   Not proven by a repeat run: look at it again if it fails twice in the full run.
 
-## Design for (b) (settled 2026-12-26, NOT written yet; no code changed)
+## Design for (b) (settled 2026-12-26, WRITTEN: "exact jump" in PlayerModel.swift)
 All in `Sources/App/PlayerModel.swift`; `completeHandover` is the model for the swap.
 - State `exactJump`: id, spare, item, token, old item, target, version, task, start time. Started in `seek(to:)` instead of
   `loadCurrent(reason: "exact")` when the song is PLAYING. Paused, or in the soft pause: keep `loadCurrent(play: false, ...)`, nothing is heard.
@@ -92,9 +92,24 @@ All in `Sources/App/PlayerModel.swift`; `completeHandover` is the model for the 
   during that wait, so give BOTH the tap-to-new-spot time and the silence, and do not mix them up.
 - Tests: second jump, soft and hard pause, pause then play, skip, song end during the wait, lined-up blend, paused song, history not counted
   twice, karaoke voice still gone after the swap.
+- As written, beyond the design: within 1 s of the song's end, or when the song is changing at that very moment, the old way is used; a
+  pause, play or new speed makes the spare's sound again (what was made during a soft pause is silent); after 8 s the file is loaded directly.
+
+### (b) before and after (CI run 52019663104, same machine, 4 songs each; medians)
+| Jump | tap to new spot | silence |
+|---|---|---|
+| after a download, old way | 559 ms | 559 ms |
+| after a download, spare player | 154 ms | 0 ms (the old spot plays on) |
+| plain jump (not changed) | 490 ms | 490 ms |
+
+Both numbers come from the players' own clocks (`GapMeasureSimTests`), not from a recording. All 11 ExactJumpSimTests and
+`TapSoundTests.testKaraokeOnTheNextItem` passed on the first try.
+Open: in `testTheSongEndsDuringTheWait` the swap came about 2.6 s after the 2.5 s hold (elsewhere about 0.15 to 0.9 s). Rare for a listener (the
+song must end within that wait), cause unknown. The log line "jump swapped" now says `loadMs` and `primeMs`: read them there in the full run.
+Idea, not started: a plain jump is now the slower one (490 ms of silence); the same spare-player swap could serve it too.
 
 ## Still to do
-1. Write (b) as designed above, with its tests; `GapMeasureSimTests` before and after.
-2. Diff review: `git diff d5e2446..edfae32` was read on 2026-12-26 except Tests/MixerDelayTests.swift and Tests/BlendHandoverTests.swift;
-   no defect found. Read those two and the new (b) code.
-3. Full CI run green on 4 shards, docs, build on the `test-build` release, ask the owner before merging.
+1. Review: read the (b) code (`git diff 16b1867..gaps -- Sources`), Tests/MixerDelayTests.swift and Tests/BlendHandoverTests.swift against
+   this plan. The rest of the branch diff was read on 2026-12-26, no defect found.
+2. Full CI run green on 4 shards; look at the open point above.
+3. Build on the `test-build` release, then ask the owner before merging into skins.

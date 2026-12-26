@@ -2591,15 +2591,17 @@ final class PlayerModel: ObservableObject {
         let firstTap: Double            // host time of the first jump, and where the old song was then
         let oldFrom: Double
         var lastTap: Double
+        var loadMs = 0.0                // for the log: until the file could play, and getting its first sound ready
+        var primeMs = 0.0
 
-        init(spare: AVQueuePlayer, old: AVPlayerItem, track: Track, target: Double, now: Double) {
+        init(spare: AVQueuePlayer, old: AVPlayerItem, track: Track, target: Double, now: Double, oldFrom: Double) {
             self.spare = spare
             self.old = old
             self.track = track
             self.target = target
             firstTap = now
             lastTap = now
-            oldFrom = old.currentTime().seconds
+            self.oldFrom = oldFrom
         }
     }
     private var exactJump: ExactJump?
@@ -2624,12 +2626,14 @@ final class PlayerModel: ObservableObject {
     private func isNearEnd(_ seconds: Double) -> Bool { duration > 0 && seconds > duration - 1 }
 
     private func startExactJump(track: Track, file: URL, old: AVPlayerItem, to target: Double) {
+        let tapped = hostNow()
+        let oldFrom = old.currentTime().seconds
         resetBlend()
         let spare = AVQueuePlayer()
         spare.automaticallyWaitsToMinimizeStalling = false    // needed for a start at an exact host time
         spare.defaultRate = Float(PlaybackSpeed.chosen())
         spare.volume = 0
-        let jump = ExactJump(spare: spare, old: old, track: track, target: target, now: hostNow())
+        let jump = ExactJump(spare: spare, old: old, track: track, target: target, now: tapped, oldFrom: oldFrom)
         exactJump = jump
         player.actionAtItemEnd = .pause      // the old song's end must not move the queue on
         Log.shared.write("jump waits for the finished file")
@@ -2702,6 +2706,7 @@ final class PlayerModel: ObservableObject {
         }
         if let hold = testJumpHold { try? await Task.sleep(for: .seconds(hold)) }
         guard alive() else { return }
+        let began = hostNow()
 
         // 1. The finished file on the spare, with its audio mix and its number.
         let item = localItem(file)
@@ -2729,6 +2734,8 @@ final class PlayerModel: ObservableObject {
             guard alive() else { return }
         }
 
+        jump.loadMs = (hostNow() - began) * 1000
+
         // 2. Go to the spot, start, swap. Round again whenever the plan was changed meanwhile.
         plan: while true {
             // A soft pause: the sound for afterwards is made once the old song has gone quiet.
@@ -2737,6 +2744,7 @@ final class PlayerModel: ObservableObject {
             let version = jump.version
             let target = jump.target
             let remake = jump.remake
+            let primeBegan = hostNow()
             jump.remake = false
             if remake { await prerollAgain(spare, token: token, at: target, force: true) }
             guard alive() else { return }
@@ -2744,6 +2752,7 @@ final class PlayerModel: ObservableObject {
             _ = await primeSpare(spare, token: token, at: target)
             guard alive() else { return }
             if version != jump.version { continue }
+            jump.primeMs = (hostNow() - primeBegan) * 1000
             guard item.status == .readyToPlay, spare.currentItem === item else { await giveUp("failed"); return }
             if !isPlaying {
                 // Paused: nothing is heard, so just swap.
@@ -2827,7 +2836,7 @@ final class PlayerModel: ObservableObject {
         jumpReports.append(JumpReport(heard: start != nil, waitMs: (fadeBegan - jump.lastTap) * 1000,
                                       silenceMs: silence, startErrorMs: startError))
         Log.shared.write("song change reason=exact track=\(jump.track.key) from=file")
-        Log.shared.write("jump swapped heard=\(start != nil) waitMs=\(Int((fadeBegan - jump.lastTap) * 1000)) silenceMs=\(silence.map { String(Int($0)) } ?? "-") startErrMs=\(Int(startError))")
+        Log.shared.write("jump swapped heard=\(start != nil) waitMs=\(Int((fadeBegan - jump.lastTap) * 1000)) silenceMs=\(silence.map { String(Int($0)) } ?? "-") startErrMs=\(Int(startError)) loadMs=\(Int(jump.loadMs)) primeMs=\(Int(jump.primeMs))")
         syncPreload(force: true)
         startPrefetch()
         publishNowPlaying()
