@@ -61,7 +61,40 @@ measure: the silence after a dropped GAPLESS join against a real join and a plai
 - Same run: (c) silence with 1.5 s + 1.0 s quiet edges: real join 886/895 ms, dropped join 3950/3950, plain change 3950/3954.
   RULED OUT: a dropped join costs nothing over a plain change.
 
+- 2026-12-26, the flaky test at line 235 (log of run 52006627159, shard 0): most likely the OLD flakiness, not this branch. The song after
+  `next()` had not started 2.5 s later on a starved machine (longest main stall 1527 ms, 4 s busy in all, "skipping cycle due to overload"
+  from the sound system). `next()` goes through `loadCurrent`, where this branch only added a test hook that is nil there, and the mixer
+  was off (`mixerLateMs=0/0`). Run 47462588144, long before this branch, failed the same way (0.37 s played, wanted over 0.5).
+  Not proven by a repeat run: look at it again if it fails twice in the full run.
+
+## Design for (b) (settled 2026-12-26, NOT written yet; no code changed)
+All in `Sources/App/PlayerModel.swift`; `completeHandover` is the model for the swap.
+- State `exactJump`: id, spare, item, token, old item, target, version, task, start time. Started in `seek(to:)` instead of
+  `loadCurrent(reason: "exact")` when the song is PLAYING. Paused, or in the soft pause: keep `loadCurrent(play: false, ...)`, nothing is heard.
+- Start: `resetBlend()` (drops a lined-up blend as now; it must also cancel an `exactJump`, so skip, new song and stop are covered).
+  Old player `actionAtItemEnd = .pause`, so its end cannot move the queue on; back to `.advance` on cancel. While waiting,
+  `scheduleAutoMix`, `scheduleGapless` and `scheduleHandover` do nothing.
+- `elapsed()` answers the target while waiting (progress bar, saved spot, `previous()`).
+- Task: new token, `attachAndWait(continuesPrevious: true, song: track, previous: track)`, `register(presetToken:)`, insert in the spare, wait for
+  `.readyToPlay` (about 4 s at most), `primeSpare` at the target, check the version, `setRate(atHostTime: now + 0.1 s)` at volume 0,
+  fade from start + wall(inLate) over about 30 ms, swap. Then the bookkeeping of `loadCurrent`: `trackStarted(retry: true)`, loadGeneration,
+  itemStartedAt, savedPosition, currentHow, forgetQueued, `syncPreload(force: true)`, startPrefetch, publishNowPlaying, scheduleAutoMix,
+  tellKaraoke, stem `positionChanged()`, and the log line with `reason=exact` (GapMeasureSimTests counts it).
+- Second jump: same spare and item, new target, version + 1, cancel pending seeks and prerolls; the ONE task goes round again.
+- Pause: hold the spare at once, volumes back to 1, version + 1; the task swaps silently after the soft fade; play again = heard swap.
+  `speedChanged()` holds too, and sets the spare's speed and pitch.
+- `tidyTokens()` keeps the spare's items. Fall back to `loadCurrent(reason: "exact", startAt: target)` when the spare is not ready in time or
+  fails, the old item fails, or the current item changes by itself. `freePausedExtras()` does that reload first.
+- Karaoke: `VoiceShared` knows one item number, and the voice stage skips any other, so the voice would be heard for a moment after the
+  swap. Add a second accepted number (`nextToken`, plain Int in `VoiceSharedState`, same offsets because it is the same song), set under
+  the lock BEFORE the preroll, cleared on cancel and by `setItem`. Nothing new on the audio thread but one compare.
+- Report for tests: wait ms, silence ms, start error ms. The old numbers (838 / 491) are tap-to-new-spot times; the old song now plays on
+  during that wait, so give BOTH the tap-to-new-spot time and the silence, and do not mix them up.
+- Tests: second jump, soft and hard pause, pause then play, skip, song end during the wait, lined-up blend, paused song, history not counted
+  twice, karaoke voice still gone after the swap.
+
 ## Still to do
-1. Fix (b) in `seek(to:)` (the `reason: "exact"` branch): get the exact item ready on a spare player while the old one plays on, then swap.
-   Cover a second jump, pause, skip or song end during the wait, and a paused song. Proof: `GapMeasureSimTests` before and after.
-2. Read `git diff d5e2446..gaps` against this file, full CI run green on 4 shards, docs, build on the `test-build` release, ask the owner.
+1. Write (b) as designed above, with its tests; `GapMeasureSimTests` before and after.
+2. Diff review: `git diff d5e2446..edfae32` was read on 2026-12-26 except Tests/MixerDelayTests.swift and Tests/BlendHandoverTests.swift;
+   no defect found. Read those two and the new (b) code.
+3. Full CI run green on 4 shards, docs, build on the `test-build` release, ask the owner before merging.
