@@ -91,10 +91,16 @@ final class CoverStore {
         memory.setObject(image, forKey: key as NSString, cost: bytes)
     }
 
-    // Runs `work` off the main thread. Work whose caller is already gone (a row that scrolled away) is skipped.
+    // Runs `work` off the main thread, one cover at a time: a fast scroll must not fill every core with decoding,
+    // because drawing the frames needs them too. Work whose caller is already gone (a row that scrolled away) is
+    // skipped when its turn comes.
+    private actor Reader {
+        func run(_ work: @Sendable () -> UIImage?) -> UIImage? { Task.isCancelled ? nil : work() }
+    }
+    private static let reader = Reader()
+
     private nonisolated static func offMain(_ work: @escaping @Sendable () -> UIImage?) async -> UIImage? {
-        let task = Task.detached(priority: .userInitiated) { Task.isCancelled ? nil : work() }
-        return await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+        await reader.run(work)
     }
 
     nonisolated static func decode(file: URL, side: Int) -> UIImage? {
