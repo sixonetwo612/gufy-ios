@@ -66,10 +66,10 @@ Next, in order:
    - Not checked: iOS before 26; Contact cover thumbs are 36x44.
    - Real art: waits on phone screenshots from the owner (asked 2026-12-24).
 3. App speed, branch `speed` off `skins`, NOT merged: ask the owner first. Fixes 1 to 5 of PLAN-speed.md, before/after numbers (DESIGN.md) and budgets are done. Full CI run 51891041973 (a11740b): GREEN on all 4 shards; two tests needed their second try (testAutoplayAddsASongAfterTheLastSong: no process ID; LowPowerAlbumMini testCase: mini player not shown in time).
-   - OPEN: Albums and Artists stutter more than before in the simulator, likely the new cover loading.
+   - DECIDED 2026-12-26: the new cover loading stays (owner tried build 884 on the phone: "New is good"). The simulator had shown more stutter in Albums and Artists.
    - Search: 4.7 s in one Release run was a one-off; re-checks on the same code gave 1.47 and 1.44 s (runs 51903360944, 51903370204; before: 1.56 s).
    - OPEN: the app crashed once in SkinsUITests testPocket (run 51855362255), cause unknown. Not seen again in 3 more runs (51887482454, 51887495648, 51891041973); CI now keeps crash reports, so look there if it returns.
-   - Owner, on the phone (GufyPlayer-ipa from run 51891054869, then the one from run 51881684268 with the old cover loading): (a) scroll Albums and Artists fast in both, which is smoother? (b) time from tap to first picture; (c) pull to refresh, and edit a playlist, while scrolling; (d) scroll Contact sheet and Lineup; (e) the weather card may appear a moment after Home.
+   - Owner, still to check on the phone (build 884, GitHub release `test-build`): (a) time from tap to first picture, which decides fix 6; (b) pull to refresh, and edit a playlist, while scrolling; (c) scroll Contact sheet and Lineup; (d) the weather card may appear a moment after Home.
 
 ## Owner ask 2026-12-19: an ultra-low-power OLED look (do right after the skins step-one merge)
 Built 2026-12-19 as the Saver look (see "step two" above); only the battery measurement on the phone is left.

@@ -80,7 +80,7 @@ Before: 2026-12-25, run 51774092726. After: 2026-12-26, run 51891054869 (a11740b
 | Case | 6208 -> 7231 | 32 -> 43 | 39 -> 43 | 600 -> 600 |
 
 - **Better:** Contact sheet, Lineup, library refresh. **No gain shown:** start-up.
-- **Worse, open:** Albums and Artists stutter more, and the cover change (fix 4) is the likely cause. Hitch ms per s, Albums / Artists: old code 52/129, 56/215, 67/240; all fixes but the OLD cover code 51/221, 86/162; new cover code, many at once 107/348, 154/351; new cover code, one at a time 98/325, 42/254 (a fast Mac), 139/352. So decoding one at a time did not clearly help. Guess, not tested: each cover now arrives after its row is drawn and causes a second drawing. The made-up covers may also be cheaper to decode than real ones, which would flatter the old code: compare both on the phone.
+- **Worse in the simulator, accepted:** Albums and Artists stutter more, and the cover change (fix 4) is the likely cause. Hitch ms per s, Albums / Artists: old code 52/129, 56/215, 67/240; all fixes but the OLD cover code 51/221, 86/162; new cover code, many at once 107/348, 154/351; new cover code, one at a time 98/325, 42/254 (a fast Mac), 139/352. So decoding one at a time did not clearly help. Guess, not tested: each cover now arrives after its row is drawn and causes a second drawing. The made-up covers may also be cheaper to decode than real ones, which would flatter the old code. Decided 2026-12-26: the owner tried the new covers (build 884) on the phone, "New is good", so they stay.
 - **Budgets:** in `SpeedMeasureUITests`, about twice the Debug after-numbers (run 51824077594), because the full CI run is a Debug build.
 
 ## Lock screen artwork
