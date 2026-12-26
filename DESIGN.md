@@ -54,30 +54,34 @@ Made-up library: 5000 albums, 50,000 songs (`SpeedLibrary`), covers from disk, n
 - Simulator numbers: compare them only with other simulator runs. Main-thread CPU is the steadiest; wall times and longest frames swing with how busy the runner is.
 - Scrolling = 600 display ticks of 40 pt. Pocket, Roster and Wheel have no scrolling Home, and X-ray's is barely taller than the screen, so they are not in the table.
 
-### Before (Release, 2026-12-25, run 51774092726, median of 3)
-| Start-up and freezes | ms |
-|---|---|
-| App's own start-up (first line of our code to first picture) | 4513 |
-| of that: until the library is loaded and sorted | 860 |
-| Longest freeze during start-up | 4766 |
-| Library refresh: longest freeze | 1088 |
-| Library refresh: `adopt` | 849 |
-| Search "midnight": last key to results / longest freeze | 1564 / 52 |
+### Before and after (Release)
+Before: 2026-12-25, run 51774092726. After: 2026-12-26, run 51891054869 (a11740b), fixes 1 to 5 of PLAN-speed.md. Start-up, refresh and search are medians of 3. One run each, on different Macs: the old code measured again on two other Macs gave main CPU 3838 / 4179 for Albums and 9219 / 9192 for Artists, so a CPU gap under about 40% means nothing here.
+| Start-up and freezes | before ms | after ms |
+|---|---|---|
+| App's own start-up (first line of our code to first picture) | 4513 | 5026 (other after runs 4336 to 5571) |
+| Longest freeze during start-up | 4766 | 4983 |
+| Library refresh: longest freeze | 1088 | 58 |
+| Library refresh: `adopt` | 849 | 263 |
+| Search "midnight": last key to results / longest freeze | 1564 / 52 | 4727 / 157 (two earlier after runs: 1234 / 76 and 1298 / 75) |
 
-| Scrolling | main CPU ms | hitch ms per s | longest frame ms | ticks done in time |
+| Scrolling, before -> after | main CPU ms | hitch ms per s | longest frame ms | ticks done in time |
 |---|---|---|---|---|
-| Albums | 3372 | 52 | 42 | 600 |
-| Artists | 8108 | 129 | 50 | 600 |
-| Home, Classic | 2743 | 13 | 52 | 600 |
-| Contact sheet | 26581 | 793 | 156 | 374 (30 s cap) |
-| Lineup | 26711 | 788 | 118 | about 380 (30 s cap) |
-| Stencil | 4855 | 281 | 61 | 600 |
-| Chain | 4608 | 258 | 83 | 600 |
-| Sandwich | 4346 | 253 | 62 | 600 |
-| Time | 3668 | 226 | 59 | 600 |
-| Title card | 3320 | 131 | 47 | 600 |
-| Halo | 2715 | 101 | 62 | 600 |
-| Case | 6208 | 32 | 39 | 600 |
+| Albums | 3372 -> 4566 | 52 -> 139 | 42 -> 81 | 600 -> 600 |
+| Artists | 8108 -> 10151 | 129 -> 352 | 50 -> 83 | 600 -> 600 |
+| Home, Classic | 2743 -> 3417 | 13 -> 7 | 52 -> 40 | 600 -> 600 |
+| Contact sheet | 26581 -> 8284 | 793 -> 353 | 156 -> 130 | 374 (30 s cap) -> 600 |
+| Lineup | 26711 -> 6108 | 788 -> 63 | 118 -> 44 | about 380 (30 s cap) -> 600 |
+| Stencil | 4855 -> 5656 | 281 -> 248 | 61 -> 58 | 600 -> 600 |
+| Chain | 4608 -> 5346 | 258 -> 200 | 83 -> 63 | 600 -> 600 |
+| Sandwich | 4346 -> 4421 | 253 -> 117 | 62 -> 45 | 600 -> 600 |
+| Time | 3668 -> 5013 | 226 -> 143 | 59 -> 43 | 600 -> 600 |
+| Title card | 3320 -> 3525 | 131 -> 125 | 47 -> 44 | 600 -> 600 |
+| Halo | 2715 -> 2763 | 101 -> 82 | 62 -> 70 | 600 -> 600 |
+| Case | 6208 -> 7231 | 32 -> 43 | 39 -> 43 | 600 -> 600 |
+
+- **Better:** Contact sheet, Lineup, library refresh. **No gain shown:** start-up.
+- **Worse, open:** Albums and Artists stutter more, and the cover change (fix 4) is the likely cause. Hitch ms per s, Albums / Artists: old code 52/129, 56/215, 67/240; all fixes but the OLD cover code 51/221, 86/162; new cover code, many at once 107/348, 154/351; new cover code, one at a time 98/325, 42/254 (a fast Mac), 139/352. So decoding one at a time did not clearly help. Guess, not tested: each cover now arrives after its row is drawn and causes a second drawing. The made-up covers may also be cheaper to decode than real ones, which would flatter the old code: compare both on the phone.
+- **Budgets:** in `SpeedMeasureUITests`, about twice the Debug after-numbers (run 51824077594), because the full CI run is a Debug build.
 
 ## Lock screen artwork
 Goal: the lock screen looks like Apple Music on iOS 26: tap the cover and it fills the screen, and moves when Apple has a motion cover for the album. Everything new is behind `if #available(iOS 26.0, *)`; iOS 18 still gets the normal cover.

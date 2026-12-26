@@ -1,6 +1,12 @@
 # Speed: what the recordings show and the fix contract (branch `speed`, off `skins`)
 
-Before numbers: DESIGN.md "Speed measurements". No fix has been made yet.
+Before and after numbers: DESIGN.md "Speed measurements".
+
+## Status (2026-12-26)
+- Fixes 1 to 5: done.
+- Fix 6 (start-up library load off the main thread): left out for now. The simulator shows no clear start-up gain or loss, and its largest entry may not exist on a phone. Decide after timing start-up on the phone.
+- Fix 7: `PinMenu` finds its album by id without a search. Artists is still the heaviest list and the reason is unknown: the recordings kept missing the scrolling. Next idea: overlapping background samples instead of 6 s pieces.
+- Fix 4 is OPEN: Albums and Artists stutter more in the simulator with the new cover code, and decoding one cover at a time did not clearly fix it (numbers in DESIGN.md). Compare on the phone: app from run 51891054869 (new covers) against run 51881684268 (old covers, branch `speed-try-c`, all other fixes). If the old one is smoother, put the old loading back or find a way to have covers ready before the row is drawn.
 
 ## Recordings (run 51802167097, artifact `tests-shard-0/profile/`)
 Shares of the main thread's samples under `main`. The 25 s recording also holds idle time and work after the first picture, so these are shares, not milliseconds.
@@ -35,8 +41,7 @@ Artists: the recording mostly caught start-up, so why scrolling is heavy there i
 Fixes 3 and 4 are hard pieces (threads): read the diff against this list before merging.
 
 ## Budgets
-One budget per row of the DESIGN.md tables, on main-thread CPU where there is one, longest freeze for start-up and refresh. The full CI run is a Debug build, so set them from Debug after-numbers, with room for a busy runner. Debug before-numbers: run 51774112949.
-Not confirmed yet: `testScrollLookContactSheet` stays under its 180 s limit in Debug since the 20 s cap (76c5c8e).
+In `SpeedMeasureUITests`, about twice the Debug after-numbers (run 51824077594), because the full CI run is a Debug build on Macs of very different speed. They catch a big slowdown, not a small one. `testScrollLookContactSheet` took 66 s in Debug (limit 180 s, run 51855362255).
 
 ## To check on the phone
-Start-up time, a library refresh and a playlist edit while scrolling, and scrolling Contact sheet, Lineup and Artists.
+Start-up time, a library refresh and a playlist edit while scrolling, and scrolling Contact sheet, Lineup, Artists and Albums (covers now appear a moment after the row on a fast scroll). The weather card shows up a moment after Home.

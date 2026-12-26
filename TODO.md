@@ -65,7 +65,11 @@ Next, in order:
    - Seen, left alone: Classic's Search tab has a black band behind the field and filters (Classic stays unchanged; ask the owner).
    - Not checked: iOS before 26; Contact cover thumbs are 36x44.
    - Real art: waits on phone screenshots from the owner (asked 2026-12-24).
-3. App speed (owner said yes 2026-12-25), branch `speed` off `skins`, NOT merged: ask the owner first. Measurements and "before" numbers DONE (DESIGN.md "Speed measurements"), slow parts found. NEXT: the fixes, in the order and under the rules in PLAN-speed.md, then after numbers, a budget test for each, and a full CI run (none on this branch yet). Phone checks are listed there too. No Rust in the app (DESIGN.md).
+3. App speed, branch `speed` off `skins`, NOT merged: ask the owner first. Fixes 1 to 5 of PLAN-speed.md, before/after numbers (DESIGN.md) and budgets are done. Full CI run 51891041973 (a11740b): GREEN on all 4 shards; two tests needed their second try (testAutoplayAddsASongAfterTheLastSong: no process ID; LowPowerAlbumMini testCase: mini player not shown in time).
+   - OPEN: Albums and Artists stutter more than before in the simulator, likely the new cover loading.
+   - OPEN: search took 4.7 s in the last Release run (1.2 to 1.3 s before that). Re-check runs: 51903360944, 51903370204.
+   - OPEN: the app crashed once in SkinsUITests testPocket (run 51855362255), cause unknown. Not seen again in 3 more runs (51887482454, 51887495648, 51891041973); CI now keeps crash reports, so look there if it returns.
+   - Owner, on the phone (GufyPlayer-ipa from run 51891054869, then the one from run 51881684268 with the old cover loading): (a) scroll Albums and Artists fast in both, which is smoother? (b) time from tap to first picture; (c) pull to refresh, and edit a playlist, while scrolling; (d) scroll Contact sheet and Lineup; (e) the weather card may appear a moment after Home.
 
 ## Owner ask 2026-12-19: an ultra-low-power OLED look (do right after the skins step-one merge)
 Built 2026-12-19 as the Saver look (see "step two" above); only the battery measurement on the phone is left.
