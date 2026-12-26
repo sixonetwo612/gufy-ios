@@ -782,6 +782,7 @@ final class PlayerModel: ObservableObject {
     // The player item for the song to play now: its file when it is on disk, else the
     // song's one download, played while it arrives.
     private func makeCurrentItem(for track: Track) -> (item: AVPlayerItem, how: String)? {
+        if let download = testDownload?(track) { return streamedItem(track, download) }
         if let file = readyFile(for: track) {
             return (register(localItem(file), song: track).item, "file")
         }
@@ -791,11 +792,18 @@ final class PlayerModel: ObservableObject {
             if let file = readyFile(for: track) { return (register(localItem(file), song: track).item, "file") }
             return nil
         }
+        return streamedItem(track, download)
+    }
+
+    private func streamedItem(_ track: Track, _ download: SongDownload) -> (item: AVPlayerItem, how: String) {
         let loader = SongStreamLoader(download: download)
         let item = AVPlayerItem(asset: loader.makeAsset())
         loaders[ObjectIdentifier(item)] = loader
         return (register(item, song: track).item, "download")
     }
+
+    // For tests (the demo never streams): a download for this song makes it play while it arrives, nil = its file.
+    var testDownload: ((Track) -> SongDownload?)?
 
     // Gives the item a number and watches it for failure.
     // `presetToken`: the item already has its number and its audio mix (a blend item is prepared
