@@ -16,7 +16,7 @@ only answers D while the mixer is wanted NOW.
 
 Tests: `Tests/MixerDelayTests.swift` (what the tap really does against what the hand-over is told).
 
-### Fix, designed from the code, not written yet
+### Fix, written and green (d2ed776, edfae32)
 1. The tap notes each item's real delay under the StemShared lock, in a small fixed table (64 slots by token): rate, frames late now,
    frames late before, the item frame where it changed (after a jump, before = now). The tap keeps the note and writes it whenever it has the lock.
    Main side: `StemShared.shared.delay(ofItem:at:)` (0 = unknown). It replaces `StemMixerModel.delay(ofItem:)`; the tests then ask it.
@@ -51,3 +51,17 @@ measure: the silence after a dropped GAPLESS join against a real join and a plai
   - (c) dropped AutoMix blend: next song after 1778 ms, plain change 1838 ms, longest stall 2 ms. So the drop itself costs nothing over a
     plain change (the simulator is slow; only the difference counts). Dropped gapless join: not measured yet.
   - (b) not measured yet.
+- 2026-12-26, CI run 52006627159 (fix for (a), edfae32): (a) FIXED. All 8 MixerDelayTests and 4 MixerHandoverSimTests pass; in every
+  hand-over the planned delays equal what the taps really did (`heardMs`), start error 7 ms at most.
+  `BlendHandoverSimTests.testPauseSeekAndSkipJustBeforeASplice` failed its first try (line 235) and passed the retry; it is a known flaky
+  test from before this branch, but not shown to be unrelated: watch it in the full run.
+  Learned: a preroll does not always run the tap (the simulator often waits for the start), so after a jump the note must be cleared.
+- 2026-12-26, CI run 52001126011: (b) jump after a download 811/1030/838/816 ms, plain jump 392/494/484/491 ms; medians 838 and 491.
+  About 350 ms extra: WORTH FIXING, not started.
+- Same run: (c) silence with 1.5 s + 1.0 s quiet edges: real join 886/895 ms, dropped join 3950/3950, plain change 3950/3954.
+  RULED OUT: a dropped join costs nothing over a plain change.
+
+## Still to do
+1. Fix (b) in `seek(to:)` (the `reason: "exact"` branch): get the exact item ready on a spare player while the old one plays on, then swap.
+   Cover a second jump, pause, skip or song end during the wait, and a paused song. Proof: `GapMeasureSimTests` before and after.
+2. Read `git diff d5e2446..gaps` against this file, full CI run green on 4 shards, docs, build on the `test-build` release, ask the owner.
