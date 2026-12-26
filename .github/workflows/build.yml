@@ -205,6 +205,10 @@ jobs:
           mkdir -p build
           C=$(xcrun simctl get_app_container "$SIM_UDID" xyz.gufy.player data 2>/dev/null) && cp "$C/Documents/gufy.log" build/gufy.log || echo "no gufy.log found"
           [ -n "$C" ] && cp "$C/Documents/stderr.log" build/app-stderr.log 2>/dev/null || echo "no app stderr.log found"
+          # Crash reports: a simulator app's crash is written on the Mac itself, sometimes a little later.
+          mkdir -p build/crashes
+          find ~/Library/Logs/DiagnosticReports -name "GufyPlayer*.ips" -exec cp {} build/crashes/ \; 2>/dev/null
+          ls -l build/crashes
 
       - name: Export screenshots
         if: ${{ always() }}
@@ -224,6 +228,7 @@ jobs:
           path: |
             build/screenshots
             build/profile
+            build/crashes
             build/test.log
             build/retry.log
             build/gufy.log
