@@ -361,6 +361,11 @@ final class PlayerModel: ObservableObject {
         for item in player.items() { applyPitch(to: item) }
         if let spare = armed?.spare { for item in spare.items() { applyPitch(to: item) } }
         if let spare = preparingSpare { for item in spare.items() { applyPitch(to: item) } }
+        if let jump = exactJump {
+            holdExactJump()
+            for item in jump.spare.items() { applyPitch(to: item) }
+            jump.spare.defaultRate = Float(speed)
+        }
         player.defaultRate = Float(speed)
         armed?.spare.defaultRate = Float(speed)
         // Playing now: change the rate (a paused player stays paused).
@@ -439,6 +444,7 @@ final class PlayerModel: ObservableObject {
         fadeOutTask?.cancel()
         fadeOutTask = nil
         activateSession()
+        if !isPlaying || wasFadingOut { holdExactJump() }
         if !isPlaying || wasFadingOut { startSoundIn(wasFadingOut: wasFadingOut) }
         startPlaying(player)
         isPlaying = true
@@ -458,6 +464,7 @@ final class PlayerModel: ObservableObject {
     func pause(soft: Bool = true, fadeSeconds: Double? = nil) {
         lastPausedAt = Date()
         disarm()
+        holdExactJump()
         if fadeOutTask != nil {
             if soft { return }          // already easing out
             fadeOutTask?.cancel()
@@ -551,6 +558,13 @@ final class PlayerModel: ObservableObject {
             return
         }
         guard player.currentItem != nil else { return }
+        // A jump is already waiting for the finished file: it goes to the new spot instead.
+        if let jump = exactJump {
+            retargetExactJump(jump, to: max(0, seconds))
+            publishNowPlaying()
+            objectWillChange.send()
+            return
+        }
         // AutoMix: a seek past the blend's start, or back before the blend's incoming part, drops the blend.
         if let queued = queuedBlend, seconds >= queued.outgoingEnd - 0.5 {
             dropQueuedBlend(reason: "seek")
@@ -566,8 +580,17 @@ final class PlayerModel: ObservableObject {
         // a jump the player can be wrong about where it is, and Karaoke and the stem mixer go by that. The file is
         // here by now: carry on from it.
         if let item = player.currentItem, loaders[ObjectIdentifier(item)] != nil,
-           let track = queue.current?.track, readyFile(for: track) != nil {
-            loadCurrent(play: isPlaying, reason: "exact", startAt: max(0, seconds))
+           let track = queue.current?.track, let file = readyFile(for: track) {
+            let target = max(0, seconds)
+            // While it plays the file loads on a spare player, so there is no silence. (`trackedItem`: a song that
+            // changed this very moment is not in the books yet.)
+            if isPlaying, item === trackedItem, item.status != .failed, !isNearEnd(target) {
+                startExactJump(track: track, file: file, old: item, to: target)
+                publishNowPlaying()
+                objectWillChange.send()
+            } else {
+                loadCurrent(play: isPlaying, reason: "exact", startAt: target)
+            }
             return
         }
         // A lined-up blend waits until the seek is done, then plans its hand-over again from the new spot.
@@ -623,6 +646,7 @@ final class PlayerModel: ObservableObject {
     // Seconds into the current song. The progress bar asks for this only while it is on screen.
     func elapsed() -> Double {
         guard player.currentItem != nil else { return savedPosition }
+        if let jump = exactJump { return jump.target }     // the jump has been made, its sound is on the way
         let seconds = player.currentTime().seconds + shownOffset
         return seconds.isFinite ? max(0, seconds) : 0
     }
@@ -996,6 +1020,7 @@ final class PlayerModel: ObservableObject {
         for spare in [armed?.spare, preparingSpare].compactMap({ $0 }) {
             alive.formUnion(spare.items().map { ObjectIdentifier($0) })
         }
+        if let item = exactJump?.item { alive.insert(ObjectIdentifier(item)) }
         tokens = tokens.filter { alive.contains($0.key) }
         watchers = watchers.filter { alive.contains($0.key) }
         loaders = loaders.filter { alive.contains($0.key) }
@@ -1020,6 +1045,11 @@ final class PlayerModel: ObservableObject {
     // The AVQueuePlayer moved to another song, or ran out of songs.
     private func currentItemChanged() {
         if waitingForRetry { return }
+        if let jump = exactJump {
+            // The old song only plays on until the swap. If it is gone (it failed), load the file at the new spot.
+            if player.currentItem !== jump.old { giveUpExactJump(reason: "old song gone") }
+            return
+        }
         let old = trackedItem
         let handoffStart = Date()
         itemStartedAt = handoffStart
@@ -1317,6 +1347,8 @@ final class PlayerModel: ObservableObject {
     // The song playing now failed. Log it, try once more (from the cached file, or as the
     // smaller version when the original will not play), then skip.
     private func handleCurrentFailure(of item: AVPlayerItem, error: Error?) {
+        // The finished file is about to take over anyway.
+        if exactJump != nil { giveUpExactJump(reason: "old song failed"); return }
         guard handledFailures.insert(ObjectIdentifier(item)).inserted else { return }
         guard let current = queue.current else { return }
         let track = current.track
@@ -1662,6 +1694,7 @@ final class PlayerModel: ObservableObject {
     }
 
     private func resetBlend() {
+        cancelExactJump()
         cancelBlendWork()
         clearMixNow()
         resetNextMixStyle()
@@ -1693,6 +1726,7 @@ final class PlayerModel: ObservableObject {
     // Decides whether to ask for a blend now, later (a mark on the song), or not at all.
     private func scheduleAutoMix(windowReached: Bool = false) {
         removeBlendBoundary()
+        guard exactJump == nil else { return }      // planned after the swap, on the new player
         scheduleGapless()
         guard let automix = automix else { return }
         guard blendTask == nil, queuedBlend == nil, !waitingForRetry else { return }
@@ -1857,7 +1891,7 @@ final class PlayerModel: ObservableObject {
     // `makeLeadSeconds` before the end the join is made; if the playhead is already past that, it is made now.
     private func scheduleGapless() {
         removeMark(&gaplessMark)
-        guard gaplessEnabled, queuedBlend == nil, !waitingForRetry, let item = player.currentItem else { return }
+        guard exactJump == nil, gaplessEnabled, queuedBlend == nil, !waitingForRetry, let item = player.currentItem else { return }
         if blendTask != nil && blendIsGapless { return }
         guard queue.current != nil, upcomingForPlayer() != nil else { return }
         var duration = item.duration.seconds
@@ -2241,6 +2275,7 @@ final class PlayerModel: ObservableObject {
             StemShared.shared.forgetSound(ofItem: token)
             _ = await spare.seek(to: WholeFrameTime.time(at), toleranceBefore: .zero, toleranceAfter: .zero)
         }
+        if Task.isCancelled || spare.currentItem == nil { return }     // given up meanwhile
         _ = await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
             let once = OnceFlag()
             spare.preroll(atRate: 1.0) { ok in if once.take() { cont.resume(returning: ok) } }
@@ -2530,6 +2565,283 @@ final class PlayerModel: ObservableObject {
                 Log.shared.write("\(queued.gapless ? "gapless" : "automix") handover recover rate=\(spare.rate)")
                 self.startPlaying(spare)
             }
+        }
+    }
+
+    // MARK: exact jump (a jump in a song that began while it was downloading)
+    //
+    // Such a song has no exact timing, so a jump carries on from its finished file. Loading that file takes most of a
+    // second. It loads on a spare player while the old one plays on, and then the two swap with the crossfade of the
+    // hand-over, so the old spot is heard a little longer instead of silence. Until the swap `elapsed()` already
+    // answers the new spot. One task per jump does the work; anything that changes its plan (another jump, pause,
+    // play, a new speed) bumps `version` and the task goes round again. Everything that empties the player goes
+    // through resetBlend(), which cancels it. When it cannot work the file is loaded the old way.
+
+    private final class ExactJump {
+        let spare: AVQueuePlayer
+        let old: AVPlayerItem
+        let track: Track
+        var item: AVPlayerItem?
+        var token = 0
+        var target: Double
+        var version = 0
+        var remake = false              // the sound got ready so far must not be used (made during a soft pause)
+        var undisturbed = true          // no pause, play or speed change: the silence can be worked out
+        var task: Task<Void, Never>?
+        let firstTap: Double            // host time of the first jump, and where the old song was then
+        let oldFrom: Double
+        var lastTap: Double
+
+        init(spare: AVQueuePlayer, old: AVPlayerItem, track: Track, target: Double, now: Double) {
+            self.spare = spare
+            self.old = old
+            self.track = track
+            self.target = target
+            firstTap = now
+            lastTap = now
+            oldFrom = old.currentTime().seconds
+        }
+    }
+    private var exactJump: ExactJump?
+
+    // What one exact jump measured (the simulator tests read these).
+    struct JumpReport {
+        let heard: Bool               // false: swapped while paused
+        let waitMs: Double            // from the (last) tap until the new spot is heard
+        let silenceMs: Double?        // of that, how long the old song was not moving (nil: paused in between)
+        let startErrorMs: Double      // how late the new player started (negative = early)
+    }
+    private(set) var jumpReports: [JumpReport] = []
+    // For tests: an exact jump is waiting for its swap; and a wait of this many seconds before its file is loaded.
+    var jumpIsWaiting: Bool { exactJump != nil }
+    var testJumpHold: Double?
+    // For tests: the item in the player that is heard, and that item's own time.
+    var testSound: (item: ObjectIdentifier, seconds: Double)? {
+        player.currentItem.map { (ObjectIdentifier($0), $0.currentTime().seconds) }
+    }
+
+    // This close to the end the spare could run out before the swap: load the file the old way.
+    private func isNearEnd(_ seconds: Double) -> Bool { duration > 0 && seconds > duration - 1 }
+
+    private func startExactJump(track: Track, file: URL, old: AVPlayerItem, to target: Double) {
+        resetBlend()
+        let spare = AVQueuePlayer()
+        spare.automaticallyWaitsToMinimizeStalling = false    // needed for a start at an exact host time
+        spare.defaultRate = Float(PlaybackSpeed.chosen())
+        spare.volume = 0
+        let jump = ExactJump(spare: spare, old: old, track: track, target: target, now: hostNow())
+        exactJump = jump
+        player.actionAtItemEnd = .pause      // the old song's end must not move the queue on
+        Log.shared.write("jump waits for the finished file")
+        jump.task = Task { [weak self] in await self?.runExactJump(jump, file: file) }
+        // Never wait for ever. (While paused there is no hurry, and a slow soft pause must not be cut short.)
+        Task { [weak self] in
+            while true {
+                try? await Task.sleep(for: .seconds(8))
+                guard let self = self, self.exactJump === jump else { return }
+                if self.isPlaying { self.giveUpExactJump(reason: "slow"); return }
+            }
+        }
+    }
+
+    // Another jump while the first one waits: the same spare goes to the new spot.
+    private func retargetExactJump(_ jump: ExactJump, to target: Double) {
+        if isNearEnd(target) {
+            jump.target = target
+            giveUpExactJump(reason: "near the end")
+            return
+        }
+        if target == jump.target { jump.remake = true }
+        jump.target = target
+        jump.lastTap = hostNow()
+        jump.version += 1
+        jump.spare.pause()
+        jump.spare.volume = 0
+        jump.spare.cancelPendingPrerolls()
+        jump.item?.cancelPendingSeeks()
+        player.volume = 1
+    }
+
+    // Pause, play or a new speed while a jump waits: the spare must not start as planned, and its sound is made again.
+    private func holdExactJump() {
+        guard let jump = exactJump else { return }
+        jump.version += 1
+        jump.remake = true
+        jump.undisturbed = false
+        jump.spare.pause()
+        jump.spare.volume = 0
+        jump.spare.cancelPendingPrerolls()
+        player.volume = 1
+    }
+
+    private func cancelExactJump() {
+        guard let jump = exactJump else { return }
+        exactJump = nil
+        jump.task?.cancel()
+        VoiceShared.shared.setNextItem(token: 0)
+        player.actionAtItemEnd = .advance
+        player.volume = 1
+        discardSpare(jump.spare)
+    }
+
+    // The old way: empty the player and load the finished file at the new spot.
+    private func giveUpExactJump(reason: String) {
+        guard let jump = exactJump else { return }
+        let target = jump.target
+        Log.shared.write("jump loads the file directly reason=\(reason)")
+        cancelExactJump()
+        loadCurrent(play: isPlaying, reason: "exact", startAt: target)
+    }
+
+    private func runExactJump(_ jump: ExactJump, file: URL) async {
+        func alive() -> Bool { !Task.isCancelled && exactJump === jump }
+        // Loading the old way ends a soft pause at once: let it finish first.
+        func giveUp(_ reason: String) async {
+            while alive(), fadeOutTask != nil { try? await Task.sleep(for: .milliseconds(10)) }
+            if alive() { giveUpExactJump(reason: reason) }
+        }
+        if let hold = testJumpHold { try? await Task.sleep(for: .seconds(hold)) }
+        guard alive() else { return }
+
+        // 1. The finished file on the spare, with its audio mix and its number.
+        let item = localItem(file)
+        let token: Int
+        if let equalizer = AppServices.equalizer, equalizer.wantsTap {
+            tokenCounter += 1
+            token = tokenCounter
+            await equalizer.attachAndWait(to: item, token: token, continuesPrevious: true, song: jump.track, previous: jump.track)
+            guard alive() else { return }
+            _ = register(item, presetToken: token)
+            tokens[ObjectIdentifier(item)] = token      // other items may have got a number meanwhile
+        } else {
+            token = register(item, song: jump.track).token
+        }
+        jump.item = item
+        jump.token = token
+        // Karaoke takes the voice out of this item too, from its first sound.
+        VoiceShared.shared.setNextItem(token: token)
+        let spare = jump.spare
+        spare.insert(item, after: nil)
+        let deadline = hostNow() + 4
+        while item.status != .readyToPlay {
+            if item.status == .failed || hostNow() > deadline { await giveUp("not ready"); return }
+            try? await Task.sleep(for: .milliseconds(10), tolerance: .zero)
+            guard alive() else { return }
+        }
+
+        // 2. Go to the spot, start, swap. Round again whenever the plan was changed meanwhile.
+        plan: while true {
+            // A soft pause: the sound for afterwards is made once the old song has gone quiet.
+            while alive(), !isPlaying, fadeOutTask != nil { try? await Task.sleep(for: .milliseconds(10)) }
+            guard alive() else { return }
+            let version = jump.version
+            let target = jump.target
+            let remake = jump.remake
+            jump.remake = false
+            if remake { await prerollAgain(spare, token: token, at: target, force: true) }
+            guard alive() else { return }
+            if version != jump.version { continue }
+            _ = await primeSpare(spare, token: token, at: target)
+            guard alive() else { return }
+            if version != jump.version { continue }
+            guard item.status == .readyToPlay, spare.currentItem === item else { await giveUp("failed"); return }
+            if !isPlaying {
+                // Paused: nothing is heard, so just swap.
+                completeExactJump(jump, item: item, start: nil, fadeBegan: hostNow(), oldAt: 0)
+                return
+            }
+            let speed = PlaybackSpeed.chosen()
+            let inLate = StemShared.shared.delay(ofItem: token, at: target)
+            let start = hostNow() + 0.1
+            spare.volume = 0
+            spare.setRate(Float(speed), time: WholeFrameTime.time(target),
+                          atHostTime: CMTime(seconds: start, preferredTimescale: 1_000_000_000))
+            // The mixer can make its first sound come out late: fade when it is there.
+            let heardAt = start + PlaybackSpeed.wallSeconds(inLate, speed: speed)
+            try? await Task.sleep(for: .seconds(max(0, heardAt - hostNow())), tolerance: .zero)
+            guard alive() else { return }
+            if version != jump.version { continue }
+            let fadeBegan = hostNow()
+            let oldAt = jump.old.currentTime().seconds
+            let fadeLength = BlendHandover.fadeStepSeconds * Double(BlendHandover.fadeSteps)
+            while true {
+                let fraction = (hostNow() - fadeBegan) / fadeLength
+                if fraction >= 1 { break }
+                let volumes = BlendHandover.crossfade(fraction)
+                player.volume = volumes.old
+                spare.volume = volumes.new
+                try? await Task.sleep(for: .seconds(BlendHandover.fadeStepSeconds), tolerance: .zero)
+                guard alive() else { return }
+                if version != jump.version { continue plan }
+            }
+            guard item.status == .readyToPlay, spare.currentItem === item else { await giveUp("failed"); return }
+            completeExactJump(jump, item: item, start: start, fadeBegan: fadeBegan, oldAt: oldAt)
+            return
+        }
+    }
+
+    // The swap. One synchronous step on the main thread, so nothing else can run in the middle. It is still the same song:
+    // the queue does not move, and the bookkeeping is that of loadCurrent(reason: "exact").
+    // `start`: when the spare was told to start (nil: paused). `oldAt`: where the old song was when the fade began.
+    private func completeExactJump(_ jump: ExactJump, item: AVPlayerItem, start: Double?, fadeBegan: Double, oldAt: Double) {
+        let old = player
+        let spare = jump.spare
+        spare.volume = 1
+        old.pause()
+        let speed = PlaybackSpeed.chosen()
+        var startError = 0.0
+        var silence: Double?
+        if let start = start {
+            startError = BlendHandover.startErrorMs(hostNow: hostNow(), plannedHost: start,
+                                                    spareSeconds: PlaybackSpeed.wallSeconds(spare.currentTime().seconds - jump.target, speed: speed))
+            if jump.undisturbed {
+                let moved = PlaybackSpeed.wallSeconds(oldAt - jump.oldFrom, speed: speed)
+                silence = max(0, (fadeBegan - jump.firstTap) - moved) * 1000
+            }
+        }
+        // Let go of the old player first: its marks and subscriptions, so it going quiet is not read as a song change.
+        removeMark(&streamBoundary)
+        removeMark(&stemMark)
+        removeMark(&blendBoundary)
+        removeMark(&gaplessMark)
+        playerBag.removeAll()
+        exactJump = nil
+        player = spare
+        trackedItem = item
+        watchPlayer(skipFirst: true)
+        forgetQueued()
+        lastLoad = Date()
+        itemStartedAt = Date()
+        waitingSince = nil
+        extrasFreed = false
+        loadGeneration += 1
+        errorMessage = nil
+        savedPosition = jump.target
+        currentHow = "file"
+        old.removeAllItems()
+        old.volume = 1
+        tidyTokens()
+        tellKaraoke()
+        VoiceShared.shared.setNextItem(token: 0)
+        listening?.trackStarted(jump.track, playing: isPlaying, retry: true, repeatOne: queue.repeatMode == .one)
+        jumpReports.append(JumpReport(heard: start != nil, waitMs: (fadeBegan - jump.lastTap) * 1000,
+                                      silenceMs: silence, startErrorMs: startError))
+        Log.shared.write("song change reason=exact track=\(jump.track.key) from=file")
+        Log.shared.write("jump swapped heard=\(start != nil) waitMs=\(Int((fadeBegan - jump.lastTap) * 1000)) silenceMs=\(silence.map { String(Int($0)) } ?? "-") startErrMs=\(Int(startError))")
+        syncPreload(force: true)
+        startPrefetch()
+        publishNowPlaying()
+        objectWillChange.send()      // lets the progress bar show the new spot
+        scheduleAutoMix()
+        refreshMixCountdown()
+        AppServices.stem?.positionChanged()
+        guard start != nil else { return }
+        // Safety net: the new player must really be playing a moment from now.
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard let self = self, self.player === spare, spare.currentItem === item, self.isPlaying, spare.rate == 0 else { return }
+            Log.shared.write("jump recover")
+            self.startPlaying(spare)
         }
     }
 
@@ -2838,6 +3150,7 @@ final class PlayerModel: ObservableObject {
         guard BackgroundRelease.shouldFreeExtras(isPlaying: isPlaying, isFadingOut: fadeOutTask != nil,
                                                  hasItem: player.currentItem != nil, hasSong: hasSong,
                                                  appActive: false) else { return }
+        if exactJump != nil { giveUpExactJump(reason: "background") }
         resetBlend()
         removeStreamMark()
         forgetQueued()

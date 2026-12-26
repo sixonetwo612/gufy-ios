@@ -111,6 +111,22 @@ final class TapSoundTests: XCTestCase {
         XCTAssertLessThan(loudest(out[from..<(flat.frames - 100)]), 0.001, "the voice is still there")
     }
 
+    // The same song on a second player (an exact jump): the voice is gone there too, before it takes over.
+    func testKaraokeOnTheNextItem() async throws {
+        startKaraoke()
+        VoiceShared.shared.setItem(token: token + 1, offsetSeconds: flat.songOffset, notBeforeSeconds: alone)
+        let other = try await render(from: 5)
+        XCTAssertGreaterThan(loudest(other[(rate / 4)..<(other.count - 100)]), 0.1, "another item must be left alone")
+        VoiceShared.shared.setNextItem(token: token)
+        let next = try await render(from: 5)
+        XCTAssertLessThan(loudest(next[(rate / 4)..<(next.count - 100)]), 0.001, "the voice is still there")
+        // Taking over clears the second number.
+        VoiceShared.shared.setItem(token: token, offsetSeconds: flat.songOffset, notBeforeSeconds: alone)
+        XCTAssertEqual(VoiceShared.shared.pointers.state.pointee.nextToken, 0)
+        let after = try await render(from: 5)
+        XCTAssertLessThan(loudest(after[(rate / 4)..<(after.count - 100)]), 0.001, "the voice is still there")
+    }
+
     func testKaraokeAfterASeek() async throws {
         startKaraoke()
         let out = try await render(from: 5.4321)

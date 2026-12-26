@@ -333,7 +333,8 @@ private func voiceStage(_ ctx: UnsafeMutablePointer<EQTapContext>, _ bufferList:
     if !locked { return }
     defer { os_unfair_lock_unlock(p.lock) }
     let shared = p.state
-    guard shared.pointee.token == ctx.pointee.token, let voice = shared.pointee.voice,
+    guard shared.pointee.token == ctx.pointee.token || shared.pointee.nextToken == ctx.pointee.token,
+          let voice = shared.pointee.voice,
           shared.pointee.rate == Int(rate) else { return }
     let list = UnsafeMutableAudioBufferListPointer(bufferList)
     let channels = list.count

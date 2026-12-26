@@ -55,44 +55,71 @@ final class GapMeasureSimTests: XCTestCase {
 
     private func median(_ values: [Double]) -> Double { values.isEmpty ? .nan : values.sorted()[values.count / 2] }
 
-    // Seconds without sound after a jump: from the tap on the bar until the song moves on from the new spot.
-    private func jump(to target: Double) async -> Double {
+    // One jump. `spot`: seconds from the tap on the bar until the song moves on from the new spot. `silence`: how much of
+    // that nothing moved at all, from the players' own clocks (the old spot may play on until the new one is there).
+    // `way` makes the jump; by default it is a tap on the bar.
+    private func jump(to target: Double, way: (() -> Void)? = nil) async -> (spot: Double, silence: Double) {
+        let old = model.testSound
+        var oldAt = old?.seconds ?? 0
         let from = now()
-        model.seek(to: target)
-        let ok = await wait(15) { self.model.elapsed() > target + 0.2 && self.model.elapsed() < target + 5 }
+        if let way { way() } else { model.seek(to: target) }
+        let ok = await wait(15) {
+            // The old spot: the same item, not yet at the new one.
+            if let sound = self.model.testSound, sound.item == old?.item, abs(sound.seconds - target) > 2 { oldAt = max(oldAt, sound.seconds) }
+            return self.model.elapsed() > target + 0.2 && self.model.elapsed() < target + 5
+        }
         XCTAssertTrue(ok, "the jump did not land")
-        return now() - from - (model.elapsed() - target)
+        let spot = now() - from - (model.elapsed() - target)
+        return (spot, max(0, spot - (oldAt - (old?.seconds ?? 0))))
     }
 
-    // Suspect (b): a jump in a song that began while it was downloading loads the finished file; a plain jump does not.
+    // Suspect (b): a jump in a song that began while it was downloading carries on from the finished file; a plain jump
+    // does not. `before` is the old way (empty the player, load the file), `after` the spare player.
     func testJumpInASongThatBeganWhileDownloading() async throws {
         FakeTone.fullQuality = true
         makeModel([])
         UserDefaults.standard.set(false, forKey: GaplessRules.gaplessKey)
-        var streamed: Set<String> = []
+        var streamed: Set<String> = []        // emptied before each song: it "downloads" again
         let folder = self.folder!
         model.testDownload = { track in
             // Only the first time a song is loaded: after that its file is here.
             guard streamed.insert(track.key).inserted, let file = FakeTone.file(for: track, in: folder) else { return nil }
             let source = PlaybackSource(cacheKey: track.key, fileExtension: "wav", request: URLRequest(url: file), streamURL: file)
-            let download = SongDownload(source: source, finalFile: folder.appendingPathComponent("landed-\(track.key).wav"))
+            let download = SongDownload(source: source, finalFile: folder.appendingPathComponent("landed-\(UUID().uuidString).wav"))
             download.start(session: .shared)
             return download
         }
-        var reloads: [Double] = []
-        var plains: [Double] = []
-        for track in app.index.tracks.prefix(4) {
+        var spots: [String: [Double]] = [:]
+        var silences: [String: [Double]] = [:]
+        func note(_ way: String, _ result: (spot: Double, silence: Double)) {
+            spots[way, default: []].append(result.spot)
+            silences[way, default: []].append(result.silence)
+        }
+        for (n, track) in (app.index.tracks.prefix(4) + app.index.tracks.prefix(4)).enumerated() {
+            let old = n % 2 == 0
+            streamed.removeAll()
             model.play(tracks: [track], from: 0)
             let playing = await wait(20) { self.model.elapsed() > 1 && self.model.elapsed() < 10 }
             XCTAssertTrue(playing)
             let before = logLines().filter { $0.contains("reason=exact") }.count
-            reloads.append(await jump(to: 15))
+            let swaps = model.jumpReports.count
+            if old {
+                note("before", await jump(to: 15) { self.model.loadCurrent(play: true, reason: "exact", startAt: 15) })
+            } else {
+                note("after", await jump(to: 15))
+                XCTAssertEqual(model.jumpReports.count, swaps + 1, "the spare player was not used")
+            }
             XCTAssertEqual(logLines().filter { $0.contains("reason=exact") }.count, before + 1, "the finished file was not loaded")
             try await Task.sleep(for: .milliseconds(500))
-            plains.append(await jump(to: 10))          // the same song, now from its file
+            note("plain", await jump(to: 10))          // the same song, now from its file
             XCTAssertEqual(logLines().filter { $0.contains("reason=exact") }.count, before + 1)
         }
-        print("GAPMEASURE jump: afterDownloadMs=\(reloads.map { Int($0 * 1000) }) plainMs=\(plains.map { Int($0 * 1000) }) medians=\(Int(median(reloads) * 1000))/\(Int(median(plains) * 1000))")
+        for way in ["before", "after", "plain"] {
+            let spot = spots[way] ?? [], silence = silences[way] ?? []
+            print("GAPMEASURE jump \(way): tapToSpotMs=\(spot.map { Int($0 * 1000) }) median=\(Int(median(spot) * 1000)) silenceMs=\(silence.map { Int($0 * 1000) }) median=\(Int(median(silence) * 1000))")
+        }
+        for r in model.jumpReports { print("GAPMEASURE swap waitMs=\(Int(r.waitMs)) silenceMs=\(Int(r.silenceMs ?? -1)) startErrMs=\(Int(r.startErrorMs))") }
+        XCTAssertLessThan(median(silences["after"] ?? []), median(silences["before"] ?? []) / 2, "the silence is not shorter")
     }
 
     // Suspect (c): the silence between two songs (1.5 s quiet end, 1.0 s quiet start) with a join, with a join that is

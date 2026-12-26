@@ -205,6 +205,7 @@ enum WholeFrameTime {
 // The voice state every tap reads. Plain values in raw memory.
 struct VoiceSharedState {
     var token: Int = 0                         // the item that gets the voice (0 = none)
+    var nextToken: Int = 0                     // the same song on a second player, about to take over (0 = none)
     var voice: UnsafeMutablePointer<Int16>?    // interleaved, owned by KaraokeModel
     var frames: Int = 0
     var channels: Int = 0
@@ -235,13 +236,23 @@ final class VoiceShared {
         pointers = VoiceSharedPointers(lock: lock, state: state)
     }
 
-    // Main thread: which item gets the voice and where its song time sits.
+    // Main thread: which item gets the voice and where its song time sits. Forgets the second item.
     func setItem(token: Int, offsetSeconds: Double, notBeforeSeconds: Double) {
         let p = pointers
         os_unfair_lock_lock(p.lock)
         p.state.pointee.token = token
+        p.state.pointee.nextToken = 0
         p.state.pointee.offsetSeconds = offsetSeconds
         p.state.pointee.notBeforeSeconds = notBeforeSeconds
+        os_unfair_lock_unlock(p.lock)
+    }
+
+    // Main thread: a second item that gets the voice too, at the same song times (PlayerModel's exact jump: the same
+    // song gets ready on a spare player). 0 = none.
+    func setNextItem(token: Int) {
+        let p = pointers
+        os_unfair_lock_lock(p.lock)
+        p.state.pointee.nextToken = token
         os_unfair_lock_unlock(p.lock)
     }
 
