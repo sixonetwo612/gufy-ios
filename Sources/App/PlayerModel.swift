@@ -582,6 +582,11 @@ final class PlayerModel: ObservableObject {
         if let item = player.currentItem, loaders[ObjectIdentifier(item)] != nil,
            let track = queue.current?.track, let file = readyFile(for: track) {
             let target = max(0, seconds)
+            // A blend that is lined up or being made goes with the old player: it may be asked for again afterwards.
+            if queuedBlend?.gapless == false || (blendTask != nil && !blendIsGapless),
+               let current = queue.current, let upcoming = upcomingForPlayer() {
+                blendTried.remove("\(current.id):\(upcoming.id)")
+            }
             // While it plays the file loads on a spare player, so there is no silence. (`trackedItem`: a song that
             // changed this very moment is not in the books yet.)
             if isPlaying, item === trackedItem, item.status != .failed, !isNearEnd(target) {
@@ -1911,8 +1916,8 @@ final class PlayerModel: ObservableObject {
 
     private func gaplessMarkReached() {
         removeMark(&gaplessMark)
-        // A blend (or join) is already lined up: nothing to do.
-        guard queuedBlend == nil else { return }
+        // A blend (or join) is already lined up: nothing to do. A jump waits: planned after its swap, on the new player.
+        guard queuedBlend == nil, exactJump == nil else { return }
         if blendTask != nil {
             if blendIsGapless { return }
             // A server blend is still being made: it cannot be ready in time, the join takes over.

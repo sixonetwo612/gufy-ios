@@ -237,8 +237,10 @@ final class ExactJumpSimTests: XCTestCase {
         let moves = await movesOn(from: 4)
         XCTAssertTrue(moves)
         XCTAssertEqual(model.currentTrack?.key, tracks[0].key)
-        let handed = await wait(60) { self.model.handoverReports.count == 1 || self.model.currentTrack?.key != self.tracks[0].key }
-        XCTAssertTrue(handed, "the song never ended")
+        let again = await wait(40) { self.model.blendIsLinedUp || self.model.currentTrack?.key != self.tracks[0].key }
+        XCTAssertTrue(again && self.model.blendIsLinedUp, "the blend was not lined up again after the jump")
+        let handed = await wait(60) { self.model.handoverReports.count == 1 }
+        XCTAssertTrue(handed, "the song did not change with the blend")
         XCTAssertEqual(model.currentTrack?.key, tracks[1].key)
     }
 
