@@ -142,6 +142,10 @@ final class MixerDelayTests: XCTestCase {
             _ = await player.primeSpare(spare, token: token, at: start)
             XCTAssertEqual(told(at: start), 0)
             XCTAssertFalse(StemShared.shared.wouldFallBack(item: token, at: start))
+            // Getting ready does not always run the tap: play a moment, so that sound certainly was made on time.
+            spare.play()
+            for _ in 0..<200 where spare.currentTime().seconds < start + 0.2 { try await Task.sleep(for: .milliseconds(20)) }
+            spare.pause()
             model.levels = .noVoice
             XCTAssertTrue(StemShared.shared.wouldFallBack(item: token, at: start), "no sound was ready before the switch")
             let made = await player.primeSpare(spare, token: token, at: start)

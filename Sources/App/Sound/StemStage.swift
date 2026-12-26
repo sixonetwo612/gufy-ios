@@ -107,6 +107,17 @@ final class StemShared {
         return Double(late) / Double(note.rate)
     }
 
+    // Main thread: the item is about to jump, so the sound it has made is thrown away and nothing is known about the new
+    // sound until the tap makes it (its first buffer after a jump writes a whole new note).
+    func forgetSound(ofItem token: Int) {
+        guard token > 0 else { return }
+        let p = pointers
+        os_unfair_lock_lock(p.lock)
+        let note = p.notes[token % StemDelayNote.slots]
+        if note.token == token { p.write(StemDelayNote(token: token, rate: note.rate, window: note.window)) }
+        os_unfair_lock_unlock(p.lock)
+    }
+
     // Main thread: true when the item's sound at `seconds` was made on time, but the mixer is in use now. Played like
     // that it would fall one window back in its first moments (the same sound twice), so it must be made again first.
     func wouldFallBack(item token: Int, at seconds: Double) -> Bool {

@@ -2202,6 +2202,8 @@ final class PlayerModel: ObservableObject {
         var cutInMs = 0               // silence cut from the incoming song's start (gapless only)
         var outLate = 0.0             // how late the mixer made the old song and the new one (seconds of song)
         var inLate = 0.0
+        var outLateHeard = 0.0        // and how late they really were, once both had played there (for tests)
+        var inLateHeard = 0.0
         let at = ProcessInfo.processInfo.systemUptime   // when the swap happened (for tests)
     }
     private(set) var handoverReports: [HandoverReport] = []
@@ -2230,11 +2232,14 @@ final class PlayerModel: ObservableObject {
 
     // After a start was called off: back to the blend's first sample, with its audio ready.
     // `at` is where in the blend it should start (0 = the first sample; later for a late join).
-    // `force`: jump there even when it is there already, so its sound is made again.
-    private func prerollAgain(_ spare: AVQueuePlayer, at: Double = 0, force: Bool = false) async {
+    // `force`: go away and back even when it is there already, so its sound is made again.
+    private func prerollAgain(_ spare: AVQueuePlayer, token: Int, at: Double = 0, force: Bool = false) async {
+        if force { _ = await spare.seek(to: WholeFrameTime.time(at + 0.5), toleranceBefore: .zero, toleranceAfter: .zero) }
         if force || abs(spare.currentTime().seconds - at) > 0.001 {
-            let target = WholeFrameTime.time(at)
-            _ = await spare.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
+            // The jump throws the sound made so far away. The tap may make the new one only when the spare starts,
+            // so what it wrote about the old one must not count any more.
+            StemShared.shared.forgetSound(ofItem: token)
+            _ = await spare.seek(to: WholeFrameTime.time(at), toleranceBefore: .zero, toleranceAfter: .zero)
         }
         _ = await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
             let once = OnceFlag()
@@ -2247,16 +2252,12 @@ final class PlayerModel: ObservableObject {
     // the mixer was switched on is made again. False when it still would fall back (then it is played as it is).
     // (Not private: MixerDelayTests checks it with a real player.)
     func primeSpare(_ spare: AVQueuePlayer, token: Int, at: Double) async -> Bool {
-        let stems = StemShared.shared
-        await prerollAgain(spare, at: at, force: stems.wouldFallBack(item: token, at: at))
-        if Task.isCancelled || !stems.wouldFallBack(item: token, at: at) { return true }
-        // The player kept what it had: go somewhere else first.
-        _ = await spare.seek(to: WholeFrameTime.time(at + 0.5), toleranceBefore: .zero, toleranceAfter: .zero)
-        if Task.isCancelled { return true }
-        await prerollAgain(spare, at: at, force: true)
-        let ready = !stems.wouldFallBack(item: token, at: at)
-        if !ready { Log.shared.write("handover spare not made again for the mixer") }
-        return ready
+        for _ in 0..<2 {          // twice: the mixer can be switched on during the first
+            await prerollAgain(spare, token: token, at: at, force: StemShared.shared.wouldFallBack(item: token, at: at))
+            if Task.isCancelled || !StemShared.shared.wouldFallBack(item: token, at: at) { return true }
+        }
+        Log.shared.write("handover spare not made again for the mixer")
+        return false
     }
 
     // The stem mixer or Stage was changed (StemMixerModel, right after the taps were told). A start that is already
@@ -2489,6 +2490,10 @@ final class PlayerModel: ObservableObject {
         spare.volume = 1
         old.pause()
         let planned = state.plannedHost ?? hostNow()
+        // Both have played the join by now, so this is what the mixer really did to them.
+        let stems = StemShared.shared
+        let outHeard = tokens[ObjectIdentifier(queued.outgoing)].map { stems.delay(ofItem: $0, at: state.plan?.target ?? 0) } ?? 0
+        let inHeard = stems.delay(ofItem: queued.token, at: joinedAt)
         let startError = BlendHandover.startErrorMs(hostNow: hostNow(), plannedHost: planned,
                                                     spareSeconds: PlaybackSpeed.wallSeconds(spare.currentTime().seconds - joinedAt, speed: PlaybackSpeed.chosen()))
         // Let go of the old player first: its marks and subscriptions, so it going quiet is not read as a song change.
@@ -2514,7 +2519,8 @@ final class PlayerModel: ObservableObject {
         tidyTokens()
         handoverReports.append(HandoverReport(startErrorMs: startError, plannedInMs: plannedInMs, fadeMs: fadeMs, joinedAt: joinedAt,
                                                gapless: queued.gapless, cutOutMs: queued.cutOutMs, cutInMs: queued.cutInMs,
-                                               outLate: state.plan?.outLate ?? 0, inLate: state.plan?.inLate ?? 0))
+                                               outLate: state.plan?.outLate ?? 0, inLate: state.plan?.inLate ?? 0,
+                                               outLateHeard: outHeard, inLateHeard: inHeard))
         Log.shared.write("\(queued.gapless ? "gapless" : "automix") handover done startErrMs=\(Int(startError)) fadeMs=\(Int(fadeMs))")
         // Safety net: the new player must really be playing a moment from now.
         Task { [weak self] in

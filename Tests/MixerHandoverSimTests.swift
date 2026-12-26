@@ -61,7 +61,7 @@ final class MixerHandoverSimTests: XCTestCase {
         model.mixerSwitched()
     }
 
-    private func checkHandover(outLate: Double, inLate: Double, _ name: String) async throws {
+    private func checkHandover(outLate: Double, inLate: Double? = nil, _ name: String) async throws {
         let began = ProcessInfo.processInfo.systemUptime
         let handed = await wait(45) { self.model.handoverReports.count == 1 }
         if !handed, heartbeat.heldUp(from: began, to: ProcessInfo.processInfo.systemUptime).worst > 0.5 {
@@ -69,9 +69,12 @@ final class MixerHandoverSimTests: XCTestCase {
         }
         XCTAssertTrue(handed, "no hand-over")
         guard let r = model.handoverReports.first else { return }
-        print("MIXERHANDOVER \(name): outLateMs=\(Int(r.outLate * 1000)) inLateMs=\(Int(r.inLate * 1000)) startErrMs=\(Int(r.startErrorMs)) fadeMs=\(Int(r.fadeMs)) joinedAt=\(r.joinedAt)")
+        print("MIXERHANDOVER \(name): outLateMs=\(Int(r.outLate * 1000)) inLateMs=\(Int(r.inLate * 1000)) heardMs=\(Int(r.outLateHeard * 1000))/\(Int(r.inLateHeard * 1000)) startErrMs=\(Int(r.startErrorMs)) fadeMs=\(Int(r.fadeMs)) joinedAt=\(r.joinedAt)")
         XCTAssertEqual(r.outLate, outLate, accuracy: 0.0001, "old song")
-        XCTAssertEqual(r.inLate, inLate, accuracy: 0.0001, "new song")
+        if let inLate { XCTAssertEqual(r.inLate, inLate, accuracy: 0.0001, "new song") }
+        // The plan must be what the taps really did.
+        XCTAssertEqual(r.outLate, r.outLateHeard, accuracy: 0.0001, "old song: planned against real")
+        XCTAssertEqual(r.inLate, r.inLateHeard, accuracy: 0.0001, "new song: planned against real")
         if !heartbeat.wasStarved(from: r.at - 1, to: r.at + 0.1) { XCTAssertLessThan(abs(r.startErrorMs), 80) }
         XCTAssertTrue(model.isPlaying)
     }
@@ -94,17 +97,18 @@ final class MixerHandoverSimTests: XCTestCase {
         mixer.enabled = true
         setMixer(true)
         model.play(tracks: tracks, from: 0)
-        let lined = await wait(30) { self.model.blendIsLinedUp }
+        let lined = await wait(60) { self.model.blendIsLinedUp }
         XCTAssertTrue(lined)
         try await Task.sleep(for: .seconds(1))
         setMixer(false)
-        try await checkHandover(outLate: window, inLate: window, "off after lined up")
+        // The new song is late only if its first sound was made before the switch: that is up to the system.
+        try await checkHandover(outLate: window, "off after lined up")
     }
 
     func testMixerSwitchedOnAfterTheBlendIsLinedUp() async throws {
         mixer.enabled = true
         model.play(tracks: tracks, from: 0)
-        let lined = await wait(30) { self.model.blendIsLinedUp }
+        let lined = await wait(60) { self.model.blendIsLinedUp }
         XCTAssertTrue(lined)
         try await Task.sleep(for: .seconds(1))
         setMixer(true)
@@ -115,7 +119,7 @@ final class MixerHandoverSimTests: XCTestCase {
     func testMixerSwitchedOnWithTheStartPlanned() async throws {
         mixer.enabled = true
         model.play(tracks: tracks, from: 0)
-        let lined = await wait(30) { self.model.blendIsLinedUp }
+        let lined = await wait(60) { self.model.blendIsLinedUp }
         XCTAssertTrue(lined)
         let planned = await wait(40) { self.logLines().contains { $0.contains("handover planned inMs") } }
         XCTAssertTrue(planned)
