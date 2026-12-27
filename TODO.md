@@ -2,6 +2,7 @@
 
 ## Waiting on owner
 - Listen to build 914 on the `test-build` release (its notes hold the checklist: gaps, moving covers, the new look buttons, Suggest less, lyric sounds), then OK the merge of `gaps` into `skins`. NOT given yet.
+- Live scrobbling: needs your ListenBrainz token (or a Last.fm API key and login). Only if you want it.
 
 ## Autopilot 2026-12-27 (branch `autopilot/2026-12-27` = `gaps` + `skins` + the four pieces below)
 - Never merge this branch into `skins` or `main` without the owner's OK.
@@ -20,7 +21,11 @@
   - `ap27-looks2` (b4423b6, run 52112363899): two fixes: the lyric line on Now Playing never loaded its lyrics; Cover of the day turned at London's midnight.
   - NEXT: when all three are green, push `ap27-merged`, start ONE full run on it, look at the screenshots, then merge into this branch and post the IPA. The older full run 52107225259 (0d905c6) only shows whether the earlier pieces hold.
 - DESIGN.md already holds the rules for all of these.
-- Open after those: radio from any song, Daily Mix and Discover shelves, release radar, credits and samples, artist's music videos, live scrobbling. Check first which need a gufy_server change.
+- IN PROGRESS, builders started 2026-12-27, branched off the local `ap27-merged` 38d4481 (read the diff before merging):
+  - `ap27-discover` (`../gufy_ios-discover`): Discover (weekly) and Daily mix (daily) on Home, local maths, port of the desktop's `home.rs`.
+  - `ap27-videos` (`../gufy_ios-videos`): the artist's music videos on the artist page, from Apple's public iTunes search (no key).
+- Open after those (none needs a server change): release radar (MusicBrainz, 1 request a second, top 20 artists once a day, from `radar.rs`), then samples and fuller credits (MusicBrainz, `samples.rs`). Already on the phone: radio from any song.
+- Live scrobbling: parked until the owner gives a login (see Waiting on owner).
 - Autopilot default: `suggestless` and `romanise` come from the "desktop parity" list, taken before Tasks A and B because those wait on phone checks and neither needs the server.
 - Already done although listed as a gap: X-ray album titles (two lines, title gets the room first).
 
