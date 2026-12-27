@@ -123,24 +123,26 @@ final class StackedAlphaUIView: MTKView {
 
     // Called by the display link: draw a frame if the video has a new one.
     fileprivate func tick() {
-        guard let out = output, let queue = commands, let renderer else { return }
+        guard let out = output else { return }
         let time = out.itemTime(forHostTime: CACurrentMediaTime())
         guard out.hasNewPixelBuffer(forItemTime: time),
-              let buffer = out.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) else { return }
-        guard let drawable = currentDrawable, let cmd = queue.makeCommandBuffer(),
-              let frame = renderer.makeTexture(from: buffer) else { return }
-
-        renderer.draw(source: frame.texture, shown: shownSize, into: drawable.texture,
-                      commandBuffer: cmd, fit: fit)
-        // Keep the video texture alive until the GPU is done with it.
-        cmd.addCompletedHandler { _ in _ = frame.keepAlive }
-        cmd.present(drawable)
-        cmd.commit()
+              let buffer = out.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil),
+              show(buffer) else { return }
         if !shownFirst {
             shownFirst = true
             UIView.animate(withDuration: 0.3) { self.alpha = 1 }
             onShowing?()
         }
+    }
+
+    // Sends one stacked frame to the GPU. The view may go away right after this, before the GPU is done.
+    func show(_ buffer: CVPixelBuffer) -> Bool {
+        guard let renderer, let drawable = currentDrawable, let cmd = commands?.makeCommandBuffer(),
+              let frame = renderer.makeTexture(from: buffer) else { return false }
+        renderer.draw(frame, shown: shownSize, into: drawable.texture, commandBuffer: cmd, fit: fit)
+        cmd.present(drawable)
+        cmd.commit()
+        return true
     }
 
     func stop() {
@@ -203,10 +205,25 @@ final class StackedAlphaRenderer {
     private let pipeline: MTLRenderPipelineState
     private var cache: CVMetalTextureCache?
 
-    // A video frame as a texture; keepAlive must live until the command buffer completes.
-    struct Frame {
+    // A video frame as a texture. It must live until the command buffer completes (draw sees to that).
+    // Letting go of a CVMetalTexture writes into the cache it came from, and Core Video does not keep
+    // that cache alive for it. So each frame holds the cache, and lets go of its texture first:
+    // the cache outlives the last frame, whichever thread drops it and however early the view went.
+    // Safe to pass between threads: nothing changes after init, and only the last owner runs deinit.
+    final class Frame: @unchecked Sendable {
         let texture: MTLTexture
-        let keepAlive: CVMetalTexture
+        private var cvTexture: CVMetalTexture?
+        private let cache: CVMetalTextureCache
+
+        fileprivate init(texture: MTLTexture, cvTexture: CVMetalTexture, cache: CVMetalTextureCache) {
+            self.texture = texture
+            self.cvTexture = cvTexture
+            self.cache = cache
+        }
+
+        deinit {
+            withExtendedLifetime(cache) { cvTexture = nil }
+        }
     }
 
     init?(device: MTLDevice, pixelFormat: MTLPixelFormat) {
@@ -233,12 +250,13 @@ final class StackedAlphaRenderer {
             nil, cache, buffer, nil, .bgra8Unorm,
             CVPixelBufferGetWidth(buffer), CVPixelBufferGetHeight(buffer), 0, &cvTexture)
         guard status == kCVReturnSuccess, let cvTexture, let texture = CVMetalTextureGetTexture(cvTexture) else { return nil }
-        return Frame(texture: texture, keepAlive: cvTexture)
+        return Frame(texture: texture, cvTexture: cvTexture, cache: cache)
     }
 
     // Draws the picture into the target, centred and never stretched. Letterbox bands are cleared.
     // fit = whole picture visible; otherwise it fills the target and the overflow is cropped.
-    func draw(source: MTLTexture, shown: CGSize, into target: MTLTexture,
+    // Keeps the frame alive until the GPU is done with it. Call before the command buffer is committed.
+    func draw(_ frame: Frame, shown: CGSize, into target: MTLTexture,
               commandBuffer: MTLCommandBuffer, fit: Bool) {
         let tw = Float(target.width), th = Float(target.height)
         let w = Float(shown.width), h = Float(shown.height)
@@ -254,9 +272,10 @@ final class StackedAlphaRenderer {
         pass.colorAttachments[0].storeAction = .store
         guard let enc = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { return }
         enc.setRenderPipelineState(pipeline)
-        enc.setFragmentTexture(source, index: 0)
+        enc.setFragmentTexture(frame.texture, index: 0)
         enc.setFragmentBytes(&map, length: MemoryLayout<SIMD4<Float>>.size, index: 0)
         enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
         enc.endEncoding()
+        commandBuffer.addCompletedHandler { _ in withExtendedLifetime(frame) {} }
     }
 }
