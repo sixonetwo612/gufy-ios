@@ -27,8 +27,8 @@
   - Release radar on Home; samples, covers and fuller credits in the song info sheet (asked for by a tap); one shared MusicBrainz client that spaces and retries.
   - Sentences: "70s and 90s" keeps the 70s and says the 90s back (one playlist holds one stretch of years), dotted names, "1.5 hours". Daily mix and Discover keep their own names.
   - Check in the tests: scrolling to the lower rows in `SongLinksUITests`; sentence values were worked out by hand. The exact credits lookup was tried against the real MusicBrainz 2026-12-27: accepted, with producers, mixing and samples in the answer (writers not seen on that song).
-  - Compile check 52123992257 never got a Mac. FULL run 52126014521 on `ap27-next` (ff5f8d3) started instead: it contains everything in 237b6f0 too, so part 2 of 52116663827 (no Mac) is not rerun.
-  - THEN: read 52116663827's parts 0, 1 and 3 and put fixes on `ap27-next`; when 52126014521 is green (rerun parts that got no Mac), look at all screenshots (the list above plus `home-release-radar`, `song-links`), merge `ap27-next` into this branch and post ONE build with everything.
+  - Compile check 52123992257 never got a Mac. FULL run 52126379245 on `ap27-next` (cebb7b8; the one before, 52126014521, only had a compile error, fixed) started instead: it contains everything in 237b6f0 too, so part 2 of 52116663827 (no Mac) is not rerun.
+  - THEN: read 52116663827's parts 0, 1 and 3 and put fixes on `ap27-next`; when 52126379245 is green (rerun parts that got no Mac), look at all screenshots (the list above plus `home-release-radar`, `song-links`), merge `ap27-next` into this branch and post ONE build with everything.
 - Later: the looks' own Homes show no "Made for you" mixes at all, old or new, nor Release radar: only the classic Home does. Needs a place per look, so do it as its own design piece.
 - Already on the phone: radio from any song.
 - Live scrobbling: parked until the owner gives a login (see Waiting on owner).
