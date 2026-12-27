@@ -66,13 +66,13 @@ private extension SmartRule {
         }
         switch self {
         case .text(let field, let test, let text):
-            let wanted = LibraryIndex.fold(text.trimmingCharacters(in: .whitespacesAndNewlines))
+            let wanted = SmartRule.alternatives(text).map { LibraryIndex.fold($0) }
             if wanted.isEmpty { return { _ in false } }
             let whole = test == .exactly || test == .exactlyNot
             let not = test == .containsNot || test == .exactlyNot
             func fits(_ value: String) -> Bool {
                 let folded = LibraryIndex.fold(value)
-                return whole ? folded == wanted : folded.contains(wanted)
+                return wanted.contains { whole ? folded == $0 : folded.contains($0) }
             }
             return { track in
                 let first: String
@@ -121,7 +121,8 @@ private extension SmartRule {
                 return liked == wanted
             }
         case .mood(let raw):
-            return { track in facts.traits[track.key].map { Mood.of($0).rawValue == raw } ?? false }
+            let wanted = SmartRule.alternatives(raw)
+            return { track in facts.traits[track.key].map { wanted.contains(Mood.of($0).rawValue) } ?? false }
         case .downloaded(let wanted):
             return { facts.downloaded.contains($0.key) == wanted }
         }

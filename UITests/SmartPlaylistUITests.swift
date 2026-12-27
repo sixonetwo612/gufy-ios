@@ -73,4 +73,30 @@ final class SmartPlaylistUITests: XCTestCase {
         XCTAssertTrue(cell.waitForNonExistence(timeout: 20))
         attachScreenshot(named: "smart-folder-closed")
     }
+
+    // Types a sentence and sees it turned into rules.
+    func testDescribeASmartPlaylist() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FakePlex"]
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"
+        app.launch()
+
+        let tab = app.tabBars.buttons["Playlists"]
+        if tab.waitForExistence(timeout: 60) { tab.tap() } else { app.buttons["Playlists"].firstMatch.tap() }
+        let new = element(app, "newSmartPlaylist")
+        XCTAssertTrue(new.waitForExistence(timeout: 30))
+        new.tap()
+
+        let field = element(app, "smart.describe")
+        XCTAssertTrue(field.waitForExistence(timeout: 30))
+        field.tap()
+        field.typeText("indie, 20 songs, zorp")
+        element(app, "smart.describe.fill").tap()
+
+        XCTAssertTrue(element(app, "smartRemoveRule").waitForExistence(timeout: 30))
+        let count = element(app, "smartCount")
+        let fits = expectation(for: NSPredicate(format: "label ENDSWITH %@", "fit"), evaluatedWith: count)
+        wait(for: [fits], timeout: 60)
+        attachScreenshot(named: "smart-described")
+    }
 }
