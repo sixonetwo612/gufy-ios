@@ -5,7 +5,8 @@ import SwiftUI
 // reflections, the era's logo and a facts line, then a short bold menu. The mini-player sits over the wheel
 // that peeks from the bottom edge; turning the wheel flips through the covers (a haptic tick each), the hub
 // opens the era in focus.
-// Not built (no destination in the models): Unreleased, Pendants and Shuffle rows.
+// The last menu row shuffles the whole library.
+// Not built (no destination in the models): Unreleased and Pendants rows.
 struct PocketHomeView: View {
     let model: HomeScreenModel
     @Environment(\.skinThumbnail) private var thumbnail
@@ -35,18 +36,27 @@ struct PocketHomeView: View {
         let p = PocketPalette(visualEra)
         GeometryReader { geo in
             let s = geo.size.width / 393
+            // Room the mini-player and the wheel take above the bottom safe area.
+            let dockHeight = max(0, peek + (model.playing != nil && model.playingSong != nil ? 60 : 0)
+                                    - geo.safeAreaInsets.bottom)
+            // The covers shrink (not below 60%) so the whole menu fits above the dock. 376 is the height of
+            // everything else: top row, title, five menu rows. 228 is the covers' height at full size.
+            let coverScale = max(0.6, min(s, (geo.size.height - dockHeight - 376) / 228))
             ZStack(alignment: .bottom) {
                 PocketWash(era: visualEra, palette: p)
                 ScrollView {
                     VStack(spacing: 0) {
                         topRow(p)
-                        hero(s: s)
+                        hero(s: coverScale)
                         titleBlock(p)
+                            .padding(.top, -24)   // the logo stands on the reflections
                         menu(p)
                     }
-                    .padding(.bottom, peek + 70)
+                    .padding(.bottom, 8)
                 }
                 .scrollIndicators(.hidden)
+                // The page ends above the dock: on short phones the menu scrolls and never slides under it.
+                .padding(.bottom, dockHeight)
                 dock(p, width: geo.size.width)
             }
             .foregroundStyle(p.ink)
@@ -137,19 +147,22 @@ struct PocketHomeView: View {
             menuRow(p, "Songs", count: model.totalSongs, selected: false, id: "pocketMenu.songs", action: model.openLibrary)
             menuRow(p, "Search", count: nil, selected: false, id: "pocketMenu.search", action: model.openSearch)
             menuRow(p, "Settings", count: nil, selected: false, id: "skinSettings", action: model.openSettings)
+            menuRow(p, "Shuffle songs", count: nil, selected: false, icon: "shuffle", id: "pocketMenu.shuffle",
+                    action: model.shuffleAll)
         }
         .padding(.horizontal, 12)
         .padding(.top, 8)
     }
 
-    private func menuRow(_ p: PocketPalette, _ title: String, count: Int?, selected: Bool, id: String,
+    private func menuRow(_ p: PocketPalette, _ title: String, count: Int?, selected: Bool,
+                         icon: String = "chevron.right", id: String,
                          action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 8) {
                 Text(title).font(pocketFont(18, .bold)).tracking(-0.2)
                 Spacer()
                 if let c = count { Text("\(c)").font(pocketFont(14, .medium).monospacedDigit()).foregroundStyle(p.dim) }
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(p.dim)
+                Image(systemName: icon).font(.system(size: 13, weight: .semibold)).foregroundStyle(p.dim)
             }
             .padding(.horizontal, 14)
             .frame(minHeight: 44)

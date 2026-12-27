@@ -81,6 +81,7 @@ struct NowPlayingView: View {
         .background(Color.black)
         .pullDownToClose(blocked: Binding(get: { scrubbing || coverBusy }, set: { _ in }), close: close)
         .modifier(BeatTaps(on: $feelBeat))
+        .nowPlayingUndoBanner()
         .accessibilityAddTraits(.isModal)
         .onAppear { OrientationLock.allowSideways(sideways) }
         .onDisappear { OrientationLock.allowSideways(false) }

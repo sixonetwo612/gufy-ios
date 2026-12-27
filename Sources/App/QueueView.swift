@@ -93,6 +93,8 @@ struct QueueView: View {
                 }
             }
             .undoBanner()
+            .onAppear { UndoCenter.shared.queueOpen = true }
+            .onDisappear { UndoCenter.shared.queueOpen = false }
             .sheet(isPresented: $savingPlaylist) {
                 SaveQueueSheet(tracks: player.queue.items.map { $0.track })
             }

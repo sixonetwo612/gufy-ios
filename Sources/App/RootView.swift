@@ -585,6 +585,7 @@ struct NowPlayingRoute: View {
             .safeAreaPadding(windowInsets)   // this overlay ignores the safe area; a look wants it respected
             .background(Color.black)
             .pullDownToClose(close: close)
+            .nowPlayingUndoBanner()
             .accessibilityAddTraits(.isModal)
             .modifier(NowPlayingSheets(
                 showQueue: $showQueue, showSongInfo: $showSongInfo, showKaraoke: $showKaraoke,
