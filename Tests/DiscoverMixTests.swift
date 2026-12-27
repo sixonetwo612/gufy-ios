@@ -51,6 +51,16 @@ final class DiscoverMixTests: XCTestCase {
     }
 
     // 27 December 2026 is a Sunday.
+    func testDiscoverAndDailyMixKeepTheirOwnNames() {
+        let names = ["discover": "Fresh finds", "daily": "Your day", "liked": "Pure hearts"]
+        XCTAssertEqual(MixMath.shownName(id: "discover", title: "Discover", aiNames: names), "Discover")
+        XCTAssertEqual(MixMath.shownName(id: "daily", title: "Daily mix", aiNames: names), "Daily mix")
+        XCTAssertEqual(MixMath.shownName(id: "liked", title: "Liked songs", aiNames: names), "Pure hearts")
+        XCTAssertEqual(MixMath.shownName(id: "onrepeat", title: "On repeat", aiNames: names), "On repeat")
+        XCTAssertTrue(MixMath.keepsOwnName("daily"))
+        XCTAssertFalse(MixMath.keepsOwnName("liked"))
+    }
+
     func testDiscoverChangesAtTheStartOfTheLocalWeek() {
         let tracks = library(artists: 40, each: 5)
         for zone in zones {

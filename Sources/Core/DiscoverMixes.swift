@@ -14,6 +14,17 @@ extension MixMath {
         id == "discover" || id == "daily" ? freshMinimum : 1
     }
 
+    // Discover and Daily mix always keep their own names: their songs change on another schedule than the
+    // weekly AI text, so a name it made up would soon not fit.
+    static func keepsOwnName(_ id: String) -> Bool {
+        id == "discover" || id == "daily"
+    }
+
+    // The name to show: the AI's fun name when there is one, else the mix's title.
+    static func shownName(id: String, title: String, aiNames: [String: String]) -> String {
+        keepsOwnName(id) ? title : aiNames[id] ?? title
+    }
+
     // The local day number of the first day of this week (the calendar says which day starts a week).
     static func week(_ date: Date, calendar: Calendar) -> Int {
         let into = (calendar.component(.weekday, from: date) - calendar.firstWeekday + 7) % 7

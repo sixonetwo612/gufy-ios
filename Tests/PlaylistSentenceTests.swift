@@ -152,6 +152,50 @@ final class PlaylistSentenceTests: XCTestCase {
         check("xyzzy Plugh", [], unknown: ["xyzzy", "Plugh"])
     }
 
+    func testTwoStretchesOfYears() {
+        let seventies: SmartRule = .number(.year, .between(1970, 1979))
+        check("70s and 90s", [seventies], unknown: ["90s"])
+        check("90s and 70s", [.number(.year, .between(1990, 1999))], unknown: ["70s"])
+        check("70s and late 90s", [seventies], unknown: ["late", "90s"])
+        check("70s, 90s and 80s", [.number(.year, .between(1970, 1999))])
+        check("70s to 90s", [.number(.year, .between(1970, 1999))])
+        check("70s through 90s", [.number(.year, .between(1970, 1999))])
+        check("from the 70s to the 90s", [.number(.year, .between(1970, 1999))])
+        check("between the 70s and the 90s", [.number(.year, .between(1970, 1999))])
+    }
+
+    func testNamesWithDots() {
+        for library in ["N.W.A", "N.W.A."] {
+            let dotted = PlaylistSentence.Known(artists: [library], genres: [], year: 2026)
+            for words in ["songs by N.W.A", "songs by nwa", "songs by N.W.A."] {
+                let made = PlaylistSentence.read(words, known: dotted)
+                XCTAssertEqual(made.rules, [.text(.artist, .exactly, library)], "\(library): \(words)")
+                XCTAssertEqual(made.unknown, [], "\(library): \(words)")
+            }
+        }
+        let others = PlaylistSentence.Known(artists: ["Dr. Dre", "will.i.am"], genres: ["Rock", "Jazz"], year: 2026)
+        for (words, artist) in [("dr dre", "Dr. Dre"), ("by Dr. Dre.", "Dr. Dre"), ("Dr.Dre", "Dr. Dre"),
+                                ("will.i.am", "will.i.am"), ("songs by Will.I.Am.", "will.i.am")] {
+            let made = PlaylistSentence.read(words, known: others)
+            XCTAssertEqual(made.rules, [.text(.artist, .exactly, artist)], words)
+            XCTAssertEqual(made.unknown, [], words)
+        }
+        // A full stop that ends a sentence is still only punctuation.
+        check("rock.jazz.", [.text(.genre, .contains, "Rock | Jazz")])
+    }
+
+    func testFractions() {
+        for words in ["1.5 hours", "1,5 hours", "1.5h", "about 1.5 hours"] {
+            XCTAssertEqual(read(words).limit, 23, words)
+        }
+        XCTAssertEqual(read("2.5 hours").limit, 38)
+        check("1.5 hours of rock", [.text(.genre, .contains, "Rock")])
+        check("under 3.5 minutes", [], unknown: ["under", "3.5", "minutes"])
+        check("between 3.5 and 5 minutes", [], unknown: ["between", "3.5", "5", "minutes"])
+        check("3.5 min or less", [], unknown: ["3.5", "min", "less"])
+        check("1994,1996", [.number(.year, .between(1994, 1994))], unknown: ["1996"])
+    }
+
     func testName() {
         XCTAssertEqual(read("rainy night drive, nothing over 100 BPM!").name, "Rainy night drive, nothing over 100 BPM")
         XCTAssertEqual(read("chill 90s hip hop by Nas and Mobb Deep, nothing over 100 bpm").name,

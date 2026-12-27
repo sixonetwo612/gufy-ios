@@ -50,7 +50,7 @@ final class MixesModel: ObservableObject {
 
     // The name to show: the AI's fun name when there is one.
     func name(of mix: Mix) -> String {
-        recap?.mixNames[mix.id] ?? mix.title
+        MixMath.shownName(id: mix.id, title: mix.title, aiNames: recap?.mixNames ?? [:])
     }
 
     // Without the songs held back from suggestions today. Liked songs is the listener's own list: all of it.
@@ -173,7 +173,7 @@ final class MixesModel: ObservableObject {
             busiestHour: RecapPrompt.busiestHour(stats.grid),
             artists: stats.topArtists.map { $0.id },
             songs: stats.topSongs.compactMap { titles[$0.id] })
-        let current = mixes
+        let current = mixes.filter { !MixMath.keepsOwnName($0.id) }
         // Low priority: this must never slow down anything the person is doing. (Not .background:
         // on a busy phone or CI machine that level can wait a very long time before it runs at all.
         // The demo needs the card quickly, so it uses a normal level.)
