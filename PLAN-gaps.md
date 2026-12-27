@@ -123,5 +123,7 @@ after the fade. The sound plan was right; the reading now happens when the fade 
 New test: the main thread held up for 0.2 s at the splice.
 
 ## Still to do
-1. Full CI run of the final code green on 4 shards (52031694740 was red: see above, and shard 3 never got a machine).
-2. Build on the `test-build` release, then ask the owner before merging into skins.
+1. Done 2026-12-27: full CI run 52043515803 (commit fd89fa4) green on 4 shards. Shard 1 needed a second attempt: the simulator could not start
+   the app for four ArtUITests (known, see TODO.md); all sound tests passed the first time.
+2. Done 2026-12-27: build 898 is on the `test-build` release.
+3. The owner listens to build 898 and says whether to merge into skins.
