@@ -529,3 +529,10 @@ Rules that must always hold:
 - 2026-12-19 gufy iOS, show-off feature ideas pitched as text (1 lock-screen wallpaper with the cut-out over the clock, 2 stems placed around your head with AirPods head tracking, 3 AR album shelf, 4 word-by-word lyric clip for Stories, 5 ticket stubs, 6 camera "soundtrack this" mix). Owner: "Skip wallpaper maker. Love 2 what other airpod pro 3 exclusive things could we add? ... 3 love it add it. 4 is okay park it for maybe later. 5 sucks. 6 is okay." Reading: hardware-native wow (AirPods, AR) beats share/collectible gimmicks; collectible badges (ticket stubs) read as cheap.
 - 2026-12-20 gufy iOS, test build 761 on the phone (karaoke, stem mixer, lean in, Stage). Owner: "Karaoke still doesn't work. Lean in and stage and stem mixer is very off". A bug report, not a verdict on the effects: ask again how they feel once they line up on every song.
 - 2026-12-21 gufy iOS, test build 769 on the phone. Owner: "Still some gaps when loading/mixing/gapless playback". Karaoke, mixer and Stage not mentioned this time; the gaps are open in TODO.md.
+
+## MusicBrainz: release radar, samples and credits (2026-12-27)
+- Every request goes through `MusicBrainzClient`: one start per 1.1 s over the whole app, retries included. MusicBrainz answers "busy" (503) to most requests at busy times (3 of 4, measured), so a busy answer is asked again up to 5 times before giving up.
+- It is sent song titles, artist names and its own ids, and the app's name. Never a user name, email or address. Wi-Fi only.
+- Release radar: the 20 artists played most, at most once a day, never in the first minute after launch; asks by release date, because a plain list stops at 100. Albums in the library are left out.
+- Samples and credits are asked for only by a tap. A half answer is shown but never kept; "nothing found" is asked again after 30 days.
+- Ids are checked (letters, digits, dashes) before they go into an address.

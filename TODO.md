@@ -21,15 +21,13 @@
   - Discover (weekly) and Daily mix (daily) in Made for you; the artist's music videos on the artist page (Apple's public search, opens YouTube, Wi-Fi only, follows the Deezer switches).
   - Two fixes: the lyric line on Now Playing never loaded its lyrics; Cover of the day turned at London's midnight. That second one was the only failure in shard 0 of the older full run 52107225259 (0d905c6).
   - Older runs 52107225259 (0d905c6) and 52112363899 (looks2) were cancelled to free Macs, not for lack of one: do not rerun. The first failed only on Cover of the day's midnight and the Now Playing lyric line (parts 0 and 3), both fixed in 237b6f0; its parts 1 and 2 never finished, so only 52116663827 counts. Build green, test parts running at last check.
-  - Release radar (`ap27-radar`, e2b1adf): diff read 2026-12-27, two faults sent back to its builder: MusicBrainz answers 503 to about 3 of 4 requests from everybody (Retry-After 1 to 2 s; measured), so it must retry instead of resting an hour; and new releases must be asked for by date, or artists with more than 100 releases miss theirs. The network part becomes a shared `Sources/Core/MusicBrainzClient.swift`. Run 52117128514 cancelled on purpose.
   - Look closely at these in that run (the builder was unsure): `lyric-line-words` (the line has never been seen working) and SaverUITests; that Now Playing does not shift for songs without lyrics; Pocket Home, whose extra Shelf row leaves the wheel cut off at the bottom (compare with the old layout, fix if it is new); shelf buttons on a small screen and with large text.
   - NEXT, when 52116663827 is green: look at the screenshots (AR shelf button, Cover of the day, Pocket tick ring, Now Playing lyric line, Describe it, Discover, Daily mix, Music videos, Settings, Held back), merge into this branch, post the IPA on `test-build` with a checklist that keeps build 914's open items, remove merged worktrees and branches.
-- IN PROGRESS, each compile-only in CI, all to be proven by ONE full run after merging:
-  - `ap27-radar` (`../gufy_ios-radar`): release radar on Home from MusicBrainz, switch in Settings > Artists and trackers; the two faults above.
-  - `ap27-samples` (`../gufy_ios-samples`, off ap27-radar): samples, covers and fuller credits in the song info sheet, asked for by a tap; uses the shared MusicBrainz client.
-  - `ap27-small` (`../gufy_ios-small`): the sentence flaws below, and Daily mix and Discover keep their own names.
+- NEXT BATCH, merged in `ap27-next` (d3069a3, `../gufy_ios-next27`, = 237b6f0 + `ap27-radar` + `ap27-samples` + `ap27-small`), all diffs read. Compile check 52123992257 running; the three branches' own runs were cancelled on purpose. Not tested yet:
+  - Release radar on Home; samples, covers and fuller credits in the song info sheet (asked for by a tap); one shared MusicBrainz client that spaces and retries.
+  - Sentences: "70s and 90s" keeps the 70s and says the 90s back (one playlist holds one stretch of years), dotted names, "1.5 hours". Daily mix and Discover keep their own names.
+  - THEN: when it compiles AND 52116663827 is settled, merge any fixes from `ap27-merged` in, start ONE full run on `ap27-next`, look at the screenshots `home-release-radar` and `song-links`, merge into this branch, post the build.
 - Later: the looks' own Homes show no "Made for you" mixes at all, old or new, nor Release radar: only the classic Home does. Needs a place per look, so do it as its own design piece.
-- Being fixed in `ap27-small`: "70s and 90s" also takes in the 80s; names with dots (N.W.A) don't match; "1.5 hours" is misread.
 - Already on the phone: radio from any song.
 - Live scrobbling: parked until the owner gives a login (see Waiting on owner).
 - Autopilot default: `suggestless` and `romanise` come from the "desktop parity" list, taken before Tasks A and B because those wait on phone checks and neither needs the server.
