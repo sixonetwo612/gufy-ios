@@ -11,7 +11,10 @@
   - Focused run 52097614481 on `ap27-lookgaps` checks that fix. Its earlier run 52090469640 failed only on that test, plus shard 1 not running at all (Apple's Metal Toolchain download failed).
   - If both hold, the app code of ffb9457 and 29d7455 is the same, so the IPA of run 52095982012 is good for `test-build`.
   - NEXT, when it is green: look at the screenshots (Halo Home, Pocket Home, Undo banner, lyrics with sounds, Held back page) against DESIGN.md; merge `ap27-merged` into `autopilot/2026-12-27`; add the new rules to DESIGN.md; post its IPA on `test-build` (then the gaps-only IPA is not needed); remove the five worktrees `../gufy_ios-{lookgaps,suggestless,romanise,leftovers,merged}` and their branches. When red: read the failure first, fix on `ap27-merged`.
-- After that, open items: playlist folders and smart playlist rules, AR shelf button in skin Homes, Contact "Cover of the day" chip, Pocket wheel tick ring, word highlight on the Now Playing lyric line, karaoke stems at speeds other than 1x.
+- Started 2026-12-27 (autopilot), each off `ap27-merged` in its own worktree, to be reviewed (diff read) and merged into `ap27-merged` or `autopilot/2026-12-27` after a green focused run:
+  - `ap27-smartlists` (`../gufy_ios-smartlists`): smart playlists with a rules editor, and playlist folders. Contract and rules: Sources/Core/SmartPlaylist.swift (6682542). Default chosen: kept on the phone and in the settings backup, no server change.
+  - `ap27-looks2` (`../gufy_ios-looks2`): AR shelf button in skin Homes, Contact "Cover of the day" chip, Pocket wheel tick ring, word highlight on the Now Playing lyric line.
+- Open after those: karaoke stems at speeds other than 1x; listen along undoes the listener's own pause within 2 s; rest of the "desktop parity" list.
 - Autopilot default: `suggestless` and `romanise` come from the "desktop parity" list, taken before Tasks A and B because those wait on phone checks and neither needs the server.
 - Already done although listed as a gap: X-ray album titles (two lines, title gets the room first).
 
