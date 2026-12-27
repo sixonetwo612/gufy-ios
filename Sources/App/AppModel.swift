@@ -444,7 +444,7 @@ final class AppModel: ObservableObject {
                 self.message = "Loading songs: \(done) of \(total)"
             }, listed: { listed = $0 })
             guard session == self.session else { return }
-            forgetGonePlaylists(listed, editsSeen: edits)
+            forgetGonePlaylists(listed, server: current.machine, editsSeen: edits)
             await adopt(library, editsSeen: edits).value
             guard session == self.session else { return }
             message = nil
@@ -644,14 +644,14 @@ extension AppModel {
         guard !isFake, let server = server,
               let lists = try? await client.playlists(server: server, listed: { listed = $0 }),
               session == self.session else { return }
-        forgetGonePlaylists(listed, editsSeen: edits)
+        forgetGonePlaylists(listed, server: server.machine, editsSeen: edits)
         setPlaylists(lists)
     }
 
     // Folders forget playlists Plex no longer has. Skipped when a change was made while asking.
-    private func forgetGonePlaylists(_ listed: Set<String>?, editsSeen: Int) {
+    private func forgetGonePlaylists(_ listed: Set<String>?, server: String, editsSeen: Int) {
         guard let listed = listed, editsSeen == playlistEdits else { return }
-        SmartPlaylistStore.shared.change { $0.prune(plexKeys: listed) }
+        SmartPlaylistStore.shared.change { $0.prune(plexKeys: listed, server: server) }
     }
 
     private func fakeCounter() -> Int {

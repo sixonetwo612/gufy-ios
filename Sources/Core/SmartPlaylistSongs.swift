@@ -116,10 +116,9 @@ private extension SmartRule {
             return { track in facts.lastPlayed[track.key].map { $0 < cutoff } ?? true }
         case .liked(let wanted):
             return { track in
-                // A heart just tapped wins; a heart just removed leaves the song with no rating.
-                let rating = facts.likes[track.key].map { $0 ? 10.0 : nil } ?? track.userRating
-                guard let rating = rating else { return false }
-                return (rating == 10) == wanted
+                // A heart just tapped or removed wins over what the library said.
+                let liked = facts.likes[track.key] ?? (track.userRating == 10)
+                return liked == wanted
             }
         case .mood(let raw):
             return { track in facts.traits[track.key].map { Mood.of($0).rawValue == raw } ?? false }

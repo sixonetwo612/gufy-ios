@@ -118,7 +118,7 @@ struct SmartRuleRow: View {
         case .liked(let yes):
             choice("Heart", Binding(get: { yes }, set: { rule = .liked($0) })) {
                 Text("Liked").tag(true)
-                Text("Rated, not liked").tag(false)
+                Text("Not liked").tag(false)
             }
         case .mood(let raw):
             choice("Mood", Binding(get: { raw }, set: { rule = .mood($0) })) {

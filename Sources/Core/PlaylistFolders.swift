@@ -12,9 +12,17 @@ struct PlaylistFolder: Codable, Equatable, Identifiable {
 // - Deleting a folder keeps its playlists.
 // - An id that no longer exists is skipped when shown; it is removed from storage only by
 //   `prune`, after the playlists were really loaded.
+// - Looking at another Plex server never empties a folder: a key is forgotten only when the same
+//   server listed it the last time and does not list it now.
 struct SmartLibrary: Codable, Equatable {
     private(set) var playlists: [SmartPlaylist] = []
     private(set) var folders: [PlaylistFolder] = []
+    private(set) var lastLoad: PlaylistLoad?     // what Plex listed last time (nil before the first load)
+
+    struct PlaylistLoad: Codable, Equatable {
+        var server: String
+        var keys: [String]      // sorted, so an unchanged list is not saved again
+    }
 
     init() {}
 
@@ -58,11 +66,14 @@ struct SmartLibrary: Codable, Equatable {
         if let at = folders.firstIndex(where: { $0.id == folderID }) { folders[at].items.append(item) }
     }
 
-    // Call only after the Plex playlists were loaded: forgets playlists that are gone.
-    mutating func prune(plexKeys: Set<String>) {
-        let smart = Set(playlists.map { $0.id.uuidString })
-        for at in folders.indices {
-            folders[at].items.removeAll { !plexKeys.contains($0) && !smart.contains($0) }
+    // Call only after `server` really listed its playlists: forgets the ones deleted there.
+    mutating func prune(plexKeys: Set<String>, server: String) {
+        // An answer with no playlists at all is not trusted.
+        guard !plexKeys.isEmpty else { return }
+        if let last = lastLoad, last.server == server {
+            let gone = Set(last.keys).subtracting(plexKeys)
+            for at in folders.indices { folders[at].items.removeAll { gone.contains($0) } }
         }
+        lastLoad = PlaylistLoad(server: server, keys: plexKeys.sorted())
     }
 }

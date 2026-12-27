@@ -95,10 +95,11 @@ final class SmartPlaylistTests: XCTestCase {
             Track(key: "3", title: "c"),
         ]
         XCTAssertEqual(keys(.liked(true), tracks), ["1"])
-        XCTAssertEqual(keys(.liked(false), tracks), ["2"])   // no rating never fits
+        XCTAssertEqual(keys(.liked(false), tracks), ["2", "3"])   // unrated songs are not liked
         var facts = SmartFacts()
         facts.likes = ["1": false, "3": true]
         XCTAssertEqual(keys(.liked(true), tracks, facts), ["3"])
+        XCTAssertEqual(keys(.liked(false), tracks, facts), ["1", "2"])
         // lufs -18 is energy 0.5; bpm 100 in a major key is "chill". Song 2 and 3 have no traits.
         facts.traits = ["1": traits(bpm: 100)]
         XCTAssertEqual(keys(.mood("chill"), tracks, facts), ["1"])
@@ -240,7 +241,8 @@ final class SmartPlaylistTests: XCTestCase {
         XCTAssertNil(library.folder(of: "p1"))
         library.move("gone", to: first)
         library.move("p2", to: first)
-        library.prune(plexKeys: ["p2"])
+        library.prune(plexKeys: ["gone", "p2"], server: "home")
+        library.prune(plexKeys: ["p2"], server: "home")
         XCTAssertEqual(library.folders[0].items, [smart.id.uuidString, "p2"])
         library.renameFolder(first, to: "Uno")
         XCTAssertEqual(library.folders[0].name, "Uno")
@@ -249,6 +251,31 @@ final class SmartPlaylistTests: XCTestCase {
         library.move(smart.id.uuidString, to: second)
         library.delete(smart.id)
         XCTAssertEqual(library.folders[0].items, [])
+    }
+
+    func testPruningNeedsTheSameServerAndSomePlaylists() throws {
+        var library = SmartLibrary()
+        let folder = library.addFolder(name: "One")
+        library.move("1", to: folder)
+        library.move("2", to: folder)
+        // The first load only records what is there, even if a filed key is missing.
+        library.prune(plexKeys: ["1"], server: "home")
+        XCTAssertEqual(library.folders[0].items, ["1", "2"])
+        library.prune(plexKeys: ["1", "2"], server: "home")
+        // Another server, asked twice: the folder keeps the first server's playlists.
+        library.prune(plexKeys: ["7"], server: "other")
+        library.prune(plexKeys: ["7"], server: "other")
+        XCTAssertEqual(library.folders[0].items, ["1", "2"])
+        // Back home: recorded first.
+        library.prune(plexKeys: ["1", "2"], server: "home")
+        // An answer with no playlists prunes nothing and is not remembered.
+        library.prune(plexKeys: [], server: "home")
+        XCTAssertEqual(library.folders[0].items, ["1", "2"])
+        library.prune(plexKeys: ["1"], server: "home")
+        XCTAssertEqual(library.folders[0].items, ["1"], "deleted on the same server")
+        // Saved data from before the server was stored still reads.
+        let old = try JSONDecoder().decode(SmartLibrary.self, from: Data(#"{"playlists":[],"folders":[]}"#.utf8))
+        XCTAssertNil(old.lastLoad)
     }
 
     // MARK: speed

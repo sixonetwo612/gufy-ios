@@ -5,7 +5,7 @@ import Foundation
 // - Pure: the same library, facts, `now` and calendar always give the same songs in the same order.
 // - Ties in the sort are settled by library order, so the list never jumps about.
 // - No rules = no songs (an unfinished playlist must not play the whole library).
-// - A song without the fact a rule asks for (no year, no tempo, no rating) never fits that rule, `isNot` included.
+// - A song without the fact a rule asks for (no year, no tempo, no mood) never fits that rule, `isNot` included.
 // - Reading saved data never throws away the whole list because of one rule from a newer version:
 //   the playlist with the unknown rule is kept as it was written and shown as "Needs a newer Gufy", with no songs.
 struct SmartPlaylist: Codable, Equatable, Identifiable {
@@ -100,7 +100,7 @@ enum SmartRule: Codable, Equatable {
     case addedWithin(days: Int)                // addedAt 0 = unknown, never fits
     case playedWithin(days: Int)
     case notPlayedWithin(days: Int)            // never played fits
-    case liked(Bool)                           // userRating 10
+    case liked(Bool)                           // true: userRating 10; false: every other song, unrated too
     case mood(String)                          // Mood raw value, from SongTraits
     case downloaded(Bool)
 }

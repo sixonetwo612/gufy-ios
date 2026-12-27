@@ -62,7 +62,7 @@ extension SmartRule {
         case .addedWithin(let days): return "Added in the last \(days) days"
         case .playedWithin(let days): return "Played in the last \(days) days"
         case .notPlayedWithin(let days): return "Not played in \(days) days"
-        case .liked(let yes): return yes ? "Liked" : "Rated, not liked"
+        case .liked(let yes): return yes ? "Liked" : "Not liked"
         case .mood(let raw): return "Mood: \(Mood(rawValue: raw)?.title ?? raw)"
         case .downloaded(let yes): return yes ? "Downloaded" : "Not downloaded"
         }
