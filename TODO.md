@@ -14,9 +14,12 @@
   - NEXT, when the full run is green: look at the looks2, Settings and Held back screenshots, merge into this branch, add the rules to DESIGN.md, post the IPA on `test-build`, remove the worktrees and branches.
 - Known limits of smart playlists: "Recently played" and "Not played lately" only know plays made in this app, so songs played elsewhere count as never played. Could use Plex's lastViewedAt later. The "liked" mix (Core/Mixes.swift:147) counts only 5 stars on purpose (its comment says so).
 - Not checked: Pocket Home and Contact on an iPhone SE-size screen (worked out by arithmetic only); no test opens the queue while the Undo banner shows.
-- IN PROGRESS, builders started 2026-12-27, each on its own branch off `ap27-merged` (read the diff against the contract before merging into `ap27-merged`):
-  - `ap27-sentence` (`../gufy_ios-sentence`): "Describe it" in a new smart playlist: a typed sentence becomes rules, read on the phone (`Sources/Core/PlaylistSentence.swift`, port of the desktop's `sentence.rs`); " | " in a text or mood rule means "any of these".
-  - `ap27-speed` (`../gufy_ios-speed`): (1) listen along follows the host's speed, worked out from the host's reports because the server takes no speed field (`HostSpeed` in Core); (2) a real-tap test of karaoke and the stem mixer at 0.8x and 1.25x. The code has no speed guard and seems to work in song time, so it may already be fine: the test decides.
+- BUILT, focused CI runs still going (2026-12-27), diffs read against the contract and merged LOCALLY into `ap27-merged` (38d4481, not pushed until the runs are green; merge again if a builder pushes a fix):
+  - `ap27-sentence` (9938558, run 52111857610): "Describe it" in a new smart playlist: a typed sentence becomes rules, read on the phone.
+  - `ap27-speed` (1b3f567, run 52111720263): listen along follows the host's speed; real-tap tests of karaoke and stem mixer at 0.8x and 1.25x (if they pass, the old "not wired" note is wrong and goes).
+  - `ap27-looks2` (b4423b6, run 52112363899): two fixes: the lyric line on Now Playing never loaded its lyrics; Cover of the day turned at London's midnight.
+  - NEXT: when all three are green, push `ap27-merged`, start ONE full run on it, look at the screenshots, then merge into this branch and post the IPA. The older full run 52107225259 (0d905c6) only shows whether the earlier pieces hold.
+- DESIGN.md already holds the rules for all of these.
 - Open after those: radio from any song, Daily Mix and Discover shelves, release radar, credits and samples, artist's music videos, live scrobbling. Check first which need a gufy_server change.
 - Autopilot default: `suggestless` and `romanise` come from the "desktop parity" list, taken before Tasks A and B because those wait on phone checks and neither needs the server.
 - Already done although listed as a gap: X-ray album titles (two lines, title gets the room first).

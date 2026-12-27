@@ -513,6 +513,16 @@ Uses gufy_server's social, together and blend APIs (no server changes). Wire typ
 - Lyric sounds: smaller, under the line, only on lines that need it, read off the main thread. Particles stand apart, verb endings run on.
 - Restoring a backup must reload every store that is in it (`backup.onRestored`).
 
+## Smart playlists, sentences, folders, look details and the host's speed (2026-12-27)
+Rules that must always hold:
+- **Smart playlists** (`Core/SmartPlaylist.swift`) are pure: the same library, facts, time and calendar give the same songs in the same order. No rules = no songs. A song without the fact a rule asks for never fits. A playlist written by a newer Gufy is kept exactly as saved. "Liked" is 4 stars and up, like the hearts.
+- In a text or mood rule " | " means "any of these"; the "not" tests fit when none does.
+- **Sentence to rules** (`Core/PlaylistSentence.swift`): read on the phone, nothing is sent. A word feeds at most one rule; what the phone cannot ask about (lyrics, producers, star counts) or did not understand is said back, never turned into a guess. It only fills in the editor; the listener saves.
+- **Listen along speed** (`Core/HostSpeed.swift`): the server takes no speed field, so the listener works it out: two estimates in a row, each within 0.02 of a real speed choice, from reports 5 to 40 s apart. The listener's stored speed is never written; `PlayerModel.follow(speed:)` is the only override. Everything that needs the current speed asks `player.speed`, never `PlaybackSpeed.chosen()`.
+- **Listen along pause**: a pause by the listener holds until they press play, whatever the host does.
+- **Cover of the day** turns at local midnight and is the same all day.
+- **Settings footers** use `footerText()`, so an explanation is never as big as its row.
+
 ## Design taste (owner reactions, newest last)
 - 2026-12-19 gufy iOS, show-off feature ideas pitched as text (1 lock-screen wallpaper with the cut-out over the clock, 2 stems placed around your head with AirPods head tracking, 3 AR album shelf, 4 word-by-word lyric clip for Stories, 5 ticket stubs, 6 camera "soundtrack this" mix). Owner: "Skip wallpaper maker. Love 2 what other airpod pro 3 exclusive things could we add? ... 3 love it add it. 4 is okay park it for maybe later. 5 sucks. 6 is okay." Reading: hardware-native wow (AirPods, AR) beats share/collectible gimmicks; collectible badges (ticket stubs) read as cheap.
 - 2026-12-20 gufy iOS, test build 761 on the phone (karaoke, stem mixer, lean in, Stage). Owner: "Karaoke still doesn't work. Lean in and stage and stem mixer is very off". A bug report, not a verdict on the effects: ask again how they feel once they line up on every song.
