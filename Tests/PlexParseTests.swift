@@ -29,6 +29,15 @@ final class PlexParseTests: XCTestCase {
         XCTAssertEqual(track.genre, "Hip-Hop; Trap")
     }
 
+    func testLastPlayDate() throws {
+        let media = #""Media": [{"Part": [{"key": "/k"}]}]"#
+        let played = try json(#"{"ratingKey": "1", "title": "a", "lastViewedAt": 1700000500, "# + media + "}")
+        XCTAssertEqual(PlexParse.track(played)?.lastViewedAt, 1_700_000_500)
+        let never = try json(#"{"ratingKey": "1", "title": "a", "# + media + "}")
+        XCTAssertNotNil(PlexParse.track(never))
+        XCTAssertNil(PlexParse.track(never)?.lastViewedAt)
+    }
+
     func testTrackWithoutFileOrTitleIsSkipped() throws {
         XCTAssertNil(PlexParse.track(try json(#"{"ratingKey": "1", "title": "No file"}"#)))
         XCTAssertNil(PlexParse.track(try json(#"{"ratingKey": "1", "Media": [{"Part": [{"key": "/k"}]}]}"#)))

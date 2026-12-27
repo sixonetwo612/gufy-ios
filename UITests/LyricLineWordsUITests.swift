@@ -25,5 +25,12 @@ final class LyricLineWordsUITests: XCTestCase, SkinSteps {
         settle()
         Thread.sleep(forTimeInterval: 5)   // past the demo's empty line (0:09 to 0:13)
         attachScreenshot(named: "lyric-line-words")
+        // Only the demo's lines from 0:01 to 0:09 and 0:13 to 0:17 have word times: back to the start
+        // ("previous" restarts a song past 3 s) and take a few pictures while words light up.
+        element(app, "previousButton").tap()
+        for n in 1...3 {
+            Thread.sleep(forTimeInterval: 1.2)
+            attachScreenshot(named: "lyric-line-lit-\(n)")
+        }
     }
 }

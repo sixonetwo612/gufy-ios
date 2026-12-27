@@ -121,6 +121,24 @@ final class SmartPlaylistTests: XCTestCase {
         XCTAssertEqual(keys(.notPlayedWithin(days: 30), tracks, facts), ["2", "3"])
     }
 
+    // Plays made in another Plex app count too: the later of the two dates wins.
+    func testPlexsOwnPlayDateCounts() {
+        let tracks = [
+            Track(key: "1", title: "a", lastViewedAt: 1_800_000_000 - 3 * day),     // only Plex knows
+            Track(key: "2", title: "b", lastViewedAt: 1_800_000_000 - 100 * day),   // ours is newer
+            Track(key: "3", title: "c", lastViewedAt: 1_800_000_000 - 2 * day),     // Plex's is newer
+            Track(key: "4", title: "d", lastViewedAt: 0),                           // 0 is no date
+            Track(key: "5", title: "e", lastViewedAt: 1_800_000_000 - 200 * day),
+        ]
+        var facts = SmartFacts()
+        facts.lastPlayed = ["2": now.addingTimeInterval(Double(-1 * day)),
+                            "3": now.addingTimeInterval(Double(-90 * day))]
+        XCTAssertEqual(keys(.playedWithin(days: 30), tracks, facts), ["1", "2", "3"])
+        XCTAssertEqual(keys(.notPlayedWithin(days: 30), tracks, facts), ["4", "5"])
+        let all = list([.playedWithin(days: 30), .notPlayedWithin(days: 30)], match: .any, order: .recentlyPlayed)
+        XCTAssertEqual(keys(all, tracks, facts), ["2", "3", "1", "5", "4"])
+    }
+
     func testLikedMoodAndDownloaded() {
         let tracks = [
             Track(key: "1", title: "a", userRating: 10),

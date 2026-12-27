@@ -205,6 +205,13 @@ final class TapSoundTests: XCTestCase {
         store.left.update(repeating: mark, count: MilkWaveStore.length)
         milkMeterWanted.store(true, ordering: .relaxed)
         defer { milkMeterWanted.store(false, ordering: .relaxed) }
+        // Every tap in the app writes there, and the app's own player also resets the karaoke and mixer state when its
+        // song changes: nothing else may be playing.
+        try await Task.sleep(nanoseconds: 500_000_000)
+        guard store.left[MilkWaveStore.length - 1] == mark else {
+            XCTFail("another player is running: an earlier test left it on")
+            return []
+        }
         let player = AVPlayer(playerItem: item)
         player.defaultRate = Float(speed)
         _ = await player.seek(to: WholeFrameTime.time(from), toleranceBefore: .zero, toleranceAfter: .zero)

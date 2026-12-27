@@ -77,23 +77,42 @@ struct CaseHomeView: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(model.artistName)
-                    .font(CaseStyle.font(28, .bold)).lineLimit(1).minimumScaleFactor(0.6)
-                Spacer(minLength: 12)
-                Text("\(model.eras.count) eras, \(CaseStyle.count(model.totalSongs)) songs")
-                    .font(CaseStyle.font(13)).foregroundStyle(CaseStyle.ink.opacity(0.85)).lineLimit(1)
+            // name and counts on one line; on a narrow phone the counts move under the name
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline) {
+                    nameText
+                    Spacer(minLength: 12)
+                    countText
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    nameText
+                    countText
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
-            SkinShelfButton(model: model) {
-                // a square-cornered box, like the end of a case
-                Image(systemName: "cube").font(.system(size: 18))
-                    .frame(width: 36, height: 36)
-                    .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(CaseStyle.ink.opacity(0.5), lineWidth: 1))
-            }
+            SkinShelfButton(model: model) { doorIcon("cube") }
+            SkinMadeForYouButton(model: model) { doorIcon("sparkles") }
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 6)
+    }
+
+    private var nameText: some View {
+        Text(model.artistName)
+            .font(CaseStyle.font(28, .bold)).lineLimit(1).minimumScaleFactor(0.6)
+    }
+
+    private var countText: some View {
+        Text("\(model.eras.count) eras, \(CaseStyle.count(model.totalSongs)) songs")
+            .font(CaseStyle.font(13)).foregroundStyle(CaseStyle.ink.opacity(0.85)).lineLimit(1)
+    }
+
+    // a square-cornered box, like the end of a case
+    private func doorIcon(_ symbol: String) -> some View {
+        Image(systemName: symbol).font(.system(size: 18))
+            .frame(width: 36, height: 36)
+            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(CaseStyle.ink.opacity(0.5), lineWidth: 1))
     }
 
     // MARK: one spine

@@ -4,7 +4,7 @@ name: Build
 # time, see Config/ci/shard_tests.py and Config/ci/test_times.json), while the app
 # archive and IPA are made in parallel with the tests. Main publishes the IPA last.
 #   build   : generate project, secret scan, build-for-testing once, upload the products
-#   test x4 : test-without-building on one shard each (not with quick)
+#   test x4 : test-without-building on one shard each (not with quick; one shard with only)
 #   package : archive, ad-hoc sign, checks, IPA (not with quick)
 #   publish : release "latest" (main only, after tests and package passed)
 
@@ -98,7 +98,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        # A filtered run needs one Mac only (they are scarce).
+        shard: ${{ fromJSON(inputs.only && '[0]' || '[0, 1, 2, 3]') }}
     env:
       # The folder name of the built app (push runs have no inputs).
       CONFIG: ${{ inputs.config || 'Debug' }}

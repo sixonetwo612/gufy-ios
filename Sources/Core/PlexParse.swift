@@ -219,6 +219,7 @@ enum PlexParse {
             addedAt: int(item["addedAt"]) ?? 0,
             genre: genres(item),
             viewCount: int(item["viewCount"]),
+            lastViewedAt: int(item["lastViewedAt"]),
             userRating: double(item["userRating"]),
             file: filePath(part)
         )

@@ -10,16 +10,7 @@ struct MadeForYouShelf: View {
                 VelvetSectionTitle("Made for you")
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 14) {
-                        // A mix with too few songs left (held back) is not shown.
-                        ForEach(mixes.mixes.filter { mixes.tracks(of: $0).count >= MixMath.shownMinimum($0.id) }) { mix in
-                            NavigationLink {
-                                MixView(mix: mix)
-                            } label: {
-                                MixCard(mix: mix)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("mixCard")
-                        }
+                        ForEach(mixes.shownMixes) { MixCardLink(mix: $0).frame(width: 160) }
                     }
                     .padding(.horizontal, 20)
                 }
@@ -28,6 +19,40 @@ struct MadeForYouShelf: View {
     }
 }
 
+// Every mix at once, two cards to a row on a phone and more on an iPad: the "Made for you" page.
+struct MadeForYouGrid: View {
+    @EnvironmentObject private var mixes: MixesModel
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 14)], spacing: 14) {
+            ForEach(mixes.shownMixes) { MixCardLink(mix: $0) }
+        }
+        .padding(.horizontal, 20)
+    }
+}
+
+private struct MixCardLink: View {
+    let mix: Mix
+
+    var body: some View {
+        NavigationLink {
+            MixView(mix: mix)
+        } label: {
+            MixCard(mix: mix)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("mixCard")
+    }
+}
+
+extension MixesModel {
+    // The mixes that get a card. A mix with too few songs left (held back) is not shown.
+    var shownMixes: [Mix] {
+        mixes.filter { tracks(of: $0).count >= MixMath.shownMinimum($0.id) }
+    }
+}
+
+// As wide as its place allows.
 private struct MixCard: View {
     @EnvironmentObject private var mixes: MixesModel
     let mix: Mix
@@ -52,14 +77,14 @@ private struct MixCard: View {
                     .foregroundColor(Velvet.Color.muted)
             }
             .padding(14)
-            .frame(width: 160, height: 190, alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: 190, maxHeight: 190, alignment: .topLeading)
             .background(
                 shape.fill(LinearGradient(colors: [colour.opacity(tint == nil ? 0.20 : 0.55), colour.opacity(0.12)],
                                           startPoint: .topLeading, endPoint: .bottomTrailing))
                     .overlay(shape.stroke(colour.opacity(0.30), lineWidth: 1))
             )
         }
-        .frame(width: 160, height: 190)
+        .frame(height: 190)
     }
 }
 

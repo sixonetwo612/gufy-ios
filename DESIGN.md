@@ -525,6 +525,12 @@ Rules that must always hold:
 - **Cover of the day** turns at local midnight and is the same all day.
 - **Settings footers** use `footerText()`, so an explanation is never as big as its row.
 
+## Made for you on every look, play dates (2026-12-27)
+- Every look's Home has a sparkles button beside its shelf button (`skinMadeForYou`, at least 44 pt; a menu row on Pocket). It opens one shared page (`MadeForYouPage`, `PageRoute.madeForYou`): the classic Home's mix cards and Release radar. A new look must have both buttons; new shelves of this kind go on that page, not on 13 Homes. The page shows every mix at once in a grid (`MadeForYouGrid`), never a sideways row.
+- The artist's name gives way first (smaller, or its second text moves under it), never the buttons.
+- Smart playlists: a song's last play is the later of Plex's own date (`Track.lastViewedAt`) and this app's. Plex's date is as fresh as the last library read.
+- Shelf cards in a sideways row all have the same height (the title keeps room for two lines): a `LazyHStack` takes its height from the first card and squeezes taller ones.
+
 ## Design taste (owner reactions, newest last)
 - 2026-12-19 gufy iOS, show-off feature ideas pitched as text (1 lock-screen wallpaper with the cut-out over the clock, 2 stems placed around your head with AirPods head tracking, 3 AR album shelf, 4 word-by-word lyric clip for Stories, 5 ticket stubs, 6 camera "soundtrack this" mix). Owner: "Skip wallpaper maker. Love 2 what other airpod pro 3 exclusive things could we add? ... 3 love it add it. 4 is okay park it for maybe later. 5 sucks. 6 is okay." Reading: hardware-native wow (AirPods, AR) beats share/collectible gimmicks; collectible badges (ticket stubs) read as cheap.
 - 2026-12-20 gufy iOS, test build 761 on the phone (karaoke, stem mixer, lean in, Stage). Owner: "Karaoke still doesn't work. Lean in and stage and stem mixer is very off". A bug report, not a verdict on the effects: ask again how they feel once they line up on every song.

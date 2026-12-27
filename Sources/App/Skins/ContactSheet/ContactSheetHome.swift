@@ -232,16 +232,12 @@ struct ContactSheetHomeView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Settings")
             .accessibilityIdentifier("contactSettings")
-            SkinShelfButton(model: model) {
-                Image(systemName: "cube").font(.system(size: 20, weight: .medium))
-                    .frame(width: 56, height: 56)
-                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(panelFill))
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.25), lineWidth: 1))
-            }
+            SkinShelfButton(model: model) { doorIcon("cube") }
+            SkinMadeForYouButton(model: model) { doorIcon("sparkles") }
             Button(action: model.openSearch) {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .medium))
-                    Text("Search eras and covers").font(ContactStyle.font(ContactToken.sizeBody)).lineLimit(1)
+                    Text("Search").font(ContactStyle.font(ContactToken.sizeBody)).lineLimit(1)
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 16)
@@ -254,6 +250,13 @@ struct ContactSheetHomeView: View {
             .accessibilityLabel("Search")
             .accessibilityIdentifier("contactSearch")
         }
+    }
+
+    private func doorIcon(_ symbol: String) -> some View {
+        Image(systemName: symbol).font(.system(size: 20, weight: .medium))
+            .frame(width: 56, height: 56)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(panelFill))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.25), lineWidth: 1))
     }
 
     /// The pills are solid (no glass): a dark tint over the sheet.

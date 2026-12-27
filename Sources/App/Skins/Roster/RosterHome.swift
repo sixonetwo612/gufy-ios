@@ -70,13 +70,16 @@ struct RosterHomeView: View {
         .accessibilityElement(children: .combine)
         return HStack(alignment: .top, spacing: 10) {
             nameRow
-            SkinShelfButton(model: model) {
-                Image(systemName: "cube").font(.system(size: 18, weight: .bold))
-                    .frame(width: 40, height: 40)
-                    .overlay(Rectangle().strokeBorder(.white.opacity(0.4), lineWidth: 1))
-            }
+            SkinShelfButton(model: model) { doorIcon("cube") }
+            SkinMadeForYouButton(model: model) { doorIcon("sparkles") }
         }
         .padding(.horizontal, RosterStyle.edge).padding(.top, 12)
+    }
+
+    private func doorIcon(_ symbol: String) -> some View {
+        Image(systemName: symbol).font(.system(size: 18, weight: .bold))
+            .frame(width: 40, height: 40)
+            .overlay(Rectangle().strokeBorder(.white.opacity(0.4), lineWidth: 1))
     }
 
     // MARK: the figures

@@ -28,18 +28,37 @@ struct TitleCardHomeView: View {
 
     // MARK: header
 
+    private var nameText: some View {
+        Text(model.artistName)
+            .font(TitleCardStyle.cond(34, .bold)).tracking(1)
+            .textCase(.uppercase).lineLimit(1).minimumScaleFactor(0.6)
+    }
+
+    private var nowShowing: some View {
+        Text("Now showing").font(TitleCardStyle.text(13, .medium)).foregroundStyle(.white)
+    }
+
+    private func doorIcon(_ symbol: String) -> some View {
+        Image(systemName: symbol).font(.system(size: 20, weight: .medium))
+    }
+
     private var header: some View {
         HStack(spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(model.artistName)
-                    .font(TitleCardStyle.cond(34, .bold)).tracking(1)
-                    .textCase(.uppercase).lineLimit(1).minimumScaleFactor(0.6)
-                Spacer(minLength: 12)
-                Text("Now showing").font(TitleCardStyle.text(13, .medium)).foregroundStyle(.white)
+            // on a narrow phone "Now showing" moves under the name
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline) {
+                    nameText
+                    Spacer(minLength: 12)
+                    nowShowing
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    nameText
+                    nowShowing
+                }
             }
-            SkinShelfButton(model: model) {
-                Image(systemName: "cube").font(.system(size: 20, weight: .medium))
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            SkinShelfButton(model: model) { doorIcon("cube") }
+            SkinMadeForYouButton(model: model) { doorIcon("sparkles") }
         }
         .padding(.horizontal, TitleCardStyle.edge)
         .padding(.top, 8).padding(.bottom, 24)
