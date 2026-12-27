@@ -2502,7 +2502,10 @@ final class PlayerModel: ObservableObject {
             // just jumps further and the fade still ends about 30 ms after it began.
             Log.shared.write("\(queued.gapless ? "gapless" : "automix") handover started")
             let fadeBegan = hostNow()
-            let lateAtFade = tokens[ObjectIdentifier(out)].map { StemShared.shared.delay(ofItem: $0, at: target) } ?? -1
+            // Both have played the join by now, so this is what the mixer really did to them. Read before the fade: on a
+            // busy phone the system can build the old song's tap anew during it, and its note then starts from nothing.
+            let outHeard = tokens[ObjectIdentifier(out)].map { StemShared.shared.delay(ofItem: $0, at: target) } ?? 0
+            let inHeard = StemShared.shared.delay(ofItem: token, at: join)
             let fadeLength = BlendHandover.fadeStepSeconds * Double(BlendHandover.fadeSteps)
             while true {
                 let fraction = (hostNow() - fadeBegan) / fadeLength
@@ -2516,9 +2519,8 @@ final class PlayerModel: ObservableObject {
             state.spare.volume = 1
             player.volume = 0
             guard let current = armed else { return }
-            let lateAfterFade = tokens[ObjectIdentifier(out)].map { StemShared.shared.delay(ofItem: $0, at: target) } ?? -1
-            Log.shared.write("handover items=\(tokens[ObjectIdentifier(out)] ?? 0)/\(token) oldLateMs plan=\(Int(outLate * 1000)) fade=\(Int(lateAtFade * 1000)) end=\(Int(lateAfterFade * 1000))")
-            completeHandover(queued, current, plannedInMs: plannedInMs, fadeMs: (hostNow() - fadeBegan) * 1000, joinedAt: join)
+            completeHandover(queued, current, plannedInMs: plannedInMs, fadeMs: (hostNow() - fadeBegan) * 1000, joinedAt: join,
+                             outHeard: outHeard, inHeard: inHeard)
             return
         }
     }
@@ -2527,16 +2529,13 @@ final class PlayerModel: ObservableObject {
     private var appInBackground: Bool { !app.isFake && UIApplication.shared.applicationState != .active }
 
     // The swap. One synchronous step on the main thread, so nothing else can run in the middle.
-    private func completeHandover(_ queued: AppliedBlend, _ state: Armed, plannedInMs: Double, fadeMs: Double, joinedAt: Double) {
+    private func completeHandover(_ queued: AppliedBlend, _ state: Armed, plannedInMs: Double, fadeMs: Double, joinedAt: Double,
+                                  outHeard: Double, inHeard: Double) {
         let old = player
         let spare = state.spare
         spare.volume = 1
         old.pause()
         let planned = state.plannedHost ?? hostNow()
-        // Both have played the join by now, so this is what the mixer really did to them.
-        let stems = StemShared.shared
-        let outHeard = tokens[ObjectIdentifier(queued.outgoing)].map { stems.delay(ofItem: $0, at: state.plan?.target ?? 0) } ?? 0
-        let inHeard = stems.delay(ofItem: queued.token, at: joinedAt)
         let startError = BlendHandover.startErrorMs(hostNow: hostNow(), plannedHost: planned,
                                                     spareSeconds: PlaybackSpeed.wallSeconds(spare.currentTime().seconds - joinedAt, speed: PlaybackSpeed.chosen()))
         // Let go of the old player first: its marks and subscriptions, so it going quiet is not read as a song change.

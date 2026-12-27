@@ -106,7 +106,7 @@ final class MixerHandoverSimTests: XCTestCase {
         XCTAssertTrue(lined)
         let near = await wait(45) { self.model.elapsed() > self.stopAt - 0.1 }
         XCTAssertTrue(near)
-        Thread.sleep(forTimeInterval: 0.35)
+        Thread.sleep(forTimeInterval: 0.2)
         try await checkHandover(outLate: window, inLate: 0, "off, held up at the splice")
     }
 

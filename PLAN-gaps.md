@@ -115,6 +115,13 @@ Read against this plan: Sources diff, MixerDelayTests, BlendHandoverTests. Two d
   wants the blend back and played.
 - `gaplessMarkReached` could plan a join on the old player at the moment of a jump: it now stops while a jump waits.
 
+## A busy phone at the hand-over, 2026-12-27
+Full run 52031694740 failed `testMixerSwitchedOffBeforeTheBlendIsMade` twice (old song planned 46 ms late, "heard" 0). Runs 52039618997 and
+52039634712 name the item in the tap log lines: the old song was 46 ms late when the fade began, as planned, every time. On a held-up machine
+(fade 112 to 611 ms instead of 30) the system then built its tap anew during the fade, which empties the delay note, and the app read the note
+after the fade. The sound plan was right; the reading now happens when the fade begins. Why the system rebuilds the tap there is not known.
+New test: the main thread held up for 0.2 s at the splice.
+
 ## Still to do
-1. Full CI run 52031694740 (commit 1cbc555) green on 4 shards.
+1. Full CI run of the final code green on 4 shards (52031694740 was red: see above, and shard 3 never got a machine).
 2. Build on the `test-build` release, then ask the owner before merging into skins.
