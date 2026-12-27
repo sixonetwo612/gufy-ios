@@ -66,8 +66,8 @@ final class SkinGapsUITests: XCTestCase, SkinSteps {
     private func checkBanner(skin: String) {
         let app = launch(["-FakeHead", "-FakeHeadGesture", "shake", "-head.gestures.on", "YES",
                           "-look.skin", skin, "-OpenPage", "album:album-1"])
-        // Classic's album page starts from a song row, a look's from its Play button.
-        let start = skin == "classic" ? app.buttons.matching(identifier: "trackRow").firstMatch : element(app, "albumPlay")
+        // The album page's own Play button (classic calls it heroPlay when the album has art).
+        let start = app.buttons.matching(NSPredicate(format: "identifier IN {'albumPlay', 'heroPlay'}")).firstMatch
         XCTAssertTrue(start.waitForExistence(timeout: 60))
         start.tap()
 
