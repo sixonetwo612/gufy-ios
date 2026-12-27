@@ -135,7 +135,8 @@ final class SmartPlaylistTests: XCTestCase {
                             "3": now.addingTimeInterval(Double(-90 * day))]
         XCTAssertEqual(keys(.playedWithin(days: 30), tracks, facts), ["1", "2", "3"])
         XCTAssertEqual(keys(.notPlayedWithin(days: 30), tracks, facts), ["4", "5"])
-        XCTAssertEqual(keys(list([], order: .recentlyPlayed), tracks, facts), ["2", "3", "1", "5", "4"])
+        let all = list([.playedWithin(days: 30), .notPlayedWithin(days: 30)], match: .any, order: .recentlyPlayed)
+        XCTAssertEqual(keys(all, tracks, facts), ["2", "3", "1", "5", "4"])
     }
 
     func testLikedMoodAndDownloaded() {
