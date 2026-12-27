@@ -2,8 +2,8 @@ import SwiftUI
 
 // Contact sheet: Home. Every era is one frame of an edge-to-edge sheet, four columns with thin gaps; some frames
 // are double size and carry the era's name logo on a low veil. The header floats over the sheet (artist and a
-// search pill); the dock holds the mini-player and the Home / Library / Search row.
-// Not built: "cover of the day" and the checks on chosen covers (no such fields on Home's model).
+// search pill, then a "Cover of the day" chip); the dock holds the mini-player and the Home / Library / Search row.
+// Not built: the checks on chosen covers (no such field on Home's model).
 
 /// Where each era's frame sits on the four-column sheet: first free spot that fits (so short rows fill in).
 struct ContactMosaic {
@@ -79,6 +79,12 @@ struct ContactSheetHomeView: View {
     @Environment(\.saverLook) private var saverLook
     @Environment(\.stillLook) private var still
     @State private var mosaicMemo = Memo<UUID, ContactMosaic>()
+    @State private var today = CoverOfDay.day(Date())
+
+    private var coverOfDay: HomeEra? {
+        let key = CoverOfDay.pick(keys: model.eras.map(\.id), day: today)
+        return model.eras.first { $0.id == key }
+    }
 
     private var scene: SkinEraArt { model.playing ?? model.eras.first?.era ?? .sample }
     private var accent: Color { ContactStyle.accent(scene.tint) }
@@ -101,6 +107,11 @@ struct ContactSheetHomeView: View {
         .foregroundStyle(ContactStyle.ink)
         .background((saverLook ? Color.black : ContactStyle.dark(scene.tint, level: 0.07)).ignoresSafeArea())
         .allowsHitTesting(!thumbnail)
+        // A new day while the page is open, or while the app slept.
+        .onAppear { today = CoverOfDay.day(Date()) }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
+            today = CoverOfDay.day(Date())
+        }
     }
 
     // MARK: the sheet
@@ -171,6 +182,42 @@ struct ContactSheetHomeView: View {
     // MARK: header
 
     private var header: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            searchRow
+            if let item = coverOfDay { dayChip(item) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, ContactToken.margin)
+        .padding(.vertical, 6)
+        .background(ContactStyle.dark(scene.tint, level: 0.07).opacity(saverLook ? 0 : 0.92))
+    }
+
+    /// Today's frame, cut from the sheet: a small numbered-film chip. Tap opens the album.
+    private func dayChip(_ item: HomeEra) -> some View {
+        Button { model.openAlbum(item.id) } label: {
+            HStack(spacing: 10) {
+                SkinArtView(era: item.era, slot: .cover, contentMode: .fill)
+                    .frame(width: 36, height: 36).clipped()
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Cover of the day")
+                        .font(ContactStyle.font(ContactToken.sizeSmall, .medium))
+                        .foregroundStyle(ContactStyle.accent(item.era.tint))
+                    Text(item.era.albumTitle).font(ContactStyle.font(ContactToken.sizeBody, .semibold))
+                }
+                .lineLimit(1)
+            }
+            .padding(.leading, 4).padding(.trailing, 14).padding(.vertical, 4)
+            .frame(minHeight: 44)
+            .background(RoundedRectangle(cornerRadius: 6).fill(panelFill))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.white.opacity(0.25), lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Cover of the day: \(item.era.albumTitle)")
+        .accessibilityIdentifier("contactCoverOfDay")
+    }
+
+    private var searchRow: some View {
         HStack(spacing: 8) {
             Button(action: model.openSettings) {
                 Text(model.artistName.isEmpty ? "Gufy" : model.artistName)
@@ -185,6 +232,12 @@ struct ContactSheetHomeView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Settings")
             .accessibilityIdentifier("contactSettings")
+            SkinShelfButton(model: model) {
+                Image(systemName: "cube").font(.system(size: 20, weight: .medium))
+                    .frame(width: 56, height: 56)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(panelFill))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.25), lineWidth: 1))
+            }
             Button(action: model.openSearch) {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .medium))
@@ -201,9 +254,6 @@ struct ContactSheetHomeView: View {
             .accessibilityLabel("Search")
             .accessibilityIdentifier("contactSearch")
         }
-        .padding(.horizontal, ContactToken.margin)
-        .padding(.vertical, 6)
-        .background(ContactStyle.dark(scene.tint, level: 0.07).opacity(saverLook ? 0 : 0.92))
     }
 
     /// The pills are solid (no glass): a dark tint over the sheet.

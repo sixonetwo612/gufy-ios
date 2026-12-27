@@ -308,7 +308,8 @@ struct NowPlayingView: View {
                 .foregroundColor(accent)
                 .lineLimit(1)
             if showLyricLine {
-                LyricLineUnderTitle(track: track)
+                // Upright, the lyrics page covers this screen: nothing to light up behind it.
+                LyricLineUnderTitle(track: track, covered: showLyrics && !layoutSideways)
             }
         }
         .frame(maxWidth: .infinity)
@@ -775,6 +776,7 @@ private struct BlurredCoverBackground: View {
 
 // The current line of timed lyrics, small, under the song title. Shows nothing when the song has
 // no timed lyrics. Uses the lyrics page's own position checker (which pauses with the music).
+// A line with word times lights up word by word, unless "Word highlight" is off.
 private struct LyricLineUnderTitle: View {
     @EnvironmentObject private var player: PlayerModel
     @EnvironmentObject private var model: AppModel
@@ -783,7 +785,9 @@ private struct LyricLineUnderTitle: View {
     @StateObject private var lyrics = LyricsModel()
     @State private var current: Int?
     @State private var offset = 0.0      // this song's lyric sync offset (set on the Lyrics page)
+    @AppStorage(WordHighlight.key) private var wordModeRaw = WordHighlight.timed.rawValue
     let track: Track
+    let covered: Bool
 
     private func readOffset() {
         let saved = LyricSync.clean(UserDefaults.standard.double(forKey: LyricSync.key(for: track.key)))
@@ -799,9 +803,8 @@ private struct LyricLineUnderTitle: View {
                     LyricsTicker(times: lines.map { $0.time ?? 0 },
                                  paused: !player.isPlaying || scenePhase != .active, current: $current, offset: offset)
                         .fxMarker(.motion, active: player.isPlaying && scenePhase == .active)
-                    Text(currentText(lines))
+                    line(lines)
                         .font(Velvet.Font.medium(14, relativeTo: .footnote))
-                        .foregroundColor(Velvet.Color.muted)
                         .lineLimit(1)
                         .id(current)
                         .transition(.opacity)
@@ -820,9 +823,23 @@ private struct LyricLineUnderTitle: View {
         }
     }
 
-    private func currentText(_ lines: [LyricLine]) -> String {
-        guard let index = current, lines.indices.contains(index) else { return "" }
-        return lines[index].text
+    // Only real word times are used here ("always" does not guess them): other lines stay plain.
+    @ViewBuilder private func line(_ lines: [LyricLine]) -> some View {
+        if let index = current, lines.indices.contains(index) {
+            let mode: WordHighlight = WordHighlight.resolve(wordModeRaw) == .off ? .off : .timed
+            if let words = mode.words(lines: lines, number: index) {
+                // The hidden plain text holds the place, so the line sits exactly where a plain one does.
+                Text(lines[index].text).hidden().overlay(alignment: .leading) {
+                    WordLineText(words: words, lineEnd: WordHighlight.lineEnd(lines, index), offset: offset,
+                                 paused: !player.isPlaying || scenePhase != .active || covered, fast: true,
+                                 dimColor: Velvet.Color.muted)
+                }
+            } else {
+                Text(lines[index].text).foregroundColor(Velvet.Color.muted)
+            }
+        } else {
+            Text("")
+        }
     }
 }
 

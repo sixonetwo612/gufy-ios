@@ -6,6 +6,7 @@ import SwiftUI
 //   skinTab.home, skinTab.library, skinTab.search   the Home / Library / Search row
 //   skinHomeMiniOpen                                 the mini-player's hit area (opens Now Playing)
 //   skinHomePlayPause                                the mini-player's play/pause button
+//   skinShelf                                        the AR album shelf button
 
 /// The Home / Library / Search row. Home is the current page and does nothing.
 struct SkinHomeTabRow: View {
@@ -41,6 +42,21 @@ struct SkinHomeTabRow: View {
         .accessibilityLabel(title)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier(id)
+    }
+}
+
+/// Opens the AR album shelf. Each look draws its own label; the action, id and 44 pt target are shared.
+struct SkinShelfButton<Label: View>: View {
+    let model: HomeScreenModel
+    @ViewBuilder let label: () -> Label
+
+    var body: some View {
+        Button(action: model.openShelf) {
+            label().frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Album shelf")
+        .accessibilityIdentifier("skinShelf")
     }
 }
 

@@ -142,6 +142,8 @@ struct PocketWheel<Inner: View, Hub: View>: View {
     var size: CGFloat = 300
     var ticks: Int = 0
     var lit: Int = 0
+    /// Half the angle the ticks spread over (72 suits a peeking wheel, 165 a whole one).
+    var tickArc: Double = 72
     var menu: PocketMark? = nil
     var previous: PocketMark? = nil
     var next: PocketMark? = nil
@@ -197,19 +199,27 @@ struct PocketWheel<Inner: View, Hub: View>: View {
         .accessibilityHidden(true)
     }
 
+    /// The tick ring on the rim: one tick per item, spread `tickArc` degrees to each side of the top, the current
+    /// one longer and in the accent. A still drawing: nothing in it moves by itself.
     private func rimTicks(k: CGFloat) -> some View {
         let count = min(ticks, 40)
         let on = ticks > 40 ? Int(Double(lit) / Double(ticks) * Double(count)) : lit
         return Canvas { ctx, canvasSize in
             let c = CGPoint(x: canvasSize.width / 2, y: canvasSize.height / 2)
             for i in 0..<count {
-                let a = Double(i) / Double(count) * 2 * .pi - .pi / 2
+                let degrees = count == 1 ? 0 : -tickArc + 2 * tickArc * Double(i) / Double(count - 1)
+                let a = (degrees - 90) * .pi / 180
                 let isOn = i == on
-                let r1 = (isOn ? 128.0 : 138.0) * k, r2 = 146.0 * k
+                let r1 = (isOn ? 128.0 : 136.0) * k, r2 = 146.0 * k
                 var path = Path()
                 path.move(to: CGPoint(x: c.x + CGFloat(cos(a)) * r1, y: c.y + CGFloat(sin(a)) * r1))
                 path.addLine(to: CGPoint(x: c.x + CGFloat(cos(a)) * r2, y: c.y + CGFloat(sin(a)) * r2))
-                ctx.stroke(path, with: .color(isOn ? palette.accent : .white.opacity(0.45)), lineWidth: isOn ? 2.5 : 1.2)
+                // A soft light round the lit tick (a wider faint line, no blur), left out when still.
+                if isOn && !still {
+                    ctx.stroke(path, with: .color(palette.accent.opacity(0.3)), style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                }
+                ctx.stroke(path, with: .color(isOn ? palette.accent : .white.opacity(0.5)),
+                           style: StrokeStyle(lineWidth: isOn ? 2.6 : 1.6, lineCap: .round))
             }
         }
         .allowsHitTesting(false)

@@ -365,27 +365,6 @@ struct LyricsView: View {
         }
     }
 
-    // The words of a line to highlight, or nil for the plain look. Timed words come from the lyrics;
-    // estimated ones only when the setting is "always".
-    private func highlightWords(lines: [LyricLine], number: Int) -> [LyricWord]? {
-        let line = lines[number]
-        switch WordHighlight.resolve(wordModeRaw) {
-        case .off: return nil
-        case .timed: return line.words
-        case .always:
-            if let words = line.words { return words }
-            guard let start = line.time else { return nil }
-            let words = LyricEstimate.estimatedWords(text: line.text, start: start, end: lineEnd(lines, number))
-            return words.isEmpty ? nil : words
-        }
-    }
-
-    // Where a line ends: the next line's time, or 5 s after the last line starts.
-    private func lineEnd(_ lines: [LyricLine], _ number: Int) -> Double {
-        if number + 1 < lines.count, let next = lines[number + 1].time { return next }
-        return (lines[number].time ?? 0) + 5
-    }
-
     @ViewBuilder
     private func lineRow(number: Int, lines: [LyricLine], synced: Bool) -> some View {
         let line = lines[number]
@@ -395,11 +374,11 @@ struct LyricsView: View {
             let isCurrent = synced && current == number
             let size = LyricsTextSize.resolve(sizeRaw)
             let centred = LyricsTextAlign.resolve(alignRaw) == .centre
-            let words = isCurrent ? highlightWords(lines: lines, number: number) : nil
+            let words = isCurrent ? WordHighlight.resolve(wordModeRaw).words(lines: lines, number: number) : nil
             let row = VStack(alignment: centred ? .center : .leading, spacing: 4) {
                 if let words = words {
                     // Words already sung are lit, the current one fills, later ones are dim.
-                    WordLineText(words: words, lineEnd: lineEnd(lines, number), offset: offset,
+                    WordLineText(words: words, lineEnd: WordHighlight.lineEnd(lines, number), offset: offset,
                                  paused: !player.isPlaying || scenePhase != .active, fast: onScreen)
                         .font(lineFont(size: size.currentLine))
                         .multilineTextAlignment(centred ? .center : .leading)
@@ -456,28 +435,15 @@ struct WordLineText: View {
     let offset: Double
     let paused: Bool
     let fast: Bool
+    var dimColor: Color = Velvet.Color.muted.opacity(0.65)    // the words not sung yet
 
     var body: some View {
         TimelineView(.animation(minimumInterval: fast ? 0.05 : 0.5, paused: paused)) { _ in
-            let (lit, dim) = WordLineText.split(words, lineEnd: lineEnd,
+            let (lit, dim) = WordHighlight.split(words, lineEnd: lineEnd,
                                                 at: LyricSync.shownTime(playback: player.elapsed(), offset: offset))
             Text(verbatim: lit).foregroundColor(Velvet.Color.text)
-                + Text(verbatim: dim).foregroundColor(Velvet.Color.muted.opacity(0.65))
+                + Text(verbatim: dim).foregroundColor(dimColor)
         }
-    }
-
-    // The lit text and the dim text at `seconds`: sung words, plus the part of the current word
-    // that is done (by letters), then the rest.
-    static func split(_ words: [LyricWord], lineEnd: Double, at seconds: Double) -> (String, String) {
-        guard let index = LRC.currentWord(words, at: seconds) else {
-            return ("", words.map(\.text).joined())
-        }
-        let progress = LRC.wordProgress(words, index: index, lineEnd: lineEnd, at: seconds)
-        let word = words[index].text
-        let letters = Int((progress * Double(word.count)).rounded(.down))
-        let lit = words[..<index].map(\.text).joined() + String(word.prefix(letters))
-        let dim = String(word.dropFirst(letters)) + words[(index + 1)...].map(\.text).joined()
-        return (lit, dim)
     }
 }
 

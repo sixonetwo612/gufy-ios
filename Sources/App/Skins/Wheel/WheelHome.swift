@@ -51,7 +51,13 @@ struct WheelHomeView: View {
                     .transition(.opacity)
                 topContent(p)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                settingsGear
+                VStack(spacing: 4) {
+                    settingsGear
+                    SkinShelfButton(model: model) {
+                        Image(systemName: "cube").font(.system(size: 20))
+                            .shadow(color: .black.opacity(0.6), radius: 4, y: 1)
+                    }
+                }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .padding(.trailing, 8)
                 wheelLayer(p, width: geo.size.width, s: s)

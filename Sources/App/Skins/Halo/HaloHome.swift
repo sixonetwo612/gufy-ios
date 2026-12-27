@@ -107,6 +107,8 @@ struct HaloHomeView: View {
                                       id: "haloOpen.\(item.id)") {
                         model.openAlbum(item.id)
                     }
+                    GlassCircleButton(systemImage: "cube", size: 48, label: "Album shelf", id: "skinShelf",
+                                      action: model.openShelf)
                 }
                 .padding(.top, 12)
             }

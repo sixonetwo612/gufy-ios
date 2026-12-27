@@ -53,13 +53,25 @@ struct XrayHomeView: View {
     // MARK: header
 
     private var header: some View {
+        HStack(alignment: .top, spacing: 12) {
+            title
+            Spacer(minLength: 0)
+            SkinShelfButton(model: model) {
+                Image(systemName: "cube.transparent").font(.system(size: 20))
+                    .frame(width: 44, height: 44)
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(XrayStyle.ink.opacity(0.35), lineWidth: 1))
+            }
+        }
+        .padding(.horizontal, XrayStyle.edge)
+        .padding(.top, 12).padding(.bottom, 16)
+    }
+
+    private var title: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(model.artistName).font(XrayStyle.text(28, .semibold)).tracking(-0.6).lineLimit(1).minimumScaleFactor(0.6)
             Text(data.groups.isEmpty ? (model.totalSongs == 1 ? "1 song" : "\(model.totalSongs) songs") : "Fresh from the tracker")
                 .font(XrayStyle.text(17)).foregroundStyle(XrayStyle.dim)
         }
-        .padding(.horizontal, XrayStyle.edge)
-        .padding(.top, 12).padding(.bottom, 16)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }
