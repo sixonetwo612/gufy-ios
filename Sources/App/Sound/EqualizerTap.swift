@@ -296,7 +296,7 @@ private let eqTapPrepare: MTAudioProcessingTapPrepareCallback = { tap, _, format
         Task { @MainActor in AppServices.karaoke?.tapPrepared(token: token, rate: rate, channels: channels, active: active) }
         Task { @MainActor in AppServices.stem?.tapPrepared(token: token, rate: rate, channels: channels, active: active) }
         if active {
-            Log.shared.write("eq attach ok rate=\(rate) ch=\(channels)")
+            Log.shared.write("eq attach ok rate=\(rate) ch=\(channels) item=\(token)")
         } else {
             Log.shared.write("eq attach skipped reason=\(why)")
         }
@@ -309,7 +309,7 @@ private let eqTapUnprepare: MTAudioProcessingTapUnprepareCallback = { tap in
     ctx.pointee.stem?.deallocate()
     ctx.pointee.stem = nil
     ctx.pointee.stemEngaged = false
-    Log.shared.write("eq tap unprepare")
+    Log.shared.write("eq tap unprepare item=\(ctx.pointee.token)")
 }
 
 // Karaoke's part of the audio thread: takes the voice out of (or keeps only the voice in) this buffer.

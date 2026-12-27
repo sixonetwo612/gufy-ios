@@ -104,12 +104,17 @@ All in `Sources/App/PlayerModel.swift`; `completeHandover` is the model for the 
 
 Both numbers come from the players' own clocks (`GapMeasureSimTests`), not from a recording. All 11 ExactJumpSimTests and
 `TapSoundTests.testKaraokeOnTheNextItem` passed on the first try.
-Open: in `testTheSongEndsDuringTheWait` the swap came about 2.6 s after the 2.5 s hold (elsewhere about 0.15 to 0.9 s). Rare for a listener (the
-song must end within that wait), cause unknown. The log line "jump swapped" now says `loadMs` and `primeMs`: read them there in the full run.
+Settled 2026-12-27: in run 52019663104 the swap in `testTheSongEndsDuringTheWait` came about 2.6 s after the 2.5 s hold (waitMs 5142). Most likely
+the CI machine, not our code: Apple's file player sat 2.24 s between two of its own log lines while opening the file, the same two lines are 4 ms
+apart in run 52026668438 (waitMs 2669, loadMs 41, primeMs 4), and the simulator logged an audio overload just before. No code change for it.
 Idea, not started: a plain jump is now the slower one (490 ms of silence); the same spare-player swap could serve it too.
 
+## Review of (b), 2026-12-27
+Read against this plan: Sources diff, MixerDelayTests, BlendHandoverTests. Two defects found and fixed (1cbc555):
+- A jump while an AutoMix blend was lined up or being made lost that blend for good: the pair stayed in `blendTried`. `testALinedUpBlend` now
+  wants the blend back and played.
+- `gaplessMarkReached` could plan a join on the old player at the moment of a jump: it now stops while a jump waits.
+
 ## Still to do
-1. Review: read the (b) code (`git diff 16b1867..gaps -- Sources`), Tests/MixerDelayTests.swift and Tests/BlendHandoverTests.swift against
-   this plan. The rest of the branch diff was read on 2026-12-26, no defect found.
-2. Full CI run green on 4 shards; look at the open point above.
-3. Build on the `test-build` release, then ask the owner before merging into skins.
+1. Full CI run 52031694740 (commit 1cbc555) green on 4 shards.
+2. Build on the `test-build` release, then ask the owner before merging into skins.

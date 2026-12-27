@@ -2502,6 +2502,7 @@ final class PlayerModel: ObservableObject {
             // just jumps further and the fade still ends about 30 ms after it began.
             Log.shared.write("\(queued.gapless ? "gapless" : "automix") handover started")
             let fadeBegan = hostNow()
+            let lateAtFade = tokens[ObjectIdentifier(out)].map { StemShared.shared.delay(ofItem: $0, at: target) } ?? -1
             let fadeLength = BlendHandover.fadeStepSeconds * Double(BlendHandover.fadeSteps)
             while true {
                 let fraction = (hostNow() - fadeBegan) / fadeLength
@@ -2515,6 +2516,8 @@ final class PlayerModel: ObservableObject {
             state.spare.volume = 1
             player.volume = 0
             guard let current = armed else { return }
+            let lateAfterFade = tokens[ObjectIdentifier(out)].map { StemShared.shared.delay(ofItem: $0, at: target) } ?? -1
+            Log.shared.write("handover items=\(tokens[ObjectIdentifier(out)] ?? 0)/\(token) oldLateMs plan=\(Int(outLate * 1000)) fade=\(Int(lateAtFade * 1000)) end=\(Int(lateAfterFade * 1000))")
             completeHandover(queued, current, plannedInMs: plannedInMs, fadeMs: (hostNow() - fadeBegan) * 1000, joinedAt: join)
             return
         }

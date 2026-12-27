@@ -93,6 +93,23 @@ final class MixerHandoverSimTests: XCTestCase {
         try await checkHandover(outLate: window, inLate: 0, "off before the blend")
     }
 
+    // The same on a phone that is busy: the main thread is held up just as the songs change.
+    func testMixerSwitchedOffAndTheMainThreadHeldUpAtTheSplice() async throws {
+        mixer.enabled = false
+        setMixer(true)
+        model.play(tracks: tracks, from: 0)
+        let playing = await wait(20) { self.model.elapsed() > 3 }
+        XCTAssertTrue(playing)
+        setMixer(false)
+        mixer.enabled = true
+        let lined = await wait(20) { self.model.blendIsLinedUp }
+        XCTAssertTrue(lined)
+        let near = await wait(45) { self.model.elapsed() > self.stopAt - 0.1 }
+        XCTAssertTrue(near)
+        Thread.sleep(forTimeInterval: 0.35)
+        try await checkHandover(outLate: window, inLate: 0, "off, held up at the splice")
+    }
+
     func testMixerSwitchedOffAfterTheBlendIsLinedUp() async throws {
         mixer.enabled = true
         setMixer(true)
