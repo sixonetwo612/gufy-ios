@@ -23,6 +23,7 @@ final class LyricLineWordsUITests: XCTestCase, SkinSteps {
         }
         XCTAssertTrue(element(app, "nowPlayingLyricLine").waitForExistence(timeout: 30))
         settle()
+        Thread.sleep(forTimeInterval: 5)   // past the demo's empty line (0:09 to 0:13)
         attachScreenshot(named: "lyric-line-words")
     }
 }
