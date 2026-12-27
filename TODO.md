@@ -1,18 +1,21 @@
 # TODO
 
 ## Waiting on owner
-- Listen to the test build on the `test-build` release (gaps: jumps in a song that was still downloading, mixer or Stage switched mid-song), then OK the merge of `gaps` into `skins`. NOT given yet.
+- Listen to build 938 on the `test-build` release (its notes hold the checklist: what is new, plus what was still open from 914 and the gaps build), then OK the merge of `gaps` into `skins`. NOT given yet.
+- Live scrobbling: needs your ListenBrainz token (or a Last.fm API key and login). Only if you want it.
 
-## Autopilot 2026-12-27 (branch `autopilot/2026-12-27` = `gaps` + `skins`, so gaps and the moving-cover crash fix together)
+## Autopilot 2026-12-27 (branch `autopilot/2026-12-27` = `gaps` + `skins` + the four pieces below)
 - Never merge this branch into `skins` or `main` without the owner's OK.
-- Full CI on gaps + crash fix: run 52088535152 (started 2026-12-27; shard 3 and package got no free Mac: `gh run rerun 52088535152 --failed` once the run has ended). When green: post its IPA on the `test-build` release (it replaces build 898, which lacks the crash fix).
-- In progress, each on its own branch and worktree (`../gufy_ios-<name>`), to be merged here after its focused CI run is green and its diff is reviewed, then one full CI run:
-  - `ap27-lookgaps`: Halo Home "Play <era>", Pocket Home "Shuffle songs", Contact strip taps 44 pt, Undo banner on Now Playing.
-  - `ap27-suggestless`: "Suggest less / Never suggest" as on the desktop (`suggest.rs`).
-  - `ap27-romanise`: romanised lyrics as on the desktop (`romanize.rs`).
-  - `ap27-leftovers`: restoring a backup reloads stem levels and pinned Home items at once; unfinished downloads restart when the library loads; AR shelf stops its per-frame callback and picks up late art.
-  - Diffs read 2026-12-27: `lookgaps` and `leftovers` OK; `romanise` app part OK (the reading rules in Core/Romanize.swift are only pinned by its tests, not read line by line); `suggestless` sent back (whole-library filtering ran on the main thread, mixes re-filtered on every draw).
-  - When merging: `suggestless` and `leftovers` both add lines to `backup.onRestored` in GufyApp.swift (keep both); Now Playing gets ONE undo banner (`.nowPlayingUndoBanner()` from `lookgaps`), and it must hide while the More sheet shows its own (as `UndoCenter.queueOpen` does for the queue).
+- DONE, build 914 (ffb9457): look gaps, Suggest less / Never suggest, romanised lyrics, leftovers.
+- DONE 2026-12-27, merged here and posted as **build 938** (a40bdf1, IPA from run 52136468695) on `test-build`: smart playlists with rules, folders and "Describe it"; Daily mix and Discover; Release radar; samples, covers and credits in Song info; music videos on the artist page; the lyric line on Now Playing lights up word by word; AR shelf button on every look, Cover of the day on Contact, Pocket's tick ring; listen along follows the host's speed and keeps your own pause; karaoke and stem mixer proven at 0.8x and 1.25x (`TapSoundTests`); adding an unknown friend keeps its message.
+  - Proof: full run 52126379245 (cebb7b8) green except `FriendsUITests.testAddFriendInSettings`, fixed in a40bdf1 and green in the focused run 52136468695. No full run on a40bdf1 itself. All new screens looked at in the screenshots, OK. The merged ap27 branches and worktrees are removed.
+  - Defaults chosen: liked = 4 stars and up in smart playlists; the "liked" mix (Core/Mixes.swift:147) counts only 5 stars on purpose. "70s and 90s" keeps the 70s and says the 90s back.
+- Not checked: Pocket Home and Contact on an iPhone SE-size screen (arithmetic only); no test opens the queue while the Undo banner shows; writers in the credits lookup were not seen on the one song tried.
+- IN PROGRESS, the build after 938, on `ap27-homemixes` (f38608c, `../gufy_ios-homemixes`), NOT in 938:
+  - "Made for you" door on all 13 looks (one shared page) and Plex's own play dates in smart playlists: focused run 52142084301 (365b8f7) all GREEN; all 13 Homes, the page and the lit lyric words looked at, OK.
+  - New since then: the page shows every mix in a grid instead of one sideways row, and a CI run with `only=` starts one test Mac instead of four. Focused run 52155283085 proves both. NEXT: read it, look at `made-for-you-page` (two cards per row) and the classic Home's row in DiscoverMixUITests' pictures (cards still 160 wide), and check that only `test (0)` ran. Then merge `ap27-homemixes` into this branch, start ONE full run on the result, and post it on `test-build` when green.
+- Already on the phone: radio from any song.
+- Live scrobbling: parked until the owner gives a login (see Waiting on owner).
 - Autopilot default: `suggestless` and `romanise` come from the "desktop parity" list, taken before Tasks A and B because those wait on phone checks and neither needs the server.
 - Already done although listed as a gap: X-ray album titles (two lines, title gets the room first).
 
@@ -642,7 +645,7 @@ Wanted, in build batches (S small, M medium, L large):
 - [x] Batch 4, playback and queue (built 2026-12-06 on branch `queue`, merged into `next`, released in the 2026-12-07 latest build (run 47886277580); phone checks under "For Zima"):
       simple crossfade when AutoMix is off (M), slowed and sped-up modes (M), save the queue as a playlist (S), earlier queues (M),
       make and edit playlists (M), sort and filter the library (M)
-      Left over: karaoke stems at a speed other than 1× are not wired. (Most played sort and queue UI tests fixed 2026-12-08.)
+      (Karaoke at other speeds works, tested 2026-12-27. Most played sort and queue UI tests fixed 2026-12-08.)
 - [x] Batch 5a, AutoMix and sound (built 2026-12-06 on branch `b5`, merged into `next`, released in the 2026-12-07 latest build (run 47886277580); phone checks under "For Zima"):
       AutoMix countdown in the island, AutoMix styles (Quick, Long, Next mix style), mix into this song now, smooth order,
       build a set, more like this, search by tempo/key/mood, search inside lyrics (lyrics already on the phone only).
@@ -864,7 +867,7 @@ Wanted, in build batches (S small, M medium, L large):
         Play = library matches in MixOrder.smoothOrder). Server semantics checked: `hosting` = the caller hosts; since=N
         returns ids > N; sessions live 2 h after the last update.
         Known limits (fix later if they bother): a listener's own pause is undone within 2 s (it keeps copying the host);
-        host or listener playback speed other than 1x drifts and re-seeks every 6 s; ListenAlongModel play/pause is only
+        (the listener now follows the host's speed, 2026-12-27); ListenAlongModel play/pause is only
         tested through the pure `decide`. Phone checks still to do: two phones in sync for real, presence on a real
         account, a real blend between two accounts.
         Server idea for later: an optional listen code in presence, so a friend's row can offer one-tap Listen along.

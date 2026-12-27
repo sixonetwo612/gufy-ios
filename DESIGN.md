@@ -506,6 +506,25 @@ Uses gufy_server's social, together and blend APIs (no server changes). Wire typ
 - Rules: lean off = exactly the old Stage sound; the part you look at is never softer than normal, parts out of view never louder; a muted part pulls nobody down; the peak limiter must run while `StemProcessor.leaning` is true (with a flat EQ it is otherwise skipped, and a lifted part would clip).
 - Checks: Tests/StemLeanTests.swift, Tests/StemMixerModelTests.swift, UITests/StemMixerUITests testLeanInSwitch. How it feels: only on the owner's AirPods.
 
+## Look gaps, Suggest less and lyric sounds (2026-12-27)
+- Undo banner: on Now Playing it sits at the top between close and More, clear of the play controls, and hides while the queue or the More sheet is open. No animation when still.
+- Every look's Home can start music in one tap (Halo "Play <era>", Pocket "Shuffle songs"). Tap targets are at least 44 x 44 pt.
+- Suggest less lets a song through one day in three; Never suggest leaves it out of Autoplay, radio, mixes and Home. A song the listener plays themself always plays.
+- Lyric sounds: smaller, under the line, only on lines that need it, read off the main thread. Particles stand apart, verb endings run on.
+- Restoring a backup must reload every store that is in it (`backup.onRestored`).
+
+## Smart playlists, sentences, folders, look details and the host's speed (2026-12-27)
+Rules that must always hold:
+- **Smart playlists** (`Core/SmartPlaylist.swift`) are pure: the same library, facts, time and calendar give the same songs in the same order. No rules = no songs. A song without the fact a rule asks for never fits. A playlist written by a newer Gufy is kept exactly as saved. "Liked" is 4 stars and up, like the hearts.
+- In a text or mood rule " | " means "any of these"; the "not" tests fit when none does.
+- **Sentence to rules** (`Core/PlaylistSentence.swift`): read on the phone, nothing is sent. A word feeds at most one rule; what the phone cannot ask about (lyrics, producers, star counts) or did not understand is said back, never turned into a guess. It only fills in the editor; the listener saves.
+- **Listen along speed** (`Core/HostSpeed.swift`): the server takes no speed field, so the listener works it out: two estimates in a row, each within 0.02 of a real speed choice, from reports 5 to 40 s apart. The listener's stored speed is never written; `PlayerModel.follow(speed:)` is the only override. Everything that needs the current speed asks `player.speed`, never `PlaybackSpeed.chosen()`.
+- **Listen along pause**: a pause by the listener holds until they press play, whatever the host does.
+- **Discover and Daily mix** (`Core/DiscoverMixes.swift`): local maths, new at the local week start and at local midnight; never-suggest songs stay out; under 10 songs a mix is not shown.
+- **Music videos** (`Core/AppleVideos.swift`): Apple is sent the artist's name or id only; a similar name never counts; kept a day; with both Deezer switches off nothing is asked; offline the row is simply absent.
+- **Cover of the day** turns at local midnight and is the same all day.
+- **Settings footers** use `footerText()`, so an explanation is never as big as its row.
+
 ## Made for you on every look, play dates (2026-12-27)
 - Every look's Home has a sparkles button beside its shelf button (`skinMadeForYou`, at least 44 pt; a menu row on Pocket). It opens one shared page (`MadeForYouPage`, `PageRoute.madeForYou`): the classic Home's mix cards and Release radar. A new look must have both buttons; new shelves of this kind go on that page, not on 13 Homes. The page shows every mix at once in a grid (`MadeForYouGrid`), never a sideways row.
 - The artist's name gives way first (smaller, or its second text moves under it), never the buttons.
@@ -516,3 +535,10 @@ Uses gufy_server's social, together and blend APIs (no server changes). Wire typ
 - 2026-12-19 gufy iOS, show-off feature ideas pitched as text (1 lock-screen wallpaper with the cut-out over the clock, 2 stems placed around your head with AirPods head tracking, 3 AR album shelf, 4 word-by-word lyric clip for Stories, 5 ticket stubs, 6 camera "soundtrack this" mix). Owner: "Skip wallpaper maker. Love 2 what other airpod pro 3 exclusive things could we add? ... 3 love it add it. 4 is okay park it for maybe later. 5 sucks. 6 is okay." Reading: hardware-native wow (AirPods, AR) beats share/collectible gimmicks; collectible badges (ticket stubs) read as cheap.
 - 2026-12-20 gufy iOS, test build 761 on the phone (karaoke, stem mixer, lean in, Stage). Owner: "Karaoke still doesn't work. Lean in and stage and stem mixer is very off". A bug report, not a verdict on the effects: ask again how they feel once they line up on every song.
 - 2026-12-21 gufy iOS, test build 769 on the phone. Owner: "Still some gaps when loading/mixing/gapless playback". Karaoke, mixer and Stage not mentioned this time; the gaps are open in TODO.md.
+
+## MusicBrainz: release radar, samples and credits (2026-12-27)
+- Every request goes through `MusicBrainzClient`: one start per 1.1 s over the whole app, retries included. MusicBrainz answers "busy" (503) to most requests at busy times (3 of 4, measured), so a busy answer is asked again up to 5 times before giving up.
+- It is sent song titles, artist names and its own ids, and the app's name. Never a user name, email or address. Wi-Fi only.
+- Release radar: the 20 artists played most, at most once a day, never in the first minute after launch; asks by release date, because a plain list stops at 100. Albums in the library are left out.
+- Samples and credits are asked for only by a tap. A half answer is shown but never kept; "nothing found" is asked again after 30 days.
+- Ids are checked (letters, digits, dashes) before they go into an address.
