@@ -43,9 +43,9 @@ struct SongLinks: Codable, Equatable, Sendable {
         samples.isEmpty && sampledBy.isEmpty && coverOf.isEmpty && coveredBy.isEmpty && credits.isEmpty
     }
 
-    // Anything found is kept; "nothing found" is asked again after 30 days.
+    // Samples and covers found are kept; without any (credits alone too) it is asked again after 30 days.
     func isFresh(now: Double) -> Bool {
-        !isEmpty || now - looked < SongLinkRules.lookAgain
+        !linked.isEmpty || now - looked < SongLinkRules.lookAgain
     }
 
     var linked: [LinkedSong] { samples + sampledBy + coverOf + coveredBy }

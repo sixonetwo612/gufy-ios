@@ -112,6 +112,8 @@ final class SongLinksTests: XCTestCase {
         XCTAssertFalse(empty.isFresh(now: 1_000 + 30 * 86_400))
         var found = empty
         found.credits = [CreditGroup(role: "Producers", names: ["Pat"])]
+        XCTAssertFalse(found.isFresh(now: 1_000 + 30 * 86_400))    // credits alone: samples may come later
+        found.samples = [LinkedSong(id: "a-1", title: "Old Song", artist: "Quin")]
         XCTAssertTrue(found.isFresh(now: 1_000 + 900 * 86_400))
     }
 
