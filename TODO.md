@@ -14,7 +14,9 @@
 - Started 2026-12-27 (autopilot), each off `ap27-merged` in its own worktree, to be reviewed (diff read) and merged into `ap27-merged` or `autopilot/2026-12-27` after a green focused run:
   - `ap27-smartlists` (`../gufy_ios-smartlists`): smart playlists with a rules editor, and playlist folders. Contract and rules: Sources/Core/SmartPlaylist.swift (6682542). Default chosen: kept on the phone and in the settings backup, no server change.
   - `ap27-looks2` (`../gufy_ios-looks2`): AR shelf button in skin Homes, Contact "Cover of the day" chip, Pocket wheel tick ring, word highlight on the Now Playing lyric line.
-- Open after those: karaoke stems at speeds other than 1x; listen along undoes the listener's own pause within 2 s; rest of the "desktop parity" list.
+  - Reviews 2026-12-27: `ap27-looks2` diff read, OK so far (screenshots and its CI run still to check). `ap27-smartlists` rules, storage and list page read; two fixes sent back: "Not liked" must include unrated songs, and folders must not be emptied when another Plex server is chosen. Editor views not read yet.
+- `ap27-listenpause` (248532e, `../gufy_ios-listenpause`): in Listen along, the listener's own pause now stays until they press play, which jumps to the host's spot or new song. Four tests added. NOT compiled yet: merge it into `ap27-merged` after run 52095982012 ends, and the next full run covers it.
+- Open after those: karaoke stems at speeds other than 1x; listen along at a speed other than 1x drifts and re-seeks every 6 s; rest of the "desktop parity" list.
 - Autopilot default: `suggestless` and `romanise` come from the "desktop parity" list, taken before Tasks A and B because those wait on phone checks and neither needs the server.
 - Already done although listed as a gap: X-ray album titles (two lines, title gets the room first).
 
