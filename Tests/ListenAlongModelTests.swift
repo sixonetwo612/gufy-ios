@@ -62,6 +62,7 @@ final class ListenAlongModelTests: XCTestCase {
 
     override func tearDown() async throws {
         model.leave()
+        player.pause(soft: false)     // a player left running is heard by the sound tests that come later
     }
 
     // A song whose title no other song has, so the match is certain.

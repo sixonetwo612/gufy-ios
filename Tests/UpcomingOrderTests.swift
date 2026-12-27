@@ -15,6 +15,10 @@ final class UpcomingOrderTests: XCTestCase {
         player.play(tracks: Array(tracks[0..<6]), from: 0)
     }
 
+    override func tearDown() async throws {
+        player.pause(soft: false)     // a player left running is heard by the sound tests that come later
+    }
+
     private func upcomingKeys() -> [String] { player.queue.upcoming.map { $0.track.key } }
     private func upcomingIDs() -> [Int] { player.queue.upcoming.map { $0.id } }
 

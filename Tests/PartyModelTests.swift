@@ -26,6 +26,7 @@ final class PartyModelTests: XCTestCase {
     override func tearDown() async throws {
         await party.endParty()
         party.leave()
+        player.pause(soft: false)     // a player left running is heard by the sound tests that come later
     }
 
     private func upcomingKeys() -> [String] { player.queue.upcoming.map { $0.track.key } }
