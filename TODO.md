@@ -11,7 +11,9 @@
   - `ap27-suggestless`: "Suggest less / Never suggest" as on the desktop (`suggest.rs`).
   - `ap27-romanise`: romanised lyrics as on the desktop (`romanize.rs`).
   - `ap27-leftovers`: restoring a backup reloads stem levels and pinned Home items at once; unfinished downloads restart when the library loads; AR shelf stops its per-frame callback and picks up late art.
-- Autopilot default: the last two come from the "desktop parity" list, taken before Tasks A and B because those wait on phone checks and neither needs the server.
+  - Diffs read 2026-12-27: `lookgaps` and `leftovers` OK; `romanise` app part OK (the reading rules in Core/Romanize.swift are only pinned by its tests, not read line by line); `suggestless` sent back (whole-library filtering ran on the main thread, mixes re-filtered on every draw).
+  - When merging: `suggestless` and `leftovers` both add lines to `backup.onRestored` in GufyApp.swift (keep both); Now Playing gets ONE undo banner (`.nowPlayingUndoBanner()` from `lookgaps`), and it must hide while the More sheet shows its own (as `UndoCenter.queueOpen` does for the queue).
+- Autopilot default: `suggestless` and `romanise` come from the "desktop parity" list, taken before Tasks A and B because those wait on phone checks and neither needs the server.
 - Already done although listed as a gap: X-ray album titles (two lines, title gets the room first).
 
 - AutoMix v2 roadmap for all three Gufy projects (iOS, desktop, server): `PLAN-automix-v2.md` on branch `plan/automix-v2` of gufy_server (folder `~/projects/gufy_server-automix2`); branch inventory in its Phase 0.1.
