@@ -1,6 +1,6 @@
 Autopilot build (branch autopilot/2026-12-27, not merged into skins or main).
 
-- GufyPlayer.ipa: build BUILD, commit f38608c, CI run 52157888719. RESULT
+- GufyPlayer.ipa: build BUILD, commit e9a7812, CI run 52176119012. RESULT
 
 New in this build, please check:
 - Every look: a sparkles button on Home (a menu row on Pocket) opens Made for you, with all your mixes and Release radar on one page.
