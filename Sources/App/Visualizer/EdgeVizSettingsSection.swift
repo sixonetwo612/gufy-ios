@@ -89,6 +89,7 @@ struct EdgeVizSettingsSection: View {
             Text("Mini player edge")
         } footer: {
             Text("A glowing line along the top of the mini player. Bass sits in the middle and the high sounds reach toward the rounded corners. The singing line needs your Gufy server's song info. It stops when the music stops and is off in Low Power Mode.")
+                .footerText()
         }
     }
 }

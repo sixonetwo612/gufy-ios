@@ -191,6 +191,12 @@ struct VelvetBackground: View {
 // MARK: styles
 
 extension View {
+    // The explanation under a group in a list: small and quiet. Needed because the app-wide font
+    // would otherwise make it as big as the rows.
+    func footerText() -> some View {
+        font(.footnote).foregroundColor(.secondary)
+    }
+
     // A soft glass card: faint white fill and a hairline edge. No dark shadows.
     func velvetCard(radius: CGFloat = Velvet.Shape.card) -> some View {
         background(

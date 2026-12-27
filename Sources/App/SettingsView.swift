@@ -244,6 +244,7 @@ struct SettingsView: View {
                     Text("Playback")
                 } footer: {
                     Text("Automatic plays the original on Wi-Fi, high quality (320 kbps) on mobile data, and a smaller version in Low Data Mode.\n\nGapless playback starts the next song the moment this one ends. Skip silence cuts the quiet at the end and start of songs, but never between neighbouring album tracks. Songs kept ready are downloaded ahead of time: more songs use more storage and, away from Wi-Fi, more mobile data. In Low Data Mode only 2 are kept.\n\nCrossfade blends the end of a song into the next one when AutoMix has no mix for the change; neighbouring album tracks are never crossfaded. Speed plays everything slower or faster; the pitch follows the speed unless Keep pitch is on.\n\nEven volume turns loud songs down and quiet songs up a little, so every song plays about as loud.\n\nAutoplay: when the queue ends, keep going with songs that fit.")
+                        .footerText()
                 }
 
                 Section {
@@ -309,6 +310,7 @@ struct SettingsView: View {
                     Text("Downloads")
                 } footer: {
                     Text("Offline mode plays only music on this phone. Downloads never use Low Data Mode. Liked songs and recent songs are downloaded by themselves when those are on, and removed again when no longer liked or recent. Keep stem mixer data lets the stem mixer work offline and adds a few MB per song (needs your Gufy server sign-in).")
+                        .footerText()
                 }
 
                 Section {
@@ -340,6 +342,7 @@ struct SettingsView: View {
                     Text("Covers")
                 } footer: {
                     Text("Album covers that Apple Music animates move in the app, even with Reduce Motion on. New ones download only on Wi-Fi. Paused in Low Power Mode.\n\nMoving lock screen covers need iOS 26, Auto-Play Animated Images on (Settings › Accessibility › Motion), and Low Power Mode and Low Data Mode off.\n\nThe Now Playing background is a soft blur of the cover that drifts slowly while music plays (still when paused or in Low Power Mode). Black is pure black, best for OLED screens.\n\nAlternate covers: add pictures to an album from its page; they take turns with the cover.")
+                        .footerText()
                 }
 
                 Section {
@@ -362,6 +365,7 @@ struct SettingsView: View {
                     Text("Artists and trackers")
                 } footer: {
                     Text("Trackers are public Google Sheets that list an artist's songs by era, with leaks and news. Fire marks the server's most played songs of the last 30 days. Fan counts and Fans also like come from Deezer.")
+                        .footerText()
                 }
 
                 // Batch 9b
@@ -376,6 +380,7 @@ struct SettingsView: View {
                     Text("Import")
                 } footer: {
                     Text("Playlists from Spotify, Apple Music, YouTube Music (via a converter), M3U or a plain list of songs become Plex playlists. Listening history from Spotify, Last.fm or ListenBrainz joins your stats; only songs in your library count.")
+                        .footerText()
                 }
 
                 Section {
@@ -413,6 +418,7 @@ struct SettingsView: View {
                     Text("Headphones and sleep")
                 } footer: {
                     Text("Crossfeed mixes a little of each side into the other, so music on headphones sounds more like speakers. Sleep soundbed: when the sleep timer ends, the last song melts into rain or soft noise, which then fades away.")
+                        .footerText()
                 }
 
                 // Batch 9d
@@ -435,6 +441,7 @@ struct SettingsView: View {
                     Text("Daily and share")
                 } footer: {
                     Text("Daily rediscovery brings back one song you loved and stopped playing. Weather and time mixes pick songs by mood for the time of day, and for the weather when you choose a place (only a rough position is sent to Open-Meteo). Save a moment from Now Playing to keep 15 seconds of a song and share it as a video.")
+                        .footerText()
                 }
 
                 // Batch 9e
@@ -467,6 +474,7 @@ struct SettingsView: View {
                     Text("Play and make")
                 } footer: {
                     Text("Beat pads loop and jump the song on its beats. Sing and record keeps your voice over the song (use headphones); takes stay on this phone until you share them. Album story mode shows a short card about each song. Step tempo picks songs that match your walking or running pace (uses Motion and Fitness).")
+                        .footerText()
                 }
 
                 // Batch 9c
@@ -493,6 +501,7 @@ struct SettingsView: View {
                     Text("Friends")
                 } footer: {
                     Text("Friends are people on your Gufy server. Add them by their exact username. While sharing is on, friends you follow see the song you play now (it is forgotten 2 minutes after you stop). Listen along plays a friend's song from your own library, in time with them. A blend mixes your tastes and changes once a week.")
+                        .footerText()
                 }
 
                 Section {
@@ -503,6 +512,7 @@ struct SettingsView: View {
                     Text("Looks")
                 } footer: {
                     Text("Theme colours, font, flat mode, the app icon, an app that takes the playing cover's colour, and sideways Now Playing.")
+                        .footerText()
                 }
 
                 Section {
@@ -513,6 +523,7 @@ struct SettingsView: View {
                     Text("Shuffle")
                 } footer: {
                     Text("Smart shuffle avoids the same artist twice in a row, plays songs you heard in the last two days later, and picks your liked songs a little more often. Turn it off for a plain random shuffle.")
+                        .footerText()
                 }
 
                 Section {
@@ -523,6 +534,7 @@ struct SettingsView: View {
                     Text("Siri and Shortcuts")
                 } footer: {
                     Text("Say “Shuffle my music in Gufy”, or make your own in the Shortcuts app.")
+                        .footerText()
                 }
 
                 Section {
@@ -567,6 +579,7 @@ struct SettingsView: View {
                     Text("Widgets")
                 } footer: {
                     Text("Add the Gufy widgets from the home screen, lock screen or Control Center. This page shows how they look. The Gufy player always shows on the lock screen and in the Dynamic Island together; iOS cannot split them. When off, the iPhone's own player is used, and it leaves the Dynamic Island by itself after you pause.")
+                        .footerText()
                 }
 
                 Section {
@@ -590,6 +603,7 @@ struct SettingsView: View {
                     Text("Now Playing")
                 } footer: {
                     Text("With AirPods: nod to like the song, shake your head to skip it. The cover pulse follows the song's beat. The up next strip shows the next songs under the controls. Haptics on buttons gives a light tap when you press play, skip and the other player buttons.")
+                        .footerText()
                 }
 
                 Section {
@@ -613,6 +627,7 @@ struct SettingsView: View {
                     Text("Lyrics")
                 } footer: {
                     Text("Lyrics saved on your Plex server are always used. When this is on, a song with none there is looked up on lrclib.net, which is sent only its artist, title, album and length. The lyric line shows the current line of timed lyrics in small text under the song title on Now Playing. Show how it sounds writes lyrics in other alphabets, such as Japanese or Russian, in Latin letters under each line.")
+                        .footerText()
                 }
 
                 Section {
@@ -658,6 +673,7 @@ struct SettingsView: View {
                         Text("Alarm")
                     } footer: {
                         Text("Wake up to a clip of your own music. The music keeps going after you tap Stop.")
+                            .footerText()
                     }
                 }
 
@@ -709,6 +725,7 @@ struct SettingsView: View {
                     Text("Sound")
                 } footer: {
                     Text("AutoMix blends the end of a song into the next one. The blends are made by your Gufy server, on Wi-Fi unless you allow mobile data (each blend is about 7-20 MB), and you need to be signed in to it with the right to analyse songs.")
+                        .footerText()
                 }
 
                 EdgeVizSettingsSection()
@@ -746,6 +763,7 @@ struct SettingsView: View {
                     Text("Full-screen visualizer")
                 } footer: {
                     Text("Open it with the wave button on Now Playing. Tap to show the buttons, swipe to change the look, and tap the star to keep a look as a favourite (choose Shuffle favourites to see only those). With a song map from your Gufy server, the look can change on the drop. Lower quality saves battery.")
+                        .footerText()
                 }
 
                 Section {
@@ -769,6 +787,7 @@ struct SettingsView: View {
                     Text("Screensaver")
                 } footer: {
                     Text("While music plays and nobody touches the phone, the full-screen visualizer fills the screen; tap to come back. The screen stays awake only while this can happen. \"Visualizer on TV\" shows the visualizer on a TV connected by AirPlay mirroring or a cable.")
+                        .footerText()
                 }
 
                 Section {
@@ -795,6 +814,7 @@ struct SettingsView: View {
                     Text("Your server")
                 } footer: {
                     Text("Sign in to your own Gufy server to keep your listening history there and, later, for AutoMix.")
+                        .footerText()
                 }
             }
             .navigationTitle("Settings")

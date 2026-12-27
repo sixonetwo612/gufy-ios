@@ -1555,6 +1555,7 @@ struct SearchView: View {
                         Text("Lyrics").accessibilityIdentifier("lyricsHeader")
                     } footer: {
                         Text("Searches lyrics you\u{2019}ve opened before.")
+                            .footerText()
                     }
                 }
                 ServerLyricsSection(loader: serverLyrics, shownKeys: Set(lyricTracks.map(\.key)))

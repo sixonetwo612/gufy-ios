@@ -37,6 +37,7 @@ struct HeldBackView: View {
                     }
                 } footer: {
                     Text("These are left out of Autoplay, radio, mixes and Home. A song you play yourself still plays. Suggest less lets a song through one day in three.")
+                        .footerText()
                 }
             }
         }

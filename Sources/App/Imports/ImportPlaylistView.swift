@@ -33,6 +33,7 @@ struct ImportPlaylistView: View {
                     .accessibilityIdentifier("importFileButton")
             } footer: {
                 Text("CSV, TSV, TXT, M3U, JSON (Spotify) or XML (Apple Music).")
+                    .footerText()
             }
             Section("Or paste a list of songs") {
                 TextEditor(text: $pasted)

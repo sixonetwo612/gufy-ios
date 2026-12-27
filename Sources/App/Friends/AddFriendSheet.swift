@@ -21,6 +21,7 @@ struct AddFriendSheet: View {
                     .accessibilityIdentifier("addFriendSheetSubmit")
                 } footer: {
                     Text("Type their exact Gufy username.")
+                        .footerText()
                 }
                 if let message = friends.message {
                     Text(message)

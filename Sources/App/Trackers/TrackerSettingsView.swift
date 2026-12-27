@@ -22,6 +22,7 @@ struct TrackerSettingsView: View {
                     .accessibilityIdentifier("trackerAdd")
             } footer: {
                 Text("A tracker is a fan-made Google Sheet that lists an artist's songs era by era, unreleased ones too. Swipe a tracker to remove it.")
+                    .footerText()
             }
         }
         .navigationTitle("Trackers")
@@ -53,6 +54,7 @@ struct TrackerAddSheet: View {
                         .accessibilityIdentifier("trackerAddArtist")
                 } footer: {
                     Text("Use the artist's name as your library spells it, so their songs can be found.")
+                        .footerText()
                 }
                 if let problem = problem {
                     Text(problem)
