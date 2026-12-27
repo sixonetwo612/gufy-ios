@@ -116,6 +116,7 @@ final class MixesModel: ObservableObject {
         guard appIsOnScreen, !app.index.tracks.isEmpty else { return }
         let now = Int(Date().timeIntervalSince1970)
         let mixesDue = MixSchedule.shouldRebuild(builtAt: cache?.builtAt, mixCount: mixes.count, now: now)
+            || cache.map { MixSchedule.isOutdated($0, now: now, calendar: .current) } == true
         let radioUnknown = cache?.radioAvailable == nil && app.server != nil
         let recapDue = writer != nil && RecapSchedule.isDue(generatedAt: recap?.generatedAt, now: now)
         guard mixesDue || radioUnknown || recapDue else { return }
@@ -130,11 +131,13 @@ final class MixesModel: ObservableObject {
         let tracks = app.index.tracks
         if mixesDue {
             let likes = listening.likes
+            let suggest = SuggestLessStore.shared.list
             let built = await Task.detached(priority: .utility) {
-                MixMath.build(tracks: tracks, usage: usage, likes: likes, now: now)
+                MixMath.build(tracks: tracks, usage: usage, likes: likes, now: now, suggest: suggest)
             }.value
             mixes = built
-            cache = MixCache(builtAt: now, mixes: built, radioAvailable: cache?.radioAvailable)
+            cache = MixCache(builtAt: now, mixes: built, radioAvailable: cache?.radioAvailable,
+                             version: MixSchedule.version)
         }
         if mixesDue || radioUnknown {
             if let answer = await probeRadio(tracks: tracks, usage: usage) {

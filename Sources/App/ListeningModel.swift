@@ -55,7 +55,8 @@ final class ListeningModel: ObservableObject {
             let store = HistoryStore(folder: fake)
             history = store
             queue = SyncQueue(file: nil)
-            let seeded = FakeHistory.records(tracks: app.index.tracks, now: Date())
+            let played = app.index.tracks.filter { !$0.key.hasPrefix(FakeLibrary.unplayedPrefix) }
+            let seeded = FakeHistory.records(tracks: played, now: Date())
             seedTask = Task.detached { await store.append(seeded) }
         } else {
             let store = HistoryStore(folder: folder)

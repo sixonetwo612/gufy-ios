@@ -111,7 +111,8 @@ final class AppModel: ObservableObject {
                 index = LibraryIndex(library: cache.loadLibrary() ?? .empty)
             } else {
                 index = LibraryIndex(library: FakeLibrary.make(shortSongs: arguments.contains("-FakeShortSongs"),
-                                                                  quietEdges: arguments.contains("-FakeQuietEdges")))
+                                                                  quietEdges: arguments.contains("-FakeQuietEdges"),
+                                                                  unplayed: arguments.contains("-FakeUnplayed")))
             }
             server = FakeLibrary.server
             phase = .ready

@@ -24,10 +24,14 @@ enum FakeLibrary {
         "First Light", "Wild Honey", "Night Drive", "Blue Hour", "Wavelength",
     ]
 
+    // Keys of the extra songs nobody has played (the made-up history skips them).
+    static let unplayedPrefix = "new-"
+
     // `quietEdges` (-FakeQuietEdges) gives every song's audio 1 s of silence at the start and 1.5 s at the end.
     // `shortSongs` (-FakeShortSongs, for UI tests) makes every album song 30 to 34 seconds long,
     // so a test can watch a song end without moving the progress bar.
-    static func make(shortSongs: Bool = false, quietEdges: Bool = false) -> MusicLibrary {
+    // `unplayed` (-FakeUnplayed, for the Discover screenshots) adds 24 songs with no plays.
+    static func make(shortSongs: Bool = false, quietEdges: Bool = false, unplayed: Bool = false) -> MusicLibrary {
         FakeTone.quietEdges = quietEdges
         var tracks: [Track] = []
         var number = 1000
@@ -55,6 +59,15 @@ enum FakeLibrary {
                     viewCount: (a * 5 + n * 3) % 9 == 0 ? nil : (a * 5 + n * 3) % 9 * 4,
                     userRating: (a + n) % 4 == 0 ? 10 : nil
                 ))
+            }
+        }
+        if unplayed {
+            for n in 0..<24 {
+                let artist = n < 12 ? albums[n % albums.count].artist : "Newcomer \(n % 6 + 1)"
+                tracks.append(Track(key: "\(unplayedPrefix)\(n)", title: "Fresh Find \(n + 1)", artist: artist,
+                                    album: "Unheard", albumKey: "album-unheard-\(artist)", number: n + 1,
+                                    durationMs: 180_000, part: "/library/parts/new-\(n)/file.flac",
+                                    container: "flac", codec: "flac", year: 2025, addedAt: 1_600_000_000 + n))
             }
         }
         let driveSongs = stride(from: 0, to: tracks.count, by: 4).map { tracks[$0] }

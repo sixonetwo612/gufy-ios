@@ -21,11 +21,13 @@ struct MixCache: Codable, Equatable {
     var builtAt: Int
     var mixes: [Mix]
     var radioAvailable: Bool?     // nil = not asked yet
+    var version: Int?             // which set of mixes it holds (nil = before Discover and Daily mix)
 }
 
 enum MixSchedule {
     static let day = 86_400
     static let retry = 3_600
+    static let version = 2
 
     // Rebuild when there is no cache, when it is a day old, or (when it came out empty,
     // e.g. the library was not loaded yet) when it is an hour old.
@@ -34,6 +36,14 @@ enum MixSchedule {
         let age = now - builtAt
         if age >= day { return true }
         return mixCount == 0 && age >= retry
+    }
+
+    // Also rebuild after an app update that added mixes, and after local midnight (Daily mix and Discover).
+    static func isOutdated(_ cache: MixCache, now: Int, calendar: Calendar) -> Bool {
+        func day(_ time: Int) -> Int {
+            CoverOfDay.day(Date(timeIntervalSince1970: TimeInterval(time)), calendar: calendar)
+        }
+        return cache.version != version || day(cache.builtAt) != day(now)
     }
 }
 
@@ -150,10 +160,19 @@ enum MixMath {
     }
 
     // All the mixes that have enough songs.
-    static func build(tracks: [Track], usage: [String: TrackUsage], likes: [String: Bool], now: Int) -> [Mix] {
+    static func build(tracks: [Track], usage: [String: TrackUsage], likes: [String: Bool], now: Int,
+                      calendar: Calendar = .current, suggest: SuggestLess = SuggestLess()) -> [Mix] {
+        let date = Date(timeIntervalSince1970: TimeInterval(now))
+        let weekStart = weekdayName(calendar.firstWeekday)
         let all: [(Mix, Int)] = [
             (Mix(id: "onrepeat", title: "On repeat", blurb: "What you played most this month",
                  trackKeys: onRepeat(tracks: tracks, usage: usage)), minimum),
+            (Mix(id: "daily", title: "Daily mix", blurb: "New every day.",
+                 trackKeys: dailyMix(tracks: tracks, usage: usage, likes: likes, date: date,
+                                     calendar: calendar, suggest: suggest)), freshMinimum),
+            (Mix(id: "discover", title: "Discover", blurb: "Songs you have never played. New every \(weekStart).",
+                 trackKeys: discover(tracks: tracks, usage: usage, likes: likes, date: date,
+                                     calendar: calendar, suggest: suggest)), freshMinimum),
             (Mix(id: "rediscover", title: "Rediscover", blurb: "Old favourites you have not played in a while",
                  trackKeys: rediscover(tracks: tracks, usage: usage, now: now)), minimum),
             (Mix(id: "deepcuts", title: "Deep cuts", blurb: "Quiet gems from your favourite artists",

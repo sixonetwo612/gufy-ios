@@ -25,7 +25,7 @@ enum CoverOfDay {
     }
 
     /// A hash that is the same on every launch (Swift's own is not).
-    private static func hash(_ text: String) -> UInt64 {
+    static func hash(_ text: String) -> UInt64 {
         var h: UInt64 = 0xcbf29ce484222325
         for byte in text.utf8 { h = (h ^ UInt64(byte)) &* 0x100000001b3 }
         // mix the bits well, so keys that differ by one letter land far apart
