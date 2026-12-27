@@ -5,11 +5,12 @@
 
 ## Autopilot 2026-12-27 (branch `autopilot/2026-12-27` = `gaps` + `skins`, so gaps and the moving-cover crash fix together)
 - Never merge this branch into `skins` or `main` without the owner's OK.
-- Full CI on gaps + crash fix: run 52088535152 (started 2026-12-27). When green: post its IPA on the `test-build` release (it replaces build 898, which lacks the crash fix).
+- Full CI on gaps + crash fix: run 52088535152 (started 2026-12-27; shard 3 and package got no free Mac: `gh run rerun 52088535152 --failed` once the run has ended). When green: post its IPA on the `test-build` release (it replaces build 898, which lacks the crash fix).
 - In progress, each on its own branch and worktree (`../gufy_ios-<name>`), to be merged here after its focused CI run is green and its diff is reviewed, then one full CI run:
   - `ap27-lookgaps`: Halo Home "Play <era>", Pocket Home "Shuffle songs", Contact strip taps 44 pt, Undo banner on Now Playing.
   - `ap27-suggestless`: "Suggest less / Never suggest" as on the desktop (`suggest.rs`).
   - `ap27-romanise`: romanised lyrics as on the desktop (`romanize.rs`).
+  - `ap27-leftovers`: restoring a backup reloads stem levels and pinned Home items at once; unfinished downloads restart when the library loads; AR shelf stops its per-frame callback and picks up late art.
 - Autopilot default: the last two come from the "desktop parity" list, taken before Tasks A and B because those wait on phone checks and neither needs the server.
 - Already done although listed as a gap: X-ray album titles (two lines, title gets the room first).
 
