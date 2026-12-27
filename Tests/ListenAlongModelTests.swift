@@ -7,7 +7,7 @@ actor ScriptedTogether: ListenAlongService {
     private(set) var looks = 0
     private(set) var reacted: [Reaction] = []
 
-    func script(_ list: [TogetherSeen?]) { answers = list }
+    func script(_ list: [TogetherSeen?]) { answers = list; looks = 0 }
 
     func togetherLook(code: String, since: Int) async throws -> TogetherSeen? {
         let at = min(looks, answers.count - 1)
@@ -130,6 +130,36 @@ final class ListenAlongModelTests: XCTestCase {
         await model.listenTick()
         XCTAssertEqual(model.role, .none)
         XCTAssertEqual(model.message, "Stopped listening along")
+    }
+
+    // The host plays at 0.8x, the listener's own setting is 1.25x: 0.8x while following, the setting is never written.
+    func testTheHostsSpeedIsUsedOnlyWhileFollowing() async {
+        let saved = UserDefaults.standard.object(forKey: PlaybackSpeed.key)
+        defer { UserDefaults.standard.set(saved, forKey: PlaybackSpeed.key) }
+        UserDefaults.standard.set(1.25, forKey: PlaybackSpeed.key)
+        let song = partySong(uniqueTrack())
+        let start = nowMs() - 20_000
+        for startsOwnSong in [false, true] {
+            await server.script((0..<3).map { k in
+                seenState(song: song, positionMs: k * 8_000, atMs: start + Int64(k) * 10_000, serverMs: nowMs())
+            })
+            _ = await model.join(code: "ABC234")
+            XCTAssertEqual(player.speed, 1.0)        // unknown yet
+            await model.listenTick()
+            await model.listenTick()
+            XCTAssertEqual(player.speed, 0.8)
+            XCTAssertEqual(PlaybackSpeed.chosen(), 1.25)
+            if startsOwnSong {
+                let other = tracks.first { $0.key != player.currentTrack?.key }!
+                player.play(tracks: [other], from: 0, shuffle: false)
+                try? await Task.sleep(nanoseconds: 200_000_000)
+                XCTAssertEqual(model.role, .none)
+            } else {
+                model.leave()
+            }
+            XCTAssertNil(player.followedSpeed)
+            XCTAssertEqual(player.speed, 1.25)
+        }
     }
 
     func testOwnSessionCannotBeJoined() async {
