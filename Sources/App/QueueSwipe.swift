@@ -53,6 +53,7 @@ private struct TrackMenu: ViewModifier {
             }
             .accessibilityIdentifier("addToPlaylist")
             TraitsMenuItems(track: track)
+            SuggestMenuItems(track: track)
             Button(action: { sharing = track }) {
                 Label("Share", systemImage: "square.and.arrow.up")
             }

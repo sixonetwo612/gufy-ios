@@ -171,6 +171,7 @@ struct CoverTouchLayer: View {
                 Label("Go to artist", systemImage: "music.mic")
             }
         }
+        SuggestMenuItems(track: track)
         Button(action: { open(.songInfo) }) {
             Label("Song info", systemImage: "info.circle")
         }

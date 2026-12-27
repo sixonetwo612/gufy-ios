@@ -237,6 +237,9 @@ struct SettingsView: View {
                         .accessibilityIdentifier("autoplayToggle")
                         .accessibilityHint("When the queue ends, keep going with songs that fit.")
                         .id("playback.autoplay")
+                    NavigationLink("Held back") { HeldBackView() }
+                        .accessibilityIdentifier("heldBackLink")
+                        .id("playback.heldBack")
                 } header: {
                     Text("Playback")
                 } footer: {

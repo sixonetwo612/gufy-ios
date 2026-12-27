@@ -15,6 +15,8 @@ final class UndoCenter: ObservableObject {
     @Published private(set) var current: Offer?
     // Set while the queue sheet is open: it shows the banner itself, so Now Playing must not.
     @Published var queueOpen = false
+    // The same for the More sheet.
+    @Published var moreOpen = false
     private var hideTask: Task<Void, Never>?
 
     func offer(_ message: String, undo: @escaping () -> Void) {
@@ -48,7 +50,7 @@ private struct UndoBannerModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .overlay(alignment: onNowPlaying ? .top : .bottom) {
-                if let offer = center.current, !(onNowPlaying && center.queueOpen) {
+                if let offer = center.current, !(onNowPlaying && (center.queueOpen || center.moreOpen)) {
                     HStack(spacing: 14) {
                         Text(offer.message)
                             .font(Velvet.Font.medium(14, relativeTo: .subheadline))

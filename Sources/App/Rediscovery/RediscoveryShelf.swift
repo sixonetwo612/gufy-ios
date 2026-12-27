@@ -8,6 +8,7 @@ struct RediscoveryShelf: View {
     @EnvironmentObject private var player: PlayerModel
     @AppStorage(Batch9Keys.rediscovery) private var enabled = Batch9Keys.rediscoveryDefault
     @AppStorage(Batch9Keys.rediscoveryPick) private var pickData = Data()
+    @ObservedObject private var suggest = SuggestLessStore.shared
 
     @State private var track: Track?
     @State private var pick: RediscoveryPick?
@@ -17,7 +18,7 @@ struct RediscoveryShelf: View {
     private static var isFake: Bool { ProcessInfo.processInfo.arguments.contains("-FakeRediscovery") }
 
     // Reruns the task when the library or the setting changes (and so after midnight, on the next Home visit).
-    private var stamp: String { "\(enabled)-\(model.index.tracks.count)" }
+    private var stamp: String { "\(enabled)-\(model.index.tracks.count)-\(suggest.version)-\(SuggestLess.day())" }
 
     var body: some View {
         VStack(spacing: 0) {   // not Group: an empty Group never runs its .task, so nothing would ever load
@@ -93,8 +94,16 @@ struct RediscoveryShelf: View {
 
     private func load() async {
         guard enabled else { return }
-        let tracks = model.index.tracks
-        guard !tracks.isEmpty else { return }
+        // Held-back songs are never the day's pick. Filtered off the main thread: the library is big.
+        let held = suggest.list
+        let all = model.index.tracks
+        let tracks = await Task.detached(priority: .userInitiated) { held.allowed(all, day: SuggestLess.day()) }.value
+        if Task.isCancelled { return }
+        guard !tracks.isEmpty else {
+            pick = nil
+            track = nil
+            return
+        }
         let byKey = Dictionary(tracks.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
         let calendar = Calendar.current
         let now = Int(Date().timeIntervalSince1970)

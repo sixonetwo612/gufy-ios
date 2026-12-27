@@ -158,6 +158,7 @@ struct GufyApp: App {
             LookStore.shared.reloadFromDefaults()
             stems?.reloadFromDefaults()
             PinnedModel.shared.reloadFromDefaults()
+            SuggestLessStore.shared.reloadFromDefaults()
         }
         _settingsBackup = StateObject(wrappedValue: backup)
         // The party queue (Batch 5b): the real Gufy server, or a made-up party in memory with -FakeParty.

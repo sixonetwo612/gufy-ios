@@ -4,13 +4,21 @@ import Foundation
 // in the app's process. Starts a mix of library songs whose Mood matches `moodRaw` (a Mood raw value).
 @MainActor
 enum MoodMixStarter {
+    private static var latest = 0   // the newest tap wins
+
     static func start(moodRaw: String) async throws {
         guard let app = AppServices.app, app.phase == .ready, let player = AppServices.player else {
             throw GufyIntentError.notSignedIn
         }
         guard let mood = MoodMix.mood(fromRaw: moodRaw) else { throw GufyIntentError.notFound }
         // The mood of every song that has traits; songs without traits are skipped.
-        let tracks = app.index.tracks
+        // Held-back songs are left out; filtered off the main thread because the library is big.
+        latest += 1
+        let request = latest
+        let held = SuggestLessStore.shared.list
+        let all = app.index.tracks
+        let tracks = await Task.detached(priority: .userInitiated) { held.allowed(all, day: SuggestLess.day()) }.value
+        guard request == latest else { return }
         var moods: [(key: String, mood: Mood)] = []
         for track in tracks {
             if let traits = TraitsStore.shared.traits(for: track) {

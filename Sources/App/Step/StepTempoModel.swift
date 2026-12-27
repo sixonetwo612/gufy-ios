@@ -24,6 +24,8 @@ final class StepTempoModel: ObservableObject {
     private var songWatch: AnyCancellable?
     private var skipNextChange = false
     private var startedAt = Date()
+    private var run = 0                        // goes up on Stop, so a pick still being made is dropped
+    private var picking = false                // the first pick is being made
 
     // Called by the card each time it appears, so the model can reach the player and the library.
     func attach(player: PlayerModel, automix: AutoMixModel, tracks: @escaping () -> [Track]) {
@@ -64,6 +66,8 @@ final class StepTempoModel: ObservableObject {
         readings = []
         pickedFor = nil
         noSongsFit = false
+        run += 1
+        picking = false
         state = .off
     }
 
@@ -92,8 +96,12 @@ final class StepTempoModel: ObservableObject {
         UserDefaults.standard.object(forKey: Batch9Keys.stepHalfTime) as? Bool ?? Batch9Keys.stepHalfTimeDefault
     }
 
-    private func candidates() -> [(track: Track, bpm: Double?)] {
-        libraryTracks().map { track in
+    // Held-back songs are left out; filtered off the main thread because the library is big.
+    private func candidates() async -> [(track: Track, bpm: Double?)] {
+        let held = SuggestLessStore.shared.list
+        let all = libraryTracks()
+        let open = await Task.detached(priority: .userInitiated) { held.allowed(all, day: SuggestLess.day()) }.value
+        return open.map { track in
             (track: track, bpm: TraitsStore.shared.traits(for: track)?.bpm)
         }
     }
@@ -101,8 +109,17 @@ final class StepTempoModel: ObservableObject {
     // The step rate is steady: play songs that fit it (the first time) and start watching song changes.
     private func reachedRunning(spm: Double) {
         state = .running(spm: Int(spm.rounded()))
-        guard pickedFor == nil, let player = player else { return }
-        let songs = StepTempo.pick(candidates(), spm: spm, halfTime: halfTime(), avoid: [], count: 25)
+        guard pickedFor == nil, !picking, player != nil else { return }
+        picking = true
+        Task { await pickFirst(spm: spm) }
+    }
+
+    private func pickFirst(spm: Double) async {
+        let mine = run
+        let pool = await candidates()
+        guard mine == run, let player = player else { return }   // stopped meanwhile
+        picking = false
+        let songs = StepTempo.pick(pool, spm: spm, halfTime: halfTime(), avoid: [], count: 25)
         if songs.isEmpty {
             noSongsFit = true
             return
@@ -144,11 +161,19 @@ final class StepTempoModel: ObservableObject {
         let fromQuery = steps.flatMap { StepTempo.stepsPerMinute(cadence: $0 / 60) }
         guard let spm = fromQuery ?? StepTempo.smoothed(readings) else { return }
         state = .running(spm: Int(spm.rounded()))
-        guard let old = pickedFor, StepTempo.shouldRepick(old: old, new: spm), let player = player else { return }
+        guard let old = pickedFor, StepTempo.shouldRepick(old: old, new: spm) else { return }
+        Task { await repick(spm: spm, old: old) }
+    }
+
+    private func repick(spm: Double, old: Double) async {
+        let mine = run
+        let pool = await candidates()
+        // Stopped, or picked again, meanwhile: leave the queue alone.
+        guard mine == run, pickedFor == old, let player = player else { return }
         // Keep the song playing; keys of songs already played are not picked again.
         let queue = player.queue
         let played = Set(queue.items.prefix(queue.index + 1).map { $0.track.key })
-        let songs = StepTempo.pick(candidates(), spm: spm, halfTime: halfTime(), avoid: played, count: 25)
+        let songs = StepTempo.pick(pool, spm: spm, halfTime: halfTime(), avoid: played, count: 25)
         guard !songs.isEmpty else { return }
         let upcoming = queue.upcoming.count
         if upcoming > 0 { player.removeUpcoming(atOffsets: IndexSet(0..<upcoming)) }

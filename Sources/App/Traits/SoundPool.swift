@@ -9,6 +9,13 @@ struct SoundPoolData: Sendable {
 
     static let empty = SoundPoolData(candidates: [], spread: TraitSpread(), tracks: [:])
 
+    // The songs that may be suggested: held-back ones are left out (Core/SuggestLess.swift).
+    func allowedCandidates(_ list: SuggestLess, day: Int = SuggestLess.day()) -> [SetCandidate] {
+        guard !list.entries.isEmpty else { return candidates }
+        let kept = Set(list.allowed(Array(tracks.values), day: day).map { $0.key })
+        return candidates.filter { kept.contains($0.id) }
+    }
+
     // Library songs in the order the ids give (ids that are not in the library are skipped).
     func songs(_ ids: [String]) -> [Track] {
         return ids.compactMap { tracks[$0] }

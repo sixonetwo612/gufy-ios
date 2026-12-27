@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import SwiftUI
 import UIKit
@@ -29,6 +30,7 @@ final class MixesModel: ObservableObject {
     private var loaded = false
     private var working = false
     private var askedAgain = false
+    private var heldWatch: AnyCancellable?
 
     init(app: AppModel, listening: ListeningModel, folder: URL? = nil, writer: RecapWriter? = nil) {
         self.app = app
@@ -42,6 +44,8 @@ final class MixesModel: ObservableObject {
             self.folder = folder ?? LibraryCache.defaultFolder()
             self.writer = writer ?? RecapWriters.make()
         }
+        // A song held back or put back changes what the mixes show.
+        heldWatch = SuggestLessStore.shared.$version.dropFirst().sink { [weak self] _ in self?.objectWillChange.send() }
     }
 
     // The name to show: the AI's fun name when there is one.
@@ -49,8 +53,13 @@ final class MixesModel: ObservableObject {
         recap?.mixNames[mix.id] ?? mix.title
     }
 
+    // Without the songs held back from suggestions today. Liked songs is the listener's own list: all of it.
     func tracks(of mix: Mix) -> [Track] {
-        app.index.tracks(keys: mix.trackKeys)
+        let index = app.index
+        if mix.id == "liked" { return index.tracks(keys: mix.trackKeys) }
+        return SuggestLessStore.shared.allowed(mix: mix.id, keys: mix.trackKeys, songsID: index.songsID) {
+            index.tracks(keys: mix.trackKeys)
+        }
     }
 
     // Tells the widgets which mix is first (only does anything when it really changed).
@@ -209,7 +218,8 @@ extension MixesModel {
     func startRadio(from seed: Track, player: PlayerModel) async {
         guard let server = app.server else { return }
         let found = (try? await app.radio.nearest(server: server, trackKey: seed.key, limit: 60)) ?? []
-        let similar = app.index.tracks(keys: found.map { $0.key }).filter { $0.key != seed.key }
+        let near = app.index.tracks(keys: found.map { $0.key }).filter { $0.key != seed.key }
+        let similar = SuggestLessStore.shared.allowed(near)
         guard !similar.isEmpty else { return }
         player.play(tracks: [seed] + similar, from: 0, shuffle: false)
     }
