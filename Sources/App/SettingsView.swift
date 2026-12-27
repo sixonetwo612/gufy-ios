@@ -364,7 +364,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Artists and trackers")
                 } footer: {
-                    Text("Trackers are public Google Sheets that list an artist's songs by era, with leaks and news. Fire marks the server's most played songs of the last 30 days. Fan counts and Fans also like come from Deezer.")
+                    Text("Trackers are public Google Sheets that list an artist's songs by era, with leaks and news. Fire marks the server's most played songs of the last 30 days. Fan counts and Fans also like come from Deezer. Music videos on artist pages come from Apple; turning both of those off stops them too.")
                         .footerText()
                 }
 

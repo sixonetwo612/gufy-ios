@@ -1119,6 +1119,7 @@ struct ArtistView: View {
                 }
 
                 ArtistExtrasSection(artist: artist)   // Batch 9a: fan count and "Fans also like"
+                ArtistVideosSection(artist: artist)
             }
             .padding(.vertical, 8)
             .padding(.bottom, 24)
