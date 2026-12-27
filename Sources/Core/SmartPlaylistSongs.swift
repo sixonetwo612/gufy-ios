@@ -25,7 +25,7 @@ extension SmartPlaylist {
         case .mostPlayed: return Self.ordered(found) { -Self.plays($0, facts) }
         case .leastPlayed: return Self.ordered(found) { Self.plays($0, facts) }
         case .recentlyPlayed:
-            return Self.ordered(found) { facts.lastPlayed[$0.key].map { -$0.timeIntervalSince1970 } ?? .infinity }
+            return Self.ordered(found) { Self.lastPlayed($0, facts).map { -$0.timeIntervalSince1970 } ?? .infinity }
         case .tempo: return Self.ordered(found) { facts.traits[$0.key]?.bpm ?? .infinity }
         case .shuffleDaily:
             // The same all day, another order tomorrow (Swift's own hashing changes at every launch).
@@ -45,6 +45,14 @@ extension SmartPlaylist {
     // Plex's count or ours, whichever is higher. A song never played has 0.
     static func plays(_ track: Track, _ facts: SmartFacts) -> Int {
         max(track.viewCount ?? 0, facts.plays[track.key] ?? 0)
+    }
+
+    // The later of Plex's date (plays in any Plex app) and ours. nil when neither knows a play.
+    static func lastPlayed(_ track: Track, _ facts: SmartFacts) -> Date? {
+        let ours = facts.lastPlayed[track.key]
+        guard let seconds = track.lastViewedAt, seconds > 0 else { return ours }
+        let plex = Date(timeIntervalSince1970: Double(seconds))
+        return ours.map { max($0, plex) } ?? plex
     }
 
     private static func hash(_ text: String, from start: UInt64 = 0xcbf2_9ce4_8422_2325) -> UInt64 {
@@ -110,10 +118,10 @@ private extension SmartRule {
             return { $0.addedAt > 0 && Double($0.addedAt) >= cutoff }
         case .playedWithin(let days):
             let cutoff = daysAgo(days)
-            return { track in facts.lastPlayed[track.key].map { $0 >= cutoff } ?? false }
+            return { track in SmartPlaylist.lastPlayed(track, facts).map { $0 >= cutoff } ?? false }
         case .notPlayedWithin(let days):
             let cutoff = daysAgo(days)
-            return { track in facts.lastPlayed[track.key].map { $0 < cutoff } ?? true }
+            return { track in SmartPlaylist.lastPlayed(track, facts).map { $0 < cutoff } ?? true }
         case .liked(let wanted):
             return { track in
                 // A heart just tapped or removed wins over what the library said.
