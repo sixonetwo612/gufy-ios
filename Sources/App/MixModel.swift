@@ -35,8 +35,6 @@ final class MixesModel: ObservableObject {
     init(app: AppModel, listening: ListeningModel, folder: URL? = nil, writer: RecapWriter? = nil) {
         self.app = app
         self.listening = listening
-        // A song held back or put back changes what the mixes show.
-        heldWatch = SuggestLessStore.shared.$version.dropFirst().sink { [weak self] _ in self?.objectWillChange.send() }
         if app.isFake {
             let fake = FileManager.default.temporaryDirectory.appendingPathComponent("gufy-fake-mixes", isDirectory: true)
             try? FileManager.default.removeItem(at: fake)
@@ -46,6 +44,8 @@ final class MixesModel: ObservableObject {
             self.folder = folder ?? LibraryCache.defaultFolder()
             self.writer = writer ?? RecapWriters.make()
         }
+        // A song held back or put back changes what the mixes show.
+        heldWatch = SuggestLessStore.shared.$version.dropFirst().sink { [weak self] _ in self?.objectWillChange.send() }
     }
 
     // The name to show: the AI's fun name when there is one.
