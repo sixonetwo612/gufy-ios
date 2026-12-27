@@ -252,4 +252,64 @@ final class ListenAlongDecideTests: XCTestCase {
         XCTAssertEqual(out.actions, [])
         XCTAssertTrue(out.state.firstSeekPending)
     }
+
+    // One answer after another, as the model does it.
+    private func step(_ state: inout ListenState, _ seen: TogetherSeen, matched: Track? = nil,
+                      _ phone: PhoneNow) -> [ListenAction] {
+        let out = ListenAlongModel.decide(seen: seen, state: state, matched: matched, phone: phone, offsetMs: offset)
+        state = out.state
+        return out.actions
+    }
+
+    func testTheListenersOwnPauseIsKeptUntilTheyPressPlay() {
+        var state = settled()
+        XCTAssertEqual(step(&state, seen(song: song), phone()), [])
+        XCTAssertEqual(step(&state, seen(song: song), phone(playing: false)), [.say("Paused. Press play to catch up with ana")])
+        // The host pausing and playing again, or stopping, does not start the music.
+        XCTAssertEqual(step(&state, seen(song: song), phone(playing: false)), [])
+        XCTAssertEqual(step(&state, seen(playing: false, song: song), phone(playing: false)), [])
+        XCTAssertEqual(step(&state, seen(song: nil), phone(playing: false)), [])
+        XCTAssertEqual(step(&state, seen(song: song), phone(playing: false)), [])
+        // Play: jump to where the host is now.
+        let actions = step(&state, seen(song: song), phone(elapsed: 12))
+        XCTAssertEqual(actions.count, 2)
+        XCTAssertEqual(actions.first, .say(nil))
+        if case .seek(let to)? = actions.last { XCTAssertEqual(to, 30.65, accuracy: 1e-6) } else { XCTFail("no seek") }
+        XCTAssertFalse(state.held)
+        XCTAssertEqual(step(&state, seen(song: song), phone()), [])
+    }
+
+    func testPlayAfterAPauseGoesToTheHostsNewSong() {
+        let other = Track(key: "k2", title: "Other", artist: "Band", album: "LP", durationMs: 180_000)
+        let otherSong = PartySong(title: "Other", artist: "Band", album: "LP", durationMs: 180_000)
+        var state = settled()
+        _ = step(&state, seen(song: song), phone())
+        _ = step(&state, seen(song: song), phone(playing: false))
+        XCTAssertEqual(step(&state, seen(song: otherSong), matched: other, phone(playing: false)), [])
+        XCTAssertEqual(step(&state, seen(song: otherSong), matched: other, phone()), [.say(nil), .say(nil), .play(other)])
+        XCTAssertEqual(state.track, other)
+        // The new song still loading is not taken for a pause.
+        XCTAssertEqual(step(&state, seen(song: otherSong), phone(playing: false, elapsed: 0, starting: true)), [])
+        XCTAssertFalse(state.held)
+    }
+
+    func testAPauseFromTheHostIsNotTheListenersOwn() {
+        var state = settled()
+        _ = step(&state, seen(song: song), phone(elapsed: 30))
+        XCTAssertEqual(step(&state, seen(playing: false, song: song), phone(elapsed: 30)), [.pause])
+        XCTAssertEqual(step(&state, seen(playing: false, song: song), phone(playing: false, elapsed: 30)), [])
+        XCTAssertEqual(step(&state, seen(song: song), phone(playing: false)), [.resume])
+        XCTAssertFalse(state.held)
+    }
+
+    func testOurCopyRunningOutFirstIsNotAPause() {
+        var state = settled()
+        _ = step(&state, seen(song: song), phone(elapsed: 197))
+        // Whether the player then says the end or 0.
+        for elapsed in [200.0, 0] {
+            var after = state
+            _ = step(&after, seen(song: song), phone(playing: false, elapsed: elapsed))
+            XCTAssertFalse(after.held)
+        }
+    }
 }

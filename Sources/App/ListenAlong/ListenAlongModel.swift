@@ -5,7 +5,7 @@ import Combine
 // Host: startSharing() makes a together session (or reuses the party's when PartyModel is hosting; the party then keeps
 //   sending updates) and sends the song, position and play state on every change and every 10 s while playing.
 // Listener: join(code:) polls GET ?since= every 2 s while listening (also in the background, as audio plays), plays the
-//   host's song from its own library (ImportMatch), copies play/pause, seeks when ListenAlongMath.needsSeek says so.
+//   host's song from its own library (ImportMatch), copies play/pause (but the listener's own pause is kept until they press play), seeks when ListenAlongMath.needsSeek says so.
 //   Song not in the library: "Not in your library", paused until the host's next song.
 // Both: react(_:) sends a reaction; others' fresh reactions are queued for ReactionOverlay, delayed to the beat.
 //
@@ -28,6 +28,9 @@ struct ListenState: Equatable {
     var missing = false
     var firstSeekPending = false
     var lastSeekMs: Int64?             // phone ms of the last seek we did
+    var playedWithHost = false         // at the last answer both the host and this phone were playing
+    var lastElapsed: Double = 0        // where this phone was then
+    var held = false                   // the listener paused: nothing is copied until they press play
 }
 
 /// What this phone's player is doing right now.
@@ -410,12 +413,34 @@ final class ListenAlongModel: ObservableObject {
         return answers.first ?? nil
     }
 
+    // Both played the same song at the last answer, the host still does, and this phone stopped: the listener
+    // paused (or took the headphones out). Not so when our copy of the song just ran out before the host's.
+    nonisolated private static func pausedByListener(seen: TogetherSeen, state: ListenState, phone: PhoneNow) -> Bool {
+        guard state.playedWithHost, !phone.playing, seen.playing, seen.song == state.song else { return false }
+        guard let length = state.track?.durationMs else { return true }
+        return max(phone.elapsed, state.lastElapsed) < Double(length) / 1000 - 5
+    }
+
     // The listener's decision for one answer, as a pure function (tested without a player).
     // `matched` is the library match for seen.song; the caller only looks it up when the song differs from state.song.
     nonisolated static func decide(seen: TogetherSeen, state: ListenState, matched: Track?, phone: PhoneNow,
                        offsetMs: Int64) -> (actions: [ListenAction], state: ListenState) {
-        var next = state
+        var state = state
         var actions: [ListenAction] = []
+        if state.held {
+            guard phone.playing else { return ([], state) }
+            // Play pressed: catch up with the host, whatever plays there by now.
+            state.held = false
+            state.playedWithHost = false
+            state.firstSeekPending = true
+            actions.append(.say(nil))
+        } else if pausedByListener(seen: seen, state: state, phone: phone) {
+            state.held = true
+            return ([.say("Paused. Press play to catch up with \(seen.hostName)")], state)
+        }
+        var next = state
+        next.playedWithHost = seen.playing && phone.playing
+        next.lastElapsed = phone.elapsed
         guard let wanted = seen.song else {
             next = ListenState()
             if phone.playing { actions.append(.pause) }
@@ -425,6 +450,7 @@ final class ListenAlongModel: ObservableObject {
         if wanted != state.song {
             next.song = wanted
             next.lastSeekMs = nil
+            next.playedWithHost = false
             if let matched {
                 next.track = matched
                 next.missing = false
