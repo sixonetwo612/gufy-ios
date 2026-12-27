@@ -1,4 +1,5 @@
 import ARKit
+import Combine
 import RealityKit
 import UIKit
 
@@ -10,19 +11,39 @@ final class ShelfScene: NSObject, ARSessionDelegate {
     let arView: ARView
     let useAR: Bool
 
-    // One album on the shelf: its parent entity and its resting slot.
-    private struct Item {
-        let album: Album
+    // One album on the shelf: its entities and which pictures it shows.
+    private final class Item {
+        var album: Album
         let slot: ShelfSlot
         let entity: Entity
+        let cover: ModelEntity
+        let title: Entity
+        var pendant: Entity?
+        var logo: Entity?
+        var shown: [ShelfArt.Piece: String] = [:]
+        var loading: [ShelfArt.Piece: String] = [:]
+        var tasks: [ShelfArt.Piece: Task<Void, Never>] = [:]
+
+        init(album: Album, slot: ShelfSlot, entity: Entity, cover: ModelEntity, title: Entity) {
+            self.album = album
+            self.slot = slot
+            self.entity = entity
+            self.cover = cover
+            self.title = title
+        }
     }
 
     private let spec = ShelfSpec()
     private var items: [String: Item] = [:]
     // Holds every album; the anchor places it in the room.
     private let shelfRoot = Entity()
-    private var placed = false
-    private var tasks: [Task<Void, Never>] = []
+    private var placement = ShelfPlacement()
+    private var server: PlexServer?
+    private let loadCovers: Bool
+    // Hears when the owner's art arrives after the shelf is up.
+    private var artWatch: AnyCancellable?
+    // Takes over from this class once the shelf is placed (the session only holds it weakly).
+    private lazy var trackingWatcher = ShelfTrackingWatcher(scene: self)
 
     private let onTracking: (Bool) -> Void
     private let onPick: (Album) -> Void
@@ -30,11 +51,19 @@ final class ShelfScene: NSObject, ARSessionDelegate {
     init(useAR: Bool, albums: [Album], server: PlexServer?, loadCovers: Bool,
          onTracking: @escaping (Bool) -> Void, onPick: @escaping (Album) -> Void) {
         self.useAR = useAR
+        self.server = server
+        self.loadCovers = loadCovers
         self.onTracking = onTracking
         self.onPick = onPick
         arView = ARView(frame: .zero, cameraMode: useAR ? .ar : .nonAR, automaticallyConfigureSession: false)
         super.init()
-        buildShelf(albums: albums, server: server, loadCovers: loadCovers)
+        buildShelf(albums: albums)
+        // Delivered a moment later, so the store already holds the new list when we read it.
+        artWatch = ArtStore.shared.$manifest
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated { self?.loadMissingPictures() }
+            }
 
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
         arView.addGestureRecognizer(tap)
@@ -54,21 +83,36 @@ final class ShelfScene: NSObject, ARSessionDelegate {
             let shelfAnchor = AnchorEntity(world: SIMD3<Float>.zero)
             shelfAnchor.addChild(shelfRoot)
             arView.scene.addAnchor(shelfAnchor)
-            placed = true
             let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
             arView.addGestureRecognizer(pan)
         }
     }
 
     func stop() {
-        tasks.forEach { $0.cancel() }
-        tasks = []
-        if useAR { arView.session.pause() }
+        artWatch = nil
+        for item in items.values {
+            item.tasks.values.forEach { $0.cancel() }
+            item.tasks = [:]
+        }
+        if useAR {
+            arView.session.delegate = nil
+            arView.session.pause()
+        }
+    }
+
+    // The library or server changed while the shelf is open: fetch what is new or still missing.
+    // Albums stay where they are.
+    func update(albums: [Album], server: PlexServer?) {
+        self.server = server
+        for album in albums {
+            items[album.id]?.album = album
+        }
+        loadMissingPictures()
     }
 
     // MARK: building the shelf
 
-    private func buildShelf(albums: [Album], server: PlexServer?, loadCovers: Bool) {
+    private func buildShelf(albums: [Album]) {
         let slots = ShelfLayout.slots(count: albums.count, spec: spec)
         for slot in slots {
             let album = albums[slot.index]
@@ -89,11 +133,9 @@ final class ShelfScene: NSObject, ARSessionDelegate {
             parent.addChild(title)
 
             shelfRoot.addChild(parent)
-            items[album.id] = Item(album: album, slot: slot, entity: parent)
-
-            loadPictures(album: album, cover: cover, title: title, parent: parent,
-                         server: server, loadCovers: loadCovers)
+            items[album.id] = Item(album: album, slot: slot, entity: parent, cover: cover, title: title)
         }
+        loadMissingPictures()
     }
 
     private static func placeholderColor(_ title: String) -> UIColor {
@@ -118,43 +160,71 @@ final class ShelfScene: NSObject, ARSessionDelegate {
 
     // MARK: pictures
 
-    private func loadPictures(album: Album, cover: ModelEntity, title: Entity, parent: Entity,
-                              server: PlexServer?, loadCovers: Bool) {
-        let side = spec.itemWidth
-        let task = Task { @MainActor in
-            // Cover.
-            if loadCovers, let thumb = album.thumb, let server = server,
-               let image = await CoverStore.shared.image(thumb: thumb, side: 512, server: server),
-               !Task.isCancelled, let material = Self.material(for: image, transparent: false) {
-                cover.model?.materials = [material]
-            }
-            // The owner's art: pendant above, logo instead of the title text.
-            let store = ArtStore.shared
-            guard let entry = store.album(album: album.title, artist: album.artist) else { return }
-            if let asset = entry.pendant,
-               let image = await Self.artImage(asset, store: store), !Task.isCancelled,
-               let material = Self.material(for: image, transparent: true) {
-                let pendant = ModelEntity(mesh: .generatePlane(width: 0.09, height: 0.09), materials: [material])
-                pendant.position.y = side / 2 + 0.06
-                parent.addChild(pendant)
-                pendant.generateCollisionShapes(recursive: false)
-            }
-            if let asset = ArtLogoView.asset(entry.logo, videoAllowed: false),
-               let image = await Self.artImage(asset, store: store), !Task.isCancelled,
-               let material = Self.material(for: image, transparent: true) {
-                // Fit inside 0.22 x 0.07 keeping the picture's shape.
-                let aspect = Float(max(image.size.width, 1) / max(image.size.height, 1))
-                var w: Float = 0.22
-                var h = w / aspect
-                if h > 0.07 { h = 0.07; w = h * aspect }
-                let logo = ModelEntity(mesh: .generatePlane(width: w, height: h), materials: [material])
-                logo.position.y = -side / 2 - 0.05
-                title.removeFromParent()
-                parent.addChild(logo)
-                logo.generateCollisionShapes(recursive: false)
+    // Starts a fetch for every picture that is wanted and not shown yet. Safe to call again and again.
+    private func loadMissingPictures() {
+        for (id, item) in items {
+            let entry = ArtStore.shared.album(album: item.album.title, artist: item.album.artist)
+            let pendant = entry?.pendant
+            let logo = ArtLogoView.asset(entry?.logo, videoAllowed: false)
+            var wanted: [ShelfArt.Piece: String] = [:]
+            if loadCovers, server != nil { wanted[.cover] = item.album.thumb }
+            wanted[.pendant] = pendant?.sha256
+            wanted[.logo] = logo?.sha256
+
+            for piece in ShelfArt.toLoad(wanted: wanted, shown: item.shown, loading: item.loading) {
+                guard let name = wanted[piece] else { continue }
+                item.tasks[piece]?.cancel()
+                item.loading[piece] = name
+                let asset = piece == .pendant ? pendant : logo
+                item.tasks[piece] = Task { @MainActor [weak self] in
+                    await self?.load(piece, name: name, asset: asset, albumID: id)
+                }
             }
         }
-        tasks.append(task)
+    }
+
+    // Fetches one picture and puts it on its album. A failed fetch is tried again at the next change.
+    private func load(_ piece: ShelfArt.Piece, name: String, asset: ArtAsset?, albumID: String) async {
+        var image: UIImage?
+        if piece == .cover {
+            if let server = server { image = await CoverStore.shared.image(thumb: name, side: 512, server: server) }
+        } else if let asset = asset {
+            image = await Self.artImage(asset, store: ArtStore.shared)
+        }
+        guard !Task.isCancelled, let item = items[albumID], item.loading[piece] == name else { return }
+        item.loading[piece] = nil
+        guard let picture = image,
+              let material = Self.material(for: picture, transparent: piece != .cover) else { return }
+        item.shown[piece] = name
+        show(picture, material: material, as: piece, on: item)
+    }
+
+    private func show(_ image: UIImage, material: UnlitMaterial, as piece: ShelfArt.Piece, on item: Item) {
+        let side = spec.itemWidth
+        switch piece {
+        case .cover:
+            item.cover.model?.materials = [material]
+        case .pendant:
+            let pendant = ModelEntity(mesh: .generatePlane(width: 0.09, height: 0.09), materials: [material])
+            pendant.position.y = side / 2 + 0.06
+            item.pendant?.removeFromParent()
+            item.pendant = pendant
+            item.entity.addChild(pendant)
+            pendant.generateCollisionShapes(recursive: false)
+        case .logo:
+            // Fit inside 0.22 x 0.07 keeping the picture's shape.
+            let aspect = Float(max(image.size.width, 1) / max(image.size.height, 1))
+            var w: Float = 0.22
+            var h = w / aspect
+            if h > 0.07 { h = 0.07; w = h * aspect }
+            let logo = ModelEntity(mesh: .generatePlane(width: w, height: h), materials: [material])
+            logo.position.y = -side / 2 - 0.05
+            item.title.removeFromParent()
+            item.logo?.removeFromParent()
+            item.logo = logo
+            item.entity.addChild(logo)
+            logo.generateCollisionShapes(recursive: false)
+        }
     }
 
     // A still picture of one art asset (the poster for moving ones), decoded off the main thread.
@@ -219,8 +289,9 @@ final class ShelfScene: NSObject, ARSessionDelegate {
 
     // Puts the shelf where the phone points, turned about the up axis only (stays level).
     private func place(at camera: simd_float4x4) {
-        guard useAR, !placed else { return }
-        placed = true
+        guard useAR, placement.frameArrived() else { return }
+        // Placed: swap to a listener with no per-frame callback, so ARKit stops sending frames.
+        if !placement.wantsFrames { arView.session.delegate = trackingWatcher }
         let back = camera.columns.2        // the camera looks along its own -z, so this points behind it
         let yaw = atan2(back.x, back.z)
         let position = SIMD3<Float>(camera.columns.3.x, camera.columns.3.y, camera.columns.3.z)
@@ -229,5 +300,18 @@ final class ShelfScene: NSObject, ARSessionDelegate {
         let anchor = AnchorEntity(world: matrix)
         anchor.addChild(shelfRoot)
         arView.scene.addAnchor(anchor)
+    }
+}
+
+// Only passes on tracking changes. It has no frame callback on purpose.
+private final class ShelfTrackingWatcher: NSObject, ARSessionDelegate {
+    private weak var scene: ShelfScene?
+
+    init(scene: ShelfScene) {
+        self.scene = scene
+    }
+
+    func session(_ session: ARSession, cameraDidChangeTrackingState camera: ARCamera) {
+        scene?.session(session, cameraDidChangeTrackingState: camera)
     }
 }

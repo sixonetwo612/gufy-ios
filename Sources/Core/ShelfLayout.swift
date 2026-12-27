@@ -87,3 +87,34 @@ enum ShelfLayout {
         return id.isEmpty ? nil : id
     }
 }
+
+// Whether the shelf still has to be put down in the room. While it does, the AR view listens to every camera
+// frame; once placed it stops.
+struct ShelfPlacement: Equatable {
+    private(set) var placed = false
+
+    var wantsFrames: Bool { !placed }
+
+    // A camera frame came in. True only for the first one: put the shelf down now.
+    mutating func frameArrived() -> Bool {
+        guard !placed else { return false }
+        placed = true
+        return true
+    }
+}
+
+// Which pictures of one album on the shelf have to be fetched.
+enum ShelfArt {
+    enum Piece: CaseIterable {
+        case cover, pendant, logo
+    }
+
+    // Each dictionary holds a picture's name (cover address or art file hash) per piece. A piece is fetched
+    // when there is one to show that is neither on the shelf nor already being fetched.
+    static func toLoad(wanted: [Piece: String], shown: [Piece: String], loading: [Piece: String]) -> [Piece] {
+        return Piece.allCases.filter { piece in
+            guard let name = wanted[piece] else { return false }
+            return shown[piece] != name && loading[piece] != name
+        }
+    }
+}

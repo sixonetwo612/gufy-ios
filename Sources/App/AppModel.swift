@@ -62,6 +62,8 @@ final class AppModel: ObservableObject {
     var plexSync: PlexSyncing { client }
     // Set by the listening model: called once when the network comes back.
     var onOnline: (() -> Void)?
+    // Set by the downloads: called once each time a freshly loaded library is on screen.
+    var onLibraryLoaded: (() -> Void)?
     // Wi-Fi or mobile data; the player and the server-address check both read it.
     let network = NetworkWatcher()
     private var repickTask: Task<Void, Never>?
@@ -468,6 +470,7 @@ final class AppModel: ObservableObject {
             // Demo mode never puts its made-up music into Spotlight.
             if !isFake { LibraryChangeHook.libraryChanged(index) }
             saver.save(index.library)
+            onLibraryLoaded?()
         }
     }
 

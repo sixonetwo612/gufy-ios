@@ -11,8 +11,8 @@ import AVFoundation
 // After an album's songs are done, its moving covers (square and tall) are kept too (see DownloadMotionPlan), one fetch
 // at a time, under the same network rule as the songs. The stem mixer's masks are kept the same way (see
 // DownloadMaskPlan) when signed in to the Gufy server and "Keep stem mixer data" is on.
-// Battery: no timers and no polling. It only moves on when a song ends, the network changes, a setting changes or
-// the app comes to the front. Logs only counts, bytes and error codes.
+// Battery: no timers and no polling. It only moves on when a song ends, the network changes, a setting changes, the
+// library finishes loading or the app comes to the front. Logs only counts, bytes and error codes.
 extension Notification.Name {
     // Posted when a song is liked or unliked or a play is recorded: the auto downloads may need to change.
     static let gufyAutoKeepInputsChanged = Notification.Name("gufy.autoKeepInputsChanged")
@@ -30,6 +30,8 @@ final class DownloadsModel: ObservableObject {
     @Published private(set) var offline = false
     // True while the phone has no network.
     @Published private(set) var noNetwork = false
+    // How many song fetches were started in this app run (the tests check nothing starts twice).
+    private(set) var songsStarted = 0
 
     let store: DownloadStore
     // The Gufy server, set by the app (nil in tests and the demo): masks are only kept when these are there.
@@ -69,6 +71,7 @@ final class DownloadsModel: ObservableObject {
             Task { @MainActor in self?.scheduleAutoKeep() }
         }
         app.network.addListener { [weak self] in self?.networkChanged() }
+        app.onLibraryLoaded = { [weak self] in self?.libraryLoaded() }
         if app.isFake {
             reattached = true
             kick()
@@ -157,6 +160,14 @@ final class DownloadsModel: ObservableObject {
     // The app came to the front: a good moment to continue (the library may have loaded since launch).
     func appBecameActive() {
         motionTried.removeAll()
+        recomputePause()
+        kick()
+        scheduleAutoKeep()
+    }
+
+    // The library finished loading: songs that could not be looked up before can be fetched now.
+    // kick() does nothing while a song is already being fetched, and obeys the pause rules.
+    private func libraryLoaded() {
         recomputePause()
         kick()
         scheduleAutoKeep()
@@ -323,6 +334,7 @@ final class DownloadsModel: ObservableObject {
         task.taskDescription = DownloadTaskInfo(trackKey: key, variantTag: variantTag,
                                                 fileExtension: source.fileExtension).encoded()
         runningKey = key
+        songsStarted += 1
         task.resume()
         Log.shared.write("downloads song started variant=\(variantTag)")
     }
@@ -330,6 +342,7 @@ final class DownloadsModel: ObservableObject {
     // A song that is already whole in the play cache is copied instead of fetched again.
     private func copyFromCache(key: String, file: URL, variantTag: String, fileExtension: String) {
         copyingKey = key
+        songsStarted += 1
         let store = self.store
         Task { [weak self] in
             let ok = await Task.detached {
@@ -618,6 +631,7 @@ final class DownloadsModel: ObservableObject {
                     if found != nil { break }
                 }
                 guard let track = found else { break }
+                self.songsStarted += 1
                 let ok = await Task.detached { () -> Bool in
                     guard let file = FakeTone.file(for: track, in: folder) else { return false }
                     return store.store(trackKey: track.key, variantTag: PlaybackVariant.original.tag,

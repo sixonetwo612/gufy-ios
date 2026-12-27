@@ -151,11 +151,13 @@ struct GufyApp: App {
         let backup = SettingsBackupModel(
             client: signedIn.client, isSignedIn: { [weak signedIn] in signedIn?.username != nil }, isFake: demo)
         // After a restore, every live settings model reads its storage again, so the change shows at once.
-        backup.onRestored = { [weak eq, weak edge, weak mixer] in
+        backup.onRestored = { [weak eq, weak edge, weak mixer, weak stems] in
             eq?.reloadFromDefaults()
             edge?.reloadFromDefaults()
             mixer?.reloadFromDefaults()
             LookStore.shared.reloadFromDefaults()
+            stems?.reloadFromDefaults()
+            PinnedModel.shared.reloadFromDefaults()
         }
         _settingsBackup = StateObject(wrappedValue: backup)
         // The party queue (Batch 5b): the real Gufy server, or a made-up party in memory with -FakeParty.
