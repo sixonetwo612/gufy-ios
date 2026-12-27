@@ -51,24 +51,32 @@ enum PlaylistSentence {
         var used = false
         var report = false          // understood as something the phone cannot do: said back
         var capital = false         // written with a capital past the first word: a name, most likely
+        var dot = false             // a full stop, which a name may reach across: "Dr. Dre"
     }
 
     // Letters, digits, apostrophes, hyphens, & and + stay in a word; a comma or full stop is a word of its own,
-    // which no phrase reaches across. "120bpm" and "120-140" are split.
+    // which no phrase reaches across. "120bpm" and "120-140" are split. "N.W.A", "will.i.am" and "1.5" stay whole.
     fileprivate static func words(of sentence: String) -> [Word] {
         var words: [Word] = []
         var current = ""
 
         func pushOne(_ text: Substring, capital: Bool) {
             if text.isEmpty { return }
-            let digits = text.prefix { $0.isASCII && $0.isNumber }
+            let digits = text.prefix { $0.isASCII && ($0.isNumber || $0 == "." || $0 == ",") }
             let rest = text.dropFirst(digits.count)
             let units = ["bpm", "min", "mins", "minutes", "songs", "tracks", "h", "hr", "hrs", "hour", "hours"]
             if !digits.isEmpty && units.contains(rest.lowercased()) {
-                words.append(Word(text: String(digits), raw: String(digits)))
+                words.append(Word(text: digits.replacingOccurrences(of: ",", with: "."), raw: String(digits)))
                 words.append(Word(text: rest.lowercased(), raw: String(rest)))
             } else {
-                words.append(Word(text: LibraryIndex.fold(String(text)), raw: String(text), capital: capital))
+                var folded = LibraryIndex.fold(String(text))
+                // A name is the same with or without its dots; in a number "1,5" is "1.5".
+                if folded.contains(where: { $0.isLetter }) {
+                    folded = folded.replacingOccurrences(of: ".", with: "")
+                } else {
+                    folded = folded.replacingOccurrences(of: ",", with: ".")
+                }
+                words.append(Word(text: folded, raw: String(text), capital: capital))
             }
         }
 
@@ -90,13 +98,32 @@ enum PlaylistSentence {
             pushOne(trimmed, capital: capital)
         }
 
-        for letter in sentence {
+        let letters = Array(sentence)
+
+        // Whether the dot or comma at `at` is inside a word: a decimal number, or a dotted name like "N.W.A".
+        func inside(_ at: Int) -> Bool {
+            let mark = letters[at]
+            guard mark == "." || mark == ",", at > 0, at + 1 < letters.count else { return false }
+            let (before, after) = (letters[at - 1], letters[at + 1])
+            if before.isNumber && after.isNumber {
+                if mark == "." { return true }
+                // "1,5" is a decimal; "1994,1996" and "80,90" are two numbers.
+                return current.count <= 2 && current.allSatisfy { $0.isNumber } && !(at + 2 < letters.count && letters[at + 2].isNumber)
+            }
+            guard mark == ".", before.isLetter, after.isLetter else { return false }
+            // One of the two sides is a single letter, so "rock.jazz" is still two words.
+            let left = current.reversed().prefix { $0.isLetter || $0.isNumber }.count
+            let right = letters[(at + 1)...].prefix { $0.isLetter || $0.isNumber }.count
+            return left == 1 || right == 1
+        }
+
+        for (at, letter) in letters.enumerated() {
             let character: Character = letter == "\u{2019}" ? "'" : letter
-            if character.isLetter || character.isNumber || "'-&+".contains(character) {
+            if character.isLetter || character.isNumber || "'-&+".contains(character) || inside(at) {
                 current.append(character)
             } else {
                 push()
-                if ",.;!?()\n".contains(character) { words.append(Word(text: ",", raw: ",", used: true)) }
+                if ",.;!?()\n".contains(character) { words.append(Word(text: ",", raw: ",", used: true, dot: character == ".")) }
             }
         }
         push()
@@ -234,6 +261,14 @@ private struct Reader {
         return value
     }
 
+    // A free number with a fraction: "1.5".
+    func fraction(_ at: Int) -> Double? {
+        guard free(at), text(at).contains("."), let value = Double(text(at)), value >= 0, value <= 1_000_000 else { return nil }
+        return value
+    }
+
+    static let hourWords = ["hour", "hours", "hr", "hrs", "h"]
+
     static func isYear(_ value: Int) -> Bool { value >= 1900 && value < 2100 }
 
     // MARK: what the phone cannot ask about
@@ -245,7 +280,7 @@ private struct Reader {
             if let lead = found(at, P.topicLeads) {
                 let stops: Set<String> = [",", "by", "from", "with", "without", "no", "nothing", "not", "under", "over", "in", "on", "for", "like", "that", "songs"]
                 var end = at + lead
-                while free(end) && !stops.contains(text(end)) && (number(end) ?? 1) == 1 && Self.decade(text(end)) == nil { end += 1 }
+                while free(end) && !stops.contains(text(end)) && (number(end) ?? 1) == 1 && fraction(end) == nil && Self.decade(text(end)) == nil { end += 1 }
                 if end > at + lead { take(at, end - at, report: true) }
             }
             if let lead = found(at, P.makerLeads) {
@@ -315,11 +350,14 @@ private struct Reader {
                 if ["songs", "tracks", "tunes"].contains(text(at + 1)) {
                     limit = min(value, SmartPlaylist.maxLimit)
                     take(at, 2)
-                } else if ["hour", "hours", "hr", "hrs", "h"].contains(text(at + 1)) {
+                } else if Self.hourWords.contains(text(at + 1)) {
                     // About 15 songs an hour.
                     limit = min(value * 15, SmartPlaylist.maxLimit)
                     take(at, 2)
                 }
+            } else if let hours = fraction(at), free(at + 1), Self.hourWords.contains(text(at + 1)) {
+                limit = min(max(Int((hours * 15).rounded()), 1), SmartPlaylist.maxLimit)
+                take(at, 2)
             }
         }
     }
@@ -339,6 +377,8 @@ private struct Reader {
             let words = P.words(of: name).filter { $0.text != "," }.map { $0.text }
             if words.isEmpty { continue }
             var spellings = [words]
+            // "Dr. Dre" is also found as "drdre".
+            if name.contains(".") { spellings.append([words.joined()]) }
             if hyphens {
                 let apart = words.flatMap { $0.split(separator: "-").map(String.init) }
                 if !apart.isEmpty { spellings += [apart, [apart.joined(separator: "-")]] }
@@ -356,11 +396,20 @@ private struct Reader {
         }
     }
 
-    private func name(_ at: Int, _ table: [String: [Name]]) -> Name? {
+    // The longest name found at `at`, and how many words it took. A full stop inside it is stepped over.
+    private func name(_ at: Int, _ table: [String: [Name]]) -> (name: Name, used: Int)? {
         guard free(at) else { return nil }
-        return table[text(at)]?.first { candidate in
-            candidate.words.indices.allSatisfy { free(at + $0) && text(at + $0) == candidate.words[$0] }
+        for candidate in table[text(at)] ?? [] {
+            var next = at
+            let fits = candidate.words.allSatisfy { word in
+                if next > at && words.indices.contains(next) && words[next].dot { next += 1 }
+                guard free(next), text(next) == word else { return false }
+                next += 1
+                return true
+            }
+            if fits { return (candidate, next - at) }
         }
+        return nil
     }
 
     mutating func readNames(_ known: PlaylistSentence.Known) {
@@ -390,20 +439,22 @@ private struct Reader {
             var foundAny = false
             // A list of names after one lead: "by Nas, Jay-Z and Mobb Deep".
             while true {
-                if let artist = name(cursor, artists) {
+                if let match = name(cursor, artists) {
+                    let (artist, used) = (match.name, match.used)
                     // A short or everyday one-word name needs a lead or a capital to count.
                     let single = artist.words[0]
                     let everyday = P.filler.contains(single) || P.common.contains(single) || P.silent.contains(single) || P.moods[single] != nil
                     let plain = artist.words.count == 1 && (single.count < 3 || everyday)
                     let led = lead > 0 || words[cursor].capital || ["by", "from", "feat", "featuring", "ft", "with", "and", "&", ","].contains(text(cursor - 1))
                     if plain && !led { break }
-                    take(cursor, artist.words.count)
+                    take(cursor, used)
                     if leaving { unwantedArtists.append(artist.name) } else { wantedArtists.append(artist.name) }
-                    cursor += artist.words.count
-                } else if let genre = name(cursor, genres) {
-                    take(cursor, genre.words.count)
+                    cursor += used
+                } else if let match = name(cursor, genres) {
+                    let (genre, used) = (match.name, match.used)
+                    take(cursor, used)
                     if leaving { unwantedGenres.append(genre.name) } else { wantedGenres.append(genre.name) }
-                    cursor += genre.words.count
+                    cursor += used
                 } else {
                     break
                 }
@@ -586,10 +637,33 @@ private struct Reader {
     }
 
     mutating func readNumbers() {
+        readFractions()
         var at = 0
         while at < words.count {
             let used = readLimit(at) ?? readRange(at) ?? readAbout(at)
             at += used ?? 1
+        }
+    }
+
+    // Rules hold whole numbers only, so "under 3.5 minutes" is said back, with what belongs to it.
+    private mutating func readFractions() {
+        let links = ["and", "to", "-"]
+        func amount(_ at: Int) -> Bool { number(at) != nil || fraction(at) != nil }
+        for at in words.indices where fraction(at) != nil {
+            var start = at
+            var end = at + 1
+            // The other end of a range.
+            if free(end) && links.contains(text(end)) && amount(end + 1) { end += 2 }
+            if free(start - 1) && links.contains(text(start - 1)) && amount(start - 2) { start -= 2 }
+            if unit(end) != nil { end += 1 }
+            end += found(end, P.trailingOver) ?? found(end, P.trailingUnder) ?? 0
+            // What led it.
+            if free(start - 1) && ["between", "around", "about", "roughly", "near", "circa"].contains(text(start - 1)) {
+                start -= 1
+            } else if let count = [2, 1].first(where: { found(start - $0, P.over + P.under) == $0 }) {
+                start -= count
+            }
+            take(start, end - start, report: true)
         }
     }
 
@@ -675,11 +749,32 @@ private struct Reader {
 
     // MARK: years and how new
 
+    // Years named in the sentence: the words that said them.
+    private struct Years {
+        var range: ClosedRange<Int>
+        var words: [Int]
+    }
+
+    // "70s to 90s", "between the 70s and the 90s": the two ends of one stretch. The words that link them, or nil.
+    private func links(_ before: Years, _ from: Int) -> [Int]? {
+        func skipThe(_ at: Int) -> Int { text(at) == "the" ? at - 1 : at }
+        let link = skipThe(from - 1)
+        if ["to", "-", "until", "till", "through", "thru"].contains(text(link)) { return [link] }
+        let between = skipThe((before.words.first ?? 0) - 1)
+        return text(link) == "and" && text(between) == "between" ? [between, link] : nil
+    }
+
     mutating func readYears() {
-        // "80s and 90s" or "1994, 1996" are one stretch of years: two rules would leave nothing.
-        var stretch: ClosedRange<Int>?
-        func widen(_ low: Int, _ high: Int) {
-            stretch = min(low, stretch?.lowerBound ?? low)...max(high, stretch?.upperBound ?? high)
+        var named: [Years] = []
+        func mention(_ low: Int, _ high: Int, _ from: Int, _ count: Int) {
+            let here = Array(from..<(from + count))
+            if let last = named.last, let linked = links(last, from) {
+                for at in linked { take(at, 1) }
+                named[named.count - 1] = Years(range: min(low, last.range.lowerBound)...max(high, last.range.upperBound),
+                                               words: last.words + here)
+            } else {
+                named.append(Years(range: low...high, words: here))
+            }
         }
         for at in words.indices where free(at) {
             let word = text(at)
@@ -695,7 +790,7 @@ private struct Reader {
                     if text(from) == "late" { low = start + 6 }
                 }
                 take(from, at - from + 1)
-                widen(low, high)
+                mention(low, high, from, at - from + 1)
             } else if word.count == 4, let value = Int(word), Self.isYear(value) {
                 let before = free(at - 1) ? text(at - 1) : ""
                 let not = free(at - 2) && ["nothing", "no", "not"].contains(text(at - 2))
@@ -711,14 +806,14 @@ private struct Reader {
                 } else if !negated(at) {
                     if ["from", "in", "of"].contains(before) { take(at - 1, 1) }
                     take(at, 1)
-                    widen(value, value)
+                    mention(value, value, at, 1)
                 }
             } else if let count = found(at, P.phrases("this year")) {
                 take(at, count)
-                widen(year, year)
+                mention(year, year, at, count)
             } else if let count = found(at, P.phrases("last year")) {
                 take(at, count)
-                widen(year - 1, year - 1)
+                mention(year - 1, year - 1, at, count)
             } else if negated(at) {
                 continue
             } else if ["new", "newer", "newest", "recent", "latest", "fresh"].contains(word) {
@@ -731,7 +826,24 @@ private struct Reader {
                 add(.number(.year, .atMost(year - 15)))
             }
         }
-        if let years = stretch { add(.number(.year, .between(years.lowerBound, years.upperBound))) }
+        addYears(named)
+    }
+
+    // A playlist can ask for one stretch of years only (two rules would leave nothing). Years that touch the
+    // first ones ("80s and 90s") join them; any others ("70s and 90s") are said back.
+    private mutating func addYears(_ named: [Years]) {
+        guard var stretch = named.first?.range else { return }
+        var left = Array(named.dropFirst())
+        while let index = left.firstIndex(where: {
+            $0.range.lowerBound <= stretch.upperBound + 1 && $0.range.upperBound >= stretch.lowerBound - 1
+        }) {
+            let next = left.remove(at: index).range
+            stretch = min(stretch.lowerBound, next.lowerBound)...max(stretch.upperBound, next.upperBound)
+        }
+        for years in left {
+            for at in years.words { take(at, 1, report: true) }
+        }
+        add(.number(.year, .between(stretch.lowerBound, stretch.upperBound)))
     }
 
     // The first year of a decade written as "90s", "90's", "1990s" or "nineties".
