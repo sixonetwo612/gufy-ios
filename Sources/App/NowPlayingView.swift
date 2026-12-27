@@ -659,12 +659,12 @@ private struct NowPlayingMoreSheet: View {
         HStack(spacing: 14) {
             Image(systemName: "speedometer")
                 .frame(width: 28)
-                .foregroundColor(PlaybackSpeed.chosen() == PlaybackSpeed.normal ? Velvet.Color.muted : accent)
+                .foregroundColor(player.speed == PlaybackSpeed.normal ? Velvet.Color.muted : accent)
             Text("Speed")
                 .font(Velvet.Font.semibold(16, relativeTo: .body))
                 .foregroundColor(Velvet.Color.text)
             Spacer()
-            Text(PlaybackSpeed.shortLabel(PlaybackSpeed.chosen()))
+            Text(PlaybackSpeed.shortLabel(player.speed))
                 .font(Velvet.Font.medium(14, relativeTo: .footnote))
                 .foregroundColor(Velvet.Color.muted)
             Image(systemName: "chevron.right")
@@ -1010,10 +1010,12 @@ struct SpeedMenu<Content: View>: View {
 
 // A small pill by the progress bar while the speed is not normal; tapping it opens the speeds.
 struct SpeedPill: View {
-    @AppStorage(PlaybackSpeed.key) private var stored = PlaybackSpeed.normal
+    @EnvironmentObject private var player: PlayerModel
+    @AppStorage(PlaybackSpeed.key) private var stored = PlaybackSpeed.normal   // redraws when the setting changes
 
     var body: some View {
-        let current = PlaybackSpeed.choices.contains(stored) ? stored : PlaybackSpeed.normal
+        // The speed playing now (the host's while listening along).
+        let current = player.followedSpeed ?? (PlaybackSpeed.choices.contains(stored) ? stored : PlaybackSpeed.normal)
         if current != PlaybackSpeed.normal {
             SpeedMenu(id: "speedPill") {
                 Text(PlaybackSpeed.shortLabel(current))

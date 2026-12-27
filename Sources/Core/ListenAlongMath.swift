@@ -22,14 +22,15 @@ enum ListenAlongMath {
     }
 
     /// The host's play head in seconds at phone time nowMs. Server time now = nowMs + offsetMs.
-    /// Playing: (positionMs + max(0, serverNow - atMs)) / 1000. Paused: positionMs / 1000.
+    /// Playing: (positionMs + max(0, serverNow - atMs) * speed) / 1000. Paused: positionMs / 1000.
     /// hostPosition(positionMs: 30_000, atMs: 100_000, playing: true,  offsetMs: 48_900, nowMs: 51_600) == 30.5
     /// hostPosition(positionMs: 30_000, atMs: 100_000, playing: false, offsetMs: 48_900, nowMs: 51_600) == 30.0
     /// hostPosition(positionMs: 30_000, atMs: 100_000, playing: true,  offsetMs: 48_900, nowMs: 50_000) == 30.0 (never backwards)
-    static func hostPosition(positionMs: Int, atMs: Int64, playing: Bool, offsetMs: Int64, nowMs: Int64) -> Double {
+    static func hostPosition(positionMs: Int, atMs: Int64, playing: Bool, offsetMs: Int64, nowMs: Int64,
+                             speed: Double = 1) -> Double {
         guard playing else { return Double(positionMs) / 1000 }
         let elapsed = max(0, nowMs + offsetMs - atMs)
-        return Double(Int64(positionMs) + elapsed) / 1000
+        return (Double(positionMs) + Double(elapsed) * speed) / 1000
     }
 
     /// True when |mine - host| > tolerance and secondsSinceLastSeek >= minSeekGap.

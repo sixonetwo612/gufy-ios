@@ -9,6 +9,7 @@ import Combine
 //   Song not in the library: "Not in your library", paused until the host's next song.
 // Both: react(_:) sends a reaction; others' fresh reactions are queued for ReactionOverlay, delayed to the beat.
 //
+// Speed: the listener plays at the host's speed (HostSpeed works it out; PlayerModel.follow applies it).
 // Rules: nothing polls while the role is .none; one loop Task at a time (cancelled on every role change); the host looks
 // only while the app is in front; the listener gives up following when the user plays another song themselves.
 
@@ -86,7 +87,8 @@ final class ListenAlongModel: ObservableObject {
     private var localReactionID = 0           // own reactions get ids -1, -2, ...
     // Listener state.
     private var state = ListenState()
-    private var startedKey: String?           // the song we started; a different current song means the user took over
+    private var startedKey: String?           // the song we started (at first: what played at joining); another current song means the user took over
+    private var hostSpeed = HostSpeed()
     private var clockSamples: [(offset: Int64, rtt: Int64)] = []
     private var failures = 0
     private var index: ImportMatch.Index?
@@ -158,6 +160,8 @@ final class ListenAlongModel: ObservableObject {
         shownIDs = []
         state = ListenState()
         startedKey = nil
+        hostSpeed.reset()
+        player?.follow(speed: nil)     // the user's own speed again
         clockSamples = []
         failures = 0
         ownsSession = false
@@ -239,7 +243,7 @@ final class ListenAlongModel: ObservableObject {
             let now = Date()
             var due = lastSent == nil
             if let last = lastSent {
-                let moved = last.playing ? now.timeIntervalSince(last.at) * PlaybackSpeed.chosen() : 0
+                let moved = last.playing ? now.timeIntervalSince(last.at) * player.speed : 0
                 if last.key != track?.key || last.playing != playing || abs(position - (last.position + moved)) > 3 {
                     due = true
                 } else if playing && now.timeIntervalSince(last.at) >= updateEvery {
@@ -307,6 +311,8 @@ final class ListenAlongModel: ObservableObject {
             resetSession()
             code = wanted
             role = .listener
+            startedKey = player?.currentTrack?.key
+            watchForTakeover()
             apply(seen, sentMs: sent, receivedMs: received)
             startLoop()
             return true
@@ -335,15 +341,27 @@ final class ListenAlongModel: ObservableObject {
         stopFollowing(why)
     }
 
+    // The user started another song themselves: stop following.
+    @discardableResult
+    private func stopIfTakenOver() -> Bool {
+        guard role == .listener, let current = player?.currentTrack, current.key != startedKey else { return false }
+        stopFollowing("Stopped listening along")
+        return true
+    }
+
+    // Notices that at once (not only at the next tick), so the user's own speed comes back with their song.
+    private func watchForTakeover() {
+        player?.$queue.map { $0.current?.track.key }.removeDuplicates().dropFirst().sink { [weak self] _ in
+            // Hop once so the player has finished changing before it is read.
+            Task { @MainActor [weak self] in self?.stopIfTakenOver() }
+        }.store(in: &watchers)
+    }
+
     // One listener tick (every 2 s).
     func listenTick() async {
         guard role == .listener, let code, let player else { return }
         let generation = session
-        // The user started another song themselves: stop following.
-        if let started = startedKey, let current = player.currentTrack, current.key != started {
-            stopFollowing("Stopped listening along")
-            return
-        }
+        if stopIfTakenOver() { return }
         let sent = Self.nowMs()
         do {
             let seen = try await service.togetherLook(code: code, since: lastLineId)
@@ -377,15 +395,22 @@ final class ListenAlongModel: ObservableObject {
         songText = seen.song.map { $0.artist.isEmpty ? $0.title : "\($0.title) - \($0.artist)" }
         takeReactions(seen)
 
+        let songID = seen.song.map { "\($0.title)\n\($0.artist)\n\($0.album)\n\($0.durationMs ?? 0)" } ?? ""
+        hostSpeed.saw(song: songID, positionMs: seen.positionMs, atMs: seen.atMs, playing: seen.playing)
+
         guard let player else { return }
         var matched: Track?
         if let wanted = seen.song, wanted != state.song {
             matched = findTrack(wanted)
         }
         let phone = PhoneNow(playing: player.isPlaying, elapsed: player.elapsed(), starting: player.isStartingSong, nowMs: Self.nowMs())
-        let result = Self.decide(seen: seen, state: state, matched: matched, phone: phone, offsetMs: offset)
+        let result = Self.decide(seen: seen, state: state, matched: matched, phone: phone, offsetMs: offset,
+                                 speed: hostSpeed.speed)
         state = result.state
         missing = state.missing
+        // The host's speed only while we play the host's song (not when it is missing or nothing plays there).
+        // Set before the actions, so a new song starts at it.
+        player.follow(speed: state.track == nil ? nil : hostSpeed.speed)
         for action in result.actions {
             switch action {
             case .play(let track):
@@ -424,7 +449,7 @@ final class ListenAlongModel: ObservableObject {
     // The listener's decision for one answer, as a pure function (tested without a player).
     // `matched` is the library match for seen.song; the caller only looks it up when the song differs from state.song.
     nonisolated static func decide(seen: TogetherSeen, state: ListenState, matched: Track?, phone: PhoneNow,
-                       offsetMs: Int64) -> (actions: [ListenAction], state: ListenState) {
+                       offsetMs: Int64, speed: Double = 1) -> (actions: [ListenAction], state: ListenState) {
         var state = state
         var actions: [ListenAction] = []
         if state.held {
@@ -475,7 +500,7 @@ final class ListenAlongModel: ObservableObject {
         if phone.starting { return (actions, next) }
 
         let host = ListenAlongMath.hostPosition(positionMs: seen.positionMs, atMs: seen.atMs, playing: seen.playing,
-                                                offsetMs: offsetMs, nowMs: phone.nowMs)
+                                                offsetMs: offsetMs, nowMs: phone.nowMs, speed: speed)
         var target = host + ListenAlongMath.seekLead
         if let length = state.track?.durationMs { target = min(target, Double(length) / 1000 - 1) }   // never past the end
         target = max(0, target)
