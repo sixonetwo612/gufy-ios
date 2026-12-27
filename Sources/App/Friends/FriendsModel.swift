@@ -24,6 +24,7 @@ final class FriendsModel: ObservableObject {
     private var appActive = true
     private var pollTask: Task<Void, Never>?
     private var backoffUntil = Date.distantPast
+    private var messageIsFromRefresh = false
 
     // Presence state: what the server last heard ("" = nothing / null), and the one refresh Task.
     private var sentKey = ""
@@ -64,9 +65,11 @@ final class FriendsModel: ObservableObject {
             var playingBy: [String: FriendPlaying] = [:]
             for item in now { if let song = item.playing { playingBy[item.user.lowercased()] = song } }
             friends = Self.merge(names: names, playing: playingBy)
-            message = nil
+            // The Home shelf refreshes on its own: it must not wipe the answer to an add ("No one is called x").
+            if messageIsFromRefresh { clearMessage() }
         } catch {
             noteFailure(error)
+            messageIsFromRefresh = true
         }
     }
 
@@ -79,7 +82,13 @@ final class FriendsModel: ObservableObject {
         }
     }
 
+    func clearMessage() {
+        message = nil
+        messageIsFromRefresh = false
+    }
+
     private func noteFailure(_ error: Error) {
+        messageIsFromRefresh = false
         if let known = error as? GufyError {
             if known == .tooManyTries { backoffUntil = Date().addingTimeInterval(120) }
             message = known.message
@@ -93,10 +102,12 @@ final class FriendsModel: ObservableObject {
         let name = username.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, canUse else { return false }
         busy = true
+        clearMessage()
         defer { busy = false }
         do {
             try await service.follow(username: name)
         } catch {
+            messageIsFromRefresh = false
             if let known = error as? GufyError, known == .server(404) {
                 message = "No one is called \(name)"
             } else if let known = error as? GufyError, known == .server(422) {

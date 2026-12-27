@@ -34,6 +34,7 @@ struct AddFriendSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             }
+            .onAppear { friends.clearMessage() }
         }
     }
 }
