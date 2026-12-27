@@ -58,3 +58,42 @@ enum WordHighlight: String, CaseIterable, Identifiable {
         return mode
     }
 }
+
+// Word highlight: which words of a line to light, and how far. Shared by the Lyrics page and Now Playing's line.
+extension WordHighlight {
+    // The words of a line to highlight, or nil for the plain look. Timed words come from the lyrics;
+    // estimated ones only when the setting is "always".
+    func words(lines: [LyricLine], number: Int) -> [LyricWord]? {
+        let line = lines[number]
+        switch self {
+        case .off: return nil
+        case .timed: return line.words
+        case .always:
+            if let words = line.words { return words }
+            guard let start = line.time else { return nil }
+            let words = LyricEstimate.estimatedWords(text: line.text, start: start,
+                                                     end: WordHighlight.lineEnd(lines, number))
+            return words.isEmpty ? nil : words
+        }
+    }
+
+    // Where a line ends: the next line's time, or 5 s after the last line starts.
+    static func lineEnd(_ lines: [LyricLine], _ number: Int) -> Double {
+        if number + 1 < lines.count, let next = lines[number + 1].time { return next }
+        return (lines[number].time ?? 0) + 5
+    }
+
+    // The lit text and the dim text at `seconds`: sung words, plus the part of the current word
+    // that is done (by letters), then the rest.
+    static func split(_ words: [LyricWord], lineEnd: Double, at seconds: Double) -> (String, String) {
+        guard let index = LRC.currentWord(words, at: seconds) else {
+            return ("", words.map(\.text).joined())
+        }
+        let progress = LRC.wordProgress(words, index: index, lineEnd: lineEnd, at: seconds)
+        let word = words[index].text
+        let letters = Int((progress * Double(word.count)).rounded(.down))
+        let lit = words[..<index].map(\.text).joined() + String(word.prefix(letters))
+        let dim = String(word.dropFirst(letters)) + words[(index + 1)...].map(\.text).joined()
+        return (lit, dim)
+    }
+}
