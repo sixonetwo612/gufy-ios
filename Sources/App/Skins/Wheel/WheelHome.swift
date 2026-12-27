@@ -222,12 +222,12 @@ struct WheelHomeView: View {
             .allowsHitTesting(false)
     }
 
-    /// Settings used to sit in the bottom row; it is a gear at the top right now.
     private func doorIcon(_ symbol: String) -> some View {
         Image(systemName: symbol).font(.system(size: 20))
             .shadow(color: .black.opacity(0.6), radius: 4, y: 1)
     }
 
+    /// Settings used to sit in the bottom row; it is a gear at the top right now.
     private var settingsGear: some View {
         Button(action: model.openSettings) {
             Image(systemName: "gearshape").font(.system(size: 20))
