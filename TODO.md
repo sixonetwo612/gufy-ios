@@ -12,9 +12,12 @@
   - Smart playlists with a rules editor, and playlist folders: code read, focused run 52104006782 green, screenshots OK. Liked = 4 stars and up, like the hearts (changed after that run). Kept on the phone and in the settings backup.
   - `ap27-looks2` (ced39a6, `../gufy_ios-looks2`): AR shelf button in skin Homes, Contact "Cover of the day", Pocket wheel tick ring, word highlight on the Now Playing lyric line. Diff read, compiles; focused run 52103569136 still going, its builder may still push fixes there (merge again if so). Screenshots NOT looked at yet.
   - NEXT, when the full run is green: look at the looks2, Settings and Held back screenshots, merge into this branch, add the rules to DESIGN.md, post the IPA on `test-build`, remove the worktrees and branches.
-- Known limits of smart playlists: "Recently played" and "Not played lately" only know plays made in this app, so songs played elsewhere count as never played. Could use Plex's lastViewedAt later. The "liked" mix (Core/Mixes.swift:147) still counts only 5 stars, unlike the hearts: check whether that is meant.
+- Known limits of smart playlists: "Recently played" and "Not played lately" only know plays made in this app, so songs played elsewhere count as never played. Could use Plex's lastViewedAt later. The "liked" mix (Core/Mixes.swift:147) counts only 5 stars on purpose (its comment says so).
 - Not checked: Pocket Home and Contact on an iPhone SE-size screen (worked out by arithmetic only); no test opens the queue while the Undo banner shows.
-- Open after those: karaoke stems at speeds other than 1x; listen along at a speed other than 1x drifts and re-seeks every 6 s; rest of the "desktop parity" list.
+- IN PROGRESS, builders started 2026-12-27, each on its own branch off `ap27-merged` (read the diff against the contract before merging into `ap27-merged`):
+  - `ap27-sentence` (`../gufy_ios-sentence`): "Describe it" in a new smart playlist: a typed sentence becomes rules, read on the phone (`Sources/Core/PlaylistSentence.swift`, port of the desktop's `sentence.rs`); " | " in a text or mood rule means "any of these".
+  - `ap27-speed` (`../gufy_ios-speed`): (1) listen along follows the host's speed, worked out from the host's reports because the server takes no speed field (`HostSpeed` in Core); (2) a real-tap test of karaoke and the stem mixer at 0.8x and 1.25x. The code has no speed guard and seems to work in song time, so it may already be fine: the test decides.
+- Open after those: radio from any song, Daily Mix and Discover shelves, release radar, credits and samples, artist's music videos, live scrobbling. Check first which need a gufy_server change.
 - Autopilot default: `suggestless` and `romanise` come from the "desktop parity" list, taken before Tasks A and B because those wait on phone checks and neither needs the server.
 - Already done although listed as a gap: X-ray album titles (two lines, title gets the room first).
 
