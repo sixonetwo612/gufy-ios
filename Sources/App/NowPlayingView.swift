@@ -828,9 +828,12 @@ private struct LyricLineUnderTitle: View {
         if let index = current, lines.indices.contains(index) {
             let mode: WordHighlight = WordHighlight.resolve(wordModeRaw) == .off ? .off : .timed
             if let words = mode.words(lines: lines, number: index) {
-                WordLineText(words: words, lineEnd: WordHighlight.lineEnd(lines, index), offset: offset,
-                             paused: !player.isPlaying || scenePhase != .active || covered, fast: true,
-                             dimColor: Velvet.Color.muted)
+                // The hidden plain text holds the place, so the line sits exactly where a plain one does.
+                Text(lines[index].text).hidden().overlay(alignment: .leading) {
+                    WordLineText(words: words, lineEnd: WordHighlight.lineEnd(lines, index), offset: offset,
+                                 paused: !player.isPlaying || scenePhase != .active || covered, fast: true,
+                                 dimColor: Velvet.Color.muted)
+                }
             } else {
                 Text(lines[index].text).foregroundColor(Velvet.Color.muted)
             }
