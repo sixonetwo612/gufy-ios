@@ -24,6 +24,8 @@ final class AppModel: ObservableObject {
     let isFake: Bool
     // True with -FakeLongLyrics (UI tests only): the demo lyrics get 60 long lines, one every 1 s.
     let fakeLongLyrics: Bool
+    // True with -FakeForeignLyrics (UI tests only): the demo lyrics are a few Japanese lines.
+    let fakeForeignLyrics: Bool
     private let cache: LibraryCache
     // Every library save and the clean-up at sign-out go through this (in order, off the main thread).
     let saver: LibrarySaver
@@ -38,7 +40,7 @@ final class AppModel: ObservableObject {
     private let client = PlexClient(clientID: AppModel.clientID())
     // Finds song lyrics (a built-in fake one with -FakePlex, so tests never use the network).
     lazy var lyrics: LyricsProviding = {
-        if isFake { return FakeLyricsSource(long: fakeLongLyrics) }
+        if isFake { return FakeLyricsSource(long: fakeLongLyrics, foreign: fakeForeignLyrics) }
         return LyricsLoader(
             store: LyricsStore(folder: LyricsStore.defaultFolder()),
             plex: client,
@@ -91,6 +93,7 @@ final class AppModel: ObservableObject {
     init(arguments: [String], cacheFolder: URL? = nil) {
         isFake = arguments.contains("-FakePlex")
         fakeLongLyrics = arguments.contains("-FakeLongLyrics")
+        fakeForeignLyrics = arguments.contains("-FakeForeignLyrics")
         isFakeSignIn = arguments.contains("-FakeSignIn")
         isSpeedRun = isFake && arguments.contains("-SpeedRun")
         cache = LibraryCache(folder: cacheFolder ?? (isSpeedRun ? SpeedProbe.folder : LibraryCache.defaultFolder()))

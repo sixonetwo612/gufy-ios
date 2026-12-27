@@ -103,6 +103,7 @@ enum SettingsIndex {
         SettingsEntry(id: "lyrics.size", title: "Lyric text size", section: "Lyrics", words: "words bigger smaller large huge font size"),
         SettingsEntry(id: "lyrics.font", title: "Lyric font", section: "Lyrics", words: "words serif sans rounded typeface"),
         SettingsEntry(id: "lyrics.wordHighlight", title: "Word highlight", section: "Lyrics", words: "words karaoke sing along word by word timed estimate"),
+        SettingsEntry(id: "lyrics.sounds", title: "Show how it sounds", section: "Lyrics", words: "words romaji pinyin romanize latin letters japanese korean chinese russian greek pronunciation"),
         SettingsEntry(id: "lyrics.align", title: "Lyric alignment", section: "Lyrics", words: "words centre center left align"),
         // Test tone
         SettingsEntry(id: "tone.play", title: "Play test tone", section: "Test tone", words: "sound check beep speaker"),

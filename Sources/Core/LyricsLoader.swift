@@ -84,6 +84,18 @@ struct LyricsLoader: LyricsProviding {
 struct FakeLyricsSource: LyricsProviding {
     // Test-only longer lyrics (-FakeLongLyrics): 60 lines, one every 1 s from 1 s, each long enough to wrap onto 2-3 rows.
     var long = false
+    // Test-only Japanese lyrics (-FakeForeignLyrics), our own words, to show the readings under them.
+    var foreign = false
+
+    static let foreignLrc = """
+        [ar:Fake Artist]
+        [ti:Fake Song]
+        [00:01.00]静かな海の風
+        [00:40.00]君の名前を呼んだ
+        [00:44.00]ゆっくり歩こう
+        [00:48.00]Stay with me tonight
+        [00:52.00]東京に行きたい
+        """
 
     static var longLrc: String {
         var out = "[ar:Fake Artist]\n[ti:Fake Song]\n"
@@ -135,6 +147,6 @@ struct FakeLyricsSource: LyricsProviding {
     }
 
     func lyrics(for track: Track, server: PlexServer?, online: Bool) async -> LyricsOutcome {
-        return .found(LyricsDocument(kind: .synced, text: long ? FakeLyricsSource.longLrc : FakeLyricsSource.lrc, source: "fake", savedAt: Date()))
+        return .found(LyricsDocument(kind: .synced, text: foreign ? FakeLyricsSource.foreignLrc : long ? FakeLyricsSource.longLrc : FakeLyricsSource.lrc, source: "fake", savedAt: Date()))
     }
 }

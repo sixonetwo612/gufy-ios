@@ -131,6 +131,7 @@ enum SettingsBackup {
         "lyrics.font",
         "lyrics.align",
         "lyrics.wordHighlight",
+        "lyrics.sounds",
         "lyricsOnline",
         "np.sideways",
         "np.background",

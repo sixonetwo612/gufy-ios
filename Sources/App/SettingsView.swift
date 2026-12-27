@@ -58,6 +58,7 @@ struct SettingsView: View {
     @AppStorage("lock.fillScreen") private var fillLockScreen = true
     @AppStorage(NowPlayingBackground.key) private var npBackground = NowPlayingBackground.blur.rawValue
     @AppStorage(WordHighlight.key) private var wordHighlight = WordHighlight.timed.rawValue
+    @AppStorage(Romanize.showKey) private var showSounds = true
     @AppStorage(NowPlayingLyricLine.key) private var npLyricLine = false
     @AppStorage(MilkShow.presetKey) private var milkPreset = MilkShow.shuffleValue
     @AppStorage(MilkShow.qualityKey) private var milkQuality = MilkQuality.medium.rawValue
@@ -601,10 +602,14 @@ struct SettingsView: View {
                     }
                     .accessibilityIdentifier("lyricsWordHighlightPicker")
                     .id("lyrics.wordHighlight")
+                    Toggle("Show how it sounds", isOn: $showSounds)
+                        .accessibilityIdentifier("lyricsSoundsToggle")
+                        .accessibilityHint("Shows lyrics in other alphabets in Latin letters under each line.")
+                        .id("lyrics.sounds")
                 } header: {
                     Text("Lyrics")
                 } footer: {
-                    Text("Lyrics saved on your Plex server are always used. When this is on, a song with none there is looked up on lrclib.net, which is sent only its artist, title, album and length. The lyric line shows the current line of timed lyrics in small text under the song title on Now Playing.")
+                    Text("Lyrics saved on your Plex server are always used. When this is on, a song with none there is looked up on lrclib.net, which is sent only its artist, title, album and length. The lyric line shows the current line of timed lyrics in small text under the song title on Now Playing. Show how it sounds writes lyrics in other alphabets, such as Japanese or Russian, in Latin letters under each line.")
                 }
 
                 Section {
