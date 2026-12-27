@@ -76,16 +76,24 @@ struct CaseHomeView: View {
     // MARK: header
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(model.artistName)
-                .font(CaseStyle.font(28, .bold)).lineLimit(1).minimumScaleFactor(0.6)
-            Spacer(minLength: 12)
-            Text("\(model.eras.count) eras, \(CaseStyle.count(model.totalSongs)) songs")
-                .font(CaseStyle.font(13)).foregroundStyle(CaseStyle.ink.opacity(0.85)).lineLimit(1)
+        HStack(spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(model.artistName)
+                    .font(CaseStyle.font(28, .bold)).lineLimit(1).minimumScaleFactor(0.6)
+                Spacer(minLength: 12)
+                Text("\(model.eras.count) eras, \(CaseStyle.count(model.totalSongs)) songs")
+                    .font(CaseStyle.font(13)).foregroundStyle(CaseStyle.ink.opacity(0.85)).lineLimit(1)
+            }
+            .accessibilityElement(children: .combine)
+            SkinShelfButton(model: model) {
+                // a square-cornered box, like the end of a case
+                Image(systemName: "cube").font(.system(size: 18))
+                    .frame(width: 36, height: 36)
+                    .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(CaseStyle.ink.opacity(0.5), lineWidth: 1))
+            }
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 6)
-        .accessibilityElement(children: .combine)
     }
 
     // MARK: one spine

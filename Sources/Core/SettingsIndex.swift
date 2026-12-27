@@ -50,6 +50,7 @@ enum SettingsIndex {
         SettingsEntry(id: "artists.fire", title: "Fire on hot songs", section: "Artists and trackers", words: "flame popular trending top most played"),
         SettingsEntry(id: "artists.fans", title: "Fan counts", section: "Artists and trackers", words: "deezer followers listeners underground mainstream"),
         SettingsEntry(id: "artists.alsoLike", title: "Fans also like", section: "Artists and trackers", words: "similar related artists deezer"),
+        SettingsEntry(id: "artists.releaseRadar", title: "Release radar", section: "Artists and trackers", words: "new upcoming albums singles releases musicbrainz"),
         // Import, headphones and sleep (Batch 9b)
         SettingsEntry(id: "import.playlist", title: "Import a playlist", section: "Import", words: "spotify apple music youtube m3u csv exportify transfer move playlist"),
         SettingsEntry(id: "import.history", title: "Import listening history", section: "Import", words: "spotify last.fm lastfm listenbrainz scrobbles plays stats history takeout"),

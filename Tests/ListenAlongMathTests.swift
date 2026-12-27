@@ -9,6 +9,12 @@ final class ListenAlongMathTests: XCTestCase {
         XCTAssertEqual(ListenAlongMath.clockOffset(sentMs: 100_000, receivedMs: 100_400, serverMs: 90_000), -10_200)
     }
 
+    // A host at 1.25x moves 12.5 s of song in 10 s; a paused one stays where it was.
+    func testHostPositionAtAnotherSpeed() {
+        XCTAssertEqual(ListenAlongMath.hostPosition(positionMs: 30_000, atMs: 100_000, playing: true, offsetMs: 48_900, nowMs: 61_100, speed: 1.25), 42.5, accuracy: 1e-9)
+        XCTAssertEqual(ListenAlongMath.hostPosition(positionMs: 30_000, atMs: 100_000, playing: false, offsetMs: 48_900, nowMs: 61_100, speed: 1.25), 30.0, accuracy: 1e-9)
+    }
+
     func testHostPosition() {
         XCTAssertEqual(ListenAlongMath.hostPosition(positionMs: 30_000, atMs: 100_000, playing: true, offsetMs: 48_900, nowMs: 51_600), 30.5, accuracy: 1e-9)
         XCTAssertEqual(ListenAlongMath.hostPosition(positionMs: 30_000, atMs: 100_000, playing: false, offsetMs: 48_900, nowMs: 51_600), 30.0, accuracy: 1e-9)

@@ -72,6 +72,7 @@ struct WeatherSettingsView: View {
             Section {
             } footer: {
                 Text("Weather by Open-Meteo.com")
+                    .footerText()
             }
         }
         .accessibilityIdentifier("weatherSettingsPage")

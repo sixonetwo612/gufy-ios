@@ -148,7 +148,7 @@ final class BeatPadsModel: ObservableObject {
         guard looping, let bar = loopBar, let player = player else { return }
         let left = max(0, bar.end - (from ?? player.elapsed()))
         // A paused song does not move: look again after about a bar, not in a tight loop.
-        let wait = max(PlaybackSpeed.wallSeconds(left, speed: PlaybackSpeed.chosen()), player.isPlaying ? 0 : 0.5)
+        let wait = max(PlaybackSpeed.wallSeconds(left, speed: player.speed), player.isPlaying ? 0 : 0.5)
         loopTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
             guard !Task.isCancelled else { return }
@@ -212,7 +212,7 @@ final class BeatPadsModel: ObservableObject {
             apply(pad)   // no beat or bar line ahead: right away
             return
         }
-        let wait = PlaybackSpeed.wallSeconds(max(0, when - now), speed: PlaybackSpeed.chosen())
+        let wait = PlaybackSpeed.wallSeconds(max(0, when - now), speed: player.speed)
         pending.insert(pad)
         pendingTasks[pad] = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))

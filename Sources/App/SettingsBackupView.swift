@@ -37,6 +37,7 @@ struct SettingsBackupView: View {
                     .disabled(!backup.canUse || backup.isWorking)
             } footer: {
                 Text("Included: your settings and choices, such as sound, looks and playback. Not included: accounts, server addresses, downloads and listening history.")
+                    .footerText()
             }
         }
         .navigationTitle("Back up settings")

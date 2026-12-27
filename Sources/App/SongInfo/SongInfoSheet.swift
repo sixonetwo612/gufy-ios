@@ -33,6 +33,10 @@ struct SongInfoSheet: View {
                             .padding(.top, 60)
                             .padding(.horizontal, 12)
                     }
+                    // From MusicBrainz, so it shows whatever the Gufy server says.
+                    if let track = player.currentTrack {
+                        SongLinksSection(track: track).id(track.key)
+                    }
                 }
                 .padding(16)
             }

@@ -288,6 +288,7 @@ struct HomeView: View {
                         .padding(.horizontal, 16)
 
                     MadeForYouShelf()
+                    ReleaseRadarShelf()
                     BuildSetEntry()
                     YourWeekCard(open: { showStats = true })
                     if let year = ListeningFacts.reviewSeason(now: Date(), calendar: .current),
@@ -1119,6 +1120,7 @@ struct ArtistView: View {
                 }
 
                 ArtistExtrasSection(artist: artist)   // Batch 9a: fan count and "Fans also like"
+                ArtistVideosSection(artist: artist)
             }
             .padding(.vertical, 8)
             .padding(.bottom, 24)
@@ -1555,6 +1557,7 @@ struct SearchView: View {
                         Text("Lyrics").accessibilityIdentifier("lyricsHeader")
                     } footer: {
                         Text("Searches lyrics you\u{2019}ve opened before.")
+                            .footerText()
                     }
                 }
                 ServerLyricsSection(loader: serverLyrics, shownKeys: Set(lyricTracks.map(\.key)))

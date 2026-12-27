@@ -280,7 +280,7 @@ final class PartyModel: ObservableObject {
         let now = Date()
         var due = lastSent == nil
         if let last = lastSent {
-            let moved = last.playing ? now.timeIntervalSince(last.at) * PlaybackSpeed.chosen() : 0
+            let moved = last.playing ? now.timeIntervalSince(last.at) * player.speed : 0
             if last.key != track?.key || last.playing != playing || abs(position - (last.position + moved)) > 3 {
                 due = true
             } else if now.timeIntervalSince(last.at) >= updateEvery {

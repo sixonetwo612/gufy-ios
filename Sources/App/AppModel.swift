@@ -111,7 +111,8 @@ final class AppModel: ObservableObject {
                 index = LibraryIndex(library: cache.loadLibrary() ?? .empty)
             } else {
                 index = LibraryIndex(library: FakeLibrary.make(shortSongs: arguments.contains("-FakeShortSongs"),
-                                                                  quietEdges: arguments.contains("-FakeQuietEdges")))
+                                                                  quietEdges: arguments.contains("-FakeQuietEdges"),
+                                                                  unplayed: arguments.contains("-FakeUnplayed")))
             }
             server = FakeLibrary.server
             phase = .ready
@@ -438,11 +439,13 @@ final class AppModel: ObservableObject {
 
         do {
             message = index.tracks.isEmpty ? "Loading your library…" : nil
-            let library = try await client.library(server: current) { [weak self] done, total in
+            var listed: Set<String>?
+            let library = try await client.library(server: current, progress: { [weak self] done, total in
                 guard let self = self, session == self.session, self.index.tracks.isEmpty else { return }
                 self.message = "Loading songs: \(done) of \(total)"
-            }
+            }, listed: { listed = $0 })
             guard session == self.session else { return }
+            forgetGonePlaylists(listed, server: current.machine, editsSeen: edits)
             await adopt(library, editsSeen: edits).value
             guard session == self.session else { return }
             message = nil
@@ -637,9 +640,19 @@ extension AppModel {
     // Reads the playlists from Plex again.
     func reloadPlaylists() async {
         let session = self.session
-        guard !isFake, let server = server, let lists = try? await client.playlists(server: server),
+        let edits = playlistEdits
+        var listed: Set<String>?
+        guard !isFake, let server = server,
+              let lists = try? await client.playlists(server: server, listed: { listed = $0 }),
               session == self.session else { return }
+        forgetGonePlaylists(listed, server: server.machine, editsSeen: edits)
         setPlaylists(lists)
+    }
+
+    // Folders forget playlists Plex no longer has. Skipped when a change was made while asking.
+    private func forgetGonePlaylists(_ listed: Set<String>?, server: String, editsSeen: Int) {
+        guard let listed = listed, editsSeen == playlistEdits else { return }
+        SmartPlaylistStore.shared.change { $0.prune(plexKeys: listed, server: server) }
     }
 
     private func fakeCounter() -> Int {

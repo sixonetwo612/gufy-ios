@@ -158,6 +158,7 @@ enum SettingsBackup {
         "stems.levels.v1",
         "home.pinned",
         "suggest.held.v1",      // the songs held back from suggestions
+        "smart.playlists.v1",   // smart playlists and playlist folders
         "liveActivity",
         "liveActivityClosesOnPause"
     ]

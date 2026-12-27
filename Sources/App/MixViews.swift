@@ -10,8 +10,8 @@ struct MadeForYouShelf: View {
                 VelvetSectionTitle("Made for you")
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 14) {
-                        // A mix with every song held back is not shown.
-                        ForEach(mixes.mixes.filter { !mixes.tracks(of: $0).isEmpty }) { mix in
+                        // A mix with too few songs left (held back) is not shown.
+                        ForEach(mixes.mixes.filter { mixes.tracks(of: $0).count >= MixMath.shownMinimum($0.id) }) { mix in
                             NavigationLink {
                                 MixView(mix: mix)
                             } label: {

@@ -21,6 +21,7 @@ struct ServerLyricsSection: View {
                 Text("Lyrics in your library").accessibilityIdentifier("serverLyricsHeader")
             } footer: {
                 Text(footerText)
+                    .footerText()
             }
         }
     }

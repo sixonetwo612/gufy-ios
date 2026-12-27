@@ -235,6 +235,15 @@ enum Romanize {
         "ちゃった", "じゃう", "う", "よう", "ば", "ながら", "ん", "る", "っ"
     ]
 
+    // After a verb cut at ん the past and te forms run on: 呼ん+だ is yonda, 飲ん+で is nonde.
+    private static let voicedEndings: Set<String> = ["だ", "で", "だら", "だり", "でる", "でた", "でい", "でいる", "でいた"]
+
+    // A verb starts with a kanji and ends in ん; names and people (兄さん, 姉ちゃん) are not verbs.
+    private static func isCutVerb(_ shown: String) -> Bool {
+        guard let first = shown.unicodeScalars.first, isHan(first), shown.hasSuffix("ん") else { return false }
+        return !["さん", "ちゃん", "くん"].contains { shown.hasSuffix($0) }
+    }
+
     // Words set apart the way romaji lyrics are: a space between phrases and before and after
     // particles, the rest of a phrase run together.
     static func spaced(_ words: [Word]) -> String {
@@ -248,7 +257,8 @@ enum Romanize {
                 continue
             }
             var reading = word.reading.unicodeScalars.contains(where: isKana) ? word.reading : word.shown
-            let particle = index > 0 && !word.phraseStart && particles.contains(word.shown)
+            let runsOn = index > 0 && voicedEndings.contains(word.shown) && isCutVerb(words[index - 1].shown)
+            let particle = index > 0 && !runsOn && !word.phraseStart && particles.contains(word.shown)
             let tsu = word.shown.hasSuffix("っ") || word.shown.hasSuffix("ッ")
             if tsu && reading.hasSuffix("つ") { reading.removeLast() }
             var sound: String
@@ -256,7 +266,7 @@ enum Romanize {
             else if particle && word.shown == "へ" { sound = "e" }
             else { sound = kanaToRomaji(reading) }
             if double { sound = doubled(sound) }
-            let joins = index > 0 && !word.phraseStart && !particle && !afterParticle
+            let joins = index > 0 && (runsOn || !word.phraseStart) && !particle && !afterParticle
                 && (sound.isEmpty || sound.first?.isLetter == true || sound.first?.isNumber == true)
             if !joins && !out.isEmpty && !double { out += " " }
             out += sound

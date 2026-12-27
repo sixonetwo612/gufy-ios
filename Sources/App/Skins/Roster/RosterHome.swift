@@ -56,7 +56,7 @@ struct RosterHomeView: View {
 
     private func header(_ item: HomeEra) -> some View {
         let released = facts[item.id]?.released?.text ?? item.year.map { String($0) }
-        return HStack(alignment: .top) {
+        let nameRow = HStack(alignment: .top) {
             Text(model.artistName)
                 .font(RosterStyle.text(20, .bold)).lineLimit(1).minimumScaleFactor(0.6)
             Spacer(minLength: 12)
@@ -67,8 +67,16 @@ struct RosterHomeView: View {
                 }
             }
         }
-        .padding(.horizontal, RosterStyle.edge).padding(.top, 12)
         .accessibilityElement(children: .combine)
+        return HStack(alignment: .top, spacing: 10) {
+            nameRow
+            SkinShelfButton(model: model) {
+                Image(systemName: "cube").font(.system(size: 18, weight: .bold))
+                    .frame(width: 40, height: 40)
+                    .overlay(Rectangle().strokeBorder(.white.opacity(0.4), lineWidth: 1))
+            }
+        }
+        .padding(.horizontal, RosterStyle.edge).padding(.top, 12)
     }
 
     // MARK: the figures

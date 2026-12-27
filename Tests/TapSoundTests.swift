@@ -188,6 +188,116 @@ final class TapSoundTests: XCTestCase {
         for n in stride(from: 2048, to: out.count - 10, by: 101) { XCTAssertEqual(out[n], blendSound[n - 2048], accuracy: 1e-3, "frame \(n)") }
     }
 
+    // MARK: other speeds, in a real player
+
+    // What the app's tap makes of the joined file while a real AVPlayer plays it at `speed`, between two item times:
+    // the last 512 frames of each buffer (read from where Milk gets its wave), with the player's time when seen.
+    @MainActor
+    private func play(from: Double, to: Double, speed: Double, keepPitch: Bool) async throws -> [(sound: [Float], at: Double)] {
+        let asset = AVURLAsset(url: flat.url)
+        let track = try await asset.loadTracks(withMediaType: .audio)[0]
+        let item = AVPlayerItem(asset: asset)
+        item.audioMix = try XCTUnwrap(EQTap.makeMix(for: track, token: token, continuesPreviousAudio: true))
+        item.audioTimePitchAlgorithm = keepPitch ? .timeDomain : .varispeed
+        SoftFadeAudio.unity()
+        let store = MilkWaveStore.shared
+        let mark: Float = 2        // no sound is this loud: it says "nothing new yet"
+        store.left.update(repeating: mark, count: MilkWaveStore.length)
+        milkMeterWanted.store(true, ordering: .relaxed)
+        defer { milkMeterWanted.store(false, ordering: .relaxed) }
+        let player = AVPlayer(playerItem: item)
+        player.defaultRate = Float(speed)
+        _ = await player.seek(to: WholeFrameTime.time(from), toleranceBefore: .zero, toleranceAfter: .zero)
+        player.play()
+        var heard: [(sound: [Float], at: Double)] = []
+        let end = Date().addingTimeInterval((to - from) / speed + 20)
+        while player.currentTime().seconds < to && Date() < end {
+            let piece = Array(UnsafeBufferPointer(start: store.left, count: MilkWaveStore.length))
+            if !piece.contains(mark) {
+                store.left.update(repeating: mark, count: MilkWaveStore.length)
+                heard.append((piece, player.currentTime().seconds))
+            }
+            try? await Task.sleep(nanoseconds: 3_000_000)
+        }
+        XCTAssertEqual(Double(player.rate), speed, accuracy: 0.001)
+        XCTAssertGreaterThanOrEqual(player.currentTime().seconds, to, "the player did not get there")
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        return heard
+    }
+
+    private let otherSpeeds: [(speed: Double, keepPitch: Bool)] = [(0.8, false), (0.8, true), (1.25, false), (1.25, true)]
+
+    // The tap sits before the time change, so the voice comes out to the frame at any speed.
+    @MainActor
+    func testKaraokeAtOtherSpeeds() async throws {
+        for (speed, keepPitch) in otherSpeeds {
+            let name = "\(speed)x keepPitch=\(keepPitch)"
+            startKaraoke()
+            let start = alone + 0.2
+            let out = try await play(from: start, to: start + 5, speed: speed, keepPitch: keepPitch)
+            // The voice part fades in at the start: judge from a second in.
+            let judged = out.filter { $0.at > start + 1 }
+            XCTAssertGreaterThan(judged.count, 15, "\(name): the tap was not heard")
+            XCTAssertLessThan(judged.map { loudest($0.sound[...]) }.max() ?? 1, 0.001, "\(name): the voice is still there")
+            // The same listening with karaoke off hears the song.
+            VoiceShared.shared.setGains(a: 1, b: 0)
+            let plain = try await play(from: start, to: start + 2, speed: speed, keepPitch: keepPitch)
+            XCTAssertGreaterThan(plain.map { loudest($0.sound[...]) }.max() ?? 0, 0.1, "\(name): silent without karaoke")
+        }
+    }
+
+    // Where `piece` is in the joined file, looked for around `seconds`; nil when it is nowhere there.
+    private func place(of piece: [Float], near seconds: Double) -> Int? {
+        let lo = max(0, Int((seconds - 4) * Double(rate))), hi = min(blendSound.count - piece.count, Int((seconds + 6) * Double(rate)))
+        guard lo <= hi else { return nil }
+        for at in lo...hi where abs(blendSound[at] - piece[0]) < 1e-3 {
+            var n = 1
+            while n < piece.count && abs(blendSound[at + n] - piece[n]) < 1e-3 { n += 1 }
+            if n == piece.count { return at }
+        }
+        return nil
+    }
+
+    // The mixer's masks are tied to song frames: with "voice" only from the song's second 6 to 8.5 and the voice off,
+    // exactly that stretch is silent at any speed.
+    @MainActor
+    func testStemMixerAtOtherSpeeds() async throws {
+        let slices = songFrames / 512 + 1, bins = 1025
+        let rows = UnsafeMutablePointer<UInt8>.allocate(capacity: slices * bins * 3)
+        defer { StemShared.shared.clearWindow(); rows.deallocate() }
+        for slice in 0..<slices {
+            let isVoice = slice * 512 >= 6 * rate && slice * 512 < 17 * rate / 2
+            for bin in 0..<bins {
+                let i = (slice * bins + bin) * 3
+                rows[i] = 0
+                rows[i + 1] = 0
+                rows[i + 2] = isVoice ? 255 : 0
+            }
+        }
+        StemShared.shared.setLevels(.noVoice)
+        StemShared.shared.setItem(token: token, offsetSeconds: flat.songOffset)
+        StemShared.shared.setWindow(StemMaskWindow(bins: bins, current: StemMaskSpan(rows: rows, firstSlice: 0, sliceCount: slices),
+                                                   firstAllowed: StemMaskWindow.firstSlice(notBefore: Int(3.2 * Double(rate)), size: 2048, hop: 512)),
+                                    rate: rate)
+        for (speed, keepPitch) in otherSpeeds {
+            let name = "\(speed)x keepPitch=\(keepPitch)"
+            // Song seconds 4.2 to 10.2.
+            let out = try await play(from: 4.2 - flat.songOffset, to: 10.2 - flat.songOffset, speed: speed, keepPitch: keepPitch)
+            var audible: [Double] = []        // song seconds of the pieces that could be placed
+            var silent = 0
+            for piece in out {
+                if loudest(piece.sound[...]) < 0.002 { silent += 1; continue }
+                if let at = place(of: piece.sound, near: piece.at) { audible.append(Double(at) / Double(rate) + flat.songOffset) }
+            }
+            XCTAssertGreaterThan(audible.filter { $0 < 6 }.count, 3, "\(name): nothing before the gap")
+            XCTAssertGreaterThan(audible.filter { $0 > 8.5 }.count, 3, "\(name): nothing after the gap")
+            XCTAssertGreaterThan(silent, 10, "\(name): no gap")
+            XCTAssertEqual(audible.filter { $0 > 6.1 && $0 < 8.4 }, [], "\(name): the voice is in the wrong place")
+        }
+    }
+
     func testFlatMixerLeavesTheSoundAlone() async throws {
         StemShared.shared.setItem(token: token)
         let out = try await render()

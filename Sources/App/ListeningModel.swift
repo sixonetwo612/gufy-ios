@@ -37,7 +37,7 @@ final class ListeningModel: ObservableObject {
     private let sync: PlexSyncing
     private var session: PlaySession?
     private var pending: [PlayRecord] = []
-    private var plexCounts: [String: Int] = [:]    // plays counted since the library was read
+    private(set) var plexCounts: [String: Int] = [:]    // plays counted since the library was read
     private var computedKey: String?
     // How much each song was played, kept in memory so shuffle and mixes never wait for the disk.
     private(set) var usage: [String: TrackUsage] = [:]
@@ -55,7 +55,8 @@ final class ListeningModel: ObservableObject {
             let store = HistoryStore(folder: fake)
             history = store
             queue = SyncQueue(file: nil)
-            let seeded = FakeHistory.records(tracks: app.index.tracks, now: Date())
+            let played = app.index.tracks.filter { !$0.key.hasPrefix(FakeLibrary.unplayedPrefix) }
+            let seeded = FakeHistory.records(tracks: played, now: Date())
             seedTask = Task.detached { await store.append(seeded) }
         } else {
             let store = HistoryStore(folder: folder)

@@ -29,12 +29,17 @@ struct TitleCardHomeView: View {
     // MARK: header
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(model.artistName)
-                .font(TitleCardStyle.cond(34, .bold)).tracking(1)
-                .textCase(.uppercase).lineLimit(1).minimumScaleFactor(0.6)
-            Spacer(minLength: 12)
-            Text("Now showing").font(TitleCardStyle.text(13, .medium)).foregroundStyle(.white)
+        HStack(spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(model.artistName)
+                    .font(TitleCardStyle.cond(34, .bold)).tracking(1)
+                    .textCase(.uppercase).lineLimit(1).minimumScaleFactor(0.6)
+                Spacer(minLength: 12)
+                Text("Now showing").font(TitleCardStyle.text(13, .medium)).foregroundStyle(.white)
+            }
+            SkinShelfButton(model: model) {
+                Image(systemName: "cube").font(.system(size: 20, weight: .medium))
+            }
         }
         .padding(.horizontal, TitleCardStyle.edge)
         .padding(.top, 8).padding(.bottom, 24)

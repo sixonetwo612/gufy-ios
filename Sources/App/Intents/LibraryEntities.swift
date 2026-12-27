@@ -86,9 +86,11 @@ struct PlaylistEntity: IndexedEntity {
     }
 }
 
-// The four "Made for you" mixes. Raw values are Mix.id.
+// The "Made for you" mixes. Raw values are Mix.id.
 enum MixKind: String, AppEnum {
     case onRepeat = "onrepeat"
+    case daily
+    case discover
     case rediscover = "rediscover"
     case deepCuts = "deepcuts"
     case liked = "liked"
@@ -96,6 +98,8 @@ enum MixKind: String, AppEnum {
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Mix"
     static let caseDisplayRepresentations: [MixKind: DisplayRepresentation] = [
         .onRepeat: "On repeat",
+        .daily: "Daily mix",
+        .discover: "Discover",
         .rediscover: "Rediscover",
         .deepCuts: "Deep cuts",
         .liked: "Liked songs",

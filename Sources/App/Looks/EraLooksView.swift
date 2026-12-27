@@ -54,6 +54,7 @@ struct EraLooksView: View {
                             .accessibilityIdentifier(EraPairingIDs.follow)
                     } footer: {
                         Text("Paired eras draw their own look. Everything else uses your main look (\(store.skin.title)).")
+                            .footerText()
                     }
 
                     Section("Eras") {
@@ -226,6 +227,7 @@ private struct EraPickerSheet: View {
                     Text(EraPairingIDs.missingArtValue)
                 } footer: {
                     Text("These still work here, with stand-ins for the missing art.")
+                        .footerText()
                 }
             }
         }

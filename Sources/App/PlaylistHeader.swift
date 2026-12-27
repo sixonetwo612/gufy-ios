@@ -40,6 +40,7 @@ struct PlaylistHeader: View {
     @EnvironmentObject private var player: PlayerModel
     let title: String
     let tracks: [Track]
+    var emptyText = "No songs yet. Add songs from any song's ... menu with Add to playlist."
 
     private var empty: Bool { tracks.isEmpty }
 
@@ -61,7 +62,7 @@ struct PlaylistHeader: View {
                     .accessibilityIdentifier("playlistMeta")
             }
             if empty {
-                Text("No songs yet. Add songs from any song's ... menu with Add to playlist.")
+                Text(emptyText)
                     .font(Velvet.Font.medium(14, relativeTo: .subheadline))
                     .foregroundColor(Velvet.Color.muted)
                     .multilineTextAlignment(.center)

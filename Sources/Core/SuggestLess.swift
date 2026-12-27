@@ -188,7 +188,7 @@ struct SuggestLess: Codable, Equatable, Sendable {
     }
 
     // The first artist a credit names: "Yeat feat. Izaya" is Yeat, "A, B" is A, a duo "A & B" stays whole.
-    private static func firstArtist(_ credit: String) -> String {
+    static func firstArtist(_ credit: String) -> String {
         let flat = String(credit.map { "()[]".contains($0) ? " " : $0 })
         var own = " " + fold(flat).split(whereSeparator: { $0.isWhitespace }).joined(separator: " ") + " "
         for marker in [" feat. ", " feat ", " ft. ", " ft ", " featuring ", " with ", " w/ "] {

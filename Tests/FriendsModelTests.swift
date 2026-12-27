@@ -18,4 +18,19 @@ final class FriendsModelTests: XCTestCase {
         XCTAssertNil(playing.album)
         XCTAssertNil(playing.duration)
     }
+
+    // The Home shelf refreshes on its own: that must not wipe "No one is called x" before it is read.
+    @MainActor
+    func testARefreshKeepsTheAnswerToAnAdd() async {
+        let app = AppModel(arguments: ["-FakePlex"])
+        let player = PlayerModel(app: app, listening: ListeningModel(app: app))
+        let friends = FriendsModel(service: FakeFriendsServer(), player: player, isFake: true, isSignedIn: { true })
+        let foundNobody = await friends.add(username: "nobody")
+        XCTAssertFalse(foundNobody)
+        await friends.refresh()
+        XCTAssertEqual(friends.message, "No one is called nobody")
+        let foundDee = await friends.add(username: "dee")
+        XCTAssertTrue(foundDee)
+        XCTAssertNil(friends.message)
+    }
 }

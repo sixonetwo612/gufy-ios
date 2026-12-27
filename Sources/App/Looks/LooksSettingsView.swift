@@ -38,6 +38,7 @@ struct LooksSettingsView: View {
                 Text("Look")
             } footer: {
                 Text("Shuffle picks a new look each time another album starts. Eras paired to a look keep it.")
+                    .footerText()
             }
             .id("looks.skin")
 
@@ -46,6 +47,7 @@ struct LooksSettingsView: View {
                     .accessibilityIdentifier("saverToggle")
             } footer: {
                 Text("Pure black, no glass or motion. Uses the least battery on OLED screens.")
+                    .footerText()
             }
             .id("looks.saver")
 
@@ -71,6 +73,7 @@ struct LooksSettingsView: View {
                     .accessibilityIdentifier("flatToggle")
             } footer: {
                 Text("No glows, blurs or glass: plain colours only.")
+                    .footerText()
             }
             .id("looks.flat")
 
@@ -79,6 +82,7 @@ struct LooksSettingsView: View {
                     .accessibilityIdentifier("coverTintToggle")
             } footer: {
                 Text("Colours follow the album that's playing. Grey covers keep the theme.")
+                    .footerText()
             }
             .id("looks.coverTint")
 
@@ -106,6 +110,7 @@ struct LooksSettingsView: View {
                 Text("Your art")
             } footer: {
                 Text("Moving covers, banners and name logos from your Gufy server. Off shows the usual covers and titles. Videos only download on Wi-Fi unless cellular is on.")
+                    .footerText()
             }
             .id("looks.art")
 
@@ -116,6 +121,7 @@ struct LooksSettingsView: View {
                 Text("Now Playing")
             } footer: {
                 Text("Turn your phone to see the cover and controls side by side.")
+                    .footerText()
             }
             .id("looks.sideways")
         }

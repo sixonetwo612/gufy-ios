@@ -52,6 +52,18 @@ struct StencilHomeView: View {
 
 
     private var header: some View {
+        HStack(alignment: .center, spacing: 12) {
+            title
+            Spacer(minLength: 0)
+            SkinShelfButton(model: model) {
+                Image(systemName: "cube").font(.system(size: 22, weight: .heavy))
+            }
+        }
+        .padding(.horizontal, StencilStyle.edge)
+        .padding(.top, 12).padding(.bottom, 20)
+    }
+
+    private var title: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(model.artistName)
                 .font(StencilStyle.display(64, .heavy)).tracking(0.5)
@@ -59,8 +71,6 @@ struct StencilHomeView: View {
             Text(model.totalSongs == 1 ? "1 song" : "\(model.totalSongs) songs")
                 .font(StencilStyle.text(14)).foregroundStyle(StencilStyle.dim)
         }
-        .padding(.horizontal, StencilStyle.edge)
-        .padding(.top, 12).padding(.bottom, 20)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }

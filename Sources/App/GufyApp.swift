@@ -159,6 +159,7 @@ struct GufyApp: App {
             stems?.reloadFromDefaults()
             PinnedModel.shared.reloadFromDefaults()
             SuggestLessStore.shared.reloadFromDefaults()
+            SmartPlaylistStore.shared.reloadFromDefaults()
         }
         _settingsBackup = StateObject(wrappedValue: backup)
         // The party queue (Batch 5b): the real Gufy server, or a made-up party in memory with -FakeParty.
@@ -227,6 +228,7 @@ struct GufyApp: App {
         let saving: DownloadsModel = downloads
         return WindowGroup {
             RootView()
+                .modifier(ReleaseRadarRounds())
                 .providesStillLook()
                 .overlay(alignment: .topLeading) { FxProbeLabel() }
                 .overlay(alignment: .bottomTrailing) { SpeedResultLabel() }

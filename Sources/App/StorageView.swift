@@ -40,6 +40,7 @@ struct StorageView: View {
                     .accessibilityIdentifier("storageClearAll")
             } footer: {
                 Text("Clearing a cache never removes downloads, your history or your settings. Cleared files are fetched again when needed.")
+                    .footerText()
             }
         }
         .navigationTitle("Storage")

@@ -50,7 +50,7 @@ final class MixesModel: ObservableObject {
 
     // The name to show: the AI's fun name when there is one.
     func name(of mix: Mix) -> String {
-        recap?.mixNames[mix.id] ?? mix.title
+        MixMath.shownName(id: mix.id, title: mix.title, aiNames: recap?.mixNames ?? [:])
     }
 
     // Without the songs held back from suggestions today. Liked songs is the listener's own list: all of it.
@@ -116,6 +116,7 @@ final class MixesModel: ObservableObject {
         guard appIsOnScreen, !app.index.tracks.isEmpty else { return }
         let now = Int(Date().timeIntervalSince1970)
         let mixesDue = MixSchedule.shouldRebuild(builtAt: cache?.builtAt, mixCount: mixes.count, now: now)
+            || cache.map { MixSchedule.isOutdated($0, now: now, calendar: .current) } == true
         let radioUnknown = cache?.radioAvailable == nil && app.server != nil
         let recapDue = writer != nil && RecapSchedule.isDue(generatedAt: recap?.generatedAt, now: now)
         guard mixesDue || radioUnknown || recapDue else { return }
@@ -130,11 +131,13 @@ final class MixesModel: ObservableObject {
         let tracks = app.index.tracks
         if mixesDue {
             let likes = listening.likes
+            let suggest = SuggestLessStore.shared.list
             let built = await Task.detached(priority: .utility) {
-                MixMath.build(tracks: tracks, usage: usage, likes: likes, now: now)
+                MixMath.build(tracks: tracks, usage: usage, likes: likes, now: now, suggest: suggest)
             }.value
             mixes = built
-            cache = MixCache(builtAt: now, mixes: built, radioAvailable: cache?.radioAvailable)
+            cache = MixCache(builtAt: now, mixes: built, radioAvailable: cache?.radioAvailable,
+                             version: MixSchedule.version)
         }
         if mixesDue || radioUnknown {
             if let answer = await probeRadio(tracks: tracks, usage: usage) {
@@ -170,7 +173,7 @@ final class MixesModel: ObservableObject {
             busiestHour: RecapPrompt.busiestHour(stats.grid),
             artists: stats.topArtists.map { $0.id },
             songs: stats.topSongs.compactMap { titles[$0.id] })
-        let current = mixes
+        let current = mixes.filter { !MixMath.keepsOwnName($0.id) }
         // Low priority: this must never slow down anything the person is doing. (Not .background:
         // on a busy phone or CI machine that level can wait a very long time before it runs at all.
         // The demo needs the card quickly, so it uses a normal level.)

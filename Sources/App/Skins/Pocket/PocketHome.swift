@@ -39,9 +39,9 @@ struct PocketHomeView: View {
             // Room the mini-player and the wheel take above the bottom safe area.
             let dockHeight = max(0, peek + (model.playing != nil && model.playingSong != nil ? 60 : 0)
                                     - geo.safeAreaInsets.bottom)
-            // The covers shrink (not below 60%) so the whole menu fits above the dock. 376 is the height of
-            // everything else: top row, title, five menu rows. 228 is the covers' height at full size.
-            let coverScale = max(0.6, min(s, (geo.size.height - dockHeight - 376) / 228))
+            // The covers shrink (not below 60%) so the whole menu fits above the dock. 420 is the height of
+            // everything else: top row, title, six menu rows. 228 is the covers' height at full size.
+            let coverScale = max(0.6, min(s, (geo.size.height - dockHeight - 420) / 228))
             ZStack(alignment: .bottom) {
                 PocketWash(era: visualEra, palette: p)
                 ScrollView {
@@ -149,6 +149,8 @@ struct PocketHomeView: View {
             menuRow(p, "Settings", count: nil, selected: false, id: "skinSettings", action: model.openSettings)
             menuRow(p, "Shuffle songs", count: nil, selected: false, icon: "shuffle", id: "pocketMenu.shuffle",
                     action: model.shuffleAll)
+            menuRow(p, "Album shelf", count: nil, selected: false, icon: "cube", id: "skinShelf",
+                    action: model.openShelf)
         }
         .padding(.horizontal, 12)
         .padding(.top, 8)

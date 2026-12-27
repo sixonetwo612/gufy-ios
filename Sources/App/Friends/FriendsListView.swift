@@ -50,6 +50,7 @@ struct FriendsListView: View {
             }
         }
         .navigationTitle("Friends")
+        .onAppear { friends.clearMessage() }
         .task { await friends.refresh() }
     }
 }
