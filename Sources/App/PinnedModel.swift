@@ -7,8 +7,16 @@ final class PinnedModel: ObservableObject {
 
     @Published private(set) var list: PinnedHome
 
-    init() {
-        list = PinnedHome.decode(UserDefaults.standard.data(forKey: QuickWinKeys.pinnedHome))
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        list = PinnedHome.decode(defaults.data(forKey: QuickWinKeys.pinnedHome))
+    }
+
+    // After a settings restore: read storage again.
+    func reloadFromDefaults() {
+        list = PinnedHome.decode(defaults.data(forKey: QuickWinKeys.pinnedHome))
     }
 
     func isPinned(_ kind: PinnedItem.Kind, _ itemID: String) -> Bool {
@@ -30,7 +38,7 @@ final class PinnedModel: ObservableObject {
     }
 
     private func save() {
-        UserDefaults.standard.set(list.encoded(), forKey: QuickWinKeys.pinnedHome)
+        defaults.set(list.encoded(), forKey: QuickWinKeys.pinnedHome)
     }
 }
 
