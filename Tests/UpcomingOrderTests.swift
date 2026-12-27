@@ -22,6 +22,18 @@ final class UpcomingOrderTests: XCTestCase {
     private func upcomingKeys() -> [String] { player.queue.upcoming.map { $0.track.key } }
     private func upcomingIDs() -> [Int] { player.queue.upcoming.map { $0.id } }
 
+    func testUndoSkipGoesBackOnlyFromTheSongItLandedOn() throws {
+        player.next()
+        let landed = try XCTUnwrap(player.queue.current?.id)
+        XCTAssertEqual(player.queue.current?.track.key, tracks[1].key)
+        player.next()
+        player.undoSkip(landed: landed)          // moved on since: left alone
+        XCTAssertEqual(player.queue.current?.track.key, tracks[2].key)
+        player.undoSkip(landed: try XCTUnwrap(player.queue.current?.id))
+        XCTAssertEqual(player.queue.current?.track.key, tracks[1].key)
+        XCTAssertEqual(upcomingKeys().first, tracks[2].key)
+    }
+
     func testSetUpcomingOrderReordersInOneStep() {
         let before = player.reorderCount
         XCTAssertTrue(player.setUpcomingOrder([4, 3, 2, 1, 0]))

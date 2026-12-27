@@ -97,10 +97,13 @@ final class HeadGestureController: ObservableObject {
                 Log.shared.write("headgesture: nod -> already liked \(track.title)")
             }
         case .shake:
+            let before = player.queue.current?.id
             player.next()
             Haptics.lightTap()
             Log.shared.write("headgesture: shake -> next")
-            UndoCenter.shared.offer(gesture.bannerText) { [weak player] in player?.previous() }
+            // The last song: nothing was skipped, so there is nothing to undo.
+            guard let landed = player.queue.current?.id, landed != before else { return }
+            UndoCenter.shared.offer(gesture.bannerText) { [weak player] in player?.undoSkip(landed: landed) }
         }
     }
 }
