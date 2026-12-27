@@ -23,7 +23,7 @@ struct MadeForYouPage: View {
                         .foregroundColor(Velvet.Color.muted)
                         .padding(.horizontal, 20)
                 } else {
-                    MadeForYouShelf(showsTitle: false)
+                    MadeForYouGrid()
                 }
 
                 ReleaseRadarShelf()

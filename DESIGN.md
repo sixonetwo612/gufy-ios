@@ -507,7 +507,7 @@ Uses gufy_server's social, together and blend APIs (no server changes). Wire typ
 - Checks: Tests/StemLeanTests.swift, Tests/StemMixerModelTests.swift, UITests/StemMixerUITests testLeanInSwitch. How it feels: only on the owner's AirPods.
 
 ## Made for you on every look, play dates (2026-12-27)
-- Every look's Home has a sparkles button beside its shelf button (`skinMadeForYou`, at least 44 pt; a menu row on Pocket). It opens one shared page (`MadeForYouPage`, `PageRoute.madeForYou`): the classic Home's mix cards and Release radar. A new look must have both buttons; new shelves of this kind go on that page, not on 13 Homes.
+- Every look's Home has a sparkles button beside its shelf button (`skinMadeForYou`, at least 44 pt; a menu row on Pocket). It opens one shared page (`MadeForYouPage`, `PageRoute.madeForYou`): the classic Home's mix cards and Release radar. A new look must have both buttons; new shelves of this kind go on that page, not on 13 Homes. The page shows every mix at once in a grid (`MadeForYouGrid`), never a sideways row.
 - The artist's name gives way first (smaller, or its second text moves under it), never the buttons.
 - Smart playlists: a song's last play is the later of Plex's own date (`Track.lastViewedAt`) and this app's. Plex's date is as fresh as the last library read.
 - Shelf cards in a sideways row all have the same height (the title keeps room for two lines): a `LazyHStack` takes its height from the first card and squeezes taller ones.
