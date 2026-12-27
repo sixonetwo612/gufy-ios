@@ -102,18 +102,21 @@ private struct ReleaseCard: View {
                                 .scaledToFill()
                         }
                     }
+                    .frame(width: width, height: width)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
+                // The shelf is as tall as its first card, so every card keeps the same height.
                 Text(card.title)
                     .font(Velvet.Font.semibold(15, relativeTo: .subheadline))
                     .foregroundColor(Velvet.Color.text)
-                    .lineLimit(2)
+                    .lineLimit(2, reservesSpace: true)
                 Text(card.artist)
                     .font(Velvet.Font.medium(12, relativeTo: .caption))
                     .foregroundColor(Velvet.Color.muted)
-                    .lineLimit(2)
+                    .lineLimit(1)
                 Text(card.when)
                     .font(Velvet.Font.medium(12, relativeTo: .caption))
                     .foregroundColor(Velvet.Color.muted)
+                    .lineLimit(1)
             }
             .multilineTextAlignment(.leading)
             .frame(width: width, alignment: .leading)
