@@ -1,28 +1,25 @@
 import Foundation
 
-// Asks MusicBrainz (no key) for the watched artists' releases: one request at a time, at most one a second.
-// MusicBrainz is sent artist names and its own ids, and the app's name "Gufy/1.0". Covers come from the
-// Cover Art Archive. The rules are in ReleaseRadar.swift. Kept on disk (Caches/releaseradar).
+// Asks MusicBrainz for the watched artists' releases, through MusicBrainzClient (which spaces the requests).
+// MusicBrainz is sent artist names and its own ids. Covers come from the Cover Art Archive. The rules are in ReleaseRadar.swift. Kept on disk (Caches/releaseradar).
 actor ReleaseRadarClient {
     static let shared = ReleaseRadarClient()
 
-    private let session: URLSession
+    private let musicBrainz: MusicBrainzClient
+    private let session: URLSession       // for the covers
     private let folder: URL
     private let now: @Sendable () -> Date
-    private let sleep: @Sendable (Double) async throws -> Void
     private var state: RadarState
     private var running = false
-    private var lastRequest: Double?
     private var noCover: Set<String> = []
 
     // The session is the same kind as Deezer's: Wi-Fi only, no mobile data.
-    init(session: URLSession = DeezerClient.makeSession(), folder: URL = ReleaseRadarClient.defaultFolder(),
-         now: @escaping @Sendable () -> Date = { Date() },
-         sleep: @escaping @Sendable (Double) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }) {
+    init(musicBrainz: MusicBrainzClient = .shared, session: URLSession = DeezerClient.makeSession(),
+         folder: URL = ReleaseRadarClient.defaultFolder(), now: @escaping @Sendable () -> Date = { Date() }) {
+        self.musicBrainz = musicBrainz
         self.session = session
         self.folder = folder
         self.now = now
-        self.sleep = sleep
         try? FileManager.default.createDirectory(at: folder.appendingPathComponent("covers"),
                                                  withIntermediateDirectories: true)
         let kept = try? Data(contentsOf: folder.appendingPathComponent("state.json"))
@@ -56,7 +53,7 @@ actor ReleaseRadarClient {
         }
     }
 
-    // One request. False ends the round.
+    // One question. False ends the round.
     private func ask(_ step: RadarStep, skipped: inout Set<String>) async -> Bool {
         let artist: RadarArtist
         let path: String
@@ -69,32 +66,24 @@ actor ReleaseRadarClient {
         case .releases(let found, let id):
             artist = found
             path = "release-group"
-            query = [("artist", id), ("type", "album|ep|single"), ("limit", "100")]
+            query = [("query", ReleaseRadar.releaseQuery(artistID: id, today: CoverOfDay.day(now()))),
+                     ("limit", "100")]
         }
-        guard var parts = URLComponents(string: "https://musicbrainz.org/ws/2/" + path) else { return false }
-        parts.queryItems = (query + [("fmt", "json")]).map { URLQueryItem(name: $0.0, value: $0.1) }
-        // A "+" left as it is would be read as a space.
-        parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-        guard let url = parts.url else { return false }
-
-        if let last = lastRequest {
-            let wait = min(ReleaseRadar.spacing, last + ReleaseRadar.spacing - now().timeIntervalSince1970)
-            if wait > 0 {
-                do { try await sleep(wait) } catch { return false }
-            }
-        }
-        lastRequest = now().timeIntervalSince1970
-        guard let (data, response) = try? await session.data(for: request(url)),
-              let status = (response as? HTTPURLResponse)?.statusCode else { return false }
+        let answer = await musicBrainz.get(path, query)
         let time = now().timeIntervalSince1970
-        if status == 503 || status == 429 {
+        let data: Data?
+        switch answer {
+        case .data(let found): data = found
+        case .refused: data = nil
+        case .busy:
             state.blockedUntil = time + ReleaseRadar.backOffSeconds
             save()
             return false
+        case .offline: return false
         }
         let field = path == "artist" ? "artists" : "release-groups"
         // A failed or unreadable answer is not kept.
-        guard status == 200, let rows = ReleaseRadar.rows(data, field) else {
+        guard let data, let rows = ReleaseRadar.rows(data, field) else {
             skipped.insert(artist.key)
             return true
         }
@@ -110,6 +99,7 @@ actor ReleaseRadarClient {
         return true
     }
 
+    // For the Cover Art Archive.
     private func request(_ url: URL) -> URLRequest {
         var request = URLRequest(url: url)
         request.setValue("Gufy/1.0", forHTTPHeaderField: "User-Agent")

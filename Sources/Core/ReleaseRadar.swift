@@ -57,8 +57,7 @@ enum ReleaseRadar {
     static let mostCards = 30
     static let day: Double = 86_400
     static let idSeconds: Double = 30 * 86_400
-    static let backOffSeconds: Double = 3_600
-    static let spacing: Double = 1.1            // seconds between two requests
+    static let backOffSeconds: Double = 600     // after MusicBrainz stayed busy through every try
 
     // MARK: names
 
@@ -173,6 +172,16 @@ enum ReleaseRadar {
     static func artistQuery(_ name: String) -> String {
         let kept = String(name.map { "\"\\".contains($0) ? " " : $0 })
         return "artist:\"" + kept.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ") + "\""
+    }
+
+    // The search for one artist's albums, EPs and singles since the year 90 days ago (a year only, so that
+    // a release dated "2026" still counts).
+    static func releaseQuery(artistID: String, today: Int) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
+        let year = calendar.component(.year, from: Date(timeIntervalSince1970: Double(today - newDays) * day))
+        return "arid:\(artistID) AND firstreleasedate:[\(year) TO *]"
+            + " AND (primarytype:album OR primarytype:ep OR primarytype:single)"
     }
 
     // The named list in an answer; nil when the answer is not one (so it is not remembered).

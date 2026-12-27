@@ -5,15 +5,6 @@ import XCTest
 final class ReleaseRadarTests: XCTestCase {
     private var folder: URL!
     private let clock = GufyTestClock()          // starts 15 Jan 2027
-    private let slept = Slept()
-
-    final class Slept: @unchecked Sendable {
-        private let lock = NSLock()
-        private var list: [Double] = []
-        var all: [Double] { lock.lock(); defer { lock.unlock() }; return list }
-        func add(_ value: Double) { lock.lock(); list.append(value); lock.unlock() }
-    }
-
     private let today = ReleaseRadar.dayNumber(year: 2027, month: 1, day: 15)
     private let vale = RadarArtist(key: "auroravale", name: "Aurora Vale")
     private let harbor = RadarArtist(key: "glassharbor", name: "Glass Harbor")
@@ -27,12 +18,11 @@ final class ReleaseRadarTests: XCTestCase {
     }
 
     private func make() -> ReleaseRadarClient {
-        let clock = self.clock, slept = self.slept
-        return ReleaseRadarClient(session: StubURLProtocol.session(), folder: folder, now: { clock.date },
-                                  sleep: { seconds in
-                                      slept.add(seconds)
-                                      clock.date = clock.date.addingTimeInterval(seconds)
-                                  })
+        let clock = self.clock
+        let musicBrainz = MusicBrainzClient(session: StubURLProtocol.session(), now: { clock.date },
+                                            sleep: { clock.date = clock.date.addingTimeInterval($0) })
+        return ReleaseRadarClient(musicBrainz: musicBrainz, session: StubURLProtocol.session(), folder: folder,
+                                  now: { clock.date })
     }
 
     private static let releasesJSON = #"""
@@ -150,16 +140,20 @@ final class ReleaseRadarTests: XCTestCase {
         XCTAssertNil(next())                                          // one round a day
     }
 
+    func testReleaseQueryUsesTheYearNinetyDaysAgo() {
+        XCTAssertEqual(ReleaseRadar.releaseQuery(artistID: "a-1", today: today),     // 15 Jan 2027
+                       "arid:a-1 AND firstreleasedate:[2026 TO *]"
+                       + " AND (primarytype:album OR primarytype:ep OR primarytype:single)")
+    }
+
     // MARK: client
 
-    func testRoundAsksOncePerSecondAndOnlyNames() async {
+    func testRoundAsksOnlyWhatItNeeds() async {
         StubURLProtocol.reset { self.answer($0) }
         let client = make()
         await client.round(artists: [vale, harbor])
         let requests = StubURLProtocol.requests
         XCTAssertEqual(requests.count, 3)        // two look-ups, one list (no match for the second)
-        XCTAssertEqual(slept.all.count, 2)
-        XCTAssertTrue(slept.all.allSatisfy { $0 >= 1 })
         XCTAssertTrue(requests.allSatisfy { $0.value(forHTTPHeaderField: "User-Agent") == "Gufy/1.0" })
         XCTAssertTrue(requests.allSatisfy { $0.url?.scheme == "https" && $0.url?.host == "musicbrainz.org" })
         let state = await client.current()
@@ -175,16 +169,16 @@ final class ReleaseRadarTests: XCTestCase {
         XCTAssertEqual(StubURLProtocol.requests.count, 4)     // only Vale's list: both ids are kept
     }
 
-    func testBusyStopsForAnHourAndTheRoundResumes() async {
+    func testBusyStopsForTenMinutesAndTheRoundResumes() async {
         StubURLProtocol.reset { request in
             request.url!.absoluteString.contains("Glass") ? (503, "") : self.answer(request)
         }
         let client = make()
         await client.round(artists: [vale, harbor])
-        XCTAssertEqual(StubURLProtocol.requests.count, 3)
-        clock.date = clock.date.addingTimeInterval(3_500)
+        XCTAssertEqual(StubURLProtocol.requests.count, 8)     // two answers, then six tries
+        clock.date = clock.date.addingTimeInterval(500)
         await client.round(artists: [vale, harbor])
-        XCTAssertEqual(StubURLProtocol.requests.count, 3)     // still waiting
+        XCTAssertEqual(StubURLProtocol.requests.count, 8)     // still waiting
 
         StubURLProtocol.reset { self.answer($0) }
         clock.date = clock.date.addingTimeInterval(200)
