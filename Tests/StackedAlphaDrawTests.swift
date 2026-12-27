@@ -21,7 +21,7 @@ enum StackedAlphaGPU {
         let size = width * height * 4
         let readBack = try XCTUnwrap(device.makeBuffer(length: size, options: .storageModeShared))
         let cmd = try XCTUnwrap(queue.makeCommandBuffer())
-        renderer.draw(source: frame.texture, shown: shown, into: target, commandBuffer: cmd, fit: fit)
+        renderer.draw(frame, shown: shown, into: target, commandBuffer: cmd, fit: fit)
         let blit = try XCTUnwrap(cmd.makeBlitCommandEncoder())
         blit.copy(from: target, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
                   sourceSize: MTLSize(width: width, height: height, depth: 1),
@@ -31,7 +31,6 @@ enum StackedAlphaGPU {
         cmd.commit()
         cmd.waitUntilCompleted()
         let bytes = Array(UnsafeBufferPointer(start: readBack.contents().bindMemory(to: UInt8.self, capacity: size), count: size))
-        withExtendedLifetime(frame) {}
         return { col, row in
             let i = (row * width + col) * 4     // BGRA
             return Px(r: Int(bytes[i + 2]), g: Int(bytes[i + 1]), b: Int(bytes[i]), a: Int(bytes[i + 3]))
