@@ -10,7 +10,8 @@ struct MadeForYouShelf: View {
                 VelvetSectionTitle("Made for you")
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 14) {
-                        ForEach(mixes.mixes) { mix in
+                        // A mix with every song held back is not shown.
+                        ForEach(mixes.mixes.filter { !mixes.tracks(of: $0).isEmpty }) { mix in
                             NavigationLink {
                                 MixView(mix: mix)
                             } label: {
@@ -32,7 +33,8 @@ private struct MixCard: View {
     let mix: Mix
 
     var body: some View {
-        let first = mixes.tracks(of: mix).first
+        let songs = mixes.tracks(of: mix)
+        let first = songs.first
         CoverTintReader(thumb: first?.thumb, title: first?.title ?? mix.title) { tint in
             let colour = tint.map { Velvet.Color.from($0) } ?? Velvet.Color.primary
             let shape = RoundedRectangle(cornerRadius: Velvet.Shape.hero / 1.4, style: .continuous)
@@ -45,7 +47,7 @@ private struct MixCard: View {
                     .foregroundColor(Velvet.Color.text)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
-                Text(mix.trackKeys.count == 1 ? "1 song" : "\(mix.trackKeys.count) songs")
+                Text(songs.count == 1 ? "1 song" : "\(songs.count) songs")
                     .font(Velvet.Font.caps)
                     .foregroundColor(Velvet.Color.muted)
             }

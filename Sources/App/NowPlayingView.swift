@@ -88,6 +88,7 @@ struct NowPlayingView: View {
         .tint(accent)
         .overlay(alignment: .top) { StoryOverlay() }   // Batch 9e: album story cards
         .overlay { ReactionOverlay() }                 // Batch 9c: friends' reactions while listening along
+        .undoBanner()                                  // "Suggest less" from the cover's hold menu
         .modifier(NowPlayingSheets(
             showQueue: $showQueue, showSongInfo: $showSongInfo, showKaraoke: $showKaraoke,
             showStemMixer: $showStemMixer, showMilk: $showMilk,
@@ -525,6 +526,7 @@ private struct NowPlayingMoreSheet: View {
     let choose: (NowPlayingView.MoreChoice) -> Void
     let close: () -> Void
     @State private var similarSeed: Track?
+    @ObservedObject private var suggest = SuggestLessStore.shared
     @AppStorage(Batch9Keys.beatPads) private var beatPads = Batch9Keys.beatPadsDefault        // Batch 9e
     @AppStorage(Batch9Keys.singRecord) private var singRecord = Batch9Keys.singRecordDefault  // Batch 9e
 
@@ -577,6 +579,7 @@ private struct NowPlayingMoreSheet: View {
                         row("sparkles", "More like this", id: "moreLikeThisButton", on: false, accent: accent) {
                             similarSeed = track
                         }
+                        if let track = track { suggestRows(track, accent: accent) }
                         row("bookmark", "Save moment", id: "saveMomentButton", on: false, accent: accent) {
                             MomentsModel.shared.saveNow(player: player)   // Batch 9d
                         }
@@ -599,7 +602,28 @@ private struct NowPlayingMoreSheet: View {
             .tint(accent)
         }
         .accessibilityIdentifier("nowPlayingMore")
+        .undoBanner()
         .sheet(item: $similarSeed) { SimilarView(seed: $0, onPlay: close) }
+    }
+
+    // "Suggest less" / "Never suggest", or "Suggest again" once set.
+    @ViewBuilder
+    private func suggestRows(_ track: Track, accent: Color) -> some View {
+        let level = suggest.level(of: track)
+        if level == nil {
+            row("hand.thumbsdown", "Suggest less", id: "suggestLessButton", on: false, accent: accent) {
+                suggest.choose(.less, for: track)
+            }
+        } else {
+            row("arrow.uturn.backward", "Suggest again", id: "suggestAgainButton", on: true, accent: accent) {
+                suggest.choose(nil, for: track)
+            }
+        }
+        if level != .never {
+            row("nosign", "Never suggest", id: "neverSuggestButton", on: false, accent: accent) {
+                suggest.choose(.never, for: track)
+            }
+        }
     }
 
     private func row(_ symbol: String, _ title: String, id: String, on: Bool, accent: Color,

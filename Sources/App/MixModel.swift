@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import SwiftUI
 import UIKit
@@ -29,10 +30,13 @@ final class MixesModel: ObservableObject {
     private var loaded = false
     private var working = false
     private var askedAgain = false
+    private var heldWatch: AnyCancellable?
 
     init(app: AppModel, listening: ListeningModel, folder: URL? = nil, writer: RecapWriter? = nil) {
         self.app = app
         self.listening = listening
+        // A song held back or put back changes what the mixes show.
+        heldWatch = SuggestLessStore.shared.$version.dropFirst().sink { [weak self] _ in self?.objectWillChange.send() }
         if app.isFake {
             let fake = FileManager.default.temporaryDirectory.appendingPathComponent("gufy-fake-mixes", isDirectory: true)
             try? FileManager.default.removeItem(at: fake)
@@ -49,8 +53,10 @@ final class MixesModel: ObservableObject {
         recap?.mixNames[mix.id] ?? mix.title
     }
 
+    // Without the songs held back from suggestions today. Liked songs is the listener's own list: all of it.
     func tracks(of mix: Mix) -> [Track] {
-        app.index.tracks(keys: mix.trackKeys)
+        let all = app.index.tracks(keys: mix.trackKeys)
+        return mix.id == "liked" ? all : SuggestLessStore.shared.allowed(all)
     }
 
     // Tells the widgets which mix is first (only does anything when it really changed).
@@ -209,7 +215,8 @@ extension MixesModel {
     func startRadio(from seed: Track, player: PlayerModel) async {
         guard let server = app.server else { return }
         let found = (try? await app.radio.nearest(server: server, trackKey: seed.key, limit: 60)) ?? []
-        let similar = app.index.tracks(keys: found.map { $0.key }).filter { $0.key != seed.key }
+        let near = app.index.tracks(keys: found.map { $0.key }).filter { $0.key != seed.key }
+        let similar = SuggestLessStore.shared.allowed(near)
         guard !similar.isEmpty else { return }
         player.play(tracks: [seed] + similar, from: 0, shuffle: false)
     }

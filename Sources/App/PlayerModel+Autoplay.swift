@@ -57,8 +57,10 @@ extension PlayerModel {
             let context = listening.nextSongContext(queueKeys: Set(self.queue.items.map { $0.track.key }),
                                                     recentArtists: recent, spread: data.spread,
                                                     habits: listening.habits.habits)
-            let pool = data.pool
+            // Songs held back from suggestions (Core/SuggestLess.swift) are not in the running.
+            let suggest = SuggestLessStore.shared.list
             let picked = await Task.detached(priority: .userInitiated) { () -> Track? in
+                let pool = suggest.allowed(data.pool, tracks: tracks, day: SuggestLess.day())
                 guard let key = NextSong.pick(after: from, pool: pool, context: context) else { return nil }
                 return tracks.first(where: { $0.key == key })
             }.value

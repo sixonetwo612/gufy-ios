@@ -7,6 +7,7 @@ struct HomeShelves: View {
     @EnvironmentObject private var listening: ListeningModel
     @EnvironmentObject private var player: PlayerModel
     @ObservedObject private var traitsStore = TraitsStore.shared
+    @ObservedObject private var suggest = SuggestLessStore.shared
 
     @State private var moodTiles: [MoodTile] = []
     @State private var unfinished: [Album] = []
@@ -15,7 +16,7 @@ struct HomeShelves: View {
 
     // Changes whenever something the shelves depend on changes, so the task below reruns.
     private var stamp: String {
-        "\(model.index.playsStamp)-\(traitsStore.known)-\(listening.historyVersion)"
+        "\(model.index.playsStamp)-\(traitsStore.known)-\(listening.historyVersion)-\(suggest.version)-\(SuggestLess.day())"
     }
 
     private var unreleased: [Album] {
@@ -157,7 +158,7 @@ struct HomeShelves: View {
         let tracks = model.index.tracks
 
         // Mood tiles: the mood of every song that has traits.
-        let moods: [Mood] = tracks.compactMap { track in
+        let moods: [Mood] = suggest.allowed(tracks).compactMap { track in
             traitsStore.traits(for: track).map { Mood.of($0) }
         }
         moodTiles = MoodTiles.tiles(moods: moods, minCount: 5)

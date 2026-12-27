@@ -10,7 +10,7 @@ enum MoodMixStarter {
         }
         guard let mood = MoodMix.mood(fromRaw: moodRaw) else { throw GufyIntentError.notFound }
         // The mood of every song that has traits; songs without traits are skipped.
-        let tracks = app.index.tracks
+        let tracks = SuggestLessStore.shared.allowed(app.index.tracks)
         var moods: [(key: String, mood: Mood)] = []
         for track in tracks {
             if let traits = TraitsStore.shared.traits(for: track) {

@@ -156,6 +156,7 @@ enum SettingsBackup {
         "edgeviz.settings.v1",
         "stems.levels.v1",
         "home.pinned",
+        "suggest.held.v1",      // the songs held back from suggestions
         "liveActivity",
         "liveActivityClosesOnPause"
     ]

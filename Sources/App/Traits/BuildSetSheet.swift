@@ -119,8 +119,9 @@ struct BuildSetSheet: View {
                                  seconds: Double(seed.durationMs ?? 0) / 1000, traits: traits)
         let length = Double(minutes)
         let chosenShape = shape
+        let held = SuggestLessStore.shared.list
         let ids = await Task.detached(priority: .userInitiated) {
-            MixOrder.buildSet(seed: first, pool: pool.candidates, minutes: length, shape: chosenShape)
+            MixOrder.buildSet(seed: first, pool: pool.allowedCandidates(held), minutes: length, shape: chosenShape)
         }.value
         guard !Task.isCancelled else { return }
         let found = pool.songs(ids)
