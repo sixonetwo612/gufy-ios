@@ -6,13 +6,10 @@
 ## Autopilot 2026-12-27 (branch `autopilot/2026-12-27` = `gaps` + `skins`, so gaps and the moving-cover crash fix together)
 - Never merge this branch into `skins` or `main` without the owner's OK.
 - Full CI on gaps + crash fix: run 52088535152 (started 2026-12-27; shard 3 and package got no free Mac: `gh run rerun 52088535152 --failed` once the run has ended). When green: post its IPA on the `test-build` release (it replaces build 898, which lacks the crash fix).
-- In progress, each on its own branch and worktree (`../gufy_ios-<name>`), to be merged here after its focused CI run is green and its diff is reviewed, then one full CI run:
-  - `ap27-lookgaps`: Halo Home "Play <era>", Pocket Home "Shuffle songs", Contact strip taps 44 pt, Undo banner on Now Playing.
-  - `ap27-suggestless`: "Suggest less / Never suggest" as on the desktop (`suggest.rs`).
-  - `ap27-romanise`: romanised lyrics as on the desktop (`romanize.rs`).
-  - `ap27-leftovers`: restoring a backup reloads stem levels and pinned Home items at once; unfinished downloads restart when the library loads; AR shelf stops its per-frame callback and picks up late art.
-  - Diffs read 2026-12-27: `lookgaps` and `leftovers` OK; `romanise` app part OK (the reading rules in Core/Romanize.swift are only pinned by its tests, not read line by line); `suggestless` sent back (whole-library filtering ran on the main thread, mixes re-filtered on every draw).
-  - When merging: `suggestless` and `leftovers` both add lines to `backup.onRestored` in GufyApp.swift (keep both); Now Playing gets ONE undo banner (`.nowPlayingUndoBanner()` from `lookgaps`), and it must hide while the More sheet shows its own (as `UndoCenter.queueOpen` does for the queue).
+- Four pieces, all reviewed and merged together on branch `ap27-merged` (ffb9457, worktree `../gufy_ios-merged`): `ap27-lookgaps` (Halo "Play <era>", Pocket "Shuffle songs", Contact strip taps, Undo banner on Now Playing), `ap27-suggestless` (Suggest less / Never suggest; review points fixed in 573a8e2), `ap27-romanise` (romanised lyrics; reading rules in Core/Romanize.swift pinned by tests, not read line by line), `ap27-leftovers` (restore reloads stems and pinned items, downloads restart, AR shelf).
+  - Full CI on the merge: run 52095982012 (started 2026-12-27, not finished). The queued single-branch runs 52093839618, 52093624241 and 52091319864 were cancelled to free Macs: this run covers them. The `lookgaps` run 52090469640 was left going.
+  - NEXT, when it is green: look at the screenshots (Halo Home, Pocket Home, Undo banner, lyrics with sounds, Held back page) against DESIGN.md; merge `ap27-merged` into `autopilot/2026-12-27`; add the new rules to DESIGN.md; post its IPA on `test-build` (then the gaps-only IPA is not needed); remove the five worktrees `../gufy_ios-{lookgaps,suggestless,romanise,leftovers,merged}` and their branches. When red: read the failure first, fix on `ap27-merged`.
+- After that, open items: playlist folders and smart playlist rules, AR shelf button in skin Homes, Contact "Cover of the day" chip, Pocket wheel tick ring, word highlight on the Now Playing lyric line, karaoke stems at speeds other than 1x.
 - Autopilot default: `suggestless` and `romanise` come from the "desktop parity" list, taken before Tasks A and B because those wait on phone checks and neither needs the server.
 - Already done although listed as a gap: X-ray album titles (two lines, title gets the room first).
 
