@@ -463,6 +463,7 @@ enum PageRoute: Hashable {
     case tracker(TrackerRoute)   // Batch 9a
     case importPage(ImportRoute) // Batch 9b
     case moments                 // Batch 9d
+    case madeForYou              // the looks' door to the mixes and Release radar
 }
 
 // Shows the page for a PageRoute, looking the real thing up in the library.
@@ -487,6 +488,8 @@ struct PageDestination: View {
             if importRoute == .playlist { ImportPlaylistView() } else { ImportHistoryView() }
         case .moments:
             MomentsView()
+        case .madeForYou:
+            MadeForYouPage()
         }
     }
 }

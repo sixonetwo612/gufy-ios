@@ -3,15 +3,18 @@ import SwiftUI
 // "Made for you": a row of mix cards, each tinted by the first song's cover.
 struct MadeForYouShelf: View {
     @EnvironmentObject private var mixes: MixesModel
+    private let showsTitle: Bool     // off on the "Made for you" page, which has its own title
+
+    // written out: the generated one would be hidden from other files
+    init(showsTitle: Bool = true) { self.showsTitle = showsTitle }
 
     var body: some View {
         if !mixes.mixes.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                VelvetSectionTitle("Made for you")
+                if showsTitle { VelvetSectionTitle("Made for you") }
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 14) {
-                        // A mix with too few songs left (held back) is not shown.
-                        ForEach(mixes.mixes.filter { mixes.tracks(of: $0).count >= MixMath.shownMinimum($0.id) }) { mix in
+                        ForEach(mixes.shownMixes) { mix in
                             NavigationLink {
                                 MixView(mix: mix)
                             } label: {
@@ -25,6 +28,13 @@ struct MadeForYouShelf: View {
                 }
             }
         }
+    }
+}
+
+extension MixesModel {
+    // The mixes that get a card. A mix with too few songs left (held back) is not shown.
+    var shownMixes: [Mix] {
+        mixes.filter { tracks(of: $0).count >= MixMath.shownMinimum($0.id) }
     }
 }
 

@@ -357,6 +357,7 @@ struct WithHomeModel<Content: View>: View {
     var openSettings: () -> Void = {}
     var openNowPlaying: () -> Void = {}
     var openLibrary: () -> Void = {}
+    var openMadeForYou: () -> Void = {}
     let content: (HomeScreenModel) -> Content
 
     @EnvironmentObject private var model: AppModel
@@ -368,9 +369,11 @@ struct WithHomeModel<Content: View>: View {
 
     init(openAlbum: @escaping (String) -> Void = { _ in }, openSearch: @escaping () -> Void = {},
          openSettings: @escaping () -> Void = {}, openNowPlaying: @escaping () -> Void = {},
-         openLibrary: @escaping () -> Void = {}, @ViewBuilder content: @escaping (HomeScreenModel) -> Content) {
+         openLibrary: @escaping () -> Void = {}, openMadeForYou: @escaping () -> Void = {},
+         @ViewBuilder content: @escaping (HomeScreenModel) -> Content) {
         self.openAlbum = openAlbum; self.openSearch = openSearch; self.openSettings = openSettings
         self.openNowPlaying = openNowPlaying; self.openLibrary = openLibrary
+        self.openMadeForYou = openMadeForYou
         self.content = content
     }
 
@@ -405,6 +408,7 @@ struct WithHomeModel<Content: View>: View {
             },
             shuffleAll: { [player, tracks = model.index.tracks] in player.playSmartShuffled(tracks: tracks) },
             openShelf: { showShelf = true },
+            openMadeForYou: openMadeForYou,
             tracker: { [albums = model.index.albums] in
                 var facts: [String: EraFacts] = [:]
                 for album in albums {
@@ -426,6 +430,7 @@ struct SkinHomeRoute<Classic: View>: View {
     var openSettings: () -> Void
     var openNowPlaying: () -> Void = {}
     var openLibrary: () -> Void = {}
+    var openMadeForYou: () -> Void = {}
     let classic: () -> Classic
 
     @EnvironmentObject private var player: PlayerModel
@@ -434,9 +439,11 @@ struct SkinHomeRoute<Classic: View>: View {
 
     init(openAlbum: @escaping (String) -> Void, openSearch: @escaping () -> Void,
          openSettings: @escaping () -> Void, openNowPlaying: @escaping () -> Void = {},
-         openLibrary: @escaping () -> Void = {}, @ViewBuilder classic: @escaping () -> Classic) {
+         openLibrary: @escaping () -> Void = {}, openMadeForYou: @escaping () -> Void = {},
+         @ViewBuilder classic: @escaping () -> Classic) {
         self.openAlbum = openAlbum; self.openSearch = openSearch; self.openSettings = openSettings
         self.openNowPlaying = openNowPlaying; self.openLibrary = openLibrary
+        self.openMadeForYou = openMadeForYou
         self.classic = classic
     }
 
@@ -446,7 +453,8 @@ struct SkinHomeRoute<Classic: View>: View {
             classic()
         } else {
             WithHomeModel(openAlbum: openAlbum, openSearch: openSearch, openSettings: openSettings,
-                          openNowPlaying: openNowPlaying, openLibrary: openLibrary) {
+                          openNowPlaying: openNowPlaying, openLibrary: openLibrary,
+                          openMadeForYou: openMadeForYou) {
                 SkinHomeHost(skin: skin, model: $0)
             }
         }

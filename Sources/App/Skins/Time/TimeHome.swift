@@ -59,12 +59,17 @@ struct TimeHomeView: View {
         HStack(alignment: .top, spacing: 8) {
             title(accent: accent)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            SkinShelfButton(model: model) {
-                Image(systemName: "cube").font(.system(size: 20)).foregroundStyle(accent)
+            HStack(spacing: 0) {
+                SkinShelfButton(model: model) { doorIcon("cube", accent: accent) }
+                SkinMadeForYouButton(model: model) { doorIcon("sparkles", accent: accent) }
             }
         }
         .padding(.leading, Self.yearWidth + Self.railWidth).padding(.trailing, 16)
         .padding(.top, 16).padding(.bottom, 20)
+    }
+
+    private func doorIcon(_ symbol: String, accent: Color) -> some View {
+        Image(systemName: symbol).font(.system(size: 20)).foregroundStyle(accent)
     }
 
     private func title(accent: Color) -> some View {

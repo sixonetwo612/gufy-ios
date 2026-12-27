@@ -98,17 +98,11 @@ struct HaloHomeView: View {
                 Text("\(item.songCount) \(item.songCount == 1 ? "song" : "songs")")
                     .font(HaloStyle.font(HaloToken.sizeTitle, .semibold)).tracking(-0.4)
                 Text(sub(item)).font(HaloStyle.font(HaloToken.sizeMeta, .medium)).foregroundStyle(.white.opacity(0.85))
-                HStack(spacing: 12) {
-                    GlassCapsuleButton(title: playTitle(item), systemImage: "play.fill",
-                                       font: HaloStyle.font(HaloToken.sizeButton, .semibold), id: "haloPlay.\(item.id)") {
-                        model.playEra(item.id)
-                    }
-                    GlassCircleButton(systemImage: "square.stack", size: 48, label: "Open \(item.era.albumTitle)",
-                                      id: "haloOpen.\(item.id)") {
-                        model.openAlbum(item.id)
-                    }
-                    GlassCircleButton(systemImage: "cube", size: 48, label: "Album shelf", id: "skinShelf",
-                                      action: model.openShelf)
+                // the Play button says less when the row would not fit the phone
+                ViewThatFits(in: .horizontal) {
+                    buttonRow(item, playLabel: playTitle(item))
+                    buttonRow(item, playLabel: "Play album")
+                    buttonRow(item, playLabel: "Play")
                 }
                 .padding(.top, 12)
             }
@@ -116,6 +110,23 @@ struct HaloHomeView: View {
             .padding(.horizontal, HaloToken.margin)
             .padding(.bottom, bottom)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        }
+    }
+
+    private func buttonRow(_ item: HomeEra, playLabel: String) -> some View {
+        HStack(spacing: 10) {
+            GlassCapsuleButton(title: playLabel, systemImage: "play.fill",
+                               font: HaloStyle.font(HaloToken.sizeButton, .semibold), id: "haloPlay.\(item.id)") {
+                model.playEra(item.id)
+            }
+            GlassCircleButton(systemImage: "square.stack", size: 48, label: "Open \(item.era.albumTitle)",
+                              id: "haloOpen.\(item.id)") {
+                model.openAlbum(item.id)
+            }
+            GlassCircleButton(systemImage: "cube", size: 48, label: "Album shelf", id: "skinShelf",
+                              action: model.openShelf)
+            GlassCircleButton(systemImage: "sparkles", size: 48, label: "Made for you", id: "skinMadeForYou",
+                              action: model.openMadeForYou)
         }
     }
 

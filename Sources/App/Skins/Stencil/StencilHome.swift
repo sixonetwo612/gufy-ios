@@ -55,12 +55,17 @@ struct StencilHomeView: View {
         HStack(alignment: .center, spacing: 12) {
             title
             Spacer(minLength: 0)
-            SkinShelfButton(model: model) {
-                Image(systemName: "cube").font(.system(size: 22, weight: .heavy))
+            HStack(spacing: 4) {
+                SkinShelfButton(model: model) { doorIcon("cube") }
+                SkinMadeForYouButton(model: model) { doorIcon("sparkles") }
             }
         }
         .padding(.horizontal, StencilStyle.edge)
         .padding(.top, 12).padding(.bottom, 20)
+    }
+
+    private func doorIcon(_ symbol: String) -> some View {
+        Image(systemName: symbol).font(.system(size: 22, weight: .heavy))
     }
 
     private var title: some View {

@@ -95,14 +95,17 @@ struct ChainHomeView: View {
         return HStack(spacing: 12) {
             title
             Spacer(minLength: 0)
-            SkinShelfButton(model: model) {
-                Image(systemName: "cube").font(.system(size: 18)).foregroundStyle(accent)
-                    .frame(width: 44, height: 44)
-                    .overlay(Circle().strokeBorder(accent.opacity(0.7), lineWidth: 1.5))
-            }
+            SkinShelfButton(model: model) { doorIcon("cube", accent: accent) }
+            SkinMadeForYouButton(model: model) { doorIcon("sparkles", accent: accent) }
         }
         .padding(.horizontal, 24)
         .padding(.top, 16)
+    }
+
+    private func doorIcon(_ symbol: String, accent: Color) -> some View {
+        Image(systemName: symbol).font(.system(size: 18)).foregroundStyle(accent)
+            .frame(width: 44, height: 44)
+            .overlay(Circle().strokeBorder(accent.opacity(0.7), lineWidth: 1.5))
     }
 
     private var title: some View {

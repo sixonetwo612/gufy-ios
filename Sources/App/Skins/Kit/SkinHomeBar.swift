@@ -7,6 +7,7 @@ import SwiftUI
 //   skinHomeMiniOpen                                 the mini-player's hit area (opens Now Playing)
 //   skinHomePlayPause                                the mini-player's play/pause button
 //   skinShelf                                        the AR album shelf button
+//   skinMadeForYou                                   the "Made for you" button, beside the shelf button
 
 /// The Home / Library / Search row. Home is the current page and does nothing.
 struct SkinHomeTabRow: View {
@@ -57,6 +58,21 @@ struct SkinShelfButton<Label: View>: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Album shelf")
         .accessibilityIdentifier("skinShelf")
+    }
+}
+
+/// Opens the "Made for you" page. Sits beside the shelf button, with the same label style.
+struct SkinMadeForYouButton<Label: View>: View {
+    let model: HomeScreenModel
+    @ViewBuilder let label: () -> Label
+
+    var body: some View {
+        Button(action: model.openMadeForYou) {
+            label().frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Made for you")
+        .accessibilityIdentifier("skinMadeForYou")
     }
 }
 

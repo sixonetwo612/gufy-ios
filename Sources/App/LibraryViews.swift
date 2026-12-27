@@ -236,7 +236,8 @@ struct HomeView: View {
                           openSearch: { AppServices.router.openSearch = true },
                           openSettings: { showSettings = true },
                           openNowPlaying: { AppServices.router.openNowPlaying = true },
-                          openLibrary: { AppServices.router.openLibrary = true }) { classicHome }
+                          openLibrary: { AppServices.router.openLibrary = true },
+                          openMadeForYou: { path.append(.madeForYou) }) { classicHome }
             .sheet(isPresented: $showSettings) {
                 SettingsView()
                     .environmentObject(model)

@@ -59,13 +59,15 @@ struct SandwichHome: View {
     }
 
     private var header: some View {
-        HStack {
+        HStack(spacing: 6) {
             Text(model.artistName)
                 .font(.sandwich(30, .bold)).tracking(-0.6)
                 .foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.6)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             SandwichIconButton(systemImage: "cube", label: "Album shelf", id: "skinShelf", action: model.openShelf)
+            SandwichIconButton(systemImage: "sparkles", label: "Made for you", id: "skinMadeForYou",
+                               action: model.openMadeForYou)
             SandwichIconButton(systemImage: "gearshape", label: "Settings", id: "skinSettings", action: model.openSettings)
             SandwichIconButton(systemImage: "magnifyingglass", label: "Search", id: "skinSearch", action: model.openSearch)
         }

@@ -42,18 +42,23 @@ struct LineupHomeView: View {
         return out
     }
 
+    private func doorIcon(_ symbol: String) -> some View {
+        Image(systemName: symbol).font(.system(size: 20, weight: .semibold))
+            .foregroundStyle(S.accent(scene.tint))
+    }
+
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 0) {       // only the lines near the screen are built
                 Text(model.artistName)
                     .font(S.font(S.title, .bold)).tracking(-0.4)
                     .lineLimit(1).minimumScaleFactor(0.6)
-                    .padding(.horizontal, 56)      // the shelf button sits in the right corner
+                    .padding(.horizontal, 100)     // the two buttons sit in the right corner
                     .frame(maxWidth: .infinity)
                     .overlay(alignment: .trailing) {
-                        SkinShelfButton(model: model) {
-                            Image(systemName: "cube").font(.system(size: 20, weight: .semibold))
-                                .foregroundStyle(S.accent(scene.tint))
+                        HStack(spacing: 0) {
+                            SkinShelfButton(model: model) { doorIcon("cube") }
+                            SkinMadeForYouButton(model: model) { doorIcon("sparkles") }
                         }
                         .padding(.trailing, 8)
                     }

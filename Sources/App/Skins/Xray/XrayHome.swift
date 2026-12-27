@@ -56,14 +56,17 @@ struct XrayHomeView: View {
         HStack(alignment: .top, spacing: 12) {
             title
             Spacer(minLength: 0)
-            SkinShelfButton(model: model) {
-                Image(systemName: "cube.transparent").font(.system(size: 20))
-                    .frame(width: 44, height: 44)
-                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(XrayStyle.ink.opacity(0.35), lineWidth: 1))
-            }
+            SkinShelfButton(model: model) { doorIcon("cube.transparent") }
+            SkinMadeForYouButton(model: model) { doorIcon("sparkles") }
         }
         .padding(.horizontal, XrayStyle.edge)
         .padding(.top, 12).padding(.bottom, 16)
+    }
+
+    private func doorIcon(_ symbol: String) -> some View {
+        Image(systemName: symbol).font(.system(size: 20))
+            .frame(width: 44, height: 44)
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(XrayStyle.ink.opacity(0.35), lineWidth: 1))
     }
 
     private var title: some View {
