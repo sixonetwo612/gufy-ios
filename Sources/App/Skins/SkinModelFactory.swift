@@ -242,6 +242,8 @@ struct WithNowPlayingModel<Content: View>: View {
             tracker: { SkinModelFactory.trackerFacts(albumTitle: track.album) },
             prepareTracker: { await TrackerStore.shared.loadSavedEras() },
             queuePosition: SkinModelFactory.queuePosition(index: player.queue.index, count: player.queue.items.count),
+            queueCount: player.queue.items.count,
+            queueIndex: player.queue.index,
             qualityBadge: SkinModelFactory.qualityBadge(of: track),
             trackTotal: library.index.albums.first { $0.id == SkinModelFactory.albumID(of: track) }?.tracks.count)
     }

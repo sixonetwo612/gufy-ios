@@ -120,6 +120,9 @@ struct NowPlayingScreenModel {
     var prepareTracker: () async -> Void = {}
     /// "3 of 22" when the queue holds 2+ songs, else nil (hide it).
     var queuePosition: String? = nil
+    /// The same as numbers, for looks that draw the queue (Pocket's tick ring): songs in it, and the playing one.
+    var queueCount: Int = 0
+    var queueIndex: Int = 0
     /// "Lossless" / "Hi-Res Lossless", nil for other formats.
     var qualityBadge: String? = nil
     /// How many songs the playing song's album has, nil when the album is not known.

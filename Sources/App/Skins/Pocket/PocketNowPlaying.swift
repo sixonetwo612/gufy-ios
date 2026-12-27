@@ -92,6 +92,8 @@ struct PocketNowPlayingView: View {
         return ZStack {
             PocketWheel(
                 palette: p, size: d,
+                // one tick per song in the queue; none for a single song
+                ticks: model.queuePosition == nil ? 0 : model.queueCount, lit: model.queueIndex, tickArc: 165,
                 menu: PocketMark(label: "Close", id: "skinCloseButton", action: model.actions.close),
                 previous: PocketMark(label: "Previous", id: "previousButton", action: model.actions.previous),
                 next: PocketMark(label: "Next", id: "nextButton", action: model.actions.next),
