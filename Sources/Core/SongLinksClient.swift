@@ -38,7 +38,7 @@ actor SongLinksClient {
     // The file for a song. The name is a hash, so any title is safe.
     private func file(title: String, artist: String) -> URL {
         let key = LibraryIndex.fold(artist) + "\u{1f}" + LibraryIndex.fold(SongLinkRules.firstLine(title))
-        return folder.appendingPathComponent(LibraryIndex.fnv1a64Hex(key) + ".json")
+        return folder.appendingPathComponent(Format.fnv1a64Hex(key) + ".json")
     }
 
     // What is kept for a song and still good, without asking anything.
