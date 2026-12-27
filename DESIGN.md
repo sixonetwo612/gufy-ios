@@ -506,6 +506,13 @@ Uses gufy_server's social, together and blend APIs (no server changes). Wire typ
 - Rules: lean off = exactly the old Stage sound; the part you look at is never softer than normal, parts out of view never louder; a muted part pulls nobody down; the peak limiter must run while `StemProcessor.leaning` is true (with a flat EQ it is otherwise skipped, and a lifted part would clip).
 - Checks: Tests/StemLeanTests.swift, Tests/StemMixerModelTests.swift, UITests/StemMixerUITests testLeanInSwitch. How it feels: only on the owner's AirPods.
 
+## Look gaps, Suggest less and lyric sounds (2026-12-27)
+- Undo banner: on Now Playing it sits at the top between close and More, clear of the play controls, and hides while the queue or the More sheet is open. No animation when still.
+- Every look's Home can start music in one tap (Halo "Play <era>", Pocket "Shuffle songs"). Tap targets are at least 44 x 44 pt.
+- Suggest less lets a song through one day in three; Never suggest leaves it out of Autoplay, radio, mixes and Home. A song the listener plays themself always plays.
+- Lyric sounds: smaller, under the line, only on lines that need it, read off the main thread. Particles stand apart, verb endings run on.
+- Restoring a backup must reload every store that is in it (`backup.onRestored`).
+
 ## Design taste (owner reactions, newest last)
 - 2026-12-19 gufy iOS, show-off feature ideas pitched as text (1 lock-screen wallpaper with the cut-out over the clock, 2 stems placed around your head with AirPods head tracking, 3 AR album shelf, 4 word-by-word lyric clip for Stories, 5 ticket stubs, 6 camera "soundtrack this" mix). Owner: "Skip wallpaper maker. Love 2 what other airpod pro 3 exclusive things could we add? ... 3 love it add it. 4 is okay park it for maybe later. 5 sucks. 6 is okay." Reading: hardware-native wow (AirPods, AR) beats share/collectible gimmicks; collectible badges (ticket stubs) read as cheap.
 - 2026-12-20 gufy iOS, test build 761 on the phone (karaoke, stem mixer, lean in, Stage). Owner: "Karaoke still doesn't work. Lean in and stage and stem mixer is very off". A bug report, not a verdict on the effects: ask again how they feel once they line up on every song.
