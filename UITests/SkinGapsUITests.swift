@@ -66,34 +66,24 @@ final class SkinGapsUITests: XCTestCase, SkinSteps {
 
     // The queue has its own Undo banner: open the queue while Now Playing shows one, and use Undo there.
     func testQueueOpensWhileUndoBannerShows() {
-        let app = openNowPlayingWithFakeShake(skin: "classic")
-        let playPause = element(app, "playPauseButton")
+        // A 20-second banner: XCTest takes it for an alert and can spend 4 seconds on it before a tap.
+        let app = openNowPlayingWithFakeShake(skin: "classic", extra: ["-UndoSeconds", "20"])
         let onNowPlaying = element(app, "nowPlayingUndoBanner")
         let undo = app.buttons["undoButton"].firstMatch
+        expectGone(onNowPlaying, within: 30, "the banner from starting the song stayed")
 
-        // The banner lasts only 4 seconds, so a slow runner can miss it: then close the queue and shake again.
-        var usable = false
-        for attempt in 1...3 where !usable {
-            if attempt > 1 {
-                pullDown(app)      // close the queue
-                XCTAssertTrue(playPause.waitForExistence(timeout: 10))
-            }
-            shakeAgain(app)
-            XCTAssertTrue(onNowPlaying.waitForExistence(timeout: 15), "no banner on Now Playing")
-            app.buttons["queueButton"].firstMatch.tap()
-            if undo.waitForExistence(timeout: 3) {
-                attachScreenshot(named: "queue-with-undo-banner")
-                usable = undo.exists && undo.isHittable
-            }
-        }
-        XCTAssertTrue(usable, "no Undo button to tap on the queue")
-        if usable {
-            XCTAssertFalse(onNowPlaying.exists, "Now Playing's banner should give way to the queue's")
-            undo.tap()
-            // Only that the banner leaves: whether Undo goes back a song or restarts it depends on the timing.
-            let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: undo)
-            XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 3), .completed, "the banner stayed after Undo")
-        }
+        shakeAgain(app)
+        XCTAssertTrue(onNowPlaying.waitForExistence(timeout: 15), "no banner on Now Playing")
+        // Tapping the spot skips XCTest's search for alerts in the way.
+        app.buttons["queueButton"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(element(app, "queueCurrent").waitForExistence(timeout: 10), "the queue did not open")
+        XCTAssertTrue(undo.waitForExistence(timeout: 3), "no Undo button on the queue")
+        settle()
+        attachScreenshot(named: "queue-with-undo-banner")
+        XCTAssertFalse(onNowPlaying.exists, "Now Playing's banner should give way to the queue's")
+        XCTAssertTrue(undo.isHittable, "the Undo button can't be tapped")
+        undo.tap()
+        expectGone(undo, within: 3, "the banner stayed after Undo")
 
         // The queue is still open and can be used.
         XCTAssertTrue(element(app, "queueCurrent").waitForExistence(timeout: 10))
@@ -103,9 +93,9 @@ final class SkinGapsUITests: XCTestCase, SkinSteps {
     }
 
     // Plays the first album with the made-up shake on, and waits on Now Playing until no banner is left.
-    private func openNowPlayingWithFakeShake(skin: String) -> XCUIApplication {
+    private func openNowPlayingWithFakeShake(skin: String, extra: [String] = []) -> XCUIApplication {
         let app = launch(["-FakeHead", "-FakeHeadGesture", "shake", "-head.gestures.on", "YES",
-                          "-look.skin", skin, "-OpenPage", "album:album-1"])
+                          "-look.skin", skin, "-OpenPage", "album:album-1"] + extra)
         // The album page's own Play button (classic calls it heroPlay when the album has art).
         let start = app.buttons.matching(NSPredicate(format: "identifier IN {'albumPlay', 'heroPlay'}")).firstMatch
         XCTAssertTrue(start.waitForExistence(timeout: 60))
@@ -129,10 +119,9 @@ final class SkinGapsUITests: XCTestCase, SkinSteps {
         playPause.tap()
     }
 
-    private func pullDown(_ app: XCUIApplication) {
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))
-        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
-        start.press(forDuration: 0.1, thenDragTo: end)
+    private func expectGone(_ thing: XCUIElement, within seconds: TimeInterval, _ message: String) {
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: thing)
+        XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: seconds), .completed, message)
     }
 
     private func checkBanner(skin: String) {
