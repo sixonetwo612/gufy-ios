@@ -26,7 +26,7 @@
 - NEXT BATCH, merged in `ap27-next` (ff5f8d3; the compile check runs on d3069a3, before a two-line change, `../gufy_ios-next27`, = 237b6f0 + `ap27-radar` + `ap27-samples` + `ap27-small`), all diffs read. Compile check 52123992257 running; the three branches' own runs were cancelled on purpose. Not tested yet:
   - Release radar on Home; samples, covers and fuller credits in the song info sheet (asked for by a tap); one shared MusicBrainz client that spaces and retries.
   - Sentences: "70s and 90s" keeps the 70s and says the 90s back (one playlist holds one stretch of years), dotted names, "1.5 hours". Daily mix and Discover keep their own names.
-  - Check in the tests: scrolling to the lower rows in `SongLinksUITests`; sentence values were worked out by hand. The credits lookup (`artist-rels+work-level-rels`) still has to be tried once against the real MusicBrainz.
+  - Check in the tests: scrolling to the lower rows in `SongLinksUITests`; sentence values were worked out by hand. The exact credits lookup was tried against the real MusicBrainz 2026-12-27: accepted, with producers, mixing and samples in the answer (writers not seen on that song).
   - THEN: when it compiles AND 52116663827 is settled, merge any fixes from `ap27-merged` in, start ONE full run on `ap27-next`, look at the screenshots `home-release-radar` and `song-links`, merge into this branch, post the build.
 - Later: the looks' own Homes show no "Made for you" mixes at all, old or new, nor Release radar: only the classic Home does. Needs a place per look, so do it as its own design piece.
 - Already on the phone: radio from any song.
