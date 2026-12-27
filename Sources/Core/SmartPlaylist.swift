@@ -4,6 +4,8 @@ import Foundation
 // Rules that must always hold:
 // - Pure: the same library, facts, `now` and calendar always give the same songs in the same order.
 // - Ties in the sort are settled by library order, so the list never jumps about.
+// - In a text or mood rule, " | " separates alternatives ("Nas | Mobb Deep"): "contains" and "is" fit when any
+//   of them fits, the "not" tests when none does.
 // - No rules = no songs (an unfinished playlist must not play the whole library).
 // - A song without the fact a rule asks for (no year, no tempo, no mood) never fits that rule, `isNot` included.
 // - Reading saved data never throws away the whole list because of one rule from a newer version:
@@ -105,6 +107,13 @@ enum SmartRule: Codable, Equatable {
     case liked(Bool)                           // true: 4 stars and up, like the hearts; false: every other song, unrated too
     case mood(String)                          // Mood raw value, from SongTraits
     case downloaded(Bool)
+
+    // The pieces of "Nas | Mobb Deep": trimmed, empty ones dropped.
+    static func alternatives(_ text: String) -> [String] {
+        text.components(separatedBy: " | ")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
 }
 
 // What a rule may ask about a song that the Track itself does not say. Filled in by the app before evaluating.

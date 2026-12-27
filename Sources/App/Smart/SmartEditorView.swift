@@ -21,6 +21,11 @@ struct SmartEditorView: View {
     @State private var limited: Bool
     @State private var limit: String
     @State private var count: Int?
+    // "Describe it" (new playlists only).
+    @State private var sentence = ""
+    @State private var sentenceNote: String?
+    @State private var filledName: String?
+    @FocusState private var describing: Bool
 
     init(playlist: SmartPlaylist? = nil) {
         isNew = playlist == nil
@@ -43,6 +48,8 @@ struct SmartEditorView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if isNew { describeSection }
+
                 Section("Name") {
                     TextField("Name", text: $name)
                         .frame(minHeight: 44)
@@ -122,6 +129,74 @@ struct SmartEditorView: View {
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+
+    private var describeSection: some View {
+        Section {
+            TextField("Chill 90s hip hop, under 100 bpm", text: $sentence)
+                .focused($describing)
+                .submitLabel(.done)
+                .onSubmit(fillIn)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("smart.describe")
+            Button(action: fillIn) {
+                Text("Fill in the rules")
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .disabled(sentence.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .accessibilityIdentifier("smart.describe.fill")
+        } header: {
+            Text("Describe it")
+        } footer: {
+            if let note = sentenceNote {
+                Text(note).footerText().accessibilityIdentifier("smart.describe.note")
+            }
+        }
+        .listRowBackground(Velvet.Color.card)
+    }
+
+    // Reads the sentence away from the main thread, then fills in the editor.
+    private func fillIn() {
+        let text = sentence
+        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return }
+        describing = false
+        let tracks = model.index.tracks
+        let year = Calendar.current.component(.year, from: Date())
+        Task {
+            let read = await Task.detached(priority: .userInitiated) { () -> PlaylistSentence.Understood in
+                var artists: Set<String> = []
+                var genres: Set<String> = []
+                for track in tracks {
+                    artists.insert(track.artist)
+                    artists.insert(track.trackArtist)
+                    genres.insert(track.genre)
+                }
+                let known = PlaylistSentence.Known(artists: artists.sorted(), genres: genres.sorted(), year: year)
+                return PlaylistSentence.read(text, known: known)
+            }.value
+            apply(read)
+        }
+    }
+
+    private func apply(_ read: PlaylistSentence.Understood) {
+        if read.rules.isEmpty && read.limit == nil {
+            sentenceNote = "Nothing in that could be made into a rule. Try a genre, an artist, a decade or a mood."
+            return
+        }
+        sentenceNote = read.unknown.isEmpty ? nil
+            : "Not understood: " + read.unknown.prefix(12).map { "\"\($0)\"" }.joined(separator: ", ")
+        if name.isEmpty || name == filledName {
+            name = read.name
+            filledName = read.name
+        }
+        if !read.rules.isEmpty {
+            match = read.match
+            rules = read.rules.map { DraftRule(rule: $0) }
+        }
+        order = read.order
+        limited = read.limit != nil
+        if let most = read.limit { limit = String(most) }
     }
 
     private var countBar: some View {

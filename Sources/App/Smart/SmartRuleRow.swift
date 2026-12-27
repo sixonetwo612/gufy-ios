@@ -122,6 +122,8 @@ struct SmartRuleRow: View {
             }
         case .mood(let raw):
             choice("Mood", Binding(get: { raw }, set: { rule = .mood($0) })) {
+                // Several moods at once ("Chill or Calm") are kept until another one is picked.
+                if Mood(rawValue: raw) == nil { Text(SmartRule.moodTitle(raw)).tag(raw) }
                 ForEach(Mood.allCases) { Text($0.title).tag($0.rawValue) }
             }
         case .downloaded(let yes):

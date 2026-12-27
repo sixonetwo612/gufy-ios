@@ -48,10 +48,18 @@ extension SmartRule.NumberField {
 }
 
 extension SmartRule {
+    // "chill | calm" reads "Chill or Calm".
+    static func moodTitle(_ raw: String) -> String {
+        let names = alternatives(raw).map { Mood(rawValue: $0)?.title ?? $0 }
+        return names.isEmpty ? raw : names.joined(separator: " or ")
+    }
+
     var words: String {
         switch self {
         case .text(let field, let test, let text):
-            return "\(field.rawValue.capitalized) \(test.title) \u{201C}\(text)\u{201D}"
+            let pieces = SmartRule.alternatives(text)
+            let quoted = (pieces.count > 1 ? pieces : [text]).map { "\u{201C}\($0)\u{201D}" }
+            return "\(field.rawValue.capitalized) \(test.title) \(quoted.joined(separator: " or "))"
         case .number(let field, let test):
             let name = field == .tempo ? "Tempo" : field == .minutes ? "Minutes" : field.title
             switch test {
@@ -63,7 +71,7 @@ extension SmartRule {
         case .playedWithin(let days): return "Played in the last \(days) days"
         case .notPlayedWithin(let days): return "Not played in \(days) days"
         case .liked(let yes): return yes ? "Liked" : "Not liked"
-        case .mood(let raw): return "Mood: \(Mood(rawValue: raw)?.title ?? raw)"
+        case .mood(let raw): return "Mood: \(SmartRule.moodTitle(raw))"
         case .downloaded(let yes): return yes ? "Downloaded" : "Not downloaded"
         }
     }

@@ -51,6 +51,39 @@ final class SmartPlaylistTests: XCTestCase {
         XCTAssertEqual(keys(.text(.title, .containsNot, ""), tracks), [])
     }
 
+    func testAlternativesInTextAndMoodRules() {
+        let tracks = [
+            Track(key: "1", title: "a", artist: "Nas", genre: "Rap"),
+            Track(key: "2", title: "b", artist: "Various", trackArtist: "Mobb Deep", genre: "Rock"),
+            Track(key: "3", title: "c", artist: "Nasty C", genre: "Jazz"),
+        ]
+        XCTAssertEqual(keys(.text(.artist, .exactly, "nas | mobb deep"), tracks), ["1", "2"])
+        XCTAssertEqual(keys(.text(.artist, .exactlyNot, "Nas | Mobb Deep"), tracks), ["3"])
+        XCTAssertEqual(keys(.text(.genre, .contains, "rap | jazz"), tracks), ["1", "3"])
+        XCTAssertEqual(keys(.text(.genre, .containsNot, "rap | jazz"), tracks), ["2"])
+        // Empty pieces are dropped; with none left the rule never fits.
+        XCTAssertEqual(keys(.text(.genre, .contains, " |  | rock | "), tracks), ["2"])
+        XCTAssertEqual(keys(.text(.genre, .contains, " | "), tracks), [])
+        XCTAssertEqual(keys(.text(.genre, .containsNot, " |  | "), tracks), [])
+        XCTAssertEqual(SmartRule.text(.artist, .exactly, "Nas | Mobb Deep").words,
+                       "Artist is \u{201C}Nas\u{201D} or \u{201C}Mobb Deep\u{201D}")
+
+        var facts = SmartFacts()
+        facts.traits = ["1": traits(bpm: 100)]   // "chill"
+        XCTAssertEqual(keys(.mood("chill | calm"), tracks, facts), ["1"])
+        XCTAssertEqual(keys(.mood("calm | chill"), tracks, facts), ["1"])
+        XCTAssertEqual(keys(.mood("calm | dark"), tracks, facts), [])
+        XCTAssertEqual(SmartRule.mood("chill | calm").words, "Mood: Chill or Calm")
+    }
+
+    func testOldRulesAreSavedAsBefore() throws {
+        let json = #"[{"text":{"_0":"artist","_1":"contains","_2":"Nas"}},{"mood":{"_0":"chill"}}]"#
+        let rules = try JSONDecoder().decode([SmartRule].self, from: Data(json.utf8))
+        XCTAssertEqual(rules, [.text(.artist, .contains, "Nas"), .mood("chill")])
+        let saved = try JSONDecoder().decode(SmartJSON.self, from: JSONEncoder().encode(rules))
+        XCTAssertEqual(saved, try JSONDecoder().decode(SmartJSON.self, from: Data(json.utf8)))
+    }
+
     func testNumberRules() {
         let tracks = [
             Track(key: "1", title: "a", durationMs: 239_000, year: 1999, viewCount: 3),
