@@ -94,8 +94,11 @@ struct RediscoveryShelf: View {
 
     private func load() async {
         guard enabled else { return }
-        // Held-back songs are never the day's pick.
-        let tracks = suggest.allowed(model.index.tracks)
+        // Held-back songs are never the day's pick. Filtered off the main thread: the library is big.
+        let held = suggest.list
+        let all = model.index.tracks
+        let tracks = await Task.detached(priority: .userInitiated) { held.allowed(all, day: SuggestLess.day()) }.value
+        if Task.isCancelled { return }
         guard !tracks.isEmpty else {
             pick = nil
             track = nil

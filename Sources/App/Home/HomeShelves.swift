@@ -157,8 +157,13 @@ struct HomeShelves: View {
     private func reload() async {
         let tracks = model.index.tracks
 
+        // Held-back songs are not counted. Worked out off the main thread: the library is big.
+        let held = suggest.list
+        let open = await Task.detached(priority: .userInitiated) { held.allowed(tracks, day: SuggestLess.day()) }.value
+        if Task.isCancelled { return }
+
         // Mood tiles: the mood of every song that has traits.
-        let moods: [Mood] = suggest.allowed(tracks).compactMap { track in
+        let moods: [Mood] = open.compactMap { track in
             traitsStore.traits(for: track).map { Mood.of($0) }
         }
         moodTiles = MoodTiles.tiles(moods: moods, minCount: 5)

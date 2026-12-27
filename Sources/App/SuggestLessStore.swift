@@ -42,6 +42,28 @@ final class SuggestLessStore: ObservableObject {
         list.allowed(tracks, day: SuggestLess.day())
     }
 
+    // What each mix showed last time, so its songs are not worked through again on every draw.
+    private struct Kept {
+        let version: Int
+        let day: Int
+        let songsID: UUID
+        let keys: [String]
+        let tracks: [Track]
+    }
+    private var kept: [String: Kept] = [:]
+
+    // `allowed` for one mix, worked out again only when the list, the day, the library or the mix changes.
+    // `songs` gives the mix's songs; it is only asked then.
+    func allowed(mix id: String, keys: [String], songsID: UUID, songs: () -> [Track]) -> [Track] {
+        let day = SuggestLess.day()
+        if let old = kept[id], old.version == version, old.day == day, old.songsID == songsID, old.keys == keys {
+            return old.tracks
+        }
+        let tracks = allowed(songs())
+        kept[id] = Kept(version: version, day: day, songsID: songsID, keys: keys, tracks: tracks)
+        return tracks
+    }
+
     // From a song's menu: change the level (nil puts it back) and offer Undo.
     func choose(_ level: SuggestLevel?, for track: Track) {
         let key = SuggestLess.key(for: track)

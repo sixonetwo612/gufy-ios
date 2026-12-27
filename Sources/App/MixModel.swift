@@ -55,8 +55,11 @@ final class MixesModel: ObservableObject {
 
     // Without the songs held back from suggestions today. Liked songs is the listener's own list: all of it.
     func tracks(of mix: Mix) -> [Track] {
-        let all = app.index.tracks(keys: mix.trackKeys)
-        return mix.id == "liked" ? all : SuggestLessStore.shared.allowed(all)
+        let index = app.index
+        if mix.id == "liked" { return index.tracks(keys: mix.trackKeys) }
+        return SuggestLessStore.shared.allowed(mix: mix.id, keys: mix.trackKeys, songsID: index.songsID) {
+            index.tracks(keys: mix.trackKeys)
+        }
     }
 
     // Tells the widgets which mix is first (only does anything when it really changed).

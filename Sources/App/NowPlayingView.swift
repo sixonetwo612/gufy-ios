@@ -88,7 +88,6 @@ struct NowPlayingView: View {
         .tint(accent)
         .overlay(alignment: .top) { StoryOverlay() }   // Batch 9e: album story cards
         .overlay { ReactionOverlay() }                 // Batch 9c: friends' reactions while listening along
-        .undoBanner()                                  // "Suggest less" from the cover's hold menu
         .modifier(NowPlayingSheets(
             showQueue: $showQueue, showSongInfo: $showSongInfo, showKaraoke: $showKaraoke,
             showStemMixer: $showStemMixer, showMilk: $showMilk,

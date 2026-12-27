@@ -118,7 +118,46 @@ final class SuggestLessTests: XCTestCase {
         }
     }
 
+    // A big library with a few songs held back must filter in good time (it runs off the main thread).
+    func testFilteringABigLibraryIsQuickEnough() {
+        let tracks = FakeLibrary.big(count: 50_000).tracks
+        var held = SuggestLess()
+        for track in tracks.prefix(20) {
+            held.set(key: SuggestLess.key(for: track), title: track.title, artist: track.shownArtist,
+                     level: .never, added: 1)
+        }
+        let start = Date()
+        let kept = held.allowed(tracks, day: 0)
+        let seconds = Date().timeIntervalSince(start)
+        print("SuggestLess: filtered 50,000 songs in \(String(format: "%.2f", seconds)) s")
+        XCTAssertEqual(kept.count, tracks.count - 20)
+        XCTAssertLessThan(seconds, 30)   // generous: a Debug build on a slow CI Mac
+    }
+
     // MARK: the store
+
+    // A mix's songs are remembered, and worked out again once a song is held back or put back.
+    @MainActor
+    func testARememberedMixFollowsTheList() {
+        let store = SuggestLessStore(fake: true)
+        let songs = [track("1", title: "One", artist: "A"), track("2", title: "Two", artist: "A")]
+        let library = UUID()
+        var asked = 0
+        func shown() -> [String] {
+            store.allowed(mix: "m", keys: ["1", "2"], songsID: library) {
+                asked += 1
+                return songs
+            }.map { $0.key }
+        }
+        XCTAssertEqual(shown(), ["1", "2"])
+        XCTAssertEqual(shown(), ["1", "2"])
+        XCTAssertEqual(asked, 1)
+        store.choose(.never, for: songs[0])
+        XCTAssertEqual(shown(), ["2"])
+        store.choose(nil, for: songs[0])
+        XCTAssertEqual(shown(), ["1", "2"])
+        XCTAssertEqual(asked, 3)
+    }
 
     @MainActor
     func testStoreKeepsTheListAndSurvivesADamagedFile() throws {
