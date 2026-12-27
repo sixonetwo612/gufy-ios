@@ -372,21 +372,22 @@ struct ContactFrameStrip: View {
         let accent = ContactStyle.accent(era.tint)
         let first = max(0, min(chosen - 3, covers.count - 7))
         let shown = Array(first..<min(covers.count, first + 7))
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 0) {
+        // The name sits above the frames: seven 44 pt targets leave no room beside them.
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(covers.indices.contains(chosen) ? covers[chosen].caption : era.albumTitle)
                     .font(ContactStyle.font(ContactToken.sizeBody, .semibold)).lineLimit(1)
+                Spacer(minLength: 8)
                 Text("Frame \(chosen + 1) of \(covers.count)")
                     .font(ContactStyle.mark(ContactToken.sizeSmall)).foregroundStyle(ContactStyle.ink.opacity(0.78))
             }
-            Spacer(minLength: 8)
-            HStack(spacing: 2) {
+            HStack(spacing: 0) {
                 ForEach(shown, id: \.self) { i in
                     Button { pick(covers[i].id) } label: {
                         ContactPicture(era: era, picture: covers[i].picture)
                             .frame(width: 30, height: 30)
                             .contactPencil(i == chosen, accent: accent, outset: 3)
-                            .frame(width: 36, height: 44)
+                            .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -395,7 +396,7 @@ struct ContactFrameStrip: View {
                     .accessibilityIdentifier("contactStrip.\(i)")
                 }
             }
+            .padding(.leading, -7)   // the first picture lines up with the name
         }
-        .frame(minHeight: 44)
     }
 }

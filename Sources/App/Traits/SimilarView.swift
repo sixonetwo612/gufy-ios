@@ -104,8 +104,9 @@ struct SimilarView: View {
         let first = SetCandidate(id: seed.key, artist: seed.shownArtist, genre: seed.genre,
                                  seconds: Double(seed.durationMs ?? 0) / 1000, traits: seedTraits)
         let snapshot = store.snapshot
+        let held = SuggestLessStore.shared.list
         let found: (ids: [String], order: [Int]) = await Task.detached(priority: .userInitiated) {
-            let ids = SimilarSongs.moreLikeThis(seed: first, pool: pool.candidates, spread: pool.spread, limit: 50)
+            let ids = SimilarSongs.moreLikeThis(seed: first, pool: pool.allowedCandidates(held), spread: pool.spread, limit: 50)
             let traits = ids.map { pool.tracks[$0].flatMap { snapshot.traits(for: $0) } }
             return (ids, MixOrder.smoothOrder(anchor: seedTraits, songs: traits))
         }.value

@@ -399,6 +399,7 @@ struct WithHomeModel<Content: View>: View {
                 guard let album = albums.first(where: { $0.id == id }), !album.tracks.isEmpty else { return }
                 player.play(tracks: album.tracks, from: 0, shuffle: false)
             },
+            shuffleAll: { [player, tracks = model.index.tracks] in player.playSmartShuffled(tracks: tracks) },
             tracker: { [albums = model.index.albums] in
                 var facts: [String: EraFacts] = [:]
                 for album in albums {

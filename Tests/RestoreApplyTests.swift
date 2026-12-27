@@ -81,4 +81,43 @@ final class RestoreApplyTests: XCTestCase {
         XCTAssertFalse(mix.enabled)
         XCTAssertTrue(mix.gapless)
     }
+
+    func testPinnedItemsReloadFromStorage() {
+        let pins = PinnedModel(defaults: defaults)
+        XCTAssertFalse(pins.isPinned(.album, "a1"))
+        var restored = PinnedHome()
+        restored.pin(.album, "a1")
+        defaults.set(restored.encoded(), forKey: QuickWinKeys.pinnedHome)
+        pins.reloadFromDefaults()
+        XCTAssertTrue(pins.isPinned(.album, "a1"))
+    }
+
+    func testStemMixerReloadsFromStorage() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("stemreload-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let model = StemMixerModel(client: ServerLyricsClientTests.makeClient(),
+                                   hashes: HashBook(file: folder.appendingPathComponent("hashes.json")),
+                                   app: AppModel(arguments: ["-FakePlex"], cacheFolder: folder),
+                                   isFake: false, defaults: defaults)
+        XCTAssertTrue(model.levels.isFlat)
+        let settings = StemSettingsStore(defaults: defaults)
+        settings.save(levels: .noVoice)
+        settings.save(mobileData: true)
+        settings.save(stageOn: true)
+        settings.save(stageLean: true)
+        settings.save(stagePreset: .wide)
+        model.reloadFromDefaults()
+        XCTAssertEqual(model.levels, .noVoice)
+        XCTAssertTrue(model.mobileData)
+        XCTAssertTrue(model.stageOn)
+        XCTAssertTrue(model.leanOn)
+        XCTAssertEqual(model.stagePreset, .wide)
+        // Nothing restored was overwritten by the reload itself.
+        XCTAssertTrue(settings.loadStageLean())
+        XCTAssertEqual(settings.loadStagePreset(), .wide)
+        // Leave the shared audio settings as they were.
+        model.stageOn = false
+        model.leanOn = false
+        model.levels = .flat
+    }
 }

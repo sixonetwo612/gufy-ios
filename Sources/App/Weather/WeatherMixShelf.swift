@@ -77,6 +77,7 @@ struct WeatherMixSongs: ViewModifier {
     @EnvironmentObject private var model: AppModel
     @ObservedObject private var traitsStore = TraitsStore.shared
     @ObservedObject private var weather = WeatherModel.shared
+    @ObservedObject private var suggest = SuggestLessStore.shared
     @AppStorage(Batch9Keys.weatherMixes) private var enabled = Batch9Keys.weatherMixesDefault
 
     private struct Key: Equatable {
@@ -85,6 +86,8 @@ struct WeatherMixSongs: ViewModifier {
         var known: Int
         var target: MixTarget
         var seed: UInt64
+        var heldVersion: Int
+        var day: Int
     }
 
     func body(content: Content) -> some View {
@@ -92,7 +95,8 @@ struct WeatherMixSongs: ViewModifier {
         let day = Rediscovery.dayKey(Date(), calendar: .current)
         let key = Key(enabled: enabled, songsID: model.index.songsID, known: traitsStore.known,
                       target: WeatherMixShelf.target(weather.current, hour: hour),
-                      seed: WeatherMix.seed(day: day, part: WeatherSky.part(hour: hour)))
+                      seed: WeatherMix.seed(day: day, part: WeatherSky.part(hour: hour)),
+                      heldVersion: suggest.version, day: SuggestLess.day())
         content.task(id: key) { await pick(key) }
     }
 
@@ -103,10 +107,12 @@ struct WeatherMixSongs: ViewModifier {
         let snapshot = traitsStore.snapshot
         let target = key.target
         let seed = key.seed
+        let held = suggest.list
+        let today = key.day
         let picked = await Task.detached(priority: .userInitiated) { () -> [Track] in
             var byKey: [String: Track] = [:]
             var songs: [(key: String, traits: SongTraits)] = []
-            for track in index.tracks {
+            for track in held.allowed(index.tracks, day: today) {
                 guard let traits = snapshot.traits(for: track) else { continue }
                 byKey[track.key] = track
                 songs.append((key: track.key, traits: traits))

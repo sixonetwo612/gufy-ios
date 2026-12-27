@@ -85,7 +85,9 @@ private struct ShelfRepresentable: UIViewRepresentable {
 
     func makeUIView(context: Context) -> ARView { context.coordinator.arView }
 
-    func updateUIView(_ uiView: ARView, context: Context) {}
+    func updateUIView(_ uiView: ARView, context: Context) {
+        context.coordinator.update(albums: albums, server: server)
+    }
 
     // Closing the shelf stops the camera and any picture loading.
     static func dismantleUIView(_ uiView: ARView, coordinator: ShelfScene) {

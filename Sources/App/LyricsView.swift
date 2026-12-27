@@ -18,6 +18,8 @@ final class LyricsModel: ObservableObject {
     // A short message when translating is not possible or not needed.
     @Published private(set) var translationNote: String?
     @Published private(set) var isTranslating = false
+    // How each line sounds in Latin letters, by line number (nil: nothing to show).
+    @Published private(set) var sounds: [String?] = []
     // Setting this makes the system translate (and offer a language download if needed).
     @Published var downloadConfig: TranslationSession.Configuration?
 
@@ -30,6 +32,7 @@ final class LyricsModel: ObservableObject {
         trackKey = track.key
         state = .loading
         translated = [:]
+        sounds = []
         translationNote = nil
         downloadConfig = nil
         let outcome = await provider.lyrics(for: track, server: server, online: LyricsSettings.onlineEnabled())
@@ -47,6 +50,14 @@ final class LyricsModel: ObservableObject {
         downloadConfig = nil
         translationNote = nil
         isTranslating = false
+    }
+
+    // Reads the song out in Latin letters, away from the main thread (kept for next time).
+    func loadSounds() async {
+        guard case .ready(let lines, _) = state else { return }
+        let key = trackKey
+        let read = await RomanizeCache.shared.lines(lines.map(\.text))
+        if key == trackKey { sounds = read }
     }
 
     // Translates every line in one go, into the phone's language. Only called when the toggle is on.
@@ -141,6 +152,8 @@ struct LyricsView: View {
     @AppStorage(LookKeys.lyricsSize) private var sizeRaw = LyricsTextSize.standard.rawValue
     @AppStorage(LookKeys.lyricsFont) private var fontRaw = LyricsTextFont.serif.rawValue
     @AppStorage(LookKeys.lyricsAlign) private var alignRaw = LyricsTextAlign.leading.rawValue
+    // Settings > Lyrics > Show how it sounds.
+    @AppStorage(Romanize.showKey) private var showSounds = true
     // Set when the lyrics sit inside sideways Now Playing instead of being presented: pull-down calls it.
     private let close: (() -> Void)?
 
@@ -197,11 +210,15 @@ struct LyricsView: View {
             offset = track.map { LyricSync.clean(UserDefaults.standard.double(forKey: LyricSync.key(for: $0.key))) } ?? 0
             if let track = track {
                 await lyrics.load(track: track, server: model.server, provider: model.lyrics)
+                if showSounds { await lyrics.loadSounds() }
                 if translate { await lyrics.startTranslation() }
             }
         }
         .onAppear { onScreen = true }
         .onDisappear { onScreen = false }
+        .onChange(of: showSounds) { _, isOn in
+            if isOn { Task { await lyrics.loadSounds() } }
+        }
         .onChange(of: translate) { _, isOn in
             if isOn {
                 Task { await lyrics.startTranslation() }
@@ -280,6 +297,10 @@ struct LyricsView: View {
                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) {
                     proxy.scrollTo(line, anchor: .center)
                 }
+            }
+            // The readings make rows taller when they arrive: put the current line back in the middle.
+            .onChange(of: lyrics.sounds) { _, _ in
+                if let line = current { proxy.scrollTo(line, anchor: .center) }
             }
         }
     }
@@ -387,6 +408,14 @@ struct LyricsView: View {
                         .font(lineFont(size: isCurrent ? size.currentLine : size.otherLine))
                         .foregroundColor(isCurrent || !synced ? Velvet.Color.text : Velvet.Color.muted.opacity(0.65))
                         .multilineTextAlignment(centred ? .center : .leading)
+                }
+                if showSounds, number < lyrics.sounds.count, let sound = lyrics.sounds[number] {
+                    // How the line sounds. VoiceOver reads the original line only.
+                    Text(verbatim: sound)
+                        .font(subFont(size: size.subLine))
+                        .foregroundColor(isCurrent || !synced ? Velvet.Color.muted : Velvet.Color.muted.opacity(0.65))
+                        .multilineTextAlignment(centred ? .center : .leading)
+                        .accessibilityHidden(true)
                 }
                 if translate, let text = lyrics.translated[number] {
                     Text(text)

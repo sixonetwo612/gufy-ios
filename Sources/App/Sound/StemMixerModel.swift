@@ -119,6 +119,23 @@ final class StemMixerModel: ObservableObject {
         engaged = !flat
     }
 
+    // After a settings restore: read storage again. A changed value goes the same way as a slider or switch
+    // move, so a song that is playing carries on without a hole.
+    func reloadFromDefaults() {
+        guard persists else { return }
+        // Read everything first: setting one stage value saves all three.
+        let savedLevels = settings.loadLevels()
+        let savedMobileData = settings.loadMobileData()
+        let savedOn = settings.loadStageOn()
+        let savedLean = settings.loadStageLean()
+        let savedPreset = settings.loadStagePreset()
+        mobileData = savedMobileData
+        levels = savedLevels
+        stageOn = savedOn
+        leanOn = savedLean
+        stagePreset = savedPreset
+    }
+
     // MARK: what the sheet changes
 
     func setPreset(_ preset: StemLevels) {

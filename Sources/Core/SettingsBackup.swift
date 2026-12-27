@@ -131,6 +131,7 @@ enum SettingsBackup {
         "lyrics.font",
         "lyrics.align",
         "lyrics.wordHighlight",
+        "lyrics.sounds",
         "lyricsOnline",
         "np.sideways",
         "np.background",
@@ -156,6 +157,7 @@ enum SettingsBackup {
         "edgeviz.settings.v1",
         "stems.levels.v1",
         "home.pinned",
+        "suggest.held.v1",      // the songs held back from suggestions
         "liveActivity",
         "liveActivityClosesOnPause"
     ]
