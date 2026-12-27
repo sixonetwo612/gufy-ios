@@ -288,6 +288,7 @@ struct HomeView: View {
                         .padding(.horizontal, 16)
 
                     MadeForYouShelf()
+                    ReleaseRadarShelf()
                     BuildSetEntry()
                     YourWeekCard(open: { showStats = true })
                     if let year = ListeningFacts.reviewSeason(now: Date(), calendar: .current),

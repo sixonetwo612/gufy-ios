@@ -228,6 +228,7 @@ struct GufyApp: App {
         let saving: DownloadsModel = downloads
         return WindowGroup {
             RootView()
+                .modifier(ReleaseRadarRounds())
                 .providesStillLook()
                 .overlay(alignment: .topLeading) { FxProbeLabel() }
                 .overlay(alignment: .bottomTrailing) { SpeedResultLabel() }

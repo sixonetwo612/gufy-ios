@@ -23,6 +23,7 @@ struct SettingsView: View {
     @AppStorage(Batch9Keys.fireBadge) private var fireBadge = Batch9Keys.fireBadgeDefault
     @AppStorage(Batch9Keys.fanCounts) private var fanCounts = Batch9Keys.fanCountsDefault
     @AppStorage(Batch9Keys.alsoLike) private var alsoLike = Batch9Keys.alsoLikeDefault
+    @AppStorage(ReleaseRadar.settingKey) private var releaseRadar = ReleaseRadar.settingDefault
     @AppStorage(Batch9Keys.sheetGifs) private var sheetGifs = Batch9Keys.sheetGifsDefault
     // Batch 9b
     @AppStorage(Batch9Keys.crossfeed) private var crossfeed = Batch9Keys.crossfeedDefault
@@ -361,10 +362,13 @@ struct SettingsView: View {
                     Toggle("Fans also like", isOn: $alsoLike)
                         .accessibilityIdentifier("alsoLikeToggle")
                         .id("artists.alsoLike")
+                    Toggle("Release radar", isOn: $releaseRadar)
+                        .accessibilityIdentifier("releaseRadarToggle")
+                        .id("artists.releaseRadar")
                 } header: {
                     Text("Artists and trackers")
                 } footer: {
-                    Text("Trackers are public Google Sheets that list an artist's songs by era, with leaks and news. Fire marks the server's most played songs of the last 30 days. Fan counts and Fans also like come from Deezer. Music videos on artist pages come from Apple; turning both of those off stops them too.")
+                    Text("Trackers are public Google Sheets that list an artist's songs by era, with leaks and news. Fire marks the server's most played songs of the last 30 days. Fan counts and Fans also like come from Deezer. Music videos on artist pages come from Apple; turning both of those off stops them too. Release radar asks MusicBrainz about the artists you play most.")
                         .footerText()
                 }
 
