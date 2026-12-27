@@ -812,6 +812,10 @@ private struct LyricLineUnderTitle: View {
                 .animation(.easeInOut(duration: 0.3), value: current)
                 .frame(height: 20)
                 .accessibilityIdentifier("nowPlayingLyricLine")
+            } else {
+                // Takes no room (it cancels the title block's spacing), but there must be something here:
+                // with nothing inside, the loading task below would never run.
+                Color.clear.frame(height: 0).padding(.top, -5)
             }
         }
         // The offset is changed on the Lyrics page; this picks it up when the saved value changes.

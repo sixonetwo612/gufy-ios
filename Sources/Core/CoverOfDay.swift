@@ -4,7 +4,9 @@ import Foundation
 enum CoverOfDay {
     /// The local day as a number that goes up by exactly 1 each midnight.
     static func day(_ date: Date, calendar: Calendar = .current) -> Int {
-        calendar.ordinality(of: .day, in: .era, for: date) ?? 0
+        // (Calendar's own "day number" counts in London time, so shift by the time zone ourselves.)
+        let local = date.timeIntervalSince1970 + Double(calendar.timeZone.secondsFromGMT(for: date))
+        return Int((local / 86_400).rounded(.down))
     }
 
     /// The album key for `day`, nil when there are no albums. The order of `keys` does not matter.
