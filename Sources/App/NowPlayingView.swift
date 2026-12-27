@@ -458,6 +458,7 @@ struct NowPlayingSheets: ViewModifier {
                 SongInfoSheet()
                     .environmentObject(player)
                     .environmentObject(songInfo)
+                    .environmentObject(model)
             }
             .sheet(isPresented: $showKaraoke) {
                 KaraokeSheet()
