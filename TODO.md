@@ -15,16 +15,14 @@
   - NEXT, when the full run is green: look at the looks2, Settings and Held back screenshots, merge into this branch, add the rules to DESIGN.md, post the IPA on `test-build`, remove the worktrees and branches.
 - Known limits of smart playlists: "Recently played" and "Not played lately" only know plays made in this app, so songs played elsewhere count as never played. Could use Plex's lastViewedAt later. The "liked" mix (Core/Mixes.swift:147) counts only 5 stars on purpose (its comment says so).
 - Not checked: Pocket Home and Contact on an iPhone SE-size screen (worked out by arithmetic only); no test opens the queue while the Undo banner shows.
-- BUILT, focused CI runs still going (2026-12-27), diffs read against the contract and merged LOCALLY into `ap27-merged` (38d4481, not pushed until the runs are green; merge again if a builder pushes a fix):
-  - `ap27-sentence` (9938558, run 52111857610): "Describe it" in a new smart playlist: a typed sentence becomes rules, read on the phone.
-  - `ap27-speed` (1b3f567, run 52111720263): listen along follows the host's speed; real-tap tests of karaoke and stem mixer at 0.8x and 1.25x (if they pass, the old "not wired" note is wrong and goes).
-  - `ap27-looks2` (b4423b6, run 52112363899): two fixes: the lyric line on Now Playing never loaded its lyrics; Cover of the day turned at London's midnight.
-  - NEXT: when all three are green, push `ap27-merged`, start ONE full run on it, look at the screenshots, then merge into this branch and post the IPA. The older full run 52107225259 (0d905c6) only shows whether the earlier pieces hold.
-- DESIGN.md already holds the rules for all of these.
-- IN PROGRESS, builders started 2026-12-27, branched off the local `ap27-merged` 38d4481 (read the diff before merging):
-  - `ap27-discover` (`../gufy_ios-discover`): Discover (weekly) and Daily mix (daily) on Home, local maths, port of the desktop's `home.rs`.
-  - `ap27-videos` (`../gufy_ios-videos`): the artist's music videos on the artist page, from Apple's public iTunes search (no key).
-- Open after those (none needs a server change): release radar (MusicBrainz, 1 request a second, top 20 artists once a day, from `radar.rs`), then samples and fuller credits (MusicBrainz, `samples.rs`). Already on the phone: radio from any song.
+- MERGED into `ap27-merged` (237b6f0, pushed), every diff read against its contract; ONE full run, 52116663827, proves it all (the focused runs were cancelled to free Macs):
+  - "Describe it": a typed sentence becomes a smart playlist's rules, read on the phone.
+  - Listen along follows the host's speed; real-tap tests of karaoke and stem mixer at 0.8x and 1.25x (if they pass, the old "not wired" note is wrong and goes).
+  - Discover (weekly) and Daily mix (daily) in Made for you; the artist's music videos on the artist page (Apple's public search, opens YouTube, Wi-Fi only, follows the Deezer switches).
+  - Two fixes: the lyric line on Now Playing never loaded its lyrics; Cover of the day turned at London's midnight. That second one was the only failure in shard 0 of the older full run 52107225259 (0d905c6).
+  - NEXT, when 52116663827 is green: look at the screenshots (AR shelf button, Cover of the day, Pocket tick ring, Now Playing lyric line, Describe it, Discover, Daily mix, Music videos, Settings, Held back), merge into this branch, post the IPA on `test-build` with a checklist that keeps build 914's open items, remove merged worktrees and branches.
+- IN PROGRESS: `ap27-radar` (`../gufy_ios-radar`, off 237b6f0): release radar on Home from MusicBrainz, port of the desktop's `radar.rs`; switch in Settings > Artists and trackers.
+- Open after that (no server change): samples and fuller credits (MusicBrainz, `samples.rs`; reuse the radar's rate-limited client). Already on the phone: radio from any song.
 - Live scrobbling: parked until the owner gives a login (see Waiting on owner).
 - Autopilot default: `suggestless` and `romanise` come from the "desktop parity" list, taken before Tasks A and B because those wait on phone checks and neither needs the server.
 - Already done although listed as a gap: X-ray album titles (two lines, title gets the room first).

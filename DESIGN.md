@@ -520,6 +520,8 @@ Rules that must always hold:
 - **Sentence to rules** (`Core/PlaylistSentence.swift`): read on the phone, nothing is sent. A word feeds at most one rule; what the phone cannot ask about (lyrics, producers, star counts) or did not understand is said back, never turned into a guess. It only fills in the editor; the listener saves.
 - **Listen along speed** (`Core/HostSpeed.swift`): the server takes no speed field, so the listener works it out: two estimates in a row, each within 0.02 of a real speed choice, from reports 5 to 40 s apart. The listener's stored speed is never written; `PlayerModel.follow(speed:)` is the only override. Everything that needs the current speed asks `player.speed`, never `PlaybackSpeed.chosen()`.
 - **Listen along pause**: a pause by the listener holds until they press play, whatever the host does.
+- **Discover and Daily mix** (`Core/DiscoverMixes.swift`): local maths, new at the local week start and at local midnight; never-suggest songs stay out; under 10 songs a mix is not shown.
+- **Music videos** (`Core/AppleVideos.swift`): Apple is sent the artist's name or id only; a similar name never counts; kept a day; with both Deezer switches off nothing is asked; offline the row is simply absent.
 - **Cover of the day** turns at local midnight and is the same all day.
 - **Settings footers** use `footerText()`, so an explanation is never as big as its row.
 
