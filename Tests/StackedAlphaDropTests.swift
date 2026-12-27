@@ -6,7 +6,9 @@ import Metal
 // Leaving a screen with a moving cover drops the view while the GPU still holds its last frame.
 // That frame is let go on Metal's own thread, into the texture cache the view's renderer made.
 // These tests drop everything right after a commit, many times, a little later each time so that
-// the drop also lands on the moment the GPU finishes. A mistake here crashes the test app.
+// the drop also lands on the moment the GPU finishes. A crash here is a real one,
+// but the moment is so short that the old bug got through these two loops when it was put back.
+// testAFrameKeepsItsCacheAlive is the one that catches it every time.
 // The caches are filled first, as after a second of video: freeing a full cache takes a while, and
 // the crash (CI run 52024891219) was a frame coming back in the middle of that.
 final class StackedAlphaDropTests: XCTestCase {
