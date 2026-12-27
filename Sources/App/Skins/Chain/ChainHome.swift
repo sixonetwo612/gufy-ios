@@ -91,6 +91,21 @@ struct ChainHomeView: View {
     }
 
     private var header: some View {
+        let accent = ChainStyle.accent(model.playing ?? model.eras.first?.era ?? .sample)
+        return HStack(spacing: 12) {
+            title
+            Spacer(minLength: 0)
+            SkinShelfButton(model: model) {
+                Image(systemName: "cube").font(.system(size: 18)).foregroundStyle(accent)
+                    .frame(width: 44, height: 44)
+                    .overlay(Circle().strokeBorder(accent.opacity(0.7), lineWidth: 1.5))
+            }
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 16)
+    }
+
+    private var title: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(model.artistName)
                 .font(ChainStyle.font(28, .semibold, relativeTo: .title))
@@ -102,8 +117,6 @@ struct ChainHomeView: View {
                 .font(ChainStyle.font(13))
                 .foregroundStyle(.white.opacity(0.72))
         }
-        .padding(.horizontal, 24)
-        .padding(.top, 16)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }

@@ -185,6 +185,12 @@ struct ContactSheetHomeView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Settings")
             .accessibilityIdentifier("contactSettings")
+            SkinShelfButton(model: model) {
+                Image(systemName: "cube").font(.system(size: 20, weight: .medium))
+                    .frame(width: 56, height: 56)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(panelFill))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.25), lineWidth: 1))
+            }
             Button(action: model.openSearch) {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .medium))

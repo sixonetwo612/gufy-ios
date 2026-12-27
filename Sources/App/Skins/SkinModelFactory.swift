@@ -362,6 +362,7 @@ struct WithHomeModel<Content: View>: View {
     @ObservedObject private var artStore = ArtStore.shared
     @AppStorage(ArtSettings.enabledKey) private var artOn = ArtSettings.enabledDefault
     @State private var erasCache = HomeErasCache()
+    @State private var showShelf = false
 
     init(openAlbum: @escaping (String) -> Void = { _ in }, openSearch: @escaping () -> Void = {},
          openSettings: @escaping () -> Void = {}, openNowPlaying: @escaping () -> Void = {},
@@ -373,6 +374,7 @@ struct WithHomeModel<Content: View>: View {
 
     var body: some View {
         content(homeModel())
+            .fullScreenCover(isPresented: $showShelf) { ARShelfView() }
     }
 
     private func homeModel() -> HomeScreenModel {
@@ -400,6 +402,7 @@ struct WithHomeModel<Content: View>: View {
                 player.play(tracks: album.tracks, from: 0, shuffle: false)
             },
             shuffleAll: { [player, tracks = model.index.tracks] in player.playSmartShuffled(tracks: tracks) },
+            openShelf: { showShelf = true },
             tracker: { [albums = model.index.albums] in
                 var facts: [String: EraFacts] = [:]
                 for album in albums {

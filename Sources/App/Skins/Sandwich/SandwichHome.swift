@@ -65,6 +65,7 @@ struct SandwichHome: View {
                 .foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.6)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
+            SandwichIconButton(systemImage: "cube", label: "Album shelf", id: "skinShelf", action: model.openShelf)
             SandwichIconButton(systemImage: "gearshape", label: "Settings", id: "skinSettings", action: model.openSettings)
             SandwichIconButton(systemImage: "magnifyingglass", label: "Search", id: "skinSearch", action: model.openSearch)
         }

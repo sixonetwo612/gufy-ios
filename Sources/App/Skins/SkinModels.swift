@@ -224,6 +224,8 @@ struct HomeScreenModel {
     var playEra: (String) -> Void = { _ in }
     /// Smart shuffle of the whole library; does nothing when it is empty.
     var shuffleAll: () -> Void = {}
+    /// Opens the AR album shelf (full screen), like the Shelf button on classic's Albums page.
+    var openShelf: () -> Void = {}
     /// The tracker's facts per era, keyed by HomeEra.id; eras no tracker has are missing. Worked out only when
     /// called: call it once when Home appears (after `prepareTracker`), never in `body`.
     /// For "on this day": TrackerFacts.onThisDay(month:day:year:eras:) with the facts in `eras` order.

@@ -48,6 +48,15 @@ struct LineupHomeView: View {
                 Text(model.artistName)
                     .font(S.font(S.title, .bold)).tracking(-0.4)
                     .lineLimit(1).minimumScaleFactor(0.6)
+                    .padding(.horizontal, 56)      // the shelf button sits in the right corner
+                    .frame(maxWidth: .infinity)
+                    .overlay(alignment: .trailing) {
+                        SkinShelfButton(model: model) {
+                            Image(systemName: "cube").font(.system(size: 20, weight: .semibold))
+                                .foregroundStyle(S.accent(scene.tint))
+                        }
+                        .padding(.trailing, 8)
+                    }
                     .padding(.top, 8)
                 Text("\(model.eras.count) eras, \(S.count(model.totalSongs)) songs")
                     .font(S.font(S.small, .medium)).foregroundStyle(S.dim)

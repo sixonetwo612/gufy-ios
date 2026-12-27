@@ -56,6 +56,18 @@ struct TimeHomeView: View {
     private func year(of item: HomeEra) -> Int? { facts[item.id]?.released?.year ?? item.year }
 
     private func header(accent: Color) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            title(accent: accent)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            SkinShelfButton(model: model) {
+                Image(systemName: "cube").font(.system(size: 20)).foregroundStyle(accent)
+            }
+        }
+        .padding(.leading, Self.yearWidth + Self.railWidth).padding(.trailing, 16)
+        .padding(.top, 16).padding(.bottom, 20)
+    }
+
+    private func title(accent: Color) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             if let memory, let today {
                 Text("On this day, \(Calendar.current.monthSymbols[today.month - 1]) \(today.day)")
@@ -72,9 +84,6 @@ struct TimeHomeView: View {
                 }
             }
         }
-        .padding(.leading, Self.yearWidth + Self.railWidth).padding(.trailing, 16)
-        .padding(.top, 16).padding(.bottom, 20)
-        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }
