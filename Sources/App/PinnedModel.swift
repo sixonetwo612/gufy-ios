@@ -48,11 +48,13 @@ private struct PinMenu: ViewModifier {
     @EnvironmentObject private var model: AppModel
     let kind: PinnedItem.Kind
     let itemID: String
+    var extra: AnyView? = nil
     @State private var sharing: Album?
 
     func body(content: Content) -> some View {
         content.sheet(item: $sharing) { AlbumShareSheet(album: $0) }
         .contextMenu {
+            extra
             // Albums can also be shared (a picture plus a link that opens it in Gufy).
             if kind == .album, let album = model.index.album(id: itemID) {
                 Button(action: { sharing = album }) {
@@ -73,7 +75,8 @@ private struct PinMenu: ViewModifier {
 }
 
 extension View {
-    func pinMenu(_ kind: PinnedItem.Kind, id: String) -> some View {
-        modifier(PinMenu(kind: kind, itemID: id))
+    // `extra`: more menu items, shown above the pin ones (a row can have only one hold menu).
+    func pinMenu(_ kind: PinnedItem.Kind, id: String, extra: AnyView? = nil) -> some View {
+        modifier(PinMenu(kind: kind, itemID: id, extra: extra))
     }
 }

@@ -220,10 +220,13 @@ final class PlexClient: @unchecked Sendable {
     }
 
     // Audio playlists with their songs. A playlist that cannot be read is skipped.
-    func playlists(server: PlexServer) async throws -> [Playlist] {
+    // `listed` hears every playlist's key, only when Plex really answered with the list.
+    func playlists(server: PlexServer, listed: (@MainActor (Set<String>) -> Void)? = nil) async throws -> [Playlist] {
         let json = try await getJSON(try url(server.uri + "/playlists?playlistType=audio"), token: server.token, timeout: 60)
         var result: [Playlist] = []
-        for entry in PlexParse.playlistList(json) {
+        let entries = PlexParse.playlistList(json)
+        await listed?(Set(entries.map { $0.key }))
+        for entry in entries {
             let address = server.uri + "/playlists/\(PlexClient.encode(entry.key))/items"
             guard let items = try? await getJSON(try url(address), token: server.token, timeout: 60) else { continue }
             let found = PlexParse.playlistEntries(items)
@@ -315,12 +318,13 @@ final class PlexClient: @unchecked Sendable {
     }
 
     // The whole library: every music section, then the playlists.
-    func library(server: PlexServer, progress: (@MainActor (Int, Int) -> Void)? = nil) async throws -> MusicLibrary {
+    func library(server: PlexServer, progress: (@MainActor (Int, Int) -> Void)? = nil,
+                 listed: (@MainActor (Set<String>) -> Void)? = nil) async throws -> MusicLibrary {
         var all: [Track] = []
         for section in try await musicSections(server: server) {
             all.append(contentsOf: try await tracks(server: server, section: section, progress: progress))
         }
-        let lists = (try? await playlists(server: server)) ?? []
+        let lists = (try? await playlists(server: server, listed: listed)) ?? []
         return MusicLibrary(tracks: all, playlists: lists, fetchedAt: Date())
     }
 

@@ -37,7 +37,7 @@ final class ListeningModel: ObservableObject {
     private let sync: PlexSyncing
     private var session: PlaySession?
     private var pending: [PlayRecord] = []
-    private var plexCounts: [String: Int] = [:]    // plays counted since the library was read
+    private(set) var plexCounts: [String: Int] = [:]    // plays counted since the library was read
     private var computedKey: String?
     // How much each song was played, kept in memory so shuffle and mixes never wait for the disk.
     private(set) var usage: [String: TrackUsage] = [:]

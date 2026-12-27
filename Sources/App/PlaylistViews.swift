@@ -50,6 +50,123 @@ struct PlaylistsView: View {
     @State private var newName = ""
     @State private var deleting: Playlist?
     @State private var errorText: String?
+    @ObservedObject private var smart = SmartPlaylistStore.shared
+    @State private var makingSmart = false
+    @State private var deletingSmart: SmartPlaylist?
+    @State private var closedFolders: Set<UUID> = []
+    // Folder naming: a new folder (holding `folderItem`, if any) or a new name for `renamingFolder`.
+    @State private var namingFolder = false
+    @State private var folderName = ""
+    @State private var folderItem: String?
+    @State private var renamingFolder: UUID?
+    @State private var deletingFolder: PlaylistFolder?
+
+    // One line of the list: a smart playlist or a Plex playlist. `id` is what folders store.
+    private enum Item: Identifiable {
+        case smart(SmartPlaylist)
+        case plex(Playlist)
+
+        var id: String {
+            switch self {
+            case .smart(let playlist): return playlist.id.uuidString
+            case .plex(let playlist): return playlist.key
+            }
+        }
+    }
+
+    private var items: [Item] {
+        smart.library.playlists.map(Item.smart) + model.index.playlists.map(Item.plex)
+    }
+
+    private func nameFolder(for item: String?, renaming: PlaylistFolder? = nil) {
+        folderItem = item
+        renamingFolder = renaming?.id
+        folderName = renaming?.name ?? ""
+        namingFolder = true
+    }
+
+    private func saveFolderName() {
+        let name = folderName.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty else { return }
+        let renaming = renamingFolder
+        let item = folderItem
+        smart.change { library in
+            if let renaming = renaming {
+                library.renameFolder(renaming, to: name)
+            } else {
+                let id = library.addFolder(name: name)
+                if let item = item { library.move(item, to: id) }
+            }
+        }
+    }
+
+    // Folders first, then the playlists that are in none.
+    @ViewBuilder private var rows: some View {
+        let all = items
+        let byID = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let folders = smart.library.folders
+        let filed = Set(folders.flatMap { $0.items })
+        ForEach(folders) { folder in
+            // Ids of playlists that are not there (now) are skipped.
+            let inside = folder.items.compactMap { byID[$0] }
+            let open = !closedFolders.contains(folder.id)
+            FolderRow(name: folder.name, count: inside.count, open: open) {
+                if open { closedFolders.insert(folder.id) } else { closedFolders.remove(folder.id) }
+            }
+            .velvetRow()
+            .contextMenu {
+                Button(action: { nameFolder(for: nil, renaming: folder) }) {
+                    Label("Rename folder", systemImage: "pencil")
+                }
+                Button(role: .destructive, action: { deletingFolder = folder }) {
+                    Label("Delete folder", systemImage: "trash")
+                }
+            }
+            if open {
+                ForEach(inside) { item in
+                    row(item, indent: 20)
+                }
+            }
+        }
+        ForEach(all.filter { !filed.contains($0.id) }) { item in
+            row(item, indent: 0)
+        }
+    }
+
+    @ViewBuilder private func row(_ item: Item, indent: CGFloat) -> some View {
+        let move = MoveToFolderMenu(item: item.id) { nameFolder(for: item.id) }
+        switch item {
+        case .smart(let playlist):
+            NavigationLink {
+                SmartPlaylistView(id: playlist.id)
+            } label: {
+                SmartPlaylistRow(playlist: playlist).padding(.leading, indent)
+            }
+            .velvetRow()
+            .contextMenu {
+                move
+                Button(role: .destructive, action: { deletingSmart = playlist }) {
+                    Label("Delete", systemImage: "trash")
+                }
+            }
+            .accessibilityIdentifier("smartPlaylistCell")
+        case .plex(let playlist):
+            NavigationLink {
+                PlaylistView(playlist: playlist)
+            } label: {
+                PlaylistRow(playlist: playlist).padding(.leading, indent)
+            }
+            .velvetRow()
+            .pinMenu(.playlist, id: playlist.key, extra: AnyView(move))
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                Button(role: .destructive, action: { deleting = playlist }) {
+                    Label("Delete", systemImage: "trash")
+                }
+                .accessibilityIdentifier("deletePlaylistSwipe")
+            }
+            .accessibilityIdentifier("playlistCell")
+        }
+    }
 
     private func create() {
         let name = newName
@@ -72,26 +189,11 @@ struct PlaylistsView: View {
         NavigationStack(path: $path) {
             List {
                 StatusLine()
-                if model.index.playlists.isEmpty && !model.isRefreshing {
+                if items.isEmpty && smart.library.folders.isEmpty && !model.isRefreshing {
                     Text("No playlists yet.")
                         .foregroundColor(Velvet.Color.muted)
                 }
-                ForEach(model.index.playlists) { playlist in
-                    NavigationLink {
-                        PlaylistView(playlist: playlist)
-                    } label: {
-                        PlaylistRow(playlist: playlist)
-                    }
-                    .velvetRow()
-                    .pinMenu(.playlist, id: playlist.key)
-                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        Button(role: .destructive, action: { deleting = playlist }) {
-                            Label("Delete", systemImage: "trash")
-                        }
-                        .accessibilityIdentifier("deletePlaylistSwipe")
-                    }
-                    .accessibilityIdentifier("playlistCell")
-                }
+                rows
             }
             .listStyle(.plain)
             .velvetPlayerWash(isList: true)
@@ -102,6 +204,12 @@ struct PlaylistsView: View {
                         Image(systemName: "plus").accessibilityLabel("New playlist")
                     }
                     .accessibilityIdentifier("newPlaylist")
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(action: { makingSmart = true }) {
+                        Image(systemName: "line.3.horizontal.decrease.circle").accessibilityLabel("New smart playlist")
+                    }
+                    .accessibilityIdentifier("newSmartPlaylist")
                 }
             }
             .navigationDestination(for: PageRoute.self) { PageDestination(route: $0) }
@@ -117,6 +225,30 @@ struct PlaylistsView: View {
         ), titleVisibility: .visible, presenting: deleting) { playlist in
             Button("Delete \(playlist.title)", role: .destructive) { delete(playlist) }
                 .accessibilityIdentifier("confirmDeletePlaylist")
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("The songs stay in your library.")
+        }
+        .sheet(isPresented: $makingSmart) { SmartEditorView() }
+        .alert(renamingFolder == nil ? "New folder" : "Rename folder", isPresented: $namingFolder) {
+            TextField("Name", text: $folderName)
+            Button("Save", action: saveFolderName)
+            Button("Cancel", role: .cancel) {}
+        }
+        .confirmationDialog("Delete this folder?", isPresented: Binding(
+            get: { deletingFolder != nil },
+            set: { if !$0 { deletingFolder = nil } }
+        ), titleVisibility: .visible, presenting: deletingFolder) { folder in
+            Button("Delete folder", role: .destructive) { smart.change { $0.deleteFolder(folder.id) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Its playlists are kept.")
+        }
+        .confirmationDialog("Delete this smart playlist?", isPresented: Binding(
+            get: { deletingSmart != nil },
+            set: { if !$0 { deletingSmart = nil } }
+        ), titleVisibility: .visible, presenting: deletingSmart) { playlist in
+            Button("Delete \(playlist.name)", role: .destructive) { smart.change { $0.delete(playlist.id) } }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text("The songs stay in your library.")
