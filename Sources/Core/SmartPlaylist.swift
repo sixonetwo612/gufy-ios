@@ -90,6 +90,8 @@ indirect enum SmartJSON: Codable, Equatable, Sendable {
 
 // Text compares without case or accents. Numbers are whole; `between` includes both ends, in either order.
 enum SmartRule: Codable, Equatable {
+    static let likedAtLeast = 8.0     // the same as ListeningModel.likedAtLeast
+
     enum TextField: String, Codable, CaseIterable { case title, artist, album, genre }
     enum TextTest: String, Codable, CaseIterable { case contains, containsNot, exactly, exactlyNot }
     enum NumberField: String, Codable, CaseIterable { case year, plays, tempo, minutes }
@@ -100,7 +102,7 @@ enum SmartRule: Codable, Equatable {
     case addedWithin(days: Int)                // addedAt 0 = unknown, never fits
     case playedWithin(days: Int)
     case notPlayedWithin(days: Int)            // never played fits
-    case liked(Bool)                           // true: userRating 10; false: every other song, unrated too
+    case liked(Bool)                           // true: 4 stars and up, like the hearts; false: every other song, unrated too
     case mood(String)                          // Mood raw value, from SongTraits
     case downloaded(Bool)
 }

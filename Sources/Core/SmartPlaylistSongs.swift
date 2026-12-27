@@ -117,7 +117,7 @@ private extension SmartRule {
         case .liked(let wanted):
             return { track in
                 // A heart just tapped or removed wins over what the library said.
-                let liked = facts.likes[track.key] ?? (track.userRating == 10)
+                let liked = facts.likes[track.key] ?? ((track.userRating ?? 0) >= SmartRule.likedAtLeast)
                 return liked == wanted
             }
         case .mood(let raw):

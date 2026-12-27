@@ -95,6 +95,9 @@ final class SmartPlaylistTests: XCTestCase {
             Track(key: "3", title: "c"),
         ]
         XCTAssertEqual(keys(.liked(true), tracks), ["1"])
+        let four = [Track(key: "4", title: "d", userRating: 8)]
+        XCTAssertEqual(keys(.liked(true), four), ["4"], "4 stars show a heart, so they are liked here too")
+        XCTAssertEqual(keys(.liked(false), four), [])
         XCTAssertEqual(keys(.liked(false), tracks), ["2", "3"])   // unrated songs are not liked
         var facts = SmartFacts()
         facts.likes = ["1": false, "3": true]
