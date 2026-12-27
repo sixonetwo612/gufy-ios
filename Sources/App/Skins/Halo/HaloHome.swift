@@ -1,10 +1,9 @@
 import SwiftUI
 
 // Halo: Home. One era per page, swiped up and down; each page is the era's picture, full-bleed, with its name
-// logo, its song count and an Open button. The edge light is the whole collection: one part per era, sized by
+// logo, its song count, a Play button and a round button that opens the album. The edge light is the whole collection: one part per era, sized by
 // its song count, the current page's part marked. A column of five pendants inside the right edge is the page
 // index (tap one to go there). The dock holds the mini-player and the Home / Library / Search row.
-// Not built: Play on the page (Home has no play-era action; the button opens the album).
 struct HaloHomeView: View {
     let model: HomeScreenModel
     @Environment(\.skinThumbnail) private var thumbnail
@@ -99,9 +98,15 @@ struct HaloHomeView: View {
                 Text("\(item.songCount) \(item.songCount == 1 ? "song" : "songs")")
                     .font(HaloStyle.font(HaloToken.sizeTitle, .semibold)).tracking(-0.4)
                 Text(sub(item)).font(HaloStyle.font(HaloToken.sizeMeta, .medium)).foregroundStyle(.white.opacity(0.85))
-                GlassCapsuleButton(title: openTitle(item), systemImage: "square.stack",
-                                   font: HaloStyle.font(HaloToken.sizeButton, .semibold), id: "haloOpen.\(item.id)") {
-                    model.openAlbum(item.id)
+                HStack(spacing: 12) {
+                    GlassCapsuleButton(title: playTitle(item), systemImage: "play.fill",
+                                       font: HaloStyle.font(HaloToken.sizeButton, .semibold), id: "haloPlay.\(item.id)") {
+                        model.playEra(item.id)
+                    }
+                    GlassCircleButton(systemImage: "square.stack", size: 48, label: "Open \(item.era.albumTitle)",
+                                      id: "haloOpen.\(item.id)") {
+                        model.openAlbum(item.id)
+                    }
                 }
                 .padding(.top, 12)
             }
@@ -119,8 +124,8 @@ struct HaloHomeView: View {
         return parts.joined(separator: ", ")
     }
 
-    private func openTitle(_ item: HomeEra) -> String {
-        item.era.albumTitle.count <= 14 ? "Open \(item.era.albumTitle)" : "Open album"
+    private func playTitle(_ item: HomeEra) -> String {
+        item.era.albumTitle.count <= 14 ? "Play \(item.era.albumTitle)" : "Play album"
     }
 
     // MARK: page index: up to five pendants inside the right edge

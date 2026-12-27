@@ -15,7 +15,7 @@ struct ContactSheetNowPlayingView: View {
         let chosen = contactChosenIndex(covers, pick: picks.pick(for: model.era))
         let accent = ContactStyle.accent(model.era.tint)
         GeometryReader { geo in
-            let side = max(170, min(300, geo.size.width - 84, geo.size.height - 480))
+            let side = max(170, min(300, geo.size.width - 84, geo.size.height - 500))
             VStack(spacing: 0) {
                 topBar
                 Spacer(minLength: 4)

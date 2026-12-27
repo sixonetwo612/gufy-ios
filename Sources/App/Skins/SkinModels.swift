@@ -222,6 +222,8 @@ struct HomeScreenModel {
     var openLibrary: () -> Void
     /// Plays an era (HomeEra.id) from its first song, in order.
     var playEra: (String) -> Void = { _ in }
+    /// Smart shuffle of the whole library; does nothing when it is empty.
+    var shuffleAll: () -> Void = {}
     /// The tracker's facts per era, keyed by HomeEra.id; eras no tracker has are missing. Worked out only when
     /// called: call it once when Home appears (after `prepareTracker`), never in `body`.
     /// For "on this day": TrackerFacts.onThisDay(month:day:year:eras:) with the facts in `eras` order.
