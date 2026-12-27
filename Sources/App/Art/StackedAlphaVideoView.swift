@@ -19,7 +19,7 @@ final class StackedAlphaUIView: MTKView {
     private var output: AVPlayerItemVideoOutput?
     private var link: CADisplayLink?
     private var commands: MTLCommandQueue?
-    private var renderer: StackedAlphaRenderer?
+    private(set) var renderer: StackedAlphaRenderer?
     private var noteTokens: [NSObjectProtocol] = []
     private var endObserver: NSObjectProtocol?
     private var started = false
@@ -203,7 +203,7 @@ struct StackedAlphaVideoView: UIViewRepresentable {
 final class StackedAlphaRenderer {
     let device: MTLDevice
     private let pipeline: MTLRenderPipelineState
-    private var cache: CVMetalTextureCache?
+    private(set) var cache: CVMetalTextureCache?
 
     // A video frame as a texture. It must live until the command buffer completes (draw sees to that).
     // Letting go of a CVMetalTexture writes into the cache it came from, and Core Video does not keep
