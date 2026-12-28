@@ -15,18 +15,20 @@ struct HaloNowPlayingView: View {
     var body: some View {
         GeometryReader { geo in
             let safe = geo.safeAreaInsets
+            // on home-button phones the controls and text sit inside the ring
+            let fit = HaloFit(safeTop: safe.top, thumbnail: thumbnail)
             ZStack {
                 HaloPicture(era: model.era)
                 if !saverLook { scene }
                 HaloFade(tint: model.era.tint, from: 0.58)
-                light(safe: safe)
+                light(safe: safe, fit: fit)
                 VStack(spacing: 0) {
-                    closeRow
+                    closeRow.padding(.top, fit.lift / 2)
                     Spacer(minLength: 0)
                     meta
                     controls
                 }
-                .padding(.bottom, 4)
+                .padding(.bottom, 4 + fit.lift)
             }
             .foregroundStyle(.white)
         }
@@ -61,7 +63,7 @@ struct HaloNowPlayingView: View {
 
     // MARK: the edge light and its two times
 
-    private func light(safe: EdgeInsets) -> some View {
+    private func light(safe: EdgeInsets, fit: HaloFit) -> some View {
         SkinProgressReader(elapsed: model.elapsed, playing: model.isPlaying) { t in
             let fraction = model.duration > 0 ? min(1, max(0, t / model.duration)) : 0
             GeometryReader { geo in
@@ -69,13 +71,14 @@ struct HaloNowPlayingView: View {
                 ZStack {
                     HaloFrame(weights: [1], progress: fraction, levels: model.levels, tint: model.era.tint,
                               touch: .scrub { model.actions.seek($0 * model.duration) })
+                        .padding(.top, fit.ringTop)   // drawing and touch share this smaller box
                     if model.song != nil {
-                        elapsedLabel(t, fraction: fraction, size: size, safe: safe)
+                        elapsedLabel(t, fraction: fraction, size: size, safe: safe, fit: fit)
                         Text(SkinText.remaining(elapsed: t, duration: model.duration))
                             .font(HaloStyle.font(HaloToken.sizeSmall, .medium).monospacedDigit())
                             .modifier(HaloPill(tint: model.era.tint))
                             .position(x: size.width - HaloToken.margin - 18,
-                                      y: size.height - safe.bottom - 4 - HaloToken.capsuleHeight - 22)
+                                      y: size.height - safe.bottom - fit.lift - 4 - HaloToken.capsuleHeight - 22)
                     }
                 }
             }
@@ -84,11 +87,13 @@ struct HaloNowPlayingView: View {
     }
 
     /// "1:16" just inside the playhead, kept clear of the controls and the top row.
-    private func elapsedLabel(_ t: Double, fraction: Double, size: CGSize, safe: EdgeInsets) -> some View {
-        let edge = HaloEdge(size: size)
+    private func elapsedLabel(_ t: Double, fraction: Double, size: CGSize, safe: EdgeInsets,
+                              fit: HaloFit) -> some View {
+        let edge = HaloEdge(size: CGSize(width: size.width, height: size.height - fit.ringTop))
         let s = edge.sample(CGFloat(fraction) * edge.perimeter)
         let x = min(size.width - HaloToken.margin - 20, max(HaloToken.margin + 16, s.point.x + s.inward.dx * 38))
-        let y = min(size.height - safe.bottom - 190, max(safe.top + 60, s.point.y + s.inward.dy * 38))
+        let y = min(size.height - safe.bottom - fit.lift - 190,
+                    max(safe.top + 60 + fit.lift / 2, fit.ringTop + s.point.y + s.inward.dy * 38))
         return Text(SkinText.clock(t))
             .font(HaloStyle.font(HaloToken.sizeSmall, .medium).monospacedDigit())
             .modifier(HaloPill(tint: model.era.tint))

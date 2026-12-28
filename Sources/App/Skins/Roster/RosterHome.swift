@@ -182,7 +182,7 @@ struct RosterHomeView: View {
     /// "Play <era>". On narrow phones, just "Play" when the whole name does not fit (VoiceOver still says it all).
     @ViewBuilder private func playButton(_ item: HomeEra, accent: Color) -> some View {
         let full = "Play \(item.era.title)"
-        if width > 0 && width < 390 {
+        if SkinNarrow.isNarrow(width) {
             ViewThatFits(in: .horizontal) {
                 eraButton(item, title: full, label: full, accent: accent)
                 eraButton(item, title: "Play", label: full, accent: accent)

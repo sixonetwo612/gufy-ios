@@ -20,12 +20,8 @@ struct HaloHomeView: View {
     var body: some View {
         GeometryReader { geo in
             let safe = geo.safeAreaInsets
-            // Phones with a home button have no bottom inset, so the ring would cross the tabs and the clock.
-            // There the tabs and text move up inside the ring, and the ring starts under the status bar.
-            // (Thumbnails have no insets on any phone, so they keep the normal layout.)
-            let square = !thumbnail && safe.bottom < 1
-            let lift = square ? HaloToken.edgeInset + HaloToken.currentPartLength + 4 : 0
-            let ringTop = square ? safe.top : 0
+            // on home-button phones the tabs and text move up inside the ring
+            let fit = HaloFit(safeTop: safe.top, thumbnail: thumbnail)
             ZStack {
                 Color.black.ignoresSafeArea()
                 if model.eras.isEmpty {
@@ -33,27 +29,27 @@ struct HaloHomeView: View {
                         .font(HaloStyle.font(HaloToken.sizeMeta)).foregroundStyle(.white.opacity(0.8))
                         .multilineTextAlignment(.center).padding(HaloToken.margin)
                 } else {
-                    pages(safe: safe, lift: lift)
+                    pages(safe: safe, lift: fit.lift)
                     if let i = currentIndex, model.eras[i].isPlaying, model.playingDuration > 0 {
                         // The shown era is the playing one: the playhead follows the song.
                         SkinProgressReader(elapsed: model.elapsed, playing: model.isPlaying) { t in
                             HaloFrame(weights: model.eras.map { Double(max(1, $0.songCount)) }, current: currentIndex,
                                       progress: min(1, max(0, t / model.playingDuration)), tint: tint,
                                       touch: .pick { go(to: $0) })
-                                .padding(.top, ringTop)
+                                .padding(.top, fit.ringTop)
                                 .ignoresSafeArea()
                         }
                     } else {
                         HaloFrame(weights: model.eras.map { Double(max(1, $0.songCount)) }, current: currentIndex,
                                   progress: HaloToken.headInPart, tint: tint,
                                   touch: .pick { go(to: $0) })
-                            .padding(.top, ringTop)
+                            .padding(.top, fit.ringTop)
                             .ignoresSafeArea()
                     }
                     // short phones have room for three pendants only
                     pendants(limit: geo.size.height < 700 ? 3 : 5)
                 }
-                dock().padding(.bottom, lift)
+                dock().padding(.bottom, fit.lift)
             }
             .foregroundStyle(.white)
         }

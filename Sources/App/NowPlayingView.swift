@@ -279,6 +279,9 @@ struct NowPlayingView: View {
             .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.62), value: player.isPlaying)
             .offset(x: coverShift)
             .accessibilityHidden(true)
+            // The picture takes no touches: cropped on short phones, its hidden part would otherwise
+            // still block the hold on the background (clipping does not clip touches).
+            .allowsHitTesting(false)
             // Its own layer, so the menu and the gestures never touch the moving cover.
             // It stops where the song's title block starts.
             .overlay(alignment: .top) {

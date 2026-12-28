@@ -18,6 +18,8 @@ struct HaloAlbumView: View {
     var body: some View {
         GeometryReader { geo in
             let safe = geo.safeAreaInsets
+            // on home-button phones the ring starts under the status bar; its foot stays behind the mini player
+            let fit = HaloFit(safeTop: safe.top, thumbnail: thumbnail)
             ZStack {
                 (saverLook ? Color.black : HaloStyle.dark(model.era.tint)).ignoresSafeArea()
                 ScrollView {
@@ -36,12 +38,14 @@ struct HaloAlbumView: View {
                         HaloFrame(weights: model.tracks.map { max(1, $0.duration) }, current: playingIndex,
                                   progress: min(1, max(0, t / model.playingDuration)), tint: model.era.tint,
                                   touch: .pick { model.play($0) })
+                            .padding(.top, fit.ringTop)
                             .ignoresSafeArea()
                     }
                 } else {
                     HaloFrame(weights: model.tracks.map { max(1, $0.duration) }, current: playingIndex,
                               progress: HaloToken.headInPart, tint: model.era.tint,
                               touch: .pick { model.play($0) })
+                        .padding(.top, fit.ringTop)
                         .ignoresSafeArea()
                 }
                 if let back = model.back {
@@ -56,7 +60,7 @@ struct HaloAlbumView: View {
                         Spacer()
                     }
                     .padding(.leading, HaloToken.margin - 22)
-                    .padding(.top, 4)
+                    .padding(.top, 4 + fit.lift / 2)   // clear of the ring's top corner
                     .frame(maxHeight: .infinity, alignment: .top)
                 }
             }

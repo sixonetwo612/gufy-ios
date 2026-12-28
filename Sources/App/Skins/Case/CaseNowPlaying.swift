@@ -27,7 +27,7 @@ struct CaseNowPlayingView: View {
                 meta
                     .padding(.horizontal, 32)
                     .padding(.bottom, 10)
-                controls(accent: accent)
+                controls(accent: accent, narrow: SkinNarrow.isNarrow(geo.size.width))
                     .padding(.horizontal, 16)
                 GlassPanel(corner: 30) {
                     SkinNextPeek(next: model.next, font: CaseStyle.font(15, .semibold), action: model.actions.openQueue)
@@ -101,7 +101,7 @@ struct CaseNowPlayingView: View {
     }
 
     /// One glass panel: shape bar, times, heart and transport.
-    private func controls(accent: Color) -> some View {
+    private func controls(accent: Color, narrow: Bool) -> some View {
         GlassPanel(corner: 30) {
             VStack(spacing: 6) {
                 SkinProgressReader(elapsed: model.elapsed, playing: model.isPlaying) { t in
@@ -121,12 +121,17 @@ struct CaseNowPlayingView: View {
                     }
                 }
                 // Transport stays centred; heart left and AirPlay right, over it, so the row never grows wider than the panel.
-                ZStack {
-                    SkinTransport(model: model, tint: .white, playSize: 72)
-                    HStack {
-                        SkinLikeButton(model: model, tint: accent)
-                        Spacer()
-                        SkinAirPlay(accent: accent)
+                // On narrow phones they would crowd Previous and Next, so all five share one row.
+                if narrow {
+                    SkinTransport(model: model, tint: .white, playSize: 72, spreadAccent: accent)
+                } else {
+                    ZStack {
+                        SkinTransport(model: model, tint: .white, playSize: 72)
+                        HStack {
+                            SkinLikeButton(model: model, tint: accent)
+                            Spacer()
+                            SkinAirPlay(accent: accent)
+                        }
                     }
                 }
             }
