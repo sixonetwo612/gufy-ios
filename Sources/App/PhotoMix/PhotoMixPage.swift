@@ -7,7 +7,7 @@ import SwiftUI
 struct PhotoMixPage: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var player: PlayerModel
-    @EnvironmentObject private var suggestLess: SuggestLessStore
+    @ObservedObject private var suggestLess = SuggestLessStore.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var mix = PhotoMixModel()
     @State private var picked: PhotosPickerItem?
