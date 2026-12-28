@@ -16,11 +16,23 @@ final class UpcomingOrderTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        player.pause(soft: false)     // a player left running is heard by the sound tests that come later
+        player.stopAndEmpty()     // a player left running, or paused with a song in it, can be heard by the sound tests
     }
 
     private func upcomingKeys() -> [String] { player.queue.upcoming.map { $0.track.key } }
     private func upcomingIDs() -> [Int] { player.queue.upcoming.map { $0.id } }
+
+    func testUndoSkipGoesBackOnlyFromTheSongItLandedOn() throws {
+        player.next()
+        let landed = try XCTUnwrap(player.queue.current?.id)
+        XCTAssertEqual(player.queue.current?.track.key, tracks[1].key)
+        player.next()
+        player.undoSkip(landed: landed)          // moved on since: left alone
+        XCTAssertEqual(player.queue.current?.track.key, tracks[2].key)
+        player.undoSkip(landed: try XCTUnwrap(player.queue.current?.id))
+        XCTAssertEqual(player.queue.current?.track.key, tracks[1].key)
+        XCTAssertEqual(upcomingKeys().first, tracks[2].key)
+    }
 
     func testSetUpcomingOrderReordersInOneStep() {
         let before = player.reorderCount

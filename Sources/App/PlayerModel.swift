@@ -555,6 +555,13 @@ final class PlayerModel: ObservableObject {
         loadCurrent(play: true, reason: "previous")
     }
 
+    // Undo of a skip: back to the song before, however far the new one is. Does nothing when `landed` (the queue id
+    // the skip went to) is not playing any more.
+    func undoSkip(landed: Int) {
+        guard queue.current?.id == landed, queue.previous() else { return }
+        loadCurrent(play: true, reason: "undo skip")
+    }
+
     func jump(toQueueID id: Int) {
         let skipped = skippedByUser(movingTo: queue.items.first(where: { $0.id == id })?.track.key)
         guard queue.jump(toID: id) else { return }
@@ -1599,6 +1606,9 @@ final class PlayerModel: ObservableObject {
         }
         return keys
     }
+
+    // The tests end with this: no song stays loaded, so its audio tap cannot run on into the next test.
+    func stopAndEmpty() { stopEverything(clearFiles: false) }
 
     private func stopEverything(clearFiles: Bool) {
         listening?.trackFinished(ended: false)

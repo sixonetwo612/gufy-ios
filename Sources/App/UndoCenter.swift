@@ -18,14 +18,19 @@ final class UndoCenter: ObservableObject {
     // The same for the More sheet.
     @Published var moreOpen = false
     private var hideTask: Task<Void, Never>?
+    // Tests can ask for a longer banner (launch argument `-UndoSeconds 20`).
+    private let seconds: Int = {
+        let asked = UserDefaults.standard.integer(forKey: "UndoSeconds")
+        return asked > 0 ? asked : 4
+    }()
 
     func offer(_ message: String, undo: @escaping () -> Void) {
         hideTask?.cancel()
         let offer = Offer(message: message, undo: undo)
         current = offer
         let offerID = offer.id
-        hideTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(4))
+        hideTask = Task { [weak self, seconds] in
+            try? await Task.sleep(for: .seconds(seconds))
             if !Task.isCancelled, let self = self, self.current?.id == offerID {
                 self.current = nil
             }
