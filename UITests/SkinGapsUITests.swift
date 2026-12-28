@@ -105,7 +105,10 @@ final class SkinGapsUITests: XCTestCase, SkinSteps {
 
         let playPause = element(app, "playPauseButton")
         if !playPause.waitForExistence(timeout: 5) {
-            XCTAssertTrue(element(app, "miniPlayer").waitForExistence(timeout: 30))
+            let mini = element(app, "miniPlayer")
+            // The tap can be lost while the page is still busy (as in SkinShuffleUITests): once more, then.
+            if !mini.waitForExistence(timeout: 15), !playPause.exists { start.tap() }
+            XCTAssertTrue(mini.waitForExistence(timeout: 30))
             app.buttons["miniPlayerOpen"].firstMatch.tap()
         }
         XCTAssertTrue(playPause.waitForExistence(timeout: 30))
