@@ -51,6 +51,13 @@ final class SkinShuffleUITests: XCTestCase {
         XCTAssertTrue(play.waitForExistence(timeout: 60))
         play.tap()
         sleep(3)
+        // The tap can be lost while the page is still busy (made-up art arriving moves it). If
+        // neither Now Playing nor the mini-player came, tap once more.
+        if !element(app, "nowPlayingBackground").waitForExistence(timeout: 5)
+            && !element(app, "miniPlayer").waitForExistence(timeout: 10) {
+            XCTContext.runActivity(named: "Play had no effect, tapping it once more") { _ in play.tap() }
+            sleep(3)
+        }
         if !element(app, "nowPlayingBackground").waitForExistence(timeout: 5) {
             XCTAssertTrue(element(app, "miniPlayer").waitForExistence(timeout: 30))
             app.buttons["miniPlayerOpen"].firstMatch.tap()

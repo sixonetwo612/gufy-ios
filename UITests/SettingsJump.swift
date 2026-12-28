@@ -28,6 +28,17 @@ extension XCTestCase {
         if !input.waitForExistence(timeout: 20) { attachTree("no-search-input") }
         if !app.keyboards.firstMatch.waitForExistence(timeout: 20) { attachTree("no-keyboard") }
         input.typeText(search)
+        // Typing can get lost when the keyboard has only just come up: the field stays empty and the
+        // whole list stays. Check what the field holds; if it is wrong, clear it and type once more.
+        let holds = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", search), object: input)
+        if XCTWaiter().wait(for: [holds], timeout: 5) != .completed {
+            // An empty field reports its placeholder as the value; deleting then does nothing.
+            let wrong = input.value as? String ?? ""
+            XCTContext.runActivity(named: "search field holds '\(wrong)', typing '\(search)' again") { _ in
+                input.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: wrong.count))
+                input.typeText(search)
+            }
+        }
         let result = any("settingsSearchResult-\(resultId)")
         if !result.waitForExistence(timeout: 20) { attachTree("no-search-result") }
         XCTAssertTrue(result.exists)
