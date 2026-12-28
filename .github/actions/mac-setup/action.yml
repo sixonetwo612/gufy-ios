@@ -7,6 +7,9 @@ inputs:
   pick-simulator:
     description: "true = choose an iPhone simulator and export SIM_UDID"
     default: "false"
+  device:
+    description: "Make a simulator of this type instead, e.g. iPhone SE (3rd generation)"
+    default: ""
 runs:
   using: composite
   steps:
@@ -41,7 +44,24 @@ runs:
     - name: Pick an iPhone simulator
       if: ${{ inputs.pick-simulator == 'true' }}
       shell: bash
+      env:
+        DEVICE: ${{ inputs.device }}
       run: |
+        if [ -n "$DEVICE" ]; then
+          # The newest iOS on the image that still runs on this phone.
+          for RUNTIME in $(xcrun simctl list runtimes available | grep -oE "com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9-]+" | sort -Vru); do
+            UDID=$(xcrun simctl create "Small check" "$DEVICE" "$RUNTIME") && break
+            UDID=""
+          done
+          if [ -z "$UDID" ]; then
+            echo "No simulator could be made for: $DEVICE"
+            xcrun simctl list devicetypes
+            exit 1
+          fi
+          echo "Using a new $DEVICE on $RUNTIME: $UDID"
+          echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
+          exit 0
+        fi
         xcrun simctl list devices available -j > devices.json
         UDID=$(python3 - <<'PY'
         import json
