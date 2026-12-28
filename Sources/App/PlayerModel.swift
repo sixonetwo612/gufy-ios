@@ -1607,6 +1607,9 @@ final class PlayerModel: ObservableObject {
         return keys
     }
 
+    // The tests end with this: no song stays loaded, so its audio tap cannot run on into the next test.
+    func stopAndEmpty() { stopEverything(clearFiles: false) }
+
     private func stopEverything(clearFiles: Bool) {
         listening?.trackFinished(ended: false)
         cancelSoftFade()

@@ -16,7 +16,7 @@ final class UpcomingOrderTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        player.pause(soft: false)     // a player left running is heard by the sound tests that come later
+        player.stopAndEmpty()     // a player left running, or paused with a song in it, can be heard by the sound tests
     }
 
     private func upcomingKeys() -> [String] { player.queue.upcoming.map { $0.track.key } }
