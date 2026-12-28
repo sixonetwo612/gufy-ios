@@ -23,7 +23,8 @@
 - DONE 2026-12-28, merged here and posted as **build 962** (42ff496, IPA from run 52236444763) on `test-build`: "Soundtrack this", a photo becomes a mix (idea 6, the owner's "okay, later"). Design and rules: DESIGN.md "Soundtrack this"; core `Sources/Core/PhotoMix.swift`. "See all" on the classic Home's Made for you shelf is new too.
   - Proof: full run 52236444763 GREEN on all 4 shards, no crash; UI tests on the iPhone SE green (52238197610), pictures looked at. Two passed on the second try: `SkinGapsUITests.testQueueOpensWhileUndoBannerShows` (Play tap probably lost) and `SearchTraitsUITests.testMoodChipNarrowsResults` (the simulator could not stop the app).
   - Autopilot default: built without asking for a pick between pictures; the owner can still reject the look. Only a phone can check: camera, picking a real photo, whether the songs fit. Not tested at all: VoiceOver, large text, Save as playlist from this page, the not-enough-songs message.
-- IN PROGRESS: `SkinGapsUITests` taps Play once more when the tap was lost (tests only, branch `ap28-photomix`, focused CI run on that branch). When green: merge here, remove the worktree `~/projects/gufy_ios-photomix` and the branch. After that nothing is open that does not need the owner.
+- DONE 2026-12-28, merged here (tests only, build 962 stays the newest): `SkinGapsUITests` taps Play once more when the tap was lost; all 5 green in run 52247974045. Branch and worktree `ap28-photomix` removed.
+- NEXT: nothing open that does not need the owner. When they report on build 962, fix it on a new branch off this one.
   - CI: `-f device="iPhone SE (3rd generation)"` runs the chosen tests on that phone type and makes no IPA.
 - Already on the phone: radio from any song.
 - Live scrobbling: parked until the owner gives a login (see Waiting on owner).
