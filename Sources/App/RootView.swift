@@ -464,6 +464,7 @@ enum PageRoute: Hashable {
     case importPage(ImportRoute) // Batch 9b
     case moments                 // Batch 9d
     case madeForYou              // the looks' door to the mixes and Release radar
+    case photoMix                // "Soundtrack this": a photo becomes a mix
 }
 
 // Shows the page for a PageRoute, looking the real thing up in the library.
@@ -490,6 +491,8 @@ struct PageDestination: View {
             MomentsView()
         case .madeForYou:
             MadeForYouPage()
+        case .photoMix:
+            PhotoMixPage()
         }
     }
 }
