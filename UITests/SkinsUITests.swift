@@ -151,6 +151,12 @@ final class SkinsUITests: XCTestCase, SkinSteps {
 
         let pick = element(app, "skin.case")
         XCTAssertTrue(pick.waitForExistence(timeout: 15))
+        // On small phones its row starts half off the screen: scroll until the whole tile shows.
+        for _ in 0..<4 where pick.frame.maxY > app.frame.maxY - 20 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+                .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)))
+            sleep(1)
+        }
         pick.tap()
         sleep(1)
         app.terminate()

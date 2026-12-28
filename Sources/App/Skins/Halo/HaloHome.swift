@@ -20,6 +20,8 @@ struct HaloHomeView: View {
     var body: some View {
         GeometryReader { geo in
             let safe = geo.safeAreaInsets
+            // on home-button phones the tabs and text move up inside the ring
+            let fit = HaloFit(safeTop: safe.top, thumbnail: thumbnail)
             ZStack {
                 Color.black.ignoresSafeArea()
                 if model.eras.isEmpty {
@@ -27,25 +29,27 @@ struct HaloHomeView: View {
                         .font(HaloStyle.font(HaloToken.sizeMeta)).foregroundStyle(.white.opacity(0.8))
                         .multilineTextAlignment(.center).padding(HaloToken.margin)
                 } else {
-                    pages(safe: safe)
+                    pages(safe: safe, lift: fit.lift)
                     if let i = currentIndex, model.eras[i].isPlaying, model.playingDuration > 0 {
                         // The shown era is the playing one: the playhead follows the song.
                         SkinProgressReader(elapsed: model.elapsed, playing: model.isPlaying) { t in
                             HaloFrame(weights: model.eras.map { Double(max(1, $0.songCount)) }, current: currentIndex,
                                       progress: min(1, max(0, t / model.playingDuration)), tint: tint,
                                       touch: .pick { go(to: $0) })
+                                .padding(.top, fit.ringTop)
                                 .ignoresSafeArea()
                         }
                     } else {
                         HaloFrame(weights: model.eras.map { Double(max(1, $0.songCount)) }, current: currentIndex,
                                   progress: HaloToken.headInPart, tint: tint,
                                   touch: .pick { go(to: $0) })
+                            .padding(.top, fit.ringTop)
                             .ignoresSafeArea()
                     }
                     // short phones have room for three pendants only
                     pendants(limit: geo.size.height < 700 ? 3 : 5)
                 }
-                dock()
+                dock().padding(.bottom, fit.lift)
             }
             .foregroundStyle(.white)
         }
@@ -65,8 +69,8 @@ struct HaloHomeView: View {
 
     // MARK: pages
 
-    private func pages(safe: EdgeInsets) -> some View {
-        let bottom = safe.bottom + HaloToken.tabHeight + (hasMini ? HaloToken.miniHeight + 8 : 0) + 12
+    private func pages(safe: EdgeInsets, lift: CGFloat) -> some View {
+        let bottom = safe.bottom + lift + HaloToken.tabHeight + (hasMini ? HaloToken.miniHeight + 8 : 0) + 12
         return ScrollView(.vertical) {
             LazyVStack(spacing: 0) {
                 ForEach(model.eras) { item in

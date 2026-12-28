@@ -8,6 +8,8 @@ struct TitleCardNowPlayingView: View {
     @Environment(\.skinThumbnail) private var thumbnail
 
     @Environment(\.saverLook) private var saverLook
+    /// The screen's width, to tell narrow phones apart.
+    @State private var width: CGFloat = 0
 
     var body: some View {
         let accent = TitleCardStyle.accent(model.era.tint)
@@ -44,6 +46,7 @@ struct TitleCardNowPlayingView: View {
         .background { backdrop.ignoresSafeArea() }
         .skinSwapHold(model.actions.openSwap)
         .allowsHitTesting(!thumbnail)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 
     // MARK: pieces
@@ -133,12 +136,17 @@ struct TitleCardNowPlayingView: View {
                             .frame(height: 40)
                     }
                 }
-                ZStack {
-                    SkinTransport(model: model, tint: .white, playSize: 64)
-                    HStack {
-                        SkinLikeButton(model: model, tint: accent)
-                        Spacer()
-                        SkinAirPlay(accent: accent)
+                // on narrow phones the heart and AirPlay would crowd Previous and Next: one evenly spread row
+                if SkinNarrow.isNarrow(width) {
+                    SkinTransport(model: model, tint: .white, playSize: 64, spreadAccent: accent)
+                } else {
+                    ZStack {
+                        SkinTransport(model: model, tint: .white, playSize: 64)
+                        HStack {
+                            SkinLikeButton(model: model, tint: accent)
+                            Spacer()
+                            SkinAirPlay(accent: accent)
+                        }
                     }
                 }
             }

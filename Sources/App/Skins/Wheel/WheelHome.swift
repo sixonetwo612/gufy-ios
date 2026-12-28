@@ -50,6 +50,9 @@ struct WheelHomeView: View {
                     .id(model.eras.indices.contains(focus) ? model.eras[focus].id : "none")
                     .transition(.opacity)
                 topContent(p)
+                    // ends above the wheel's top cover, which reaches 443 (x s) up from the screen's bottom
+                    .frame(maxHeight: max(0, geo.size.height + geo.safeAreaInsets.bottom - 443 * s - 8),
+                           alignment: .top)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 VStack(spacing: 4) {
                     settingsGear
@@ -87,8 +90,27 @@ struct WheelHomeView: View {
         }
     }
 
-    /// Up to four eras around the centred one. Tap opens that album.
+    /// The era list in its glass card. When all of it does not fit above the wheel (small phones), it scrolls.
     private func eraPanel(_ p: WheelPalette) -> some View {
+        ViewThatFits(in: .vertical) {
+            eraRows(p)
+                .modifier(WheelHomePanel(palette: p, still: still))
+            ScrollViewReader { list in
+                ScrollView(.vertical) { eraRows(p) }
+                    // keep the centred era in sight
+                    .onAppear { showFocus(list) }
+                    .onChange(of: focus) { showFocus(list) }
+            }
+            .modifier(WheelHomePanel(palette: p, still: still))
+        }
+    }
+
+    private func showFocus(_ list: ScrollViewProxy) {
+        if model.eras.indices.contains(focus) { list.scrollTo(model.eras[focus].id, anchor: .center) }
+    }
+
+    /// Up to four eras around the centred one. Tap opens that album.
+    private func eraRows(_ p: WheelPalette) -> some View {
         let n = model.eras.count
         let first = max(0, min(focus - 1, n - 4))
         let rows = Array(model.eras.enumerated()).filter { $0.offset >= first && $0.offset < first + 4 }
@@ -122,7 +144,6 @@ struct WheelHomeView: View {
         }
         .padding(.horizontal, 14).padding(.vertical, 6)
         .shadow(color: .black.opacity(0.5), radius: 3, y: 1)
-        .modifier(WheelHomePanel(palette: p, still: still))
     }
 
     // MARK: the ring

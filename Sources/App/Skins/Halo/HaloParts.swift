@@ -79,6 +79,26 @@ enum HaloStyle {
     }
 }
 
+// MARK: phones with a home button
+
+/// Square screens with no bottom inset: the edge ring would cross the status bar and the bottom controls.
+/// The three Halo screens share this rule. Everywhere else both numbers are 0.
+struct HaloFit {
+    /// How far bottom controls move up to sit inside the ring.
+    let lift: CGFloat
+    /// How far down the ring starts, so it stays under the status bar.
+    let ringTop: CGFloat
+
+    @MainActor init(safeTop: CGFloat, thumbnail: Bool) {
+        // Asked of the window: a screen's own bottom inset also counts its mini player.
+        // Thumbnails keep the normal layout on every phone.
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let square = !thumbnail && scene?.keyWindow?.safeAreaInsets.bottom == 0
+        lift = square ? HaloToken.edgeInset + HaloToken.currentPartLength + 4 : 0
+        ringTop = square ? safeTop : 0
+    }
+}
+
 // MARK: text
 
 extension View {

@@ -30,6 +30,10 @@ on:
         description: "Only run these test classes (comma separated, e.g. BlendHandoverSimTests; UI tests as GufyPlayerUITests/IntegrationUITests); empty runs all"
         type: string
         default: ""
+      device:
+        description: "Run the tests on this iPhone type, e.g. iPhone SE (3rd generation); empty = the usual iPhone; no IPA is made"
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -111,6 +115,7 @@ jobs:
         uses: ./.github/actions/mac-setup
         with:
           pick-simulator: "true"
+          device: ${{ inputs.device }}
 
       - name: Download the test products
         uses: actions/download-artifact@v4
@@ -238,7 +243,7 @@ jobs:
 
   package:
     needs: build
-    if: ${{ !inputs.quick }}
+    if: ${{ !inputs.quick && !inputs.device }}
     runs-on: xcode-27
     timeout-minutes: 60
     steps:

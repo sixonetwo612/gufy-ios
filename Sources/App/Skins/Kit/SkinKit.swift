@@ -313,6 +313,13 @@ struct SkinProgressReader<Content: View>: View {
     }
 }
 
+// MARK: narrow phones
+
+/// iPhone SE and mini widths. The 390 pt design width and wider are left as they are.
+enum SkinNarrow {
+    static func isNarrow(_ width: CGFloat) -> Bool { width > 0 && width < 390 }
+}
+
 // MARK: controls
 
 /// Previous, play/pause, next. The play button is a clear glass circle. Keeps the UI-test identifiers.
@@ -320,23 +327,53 @@ struct SkinTransport: View {
     let model: NowPlayingScreenModel
     var tint: Color = .white
     var playSize: CGFloat = 72
+    /// Set on narrow phones: the heart and AirPlay join this row, all five spread evenly.
+    var spreadAccent: Color? = nil
 
     var body: some View {
-        HStack(spacing: 44) {
-            Button(action: model.actions.previous) {
-                Image(systemName: "backward.end.fill").font(.system(size: 26)).frame(width: 52, height: 52)
+        Group {
+            if let accent = spreadAccent {
+                HStack(spacing: 0) {
+                    SkinLikeButton(model: model, tint: accent)
+                    Spacer(minLength: 0)
+                    previousButton
+                    Spacer(minLength: 0)
+                    playButton
+                    Spacer(minLength: 0)
+                    nextButton
+                    Spacer(minLength: 0)
+                    SkinAirPlay(accent: accent)
+                }
+            } else {
+                HStack(spacing: 44) {
+                    previousButton
+                    playButton
+                    nextButton
+                }
             }
-            .accessibilityLabel("Previous").accessibilityIdentifier("previousButton")
-            GlassCircleButton(systemImage: model.isPlaying ? "pause.fill" : "play.fill", size: playSize, tint: tint,
-                              label: model.isPlaying ? "Pause" : "Play", id: "playPauseButton",
-                              action: model.actions.playPause)
-            Button(action: model.actions.next) {
-                Image(systemName: "forward.end.fill").font(.system(size: 26)).frame(width: 52, height: 52)
-            }
-            .accessibilityLabel("Next").accessibilityIdentifier("nextButton")
         }
         .buttonStyle(.plain)
         .foregroundStyle(tint)
+    }
+
+    private var previousButton: some View {
+        Button(action: model.actions.previous) {
+            Image(systemName: "backward.end.fill").font(.system(size: 26)).frame(width: 52, height: 52)
+        }
+        .accessibilityLabel("Previous").accessibilityIdentifier("previousButton")
+    }
+
+    private var playButton: some View {
+        GlassCircleButton(systemImage: model.isPlaying ? "pause.fill" : "play.fill", size: playSize, tint: tint,
+                          label: model.isPlaying ? "Pause" : "Play", id: "playPauseButton",
+                          action: model.actions.playPause)
+    }
+
+    private var nextButton: some View {
+        Button(action: model.actions.next) {
+            Image(systemName: "forward.end.fill").font(.system(size: 26)).frame(width: 52, height: 52)
+        }
+        .accessibilityLabel("Next").accessibilityIdentifier("nextButton")
     }
 }
 

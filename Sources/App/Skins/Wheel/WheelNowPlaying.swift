@@ -13,6 +13,8 @@ struct WheelNowPlayingView: View {
         GeometryReader { geo in
             // The ring shrinks a little on short phones so everything below it still fits.
             let d = max(200, min(306 * geo.size.width / 393, geo.size.height - 430, geo.size.width - 60))
+            // Very short phones (home button) also need tighter gaps, or the next song falls off the bottom.
+            let short = geo.size.height < 700
             ZStack {
                 WheelBackground(era: model.era, palette: p)
                 VStack(spacing: 0) {
@@ -23,16 +25,17 @@ struct WheelNowPlayingView: View {
                             times(p, t: t)
                         }
                     }
-                    .padding(.top, 28)
+                    .padding(.top, short ? 14 : 28)
                     Spacer(minLength: 8)
                     titleBlock(p)
-                    if let song = model.song { facts(p, song) }
-                    transport(p)
+                    if let song = model.song { facts(p, song, short: short) }
+                    transport(p, short: short)
                     SkinNextPeek(next: model.next, font: wheelFont(14), action: model.actions.openQueue)
                         .padding(.horizontal, 18)
                         .wheelGlass(p, corner: 26)
                         .padding(.horizontal, 12)
-                        .padding(.top, 8)
+                        .padding(.top, short ? 6 : 8)
+                        .padding(.bottom, short ? 6 : 0)
                 }
                 .foregroundStyle(p.ink)
             }
@@ -112,7 +115,7 @@ struct WheelNowPlayingView: View {
     }
 
     /// Up to four facts in two columns, from what the song really has.
-    private func facts(_ p: WheelPalette, _ song: SkinSong) -> some View {
+    private func facts(_ p: WheelPalette, _ song: SkinSong, short: Bool) -> some View {
         var items: [(String, String)] = []
         if let q = song.quality { items.append(("Quality", q)) }
         items.append(("Length", SkinText.clock(song.duration)))
@@ -121,7 +124,7 @@ struct WheelNowPlayingView: View {
         if items.count < 4, !song.album.isEmpty { items.append(("Album", song.album)) }
         let shown = Array(items.prefix(4))
         return LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)],
-                         alignment: .leading, spacing: 6) {
+                         alignment: .leading, spacing: short ? 4 : 6) {
             ForEach(shown.indices, id: \.self) { i in
                 VStack(alignment: .leading, spacing: 0) {
                     Text(shown[i].0).font(wheelFont(12)).foregroundStyle(p.dim)
@@ -129,13 +132,13 @@ struct WheelNowPlayingView: View {
                 }
             }
         }
-        .padding(.horizontal, 18).padding(.vertical, 12)
+        .padding(.horizontal, 18).padding(.vertical, short ? 8 : 12)
         .wheelGlass(p, corner: 20)
         .padding(.horizontal, 24)
-        .padding(.top, 12)
+        .padding(.top, short ? 8 : 12)
     }
 
-    private func transport(_ p: WheelPalette) -> some View {
+    private func transport(_ p: WheelPalette, short: Bool) -> some View {
         HStack(spacing: 16) {
             SkinLikeButton(model: model, tint: model.isLiked ? p.accent : p.ink)
             Button(action: model.actions.previous) {
@@ -161,7 +164,7 @@ struct WheelNowPlayingView: View {
             SkinAirPlay(accent: p.accent)
         }
         .buttonStyle(.plain)
-        .padding(.top, 12)
+        .padding(.top, short ? 6 : 12)
     }
 }
 

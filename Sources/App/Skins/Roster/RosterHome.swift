@@ -13,6 +13,8 @@ struct RosterHomeView: View {
     /// How far the finger has dragged the row of figures (points).
     @State private var drag: CGFloat = 0
     @State private var started = false
+    /// The screen's width, to tell narrow phones apart.
+    @State private var width: CGFloat = 0
     // Facts for every era, read once when Home appears (never in body).
     @State private var facts: [String: EraFacts] = [:]
 
@@ -39,6 +41,7 @@ struct RosterHomeView: View {
         .foregroundStyle(.white)
         .background { RosterBackdrop(era: current?.era ?? .sample, veil: 0.55, darkBelow: true).ignoresSafeArea() }
         .allowsHitTesting(!thumbnail)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .task {
             guard !thumbnail else { return }
             if !started {
@@ -159,8 +162,7 @@ struct RosterHomeView: View {
             HStack(spacing: 16) {
                 RosterLogo(era: item.era, width: 190, height: 56)
                 Spacer(minLength: 0)
-                RosterButton(title: "Play \(item.era.title)", icon: "play.fill", filled: false, accent: accent,
-                             id: "rosterPlayEra") { model.playEra(item.id) }
+                playButton(item, accent: accent)
                     .frame(maxWidth: 190)
             }
             .padding(.top, 12)
@@ -175,6 +177,25 @@ struct RosterHomeView: View {
             dots(accent: accent)
         }
         .padding(.horizontal, RosterStyle.edge)
+    }
+
+    /// "Play <era>". On narrow phones, just "Play" when the whole name does not fit (VoiceOver still says it all).
+    @ViewBuilder private func playButton(_ item: HomeEra, accent: Color) -> some View {
+        let full = "Play \(item.era.title)"
+        if SkinNarrow.isNarrow(width) {
+            ViewThatFits(in: .horizontal) {
+                eraButton(item, title: full, label: full, accent: accent)
+                eraButton(item, title: "Play", label: full, accent: accent)
+            }
+        } else {
+            eraButton(item, title: full, label: full, accent: accent)
+        }
+    }
+
+    private func eraButton(_ item: HomeEra, title: String, label: String, accent: Color) -> some View {
+        RosterButton(title: title, icon: "play.fill", filled: false, accent: accent,
+                     id: "rosterPlayEra") { model.playEra(item.id) }
+            .accessibilityLabel(label)
     }
 
     /// Up to five dots around the chosen era; the chosen one is a long bar in the accent.
