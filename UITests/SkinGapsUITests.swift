@@ -81,8 +81,10 @@ final class SkinGapsUITests: XCTestCase, SkinSteps {
         settle()
         attachScreenshot(named: "queue-with-undo-banner")
         XCTAssertFalse(onNowPlaying.exists, "Now Playing's banner should give way to the queue's")
-        XCTAssertTrue(undo.isHittable, "the Undo button can't be tapped")
-        undo.tap()
+        // The album page under Now Playing keeps its own banner in the tree, covered: tap the one that can be tapped.
+        let onQueue = app.buttons.matching(identifier: "undoButton").allElementsBoundByIndex.first { $0.isHittable }
+        XCTAssertNotNil(onQueue, "the Undo button can't be tapped")
+        onQueue?.tap()
         expectGone(undo, within: 3, "the banner stayed after Undo")
 
         // The queue is still open and can be used.
