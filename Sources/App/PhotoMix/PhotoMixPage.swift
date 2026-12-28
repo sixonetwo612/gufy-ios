@@ -8,6 +8,7 @@ struct PhotoMixPage: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var player: PlayerModel
     @ObservedObject private var suggestLess = SuggestLessStore.shared
+    @ObservedObject private var traits = TraitsStore.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var mix = PhotoMixModel()
     @State private var picked: PhotosPickerItem?
@@ -42,6 +43,7 @@ struct PhotoMixPage: View {
         .onChange(of: mix.spot) { _, _ in pick() }
         .onChange(of: model.index.tracks.count) { _, _ in pick() }
         .onChange(of: suggestLess.version) { _, _ in pick() }
+        .onChange(of: traits.byFile.count) { _, _ in pick() }
         .fullScreenCover(isPresented: $showCamera) {
             PhotoCamera { image in
                 showCamera = false
@@ -56,7 +58,7 @@ struct PhotoMixPage: View {
     }
 
     private func pick() {
-        mix.pick(tracks: suggestLess.allowed(model.index.tracks), traits: TraitsStore.shared.snapshot)
+        mix.pick(tracks: model.index.tracks, held: suggestLess.list, traits: traits.snapshot)
     }
 
     // MARK: before a photo

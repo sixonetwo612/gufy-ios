@@ -49,9 +49,30 @@ final class PhotoMixUITests: XCTestCase, SkinSteps {
         XCTAssertTrue(line.label != darkLine || element(app, "photoMixSong0").label != darkSong,
                       "the bright side reads like the dark side: \(darkLine)")
 
+        // Vision's scene is for the whole photo, never for one spot.
+        XCTAssertFalse(line.label.contains(", for "), line.label)
+
         element(app, "photoMixPlay").tap()
         XCTAssertTrue(element(app, "miniPlayer").waitForExistence(timeout: 30))
         settle()
         attachScreenshot(named: "photomix-playing")
+    }
+
+    // The classic Home has no sparkles button: its shelf's "See all" is the way in.
+    func testClassicHomeReachesTheDoor() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FakePlex", "-FakeArt", "-FakePhoto", "-look.skin", "classic"]
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"
+        app.launch()
+        let all = element(app, "madeForYouAll")
+        XCTAssertTrue(all.waitForExistence(timeout: 60))
+        for _ in 0..<4 where !all.isHittable { app.swipeUp() }
+        settle()
+        attachScreenshot(named: "photomix-classic-home")
+        all.tap()
+        let door = element(app, "photoMixDoor")
+        XCTAssertTrue(door.waitForExistence(timeout: 20))
+        settle()
+        attachScreenshot(named: "photomix-classic-door")
     }
 }

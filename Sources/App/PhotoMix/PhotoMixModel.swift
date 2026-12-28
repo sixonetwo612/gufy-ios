@@ -46,16 +46,19 @@ final class PhotoMixModel: ObservableObject {
         spot = unit
     }
 
-    // Picks the songs for the photo and spot. `tracks` are the ones that may be suggested.
-    func pick(tracks: [Track], traits: TraitsSnapshot) {
+    // Picks the songs for the photo and spot, without the ones `held` keeps back today.
+    func pick(tracks: [Track], held: SuggestLess, traits: TraitsSnapshot) {
         pickTask?.cancel()
         guard let read else { return }
         let spot = spot.map { (x: Double($0.x), y: Double($0.y)) }
+        // The scene is about the whole photo: a touched spot goes by its own light and colour alone.
+        let labels = spot == nil ? read.labels : []
+        let day = SuggestLess.day()
         pickTask = Task { [weak self] in
             let fresh = await Task.detached(priority: .userInitiated) { () -> Result in
                 let look = PhotoMix.look(rgba: read.rgba, width: read.width, height: read.height, spot: spot)
-                let target = PhotoMix.target(look: look, labels: read.labels)
-                let songs = PhotoMix.pick(tracks: tracks, target: target, traits: { traits.traits(for: $0) })
+                let target = PhotoMix.target(look: look, labels: labels)
+                let songs = PhotoMix.pick(tracks: held.allowed(tracks, day: day), target: target, traits: { traits.traits(for: $0) })
                 return Result(tracks: songs, line: PhotoMix.line(look: look, target: target))
             }.value
             // A newer pick (or another photo) wins.

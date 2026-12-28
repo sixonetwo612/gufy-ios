@@ -527,7 +527,8 @@ Rules that must always hold:
 
 ## Soundtrack this: a photo becomes a mix (2026-12-28)
 - For: the listener who is somewhere and wants music for it. Feeling: holding a photo up to the stereo. Signature: **the photo is the control**. It fills the top of the page, edge to edge, and melts into the page like Now Playing's cover; touching a spot puts a ring there and the mix is read again from that spot's light and colour. "Whole photo" takes the ring away.
-- Door: one row on the Made for you page, under the title, never on the 13 Homes.
+- Door: one row on the Made for you page, under the title, never on the 13 Homes. The classic Home reaches that page by "See all" on its Made for you shelf.
+- What Vision sees (the scene) counts for the whole photo only; a touched spot goes by its own light and colour, so the sun in a night photo is not "for the night".
 - Camera or a picked photo. Everything happens on the phone: the photo is never sent, saved or logged, and is gone when the page closes.
 - Rules for the thinking: top of `Sources/Core/PhotoMix.swift`, pinned by `Tests/PhotoMixTests.swift`. Held back songs (Suggest less) go through `SuggestLessStore.allowed` first.
 - Fewer than 5 fitting songs is an empty state that says why (the Gufy server has not measured enough songs), not a tiny mix.

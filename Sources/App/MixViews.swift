@@ -7,7 +7,17 @@ struct MadeForYouShelf: View {
     var body: some View {
         if !mixes.mixes.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                VelvetSectionTitle("Made for you")
+                HStack {
+                    VelvetSectionTitle("Made for you")
+                    Spacer()
+                    NavigationLink(value: PageRoute.madeForYou) {
+                        Text("See all").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                    }
+                    .font(Velvet.Font.semibold(15, relativeTo: .subheadline))
+                    .foregroundColor(Velvet.Color.muted)
+                    .padding(.trailing, 20)
+                    .accessibilityIdentifier("madeForYouAll")
+                }
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 14) {
                         ForEach(mixes.shownMixes) { MixCardLink(mix: $0).frame(width: 160) }
